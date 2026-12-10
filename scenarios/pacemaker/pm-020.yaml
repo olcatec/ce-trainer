@@ -1,0 +1,101 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-020',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '変時性不全(洞結節が運動でレートを上げられない)',
+      'explanation': '安静では洞調律が約 55 /分で出ていますが、活動(歩行・速歩)にしても洞結節のレートが上がりません(変時性不全)。医師の指示でレート応答を入れると、活動に合わせて心房の刺激のレートが上がります。最大センサーレートと反応の強さは、患者の活動に合わせて調整します。',
+      'references':
+        [
+          {
+            'title': 'CPET-Guided Optimization of Pacemaker Rate-Response(JACC Case Reports, 2025)',
+            'url': 'https://doi.org/10.1016/j.jaccas.2025.105278'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 297,
+          'remaining_months': 136,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 6
+        },
+      'counters': { 'as_vs': 85, 'as_vp': 1, 'ap_vs': 13, 'ap_vp': 1 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2700, 2600, 2700],
+              'impedance_ohm': [490, 485, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9800, 9900, 9800],
+              'impedance_ohm': [640, 630, 620]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1100,
+      'av_block': 'none',
+      'av_conduction_ms': 180
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 50,
+      'av_delay_ms': 220,
+      'pv_delay_ms': 200,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

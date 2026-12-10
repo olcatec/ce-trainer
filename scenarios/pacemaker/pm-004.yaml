@@ -1,0 +1,84 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-004',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '徐脈性心房細動(心室応答の遅い心房細動)',
+      'explanation': '心房のリードが無いので、体表心電図で読みます。規則的な P 波が無く小さな f 波が続き、RR 間隔は不規則で、遅いときにペーシングが入ります。心室の閾値と感知を確かめ、心室ペーシングの割合の推移を見ます。',
+      'references':
+        [
+          {
+            'title': '右室前面心外膜ペーシングから両心室ペーシングへの up grade(第 52 回 埼玉不整脈ペーシング研究会)',
+            'url': 'https://square.umin.ac.jp/saspe/archive/52/52th_02.pdf'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 70,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 50
+        },
+      'counters': { 'vs': 38, 'vp': 62 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [],
+              'sensing_uv': [8800, 9100, 9000, 8900],
+              'impedance_ohm': [620, 610, 605, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 800,
+      'atrial_rhythm': 'af',
+      'af_cycle_ms': [150, 250],
+      'av_block': 'none',
+      'av_conduction_ms': 120,
+      'av_node_erp_ms': 1200,
+      'escape_cycle_ms': 2000
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

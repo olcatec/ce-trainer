@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import { useT } from '@/i18n'
 import { loadScenarioIndex, loadScenarioJson } from '@/scenarios/scenarioIndex'
@@ -9,7 +10,7 @@ import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
-import type { Command, Metrics, View } from '@/sim/pacemaker/types'
+import { modeLabel, type Command, type Metrics, type View } from '@/sim/pacemaker/types'
 import { useQuasar } from 'quasar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
@@ -38,11 +39,11 @@ const status = computed(() => {
   const current = view.value
   if (!current) return ''
   return t('モード {mode}・出力 {amplitude}・{state}', {
-    mode: current.output.mode,
+    mode: modeLabel(current.output.mode, current.output.rate_response),
     amplitude: current.has_a_lead
       ? `A ${formatVolts(current.output.a_amplitude_cv)} / V ${formatVolts(current.output.v_amplitude_cv)}`
       : formatVolts(current.output.v_amplitude_cv),
-    state: current.test ? t('テスト中') : t('通常')
+    state: current.test || current.sensing ? t('テスト中') : t('通常')
   })
 })
 
@@ -70,6 +71,10 @@ const actions: ScreenActions = {
   },
   report: (chamber, amplitudeCv) =>
     void _send({ type: 'report_threshold', chamber, amplitude_cv: amplitudeCv }),
+  startSensing: params => void _send({ type: 'start_sensing_test', ...params }),
+  stopSensing: () => void _send({ type: 'stop_sensing_test' }),
+  reportRhythm: rhythm => void _send({ type: 'report_rhythm', ...rhythm }),
+  setActivity: level => void _send({ type: 'set_activity', level }),
   emergency: () => void _emergency(),
   setSpeed: speed => {
     paused.value = speed === 0
@@ -83,6 +88,7 @@ async function _emergency(): Promise<void> {
   const started = _testStart
   _testStart = null
   if (started && (await started)) await _send({ type: 'stop_threshold_test' })
+  if (view.value?.sensing) await _send({ type: 'stop_sensing_test' })
   await _send({ type: 'program', ...EMERGENCY })
 }
 
@@ -147,30 +153,6 @@ async function _finish(): Promise<void> {
   phase.value = 'result'
 }
 
-function startTestFromDom(): void {
-  // 閾値テストの画面を開いているときだけ始められる
-  if (_screen?.stage === 'test') actions.startTest(_screen.testParams())
-}
-
-/** キャンバスの外のボタンから、機器の画面を切り替える */
-function navigate(target: 'interrogate' | 'home' | 'params' | 'a' | 'v'): void {
-  if (!_screen) return
-  if (target === 'interrogate') _screen.interrogate()
-  else if (target === 'home') _screen.goHome()
-  else if (target === 'params') _screen.openParams()
-  else _screen.openTest(target)
-}
-
-function togglePauseFromDom(): void {
-  _screen?.togglePause()
-}
-
-function reportFromDom(): void {
-  if (_screen?.stage === 'test') {
-    actions.report(_screen.testParams().chamber, _screen.reportValue())
-  }
-}
-
 onMounted(async () => {
   try {
     const entries = await loadScenarioIndex('pacemaker')
@@ -224,7 +206,7 @@ onBeforeUnmount(_cleanup)
         </p>
         <div class="text-subtitle2 text-weight-bold">{{ t('目標') }}</div>
         <ul class="q-my-sm q-pl-lg">
-          <li>{{ t('調律を見分ける') }}</li>
+          <li>{{ t('調律と機器・リードの問題を見分ける') }}</li>
           <li>{{ t('閾値を測って保存する') }}</li>
           <li>{{ t('テスト中の心停止を短くする') }}</li>
           <li>{{ t('安全域をとった出力に設定する') }}</li>
@@ -250,47 +232,12 @@ onBeforeUnmount(_cleanup)
         data-testid="pm-canvas"
       />
       <p class="tw:sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
-      <div
-        class="tw:sr-only tw:focus-within:not-sr-only q-gutter-sm q-mt-sm"
-        role="group"
-        :aria-label="t('キャンバスの操作(キーボード・読み上げ用)')"
-      >
-        <button type="button" data-testid="pm-dom-interrogate" @click="navigate('interrogate')">
-          {{ t('インテロゲート') }}
-        </button>
-        <button
-          v-if="view?.has_a_lead"
-          type="button"
-          data-testid="pm-dom-open-a"
-          @click="navigate('a')"
-        >
-          {{ t('心房の閾値を測る') }}
-        </button>
-        <button type="button" data-testid="pm-dom-open-v" @click="navigate('v')">
-          {{ t('心室の閾値を測る') }}
-        </button>
-        <button type="button" data-testid="pm-dom-open-params" @click="navigate('params')">
-          {{ t('設定を変える') }}
-        </button>
-        <button type="button" data-testid="pm-dom-home" @click="navigate('home')">
-          {{ t('ホームへ戻る') }}
-        </button>
-        <button type="button" data-testid="pm-dom-test-start" @click="startTestFromDom">
-          {{ t('テスト開始') }}
-        </button>
-        <button type="button" data-testid="pm-dom-test-stop" @click="actions.stopTest()">
-          {{ t('テスト停止') }}
-        </button>
-        <button type="button" data-testid="pm-dom-report" @click="reportFromDom">
-          {{ t('閾値を保存') }}
-        </button>
-        <button type="button" data-testid="pm-dom-pause" @click="togglePauseFromDom">
-          {{ paused ? t('再開') : t('一時停止') }}
-        </button>
-        <button type="button" data-testid="pm-dom-finish" @click="actions.finish()">
-          {{ t('終了して結果を見る') }}
-        </button>
-      </div>
+      <PacemakerDomControls
+        :screen="() => _screen"
+        :actions="actions"
+        :view="view"
+        :paused="paused"
+      />
     </div>
 
     <PacemakerResult

@@ -25,7 +25,7 @@ fn scenario(heart: &str, mode: &str) -> String {
             "mode": "{mode}", "lower_rate_bpm": 60, "v_amplitude_cv": 350,
             "v_pulse_width_us": 400, "v_sensitivity_uv": 2000, "vrp_ms": 300, "v_blank_ms": 30,
             "a_amplitude_cv": 350, "a_pulse_width_us": 400, "a_sensitivity_uv": 500,
-            "av_delay_ms": 180, "pvarp_ms": 250, "upper_rate_bpm": 130
+            "av_delay_ms": 180, "pv_delay_ms": 180, "pvarp_ms": 250, "upper_rate_bpm": 130
           }},
           "rubric": {{
             "version": 1, "threshold_tolerance_cv": 0, "max_pause_ms": 3000,

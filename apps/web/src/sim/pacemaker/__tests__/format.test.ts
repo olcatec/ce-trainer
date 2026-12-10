@@ -14,6 +14,9 @@ describe('format', () => {
     expect(formatVolts(350)).toBe('3.50 V')
     expect(formatPulseWidth(400)).toBe('0.40 ms')
     expect(formatMillivolts(2000)).toBe('2.0 mV')
+    expect(formatMillivolts(150)).toBe('0.15 mV')
+    expect(formatMillivolts(750)).toBe('0.75 mV')
+    expect(formatMillivolts(500)).toBe('0.5 mV')
     expect(formatSeconds(2500)).toBe('2.5 秒')
   })
 

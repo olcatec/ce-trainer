@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-015',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心房リードの遠隔 R 波のオーバーセンシング(不適切なモードスイッチ)',
+      'problem': 'oversensing',
+      'explanation': '心房のリードが心室の興奮(遠隔 R 波 0.6 mV)を拾い、心房のレートが速く数えられてモードスイッチ(DDI)に入ったり戻ったりを繰り返しています(短いエピソードが多数記録されるのが手がかり)。実機では心室の興奮の後の心房のブランキング(PVAB)を延ばすのが第一の対処です(このシミュレータには PVAB がありません)。医師の指示で心房の感度を 0.75〜1.0 mV にすると、P 波(2.5 mV)は感知したまま遠隔 R 波を拾わなくなります。感度を鈍くしすぎると心房細動を検出できなくなるので注意します。',
+      'references':
+        [
+          {
+            'title': 'AVOID-FFS: far-field R-wave sensing and inappropriate mode switching(PLoS One, 2012)',
+            'url': 'https://doi.org/10.1371/journal.pone.0038277'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 290,
+          'remaining_months': 110,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 20
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 88, 'ap_vs': 0, 'ap_vp': 12 },
+      'episodes':
+        [
+          { 'days_ago': 0, 'kind': 'atrial_high_rate', 'rate_bpm': 186, 'duration_s': 4 },
+          { 'days_ago': 0, 'kind': 'atrial_high_rate', 'rate_bpm': 190, 'duration_s': 6 },
+          { 'days_ago': 1, 'kind': 'atrial_high_rate', 'rate_bpm': 184, 'duration_s': 3 }
+        ],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62, 62],
+              'sensing_uv': [2600, 2500, 2500, 2500],
+              'impedance_ohm': [500, 495, 490, 490]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 75, 62],
+              'sensing_uv': [9000, 9100, 9000, 9000],
+              'impedance_ohm': [610, 600, 600, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 650,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480,
+          'far_field_uv': 600
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 300,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 150,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

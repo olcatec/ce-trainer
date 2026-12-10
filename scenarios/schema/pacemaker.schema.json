@@ -12,16 +12,60 @@
       "type": "string",
       "pattern": "^pm-[0-9]{3}$"
     },
-    "version": { "type": "integer", "minimum": 1 },
-    "sim": { "const": "pacemaker" },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sim": {
+      "const": "pacemaker"
+    },
     "debrief": {
       "description": "終了した後の結果でだけ見せる解説",
       "type": "object",
       "additionalProperties": false,
       "required": ["diagnosis", "explanation"],
       "properties": {
-        "diagnosis": { "type": "string", "minLength": 1 },
-        "explanation": { "type": "string", "minLength": 1 }
+        "diagnosis": {
+          "type": "string",
+          "minLength": 1
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "problem": {
+          "description": "機器・リードの問題(所見の正解)。書かなければ none",
+          "enum": [
+            "none",
+            "capture_failure",
+            "undersensing",
+            "oversensing",
+            "lead_fracture",
+            "insulation_failure",
+            "battery_depletion",
+            "pmt",
+            "pacemaker_syndrome"
+          ]
+        },
+        "references": {
+          "description": "症例のもとにした文献・資料(公開されていて開けるもの)",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "url"],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https://"
+              }
+            }
+          }
+        }
       }
     },
     "history": {
@@ -33,10 +77,39 @@
         "battery": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["voltage_cv", "remaining_months"],
+          "required": [
+            "voltage_cv",
+            "remaining_months",
+            "magnet_rate_bpm",
+            "status",
+            "implanted_months_ago"
+          ],
           "properties": {
-            "voltage_cv": { "type": "integer", "minimum": 200, "maximum": 330 },
-            "remaining_months": { "type": "integer", "minimum": 0, "maximum": 240 }
+            "voltage_cv": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 330
+            },
+            "remaining_months": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 240
+            },
+            "magnet_rate_bpm": {
+              "description": "マグネットを当てたときの刺激のレート(電池が減ると下がる)",
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 120
+            },
+            "status": {
+              "description": "ok: 交換の目安の前・eri: 交換の目安(選択的交換時期)・eos: 寿命",
+              "enum": ["ok", "eri", "eos"]
+            },
+            "implanted_months_ago": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 240
+            }
           }
         },
         "counters": {
@@ -44,12 +117,24 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "as_vs": { "$ref": "#/definitions/percent" },
-            "as_vp": { "$ref": "#/definitions/percent" },
-            "ap_vs": { "$ref": "#/definitions/percent" },
-            "ap_vp": { "$ref": "#/definitions/percent" },
-            "vs": { "$ref": "#/definitions/percent" },
-            "vp": { "$ref": "#/definitions/percent" }
+            "as_vs": {
+              "$ref": "#/definitions/percent"
+            },
+            "as_vp": {
+              "$ref": "#/definitions/percent"
+            },
+            "ap_vs": {
+              "$ref": "#/definitions/percent"
+            },
+            "ap_vp": {
+              "$ref": "#/definitions/percent"
+            },
+            "vs": {
+              "$ref": "#/definitions/percent"
+            },
+            "vp": {
+              "$ref": "#/definitions/percent"
+            }
           }
         },
         "episodes": {
@@ -60,10 +145,24 @@
             "additionalProperties": false,
             "required": ["days_ago", "kind", "rate_bpm", "duration_s"],
             "properties": {
-              "days_ago": { "type": "integer", "minimum": 0, "maximum": 400 },
-              "kind": { "enum": ["atrial_high_rate", "ventricular_high_rate"] },
-              "rate_bpm": { "type": "integer", "minimum": 100, "maximum": 400 },
-              "duration_s": { "type": "integer", "minimum": 1, "maximum": 86400 }
+              "days_ago": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "kind": {
+                "enum": ["atrial_high_rate", "ventricular_high_rate"]
+              },
+              "rate_bpm": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 400
+              },
+              "duration_s": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              }
             }
           }
         },
@@ -72,8 +171,12 @@
           "additionalProperties": false,
           "required": ["v"],
           "properties": {
-            "a": { "$ref": "#/definitions/trend" },
-            "v": { "$ref": "#/definitions/trend" }
+            "a": {
+              "$ref": "#/definitions/trend"
+            },
+            "v": {
+              "$ref": "#/definitions/trend"
+            }
           }
         }
       }
@@ -90,20 +193,105 @@
         "pseudofusion_window_ms"
       ],
       "properties": {
-        "sinus_cycle_ms": { "type": "integer", "minimum": 200, "maximum": 3000 },
-        "a_erp_ms": { "type": "integer", "minimum": 50, "maximum": 500 },
-        "av_block": { "enum": ["none", "complete"] },
-        "av_conduction_ms": { "type": "integer", "minimum": 50, "maximum": 500 },
-        "v_erp_ms": { "type": "integer", "minimum": 100, "maximum": 500 },
+        "sinus_cycle_ms": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 3000
+        },
+        "a_erp_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 500
+        },
+        "av_block": {
+          "enum": ["none", "wenckebach", "mobitz2", "complete"]
+        },
+        "av_conduction_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 500
+        },
+        "v_erp_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 500
+        },
         "escape_cycle_ms": {
           "description": "補充調律の周期。書かなければ補充調律なし(ペースメーカー依存)",
           "type": "integer",
           "minimum": 600,
           "maximum": 6000
         },
-        "overdrive_suppression_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
-        "fusion_window_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "pseudofusion_window_ms": { "type": "integer", "minimum": 0, "maximum": 100 }
+        "overdrive_suppression_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "fusion_window_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "pseudofusion_window_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "atrial_rhythm": {
+          "description": "心房の調律。af は心房細動",
+          "enum": ["sinus", "af"]
+        },
+        "af_cycle_ms": {
+          "description": "心房細動の f 波の間隔の範囲 [短い方, 長い方]",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 80,
+            "maximum": 600
+          }
+        },
+        "av_node_erp_ms": {
+          "description": "房室結節の不応期(心房細動のときの心室のレートを決める)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "block_every": {
+          "description": "2 度房室ブロック: この数の心房の興奮ごとに 1 つが伝わらない(2 なら 2:1)",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 10
+        },
+        "wenckebach_increment_ms": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200
+        },
+        "va_conduction_ms": {
+          "description": "室房(逆行性)伝導の時間",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 600
+        },
+        "sinus_pause_every": {
+          "description": "洞停止: この数の洞結節の拍ごとに止まる",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 50
+        },
+        "sinus_pause_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "sinus_cycle_active_ms": {
+          "description": "速歩のときの洞結節の周期。書かなければ活動に反応しない(変時性不全)",
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 3000
+        }
       }
     },
     "leads": {
@@ -111,8 +299,12 @@
       "additionalProperties": false,
       "required": ["v"],
       "properties": {
-        "a": { "$ref": "#/definitions/lead" },
-        "v": { "$ref": "#/definitions/lead" }
+        "a": {
+          "$ref": "#/definitions/lead"
+        },
+        "v": {
+          "$ref": "#/definitions/lead"
+        }
       }
     },
     "device": {
@@ -130,27 +322,145 @@
       "properties": {
         "mode": {
           "description": "最初のモード。AAI と DDD は心房リード(leads.a)が要る",
-          "enum": ["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+          "enum": ["AAI", "VVI", "DDD", "AOO", "VOO", "DOO", "DDI"]
         },
-        "lower_rate_bpm": { "type": "integer", "minimum": 30, "maximum": 150 },
-        "v_amplitude_cv": { "type": "integer", "minimum": 0, "maximum": 750 },
-        "v_pulse_width_us": { "type": "integer", "minimum": 50, "maximum": 1500 },
-        "v_sensitivity_uv": { "type": "integer", "minimum": 250, "maximum": 20000 },
-        "vrp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
-        "v_blank_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "a_amplitude_cv": { "type": "integer", "minimum": 25, "maximum": 750 },
-        "a_pulse_width_us": { "type": "integer", "minimum": 50, "maximum": 1500 },
-        "a_sensitivity_uv": { "type": "integer", "minimum": 100, "maximum": 10000 },
+        "lower_rate_bpm": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 150
+        },
+        "v_amplitude_cv": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 750
+        },
+        "v_pulse_width_us": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 1500
+        },
+        "v_sensitivity_uv": {
+          "type": "integer",
+          "minimum": 250,
+          "maximum": 20000
+        },
+        "vrp_ms": {
+          "type": "integer",
+          "minimum": 150,
+          "maximum": 500
+        },
+        "v_blank_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "a_amplitude_cv": {
+          "type": "integer",
+          "minimum": 25,
+          "maximum": 750
+        },
+        "a_pulse_width_us": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 1500
+        },
+        "a_sensitivity_uv": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        },
         "av_delay_ms": {
           "description": "房室遅延(DDD)",
           "type": "integer",
           "minimum": 30,
           "maximum": 350
         },
-        "pvarp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
-        "arp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
-        "a_blank_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "upper_rate_bpm": { "type": "integer", "minimum": 80, "maximum": 180 }
+        "pvarp_ms": {
+          "type": "integer",
+          "minimum": 150,
+          "maximum": 500
+        },
+        "arp_ms": {
+          "type": "integer",
+          "minimum": 150,
+          "maximum": 500
+        },
+        "a_blank_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "upper_rate_bpm": {
+          "type": "integer",
+          "minimum": 80,
+          "maximum": 180
+        },
+        "pv_delay_ms": {
+          "description": "PV ディレイ(心房を感知してから心室を刺激するまで)",
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 350
+        },
+        "rate_response": {
+          "type": "boolean"
+        },
+        "max_sensor_rate_bpm": {
+          "type": "integer",
+          "minimum": 80,
+          "maximum": 180
+        },
+        "activity_threshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "response_factor": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "reaction_time_s": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 60
+        },
+        "recovery_time_min": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "mode_switch": {
+          "type": "boolean"
+        },
+        "ams_detect_rate_bpm": {
+          "type": "integer",
+          "minimum": 120,
+          "maximum": 250
+        },
+        "ams_base_rate_bpm": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 120
+        },
+        "vp_min": {
+          "description": "心室ペーシング抑制(off・av_search: AV 延長サーチ型・atrial_priority: 心房優先型)",
+          "enum": ["off", "av_search", "atrial_priority"]
+        },
+        "av_search_extended_ms": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 450
+        },
+        "av_search_interval_beats": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 256
+        },
+        "ap_check_interval_s": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 600
+        }
       }
     },
     "rubric": {
@@ -158,20 +468,45 @@
       "additionalProperties": false,
       "required": ["version", "threshold_tolerance_cv", "max_pause_ms", "safety_margin_percent"],
       "properties": {
-        "version": { "type": "integer", "minimum": 1 },
-        "threshold_tolerance_cv": { "type": "integer", "minimum": 0 },
-        "max_pause_ms": { "type": "integer", "minimum": 0 },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "threshold_tolerance_cv": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_pause_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sensing_margin_percent": {
+          "description": "波高 ÷ 感度(%)の下限。書かなければ 200",
+          "type": "integer",
+          "minimum": 100
+        },
         "safety_margin_percent": {
           "type": "array",
           "minItems": 2,
           "maxItems": 2,
-          "items": { "type": "integer", "minimum": 100 }
+          "items": {
+            "type": "integer",
+            "minimum": 100
+          }
+        },
+        "score_threshold": {
+          "description": "閾値の正否を採点するか(断線などで閾値を正しく測れない症例では false)",
+          "type": "boolean"
         }
       }
     }
   },
   "definitions": {
-    "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "percent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
     "trend": {
       "description": "自動測定の推移(古い順)。threshold_cv が空なら、閾値の自動測定は無い",
       "type": "object",
@@ -181,18 +516,30 @@
         "threshold_cv": {
           "type": "array",
           "maxItems": 12,
-          "items": { "type": "integer", "minimum": 0, "maximum": 750 }
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 750
+          }
         },
         "sensing_uv": {
           "type": "array",
           "maxItems": 12,
-          "items": { "type": "integer", "minimum": 0, "maximum": 30000 }
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30000
+          }
         },
         "impedance_ohm": {
           "type": "array",
           "minItems": 1,
           "maxItems": 12,
-          "items": { "type": "integer", "minimum": 100, "maximum": 3000 }
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3000
+          }
         }
       }
     },
@@ -201,12 +548,54 @@
       "additionalProperties": false,
       "required": ["rheobase_cv", "chronaxie_us", "capture_band_cv", "impedance_ohm"],
       "properties": {
-        "rheobase_cv": { "type": "integer", "minimum": 1, "maximum": 500 },
-        "chronaxie_us": { "type": "integer", "minimum": 50, "maximum": 2000 },
-        "capture_band_cv": { "type": "integer", "minimum": 0, "maximum": 50 },
-        "r_wave_uv": { "type": "integer", "minimum": 0, "maximum": 30000 },
-        "p_wave_uv": { "type": "integer", "minimum": 0, "maximum": 10000 },
-        "impedance_ohm": { "type": "integer", "minimum": 100, "maximum": 3000 }
+        "rheobase_cv": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "chronaxie_us": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 2000
+        },
+        "capture_band_cv": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "r_wave_uv": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
+        "p_wave_uv": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "impedance_ohm": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 3000
+        },
+        "t_wave_uv": {
+          "description": "心室リードが拾う T 波の大きさ(オーバーセンシングの症例)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000
+        },
+        "far_field_uv": {
+          "description": "心房リードが拾う遠隔 R 波の大きさ",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "intermittent_failure_percent": {
+          "description": "出力にかかわらず刺激が届かない確率(%)。リードの断線の症例",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        }
       }
     }
   }

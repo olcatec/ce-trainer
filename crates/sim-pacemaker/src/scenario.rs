@@ -9,6 +9,19 @@ use crate::error::SimError;
 pub struct Debrief {
     pub diagnosis: String,
     pub explanation: String,
+    /// 機器・リードの問題(所見の正解)。書かなければ「異常なし」
+    #[serde(default)]
+    pub problem: crate::findings::Problem,
+    /// 症例のもとにした文献・資料(コアは使わない)
+    #[serde(default)]
+    pub references: Vec<Reference>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reference {
+    pub title: String,
+    pub url: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -52,12 +65,59 @@ pub struct HeartConfig {
     pub fusion_window_ms: u32,
     /// 自己の興奮の後この時間の中の刺激は偽フュージョン
     pub pseudofusion_window_ms: u32,
+    /// 心房の調律(洞調律・心房細動)
+    #[serde(default)]
+    pub atrial_rhythm: AtrialRhythm,
+    /// 心房細動の f 波の間隔の範囲
+    #[serde(default = "default_af_cycle")]
+    pub af_cycle_ms: [u32; 2],
+    /// 房室結節の不応期(心房細動のときの心室のレートを決める)。0 なら制限しない
+    #[serde(default)]
+    pub av_node_erp_ms: u32,
+    /// 2 度房室ブロック: この数の心房の興奮ごとに 1 つが伝わらない(2 なら 2:1)
+    #[serde(default)]
+    pub block_every: Option<u32>,
+    /// Wenckebach: 伝わるたびに延びる房室伝導時間
+    #[serde(default = "default_wenckebach_increment")]
+    pub wenckebach_increment_ms: u32,
+    /// 室房(逆行性)伝導の時間。無ければ逆行性伝導なし
+    #[serde(default)]
+    pub va_conduction_ms: Option<u32>,
+    /// 洞停止: この数の洞結節の拍ごとに、`sinus_pause_ms` だけ止まる
+    #[serde(default)]
+    pub sinus_pause_every: Option<u32>,
+    #[serde(default)]
+    pub sinus_pause_ms: u32,
+    /// 速歩のときの洞結節の周期。無ければ活動に反応しない(変時性不全)
+    #[serde(default)]
+    pub sinus_cycle_active_ms: Option<u32>,
+}
+
+fn default_af_cycle() -> [u32; 2] {
+    [150, 250]
+}
+
+fn default_wenckebach_increment() -> u32 {
+    60
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtrialRhythm {
+    #[default]
+    Sinus,
+    /// 心房細動
+    Af,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AvBlock {
     None,
+    /// 2 度(Wenckebach): 伝導時間が延びていき、`block_every` ごとに 1 つ伝わらない
+    Wenckebach,
+    /// 2 度(Mobitz II・2:1): 伝導時間は一定で、`block_every` ごとに 1 つ伝わらない
+    Mobitz2,
     Complete,
 }
 
@@ -84,6 +144,15 @@ pub struct Lead {
     /// P 波の波高(µV)。心房リードに要る
     #[serde(default)]
     pub p_wave_uv: Option<u32>,
+    /// 心室リードが拾う T 波の大きさ(µV)。感度より大きいとオーバーセンシングになる
+    #[serde(default)]
+    pub t_wave_uv: Option<u32>,
+    /// 心房リードが拾う心室の興奮(遠隔 R 波)の大きさ(µV)
+    #[serde(default)]
+    pub far_field_uv: Option<u32>,
+    /// 出力にかかわらず、刺激が届かない確率(%)。リードの断線を表す
+    #[serde(default)]
+    pub intermittent_failure_percent: u32,
     pub impedance_ohm: u32,
 }
 
@@ -129,6 +198,43 @@ pub struct DeviceConfig {
     /// 心房に追従して心室を刺激する上限のレート(DDD)
     #[serde(default = "nominal::upper_rate_bpm")]
     pub upper_rate_bpm: u32,
+    /// PV ディレイ(心房を感知してから心室を刺激するまで。DDD)
+    #[serde(default = "nominal::pv_delay_ms")]
+    pub pv_delay_ms: u32,
+    #[serde(default)]
+    pub rate_response: bool,
+    #[serde(default = "nominal::max_sensor_rate_bpm")]
+    pub max_sensor_rate_bpm: u32,
+    /// 活動の閾値(1: 低い〜5: 高い)
+    #[serde(default = "nominal::activity_threshold")]
+    pub activity_threshold: u32,
+    /// 反応の強さ(1〜16)
+    #[serde(default = "nominal::response_factor")]
+    pub response_factor: u32,
+    #[serde(default = "nominal::reaction_time_s")]
+    pub reaction_time_s: u32,
+    #[serde(default = "nominal::recovery_time_min")]
+    pub recovery_time_min: u32,
+    /// オートモードスイッチ
+    #[serde(default = "nominal::mode_switch")]
+    pub mode_switch: bool,
+    #[serde(default = "nominal::ams_detect_rate_bpm")]
+    pub ams_detect_rate_bpm: u32,
+    /// モードスイッチ中の下限レート
+    #[serde(default = "nominal::ams_base_rate_bpm")]
+    pub ams_base_rate_bpm: u32,
+    /// 心室ペーシング抑制
+    #[serde(default)]
+    pub vp_min: crate::vpmin::VpMin,
+    /// AV 延長サーチ型: 延ばした AV ディレイ
+    #[serde(default = "nominal::av_search_extended_ms")]
+    pub av_search_extended_ms: u32,
+    /// AV 延長サーチ型: この数の心室の拍ごとに延ばして探す
+    #[serde(default = "nominal::av_search_interval_beats")]
+    pub av_search_interval_beats: u32,
+    /// 心房優先型: DDD に切り替えてから、心房優先に戻して確かめるまでの時間(秒)
+    #[serde(default = "nominal::ap_check_interval_s")]
+    pub ap_check_interval_s: u32,
 }
 
 /// シナリオに書かなかったときの値
@@ -157,6 +263,48 @@ mod nominal {
     pub fn upper_rate_bpm() -> u32 {
         130
     }
+    pub fn sensing_margin_percent() -> u32 {
+        200
+    }
+    pub fn score_threshold() -> bool {
+        true
+    }
+    pub fn pv_delay_ms() -> u32 {
+        150
+    }
+    pub fn max_sensor_rate_bpm() -> u32 {
+        120
+    }
+    pub fn activity_threshold() -> u32 {
+        3
+    }
+    pub fn response_factor() -> u32 {
+        8
+    }
+    pub fn reaction_time_s() -> u32 {
+        30
+    }
+    pub fn recovery_time_min() -> u32 {
+        5
+    }
+    pub fn mode_switch() -> bool {
+        true
+    }
+    pub fn ams_detect_rate_bpm() -> u32 {
+        170
+    }
+    pub fn ams_base_rate_bpm() -> u32 {
+        70
+    }
+    pub fn av_search_extended_ms() -> u32 {
+        300
+    }
+    pub fn av_search_interval_beats() -> u32 {
+        32
+    }
+    pub fn ap_check_interval_s() -> u32 {
+        60
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -176,27 +324,52 @@ pub enum Mode {
     /// 非同期の心房と心室の刺激
     #[serde(rename = "DOO")]
     Doo,
+    /// 心房と心室を刺激・感知するが、心房に追従しない(モードスイッチの切り替え先)
+    #[serde(rename = "DDI")]
+    Ddi,
+    /// 心房を刺激・感知し、心室は感知だけ。心室ペーシング抑制(心房優先型)の中だけで使う(選べない)
+    #[serde(rename = "ADI")]
+    Adi,
 }
 
 impl Mode {
     /// 心房を刺激するか
     pub fn uses_a(self) -> bool {
-        matches!(self, Mode::Aai | Mode::Aoo | Mode::Ddd | Mode::Doo)
+        matches!(
+            self,
+            Mode::Aai | Mode::Aoo | Mode::Ddd | Mode::Doo | Mode::Ddi | Mode::Adi
+        )
+    }
+
+    /// 心室を刺激か感知するか
+    pub fn uses_v(self) -> bool {
+        self.paces_v() || self == Mode::Adi
     }
 
     /// 心室を刺激するか
-    pub fn uses_v(self) -> bool {
-        matches!(self, Mode::Vvi | Mode::Voo | Mode::Ddd | Mode::Doo)
+    pub fn paces_v(self) -> bool {
+        matches!(
+            self,
+            Mode::Vvi | Mode::Voo | Mode::Ddd | Mode::Doo | Mode::Ddi
+        )
+    }
+
+    /// 機能の中だけで使い、利用者が選べないモード
+    pub fn internal(self) -> bool {
+        self == Mode::Adi
     }
 
     /// 自己の興奮を感知するか(非同期のモードは感知しない)
     pub fn senses(self) -> bool {
-        matches!(self, Mode::Aai | Mode::Vvi | Mode::Ddd)
+        matches!(
+            self,
+            Mode::Aai | Mode::Vvi | Mode::Ddd | Mode::Ddi | Mode::Adi
+        )
     }
 
     /// 心房の後に房室遅延をおいて心室を刺激するか
     pub fn is_dual(self) -> bool {
-        matches!(self, Mode::Ddd | Mode::Doo)
+        matches!(self, Mode::Ddd | Mode::Doo | Mode::Ddi)
     }
 
     pub fn code(self) -> u64 {
@@ -207,6 +380,8 @@ impl Mode {
             Mode::Aoo => 4,
             Mode::Voo => 5,
             Mode::Doo => 6,
+            Mode::Ddi => 7,
+            Mode::Adi => 8,
         }
     }
 }
@@ -218,6 +393,12 @@ pub struct Rubric {
     pub threshold_tolerance_cv: u32,
     pub max_pause_ms: u32,
     pub safety_margin_percent: [u32; 2],
+    /// 波高 ÷ 感度(%)の下限。これより小さいとアンダーセンシングの恐れ
+    #[serde(default = "nominal::sensing_margin_percent")]
+    pub sensing_margin_percent: u32,
+    /// 閾値の正否を採点するか(断線などで閾値を正しく測れない症例では false。コアは使わない)
+    #[serde(default = "nominal::score_threshold")]
+    pub score_threshold: bool,
 }
 
 impl Scenario {
@@ -233,8 +414,16 @@ impl Scenario {
         if self.sim != "pacemaker" {
             return fail("sim が pacemaker ではありません");
         }
-        if self.heart.av_block == AvBlock::None && self.heart.av_conduction_ms.is_none() {
-            return fail("av_block が none のときは av_conduction_ms が要ります");
+        if self.heart.av_block != AvBlock::Complete && self.heart.av_conduction_ms.is_none() {
+            return fail("房室伝導があるときは av_conduction_ms が要ります");
+        }
+        let second_degree = matches!(self.heart.av_block, AvBlock::Wenckebach | AvBlock::Mobitz2);
+        if second_degree && self.heart.block_every.is_none_or(|n| n < 2) {
+            return fail("2 度房室ブロックには 2 以上の block_every が要ります");
+        }
+        let [low, high] = self.heart.af_cycle_ms;
+        if low == 0 || low > high {
+            return fail("af_cycle_ms は [短い方, 長い方] にしてください");
         }
         if self.leads.v.r_wave_uv.is_none() {
             return fail("心室リードには r_wave_uv が要ります");
@@ -279,6 +468,9 @@ mod tests {
             capture_band_cv: 0,
             r_wave_uv: Some(8000),
             p_wave_uv: None,
+            t_wave_uv: None,
+            far_field_uv: None,
+            intermittent_failure_percent: 0,
             impedance_ohm: 520,
         }
     }

@@ -3,32 +3,13 @@
  * いまは手書き。コアの型から生成するようになったら置き換える。
  * 単位は名前の末尾: _ms(1 ms)・_cv(0.01 V)・_us(1 µs)・_uv(1 µV)・_ohm(1 Ω)
  */
+import type { Rhythm } from './metrics'
+import type { Mode, VpMin } from './modes'
+
+export * from './metrics'
+export * from './modes'
+
 export type Chamber = 'a' | 'v'
-
-/** AOO・VOO・DOO は非同期(自己の興奮を感知しない) */
-export type Mode = 'AAI' | 'VVI' | 'DDD' | 'AOO' | 'VOO' | 'DOO'
-
-/** 心房リードのある機種で選べるモード */
-export const MODES: readonly Mode[] = ['AAI', 'VVI', 'DDD', 'AOO', 'VOO', 'DOO']
-
-/** 心房リードの無い機種で選べるモード */
-export const SINGLE_CHAMBER_MODES: readonly Mode[] = ['VVI', 'VOO']
-
-/** その部屋の閾値テストに使えるモード(測る部屋を刺激するもの) */
-export const TEST_MODES: Record<Chamber, readonly Mode[]> = {
-  a: ['AAI', 'AOO', 'DDD', 'DOO'],
-  v: ['VVI', 'VOO', 'DDD', 'DOO']
-}
-
-/** 心房の後に房室遅延をおいて心室を刺激するモードか */
-export function isDual(mode: Mode): boolean {
-  return mode === 'DDD' || mode === 'DOO'
-}
-
-/** そのモードが、その部屋を刺激するか */
-export function pacesChamber(mode: Mode, chamber: Chamber): boolean {
-  return TEST_MODES[chamber].includes(mode)
-}
 
 export type VOrigin = 'conducted' | 'escape' | 'paced' | 'fusion'
 
@@ -37,12 +18,11 @@ export type PaceOutcome =
 
 /** 閾値テストの指定。テストの間だけ、モード・レート・房室遅延と、測る部屋の出力を置き換える */
 export interface TestParams {
-  /** 閾値を測る部屋 */
   chamber: Chamber
   /** テストの間のモード */
   mode: Mode
   rate_bpm: number
-  /** テストの間の房室遅延(DDD のときだけ使う) */
+  /** テストの間の房室遅延(DDD・DOO のときだけ使う) */
   av_delay_ms: number
   start_amplitude_cv: number
   pulse_width_us: number
@@ -50,24 +30,27 @@ export interface TestParams {
   beats_per_step: number
 }
 
-/** 恒久の設定のうち、画面から変えられる項目。書いた項目だけが変わる */
-export interface SettingsChange {
-  mode?: Mode
-  lower_rate_bpm?: number
-  av_delay_ms?: number
-  a_amplitude_cv?: number
-  a_pulse_width_us?: number
-  a_sensitivity_uv?: number
-  v_amplitude_cv?: number
-  v_pulse_width_us?: number
-  v_sensitivity_uv?: number
+/** 波高(感度)テストの指定。テストの間だけ、モード・レート・房室遅延を置き換えて自己の拍を出す */
+export interface SensingParams {
+  chamber: Chamber
+  mode: Mode
+  rate_bpm: number
+  av_delay_ms: number
 }
+
+/** 恒久の設定のうち、画面から変えられる項目。書いた項目だけが変わる */
+export type SettingsChange = Partial<Omit<Settings, 'v_blank_ms' | 'a_blank_ms'>>
 
 export type Command =
   | ({ type: 'start_threshold_test' } & TestParams)
   | { type: 'stop_threshold_test' }
   | { type: 'report_threshold'; chamber: Chamber; amplitude_cv: number }
   | ({ type: 'program' } & SettingsChange)
+  | ({ type: 'start_sensing_test' } & SensingParams)
+  | { type: 'stop_sensing_test' }
+  | ({ type: 'report_rhythm' } & Rhythm)
+  /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
+  | { type: 'set_activity'; level: number }
 
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
@@ -94,6 +77,12 @@ export type SimEvent =
   | { type: 'test_stopped'; tick: number }
   | { type: 'threshold_reported'; tick: number; chamber: Chamber; amplitude_cv: number }
   | { type: 'settings_changed'; tick: number }
+  | { type: 'sensing_test_started'; tick: number; chamber: Chamber; mode: Mode; rate_bpm: number }
+  | { type: 'sensing_measured'; tick: number; chamber: Chamber; amplitude_uv: number }
+  | { type: 'sensing_test_stopped'; tick: number; chamber: Chamber; measured_uv?: number }
+  | { type: 'rhythm_reported'; tick: number }
+  | { type: 'mode_switch'; tick: number; active: boolean }
+  | { type: 'vp_min_state'; tick: number; av_extended: boolean; atrial_priority: boolean }
 
 export interface Settings {
   mode: Mode
@@ -111,6 +100,29 @@ export interface Settings {
   arp_ms: number
   a_blank_ms: number
   upper_rate_bpm: number
+  /** PV ディレイ(心房を感知してから心室を刺激するまで) */
+  pv_delay_ms: number
+  rate_response: boolean
+  max_sensor_rate_bpm: number
+  /** 活動の閾値(1: 低い〜5: 高い) */
+  activity_threshold: number
+  /** 反応の強さ(1〜16) */
+  response_factor: number
+  reaction_time_s: number
+  recovery_time_min: number
+  /** オートモードスイッチ */
+  mode_switch: boolean
+  ams_detect_rate_bpm: number
+  /** モードスイッチ中の下限レート */
+  ams_base_rate_bpm: number
+  /** 心室ペーシング抑制 */
+  vp_min: VpMin
+  /** AV 延長サーチ型: 延ばした AV ディレイ */
+  av_search_extended_ms: number
+  /** AV 延長サーチ型: この数の心室の拍ごとに延ばして探す */
+  av_search_interval_beats: number
+  /** 心房優先型: DDD に切り替えてから、心房優先に戻して確かめるまでの時間(秒) */
+  ap_check_interval_s: number
 }
 
 /** いま有効な設定(テスト中は一時の設定) */
@@ -118,6 +130,15 @@ export interface Output {
   mode: Mode
   rate_bpm: number
   av_delay_ms: number
+  pv_delay_ms: number
+  /** レート応答が働いているか(テスト中は働かない) */
+  rate_response: boolean
+  /** モードスイッチで DDI に切り替わっているか */
+  mode_switched: boolean
+  /** 心室ペーシング抑制(AV 延長サーチ型)で AV ディレイを延ばしているか */
+  av_extended: boolean
+  /** 心室ペーシング抑制(心房優先型)で心房優先(ADI)になっているか */
+  atrial_priority: boolean
   a_amplitude_cv: number
   a_pulse_width_us: number
   v_amplitude_cv: number
@@ -131,52 +152,30 @@ export interface ThresholdTest {
   started_tick: number
 }
 
+export interface SensingTest {
+  params: SensingParams
+  started_tick: number
+  /** ここまでに測った自己の拍の数 */
+  beats: number
+}
+
 /** 画面に出す状態(正解は含まない) */
 export interface View {
   tick: number
   permanent: Settings
   output: Output
   test: ThresholdTest | null
+  sensing: SensingTest | null
   has_a_lead: boolean
   a_impedance_ohm: number | null
   v_impedance_ohm: number
   reported_a_threshold_cv: number | null
   reported_v_threshold_cv: number | null
-}
-
-/** 1 つの部屋(リード)の指標 */
-export interface ChamberMetrics {
-  tests_run: number
-  reported_threshold_cv: number | null
-  true_threshold_cv: number | null
-  test_pulse_width_us: number | null
-  loss_of_capture_paces: number
-  final_amplitude_cv: number
-  final_pulse_width_us: number
-  final_true_threshold_cv: number
-}
-
-/** 採点の材料になる生の指標 */
-export interface Metrics {
-  /** 心房リードが無ければ null */
-  a: ChamberMetrics | null
-  v: ChamberMetrics
-  test_duration_ms: number
-  longest_vv_interval_ms: number
-  final_mode: Mode
-}
-
-export interface ReplayCore {
-  seed: string
-  commands: { tick: number; cmd: Command }[]
-  end_tick: number
-  checkpoints: { tick: number; state_hash: string }[]
-}
-
-export interface ReplayOutcome {
-  metrics: Metrics
-  state_hash: string
-  checkpoints_match: boolean
+  measured_a_uv: number | null
+  measured_v_uv: number | null
+  reported_rhythm: Rhythm | null
+  /** 患者の活動(0: 安静・1: 歩行・2: 速歩) */
+  activity: number
 }
 
 /** 1 回のステップの結果 */

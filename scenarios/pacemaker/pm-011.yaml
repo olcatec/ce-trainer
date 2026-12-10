@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-011',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心室リードの絶縁不良',
+      'problem': 'insulation_failure',
+      'explanation': 'リード抵抗が 180 Ω まで下がり(前回から 300 Ω 以上の低下)、閾値も約 2.6 V へ上がっています。いまの出力 3.5 V では安全域が足りず、心室ペーシングが 96 %・補充調律は 33 /分なので急いで医師へ報告します(リードの交換の検討)。医師の指示で出力を上げたり、単極・双極を切り替えると改善することがあります。電流が漏れるので電池の残りの見込み(14 か月)は楽観的です。',
+      'references':
+        [
+          {
+            'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 262,
+          'remaining_months': 14,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 110
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 96, 'ap_vs': 0, 'ap_vp': 4 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62, 75],
+              'sensing_uv': [2800, 2700, 2900, 2800],
+              'impedance_ohm': [500, 495, 490, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [75, 100, 150, 200, 263],
+              'sensing_uv': [7500, 6500, 5500, 5000, 4500],
+              'impedance_ohm': [600, 520, 380, 250, 180]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 800,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 150,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 4500,
+          'impedance_ohm': 180
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

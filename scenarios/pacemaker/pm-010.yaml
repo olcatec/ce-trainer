@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-010',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心室リードの断線(導線の損傷)',
+      'problem': 'lead_fracture',
+      'explanation': 'リード抵抗が 2800 Ω と高く、推移も急に上がっています。出力にかかわらず捕捉したりしなかったりします(閾値は正しく測れません)。断線は設定では直せず、補充調律が遅いので急いで医師へ報告します(リードの交換・追加の検討)。双極のリードの片方の導線の断線なら、医師の指示で単極にすると一時的に保てることがあります。実機では断線でノイズを感知することも多くあります。',
+      'references':
+        [
+          {
+            'title': 'Escape-Noncapture Bigeminy(HeartRhythm Case Reports, 2022)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9237271'
+          },
+          {
+            'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 268,
+          'remaining_months': 30,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 96
+        },
+      'counters': { 'vs': 9, 'vp': 91 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [75, 75, 75, 88, 100],
+              'sensing_uv': [7000, 6900, 6800, 6600, 6500],
+              'impedance_ohm': [620, 650, 700, 1400, 2800]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 850,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1500
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 6500,
+          'impedance_ohm': 2800,
+          'intermittent_failure_percent': 35
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300],
+      'score_threshold': false
+    }
+}

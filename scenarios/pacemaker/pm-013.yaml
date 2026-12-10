@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-013',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心室のアンダーセンシング',
+      'problem': 'undersensing',
+      'explanation': '自己の QRS(R 波 1.5 mV)を感度 2.0 mV で感知できず、QRS の後に心室の刺激が入ります(T 波の上に刺激が乗る危険)。医師の指示で感度を 0.75 mV 以下へ上げ(数値を下げ)、波高テストで確かめます。R 波が 6.0 mV から下がり続けているので、リード・心筋の評価のため医師へ報告します。',
+      'references':
+        [
+          {
+            'title': 'Pacemaker lead malposition in the left atrial roof(Journal of Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)',
+            'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 276,
+          'remaining_months': 58,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 60
+        },
+      'counters': { 'vs': 20, 'vp': 80 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [62, 62, 75, 75],
+              'sensing_uv': [6000, 4000, 2500, 1500],
+              'impedance_ohm': [580, 575, 570, 565]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 860,
+      'av_block': 'none',
+      'av_conduction_ms': 180
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 1500,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

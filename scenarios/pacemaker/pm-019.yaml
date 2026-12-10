@@ -1,0 +1,98 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-019',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心房頻拍とモードスイッチ(正常な動作)',
+      'explanation': '心房が約 180 /分で興奮していますが、モードスイッチで DDI に切り替わり、心室を上限レートで刺激し続けることを防いでいます。機器は正しく動いています。心房頻拍が 24 時間以上続いているので、抗凝固療法の検討のため医師へ報告します。'
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 84,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 36
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 62, 'ap_vs': 0, 'ap_vp': 38 },
+      'episodes':
+        [
+          { 'days_ago': 0, 'kind': 'atrial_high_rate', 'rate_bpm': 182, 'duration_s': 86400 },
+          { 'days_ago': 5, 'kind': 'atrial_high_rate', 'rate_bpm': 176, 'duration_s': 7200 }
+        ],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [75, 75, 75],
+              'sensing_uv': [2000, 1900, 1800],
+              'impedance_ohm': [480, 480, 478]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9000, 9000],
+              'impedance_ohm': [600, 600, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 330,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 1800,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

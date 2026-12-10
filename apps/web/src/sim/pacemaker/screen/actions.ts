@@ -1,14 +1,21 @@
 import type { MessageKey } from '@/i18n'
-import type { Chamber, SettingsChange, TestParams } from '../types'
+import type { Chamber, Rhythm, SensingParams, SettingsChange, TestParams } from '../types'
 
 /** キャンバスの中の操作が呼ぶもの */
 export interface ScreenActions {
   program(change: SettingsChange): void
   startTest(params: TestParams): void
   stopTest(): void
+  /** 閾値を保存する */
   report(chamber: Chamber, amplitudeCv: number): void
+  startSensing(params: SensingParams): void
+  stopSensing(): void
+  /** 見分けた所見(自己調律と機器・リードの問題)を記録する */
+  reportRhythm(rhythm: Rhythm): void
   /** テストを止めて、緊急 VVI の設定にする */
   emergency(): void
+  /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
+  setActivity(level: number): void
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
   finish(): void

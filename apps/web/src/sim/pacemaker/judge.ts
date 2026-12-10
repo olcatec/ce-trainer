@@ -1,22 +1,47 @@
 /** 生の指標を、シナリオの採点基準に当てて判定する(点数はまだ付けない) */
-import type { ChamberMetrics, Metrics } from './types'
+import type { ChamberMetrics, Metrics, Rhythm } from './metrics'
 
 export interface Rubric {
   version: number
-  /** 答えた閾値と正解の差で、正しいとみなす幅 */
+  /** 保存した閾値と正解の差で、正しいとみなす幅 */
   threshold_tolerance_cv: number
   /** 許す心停止の長さ */
   max_pause_ms: number
   /** 出力 ÷ 閾値(%)の下限と上限 */
   safety_margin_percent: [number, number]
+  /** 波高 ÷ 感度(%)の下限。書いていなければ 200 */
+  sensing_margin_percent?: number
+  /** 閾値の正否を採点するか。書いていなければ採点する */
+  score_threshold?: boolean
+}
+
+/** 波高テストをした部屋の、感度の判定 */
+export interface SensingJudgment {
+  /** 測った波高(µV)。自己の拍が出なければ null */
+  measuredUv: number | null
+  /** リードの波高 ÷ 最終の感度(%) */
+  marginPercent: number
+  ok: boolean
 }
 
 /** 1 つの部屋(リード)の判定 */
 export interface ChamberJudgment {
-  threshold: 'correct' | 'wrong' | 'missing'
+  /** skipped: この症例では閾値を正しく測れないので採点しない */
+  threshold: 'correct' | 'wrong' | 'missing' | 'skipped'
   /** 出力 ÷ 閾値(%)。閾値が分からなければ null */
   marginPercent: number | null
   margin: 'ok' | 'low' | 'high' | 'unknown'
+  /** 波高テストをしていなければ null */
+  sensing: SensingJudgment | null
+}
+
+/** 所見の問い。結果の画面はこの順に並べる */
+export const RHYTHM_KEYS = ['sinus', 'av_conduction', 'intrinsic_ventricular', 'problem'] as const
+
+export interface RhythmJudgment {
+  /** 問いごとの正否。記録していなければ null */
+  items: Record<(typeof RHYTHM_KEYS)[number], boolean> | null
+  correct: number
 }
 
 export interface Judgment {
@@ -24,9 +49,11 @@ export interface Judgment {
   a: ChamberJudgment | null
   v: ChamberJudgment
   pauseOk: boolean
+  rhythm: RhythmJudgment
 }
 
 function _judgeThreshold(metrics: ChamberMetrics, rubric: Rubric): ChamberJudgment['threshold'] {
+  if (rubric.score_threshold === false) return 'skipped'
   const { reported_threshold_cv: reported, true_threshold_cv: truth } = metrics
   if (reported === null || truth === null) return 'missing'
   return Math.abs(reported - truth) <= rubric.threshold_tolerance_cv ? 'correct' : 'wrong'
@@ -38,6 +65,16 @@ function _marginBase(metrics: ChamberMetrics): number {
   return sameWidth && metrics.true_threshold_cv !== null
     ? metrics.true_threshold_cv
     : metrics.final_true_threshold_cv
+}
+
+function _judgeSensing(metrics: ChamberMetrics, rubric: Rubric): SensingJudgment | null {
+  if (metrics.sensing_tests_run === 0 || metrics.final_sensitivity_uv <= 0) return null
+  const marginPercent = Math.floor((metrics.true_wave_uv * 100) / metrics.final_sensitivity_uv)
+  return {
+    measuredUv: metrics.measured_sensing_uv,
+    marginPercent,
+    ok: marginPercent >= (rubric.sensing_margin_percent ?? 200)
+  }
 }
 
 export function judgeChamber(metrics: ChamberMetrics, rubric: Rubric): ChamberJudgment {
@@ -52,13 +89,30 @@ export function judgeChamber(metrics: ChamberMetrics, rubric: Rubric): ChamberJu
         : marginPercent > high
           ? 'high'
           : 'ok'
-  return { threshold: _judgeThreshold(metrics, rubric), marginPercent, margin }
+  return {
+    threshold: _judgeThreshold(metrics, rubric),
+    marginPercent,
+    margin,
+    sensing: _judgeSensing(metrics, rubric)
+  }
+}
+
+export function judgeRhythm(reported: Rhythm | null, truth: Rhythm): RhythmJudgment {
+  if (!reported) return { items: null, correct: 0 }
+  const items = {
+    sinus: reported.sinus === truth.sinus,
+    av_conduction: reported.av_conduction === truth.av_conduction,
+    intrinsic_ventricular: reported.intrinsic_ventricular === truth.intrinsic_ventricular,
+    problem: reported.problem === truth.problem
+  }
+  return { items, correct: Object.values(items).filter(Boolean).length }
 }
 
 export function judge(metrics: Metrics, rubric: Rubric): Judgment {
   return {
     a: metrics.a ? judgeChamber(metrics.a, rubric) : null,
     v: judgeChamber(metrics.v, rubric),
-    pauseOk: metrics.longest_vv_interval_ms <= rubric.max_pause_ms
+    pauseOk: metrics.longest_vv_interval_ms <= rubric.max_pause_ms,
+    rhythm: judgeRhythm(metrics.reported_rhythm, metrics.true_rhythm)
   }
 }

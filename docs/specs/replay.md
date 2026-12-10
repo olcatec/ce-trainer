@@ -51,21 +51,42 @@
 
 ```json
 {
-  "tests_run": 1,
-  "reported_threshold_cv": 75,
-  "true_threshold_cv": 75,
-  "test_pulse_width_us": 400,
-  "test_duration_ms": 14700,
-  "loss_of_capture_paces": 4,
+  "a": null,
+  "v": {
+    "tests_run": 1,
+    "reported_threshold_cv": 75,
+    "true_threshold_cv": 75,
+    "test_pulse_width_us": 400,
+    "loss_of_capture_paces": 4,
+    "final_amplitude_cv": 200,
+    "final_pulse_width_us": 400,
+    "final_true_threshold_cv": 62,
+    "sensing_tests_run": 1,
+    "measured_sensing_uv": 8000,
+    "true_wave_uv": 8000,
+    "final_sensitivity_uv": 2000
+  },
+  "test_duration_ms": 20400,
   "longest_vv_interval_ms": 2500,
-  "final_amplitude_cv": 200,
-  "final_pulse_width_us": 400,
-  "final_true_threshold_cv": 62
+  "final_mode": "VVI",
+  "reported_rhythm": {
+    "sinus": "normal",
+    "av_conduction": "blocked",
+    "intrinsic_ventricular": "present"
+  },
+  "true_rhythm": {
+    "sinus": "normal",
+    "av_conduction": "blocked",
+    "intrinsic_ventricular": "present"
+  }
 }
 ```
 
+- 部屋(`a`・`v`)ごとに指標を持ちます。心房リードが無ければ `a` は `null` です。
 - `true_threshold_cv` は、最後のテストのパルス幅での閾値を、テストの出力の格子(下げ幅)へ切り上げた値です。テストをしていなければ `null` です。
 - `final_true_threshold_cv` は、最終のパルス幅での閾値そのもの(格子に丸めない値)です。
+- `measured_sensing_uv` は波高テストで測った波高です。自己の拍が出ず測れなければ `null` です。
+- `test_duration_ms` は、閾値テストと波高テストの時間の合計です。
 - `longest_vv_interval_ms` は、テストを始めてから、止めた後の最初の拍までの、いちばん長い心室の間隔です。
 
 ## 検証(将来)

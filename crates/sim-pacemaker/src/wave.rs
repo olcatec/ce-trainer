@@ -17,6 +17,12 @@ pub enum Shape {
     Conducted { egm_mv: f32 },
     /// 補充調律の幅の広い QRS
     Escape { egm_mv: f32 },
+    /// 心房細動の f 波(小さく不規則)
+    Fibrillatory { egm_mv: f32 },
+    /// 逆行性の P 波(体表では陰性)
+    Retrograde { egm_mv: f32 },
+    /// リードが拾う心臓の興奮でない信号(T 波・遠隔 R 波)。`atrial` なら心房の心内心電図に出す
+    Signal { atrial: bool, egm_mv: f32 },
     /// 心房の刺激のスパイクだけ(捕捉なし)
     AtrialSpike,
     /// 心房の刺激と捕捉(P 波が続く)
@@ -88,6 +94,25 @@ impl Shape {
                 egm_deflection(dt, egm_mv),
                 0.0,
             ],
+            Shape::Fibrillatory { egm_mv } => [
+                half_sine(dt, 0.0, 50.0, 0.08),
+                egm_deflection(dt, egm_mv),
+                0.0,
+            ],
+            Shape::Retrograde { egm_mv } => [
+                half_sine(dt, 0.0, 80.0, -0.1),
+                egm_deflection(dt, egm_mv),
+                0.0,
+            ],
+            Shape::Signal { atrial, egm_mv } => {
+                // ゆっくりした丸い振れ(局所の興奮の鋭い振れと見分けられるように)
+                let value = half_sine(dt, 0.0, 70.0, egm_mv);
+                if atrial {
+                    [0.0, value, 0.0]
+                } else {
+                    [0.0, 0.0, value]
+                }
+            }
             Shape::AtrialSpike => [spike(dt, 0.9), egm_pace_artifact(dt), 0.0],
             Shape::AtrialPaced => [
                 spike(dt, 0.9) + half_sine(dt, 10.0, 100.0, 0.14),

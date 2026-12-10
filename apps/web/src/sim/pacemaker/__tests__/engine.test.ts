@@ -84,8 +84,8 @@ describe('PacemakerEngine(WebAssembly)', () => {
     _play(engine)
     const replay = engine.replay()
     // 基準の値。crates/sim-pacemaker/tests/vvi.rs(ネイティブ)と同じ値でなければならない
-    expect(engine.stateHash()).toBe('e1c33ba0e4efbe1f')
-    expect(replay.checkpoints[0]?.state_hash).toBe('0a2d8f50ea366e0c')
+    expect(engine.stateHash()).toBe('41f3bf2f35a3a1b6')
+    expect(replay.checkpoints[0]?.state_hash).toBe('dfa865b417d26eaa')
     const outcome = runReplay(_scenario, replay)
     expect(outcome.metrics).toEqual(engine.metrics())
     expect(outcome.state_hash).toBe(engine.stateHash())
