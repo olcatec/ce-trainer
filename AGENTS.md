@@ -9,7 +9,7 @@
 | `crates/sim-*` | シミュレーションのコア(Rust)。シミュレータごとに 1 つの WebAssembly になる                                                         |
 | `apps/web`     | 画面(Quasar・Vite・Vue 3・TypeScript・Pinia・vue-i18n・Tailwind v4)。機器の画面は PixiJS(2D)・three.js(アンギオ)でキャンバスに描く |
 | `scenarios/`   | シナリオ(YAML)。ビルドで検査して JSON にする                                                                                       |
-| `docs/`        | `architecture/`(設計)・`models/`(式と出典)・`specs/`(仕様)                                                                         |
+| `docs/`        | `architecture/`(設計)・`models/`(式と出典)・`specs/`(仕様)・`operations/`(リリースなどの手順)                                      |
 
 共通の部品は先に作りません。まずシミュレータの中に作り、2 本目で同じものが要ると分かってから抜き出します。
 

@@ -2,7 +2,7 @@ import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@quasar/extras/mdi-v7'
 import type { MessageKey } from '@/i18n'
 
 export type SimulatorId = 'pacemaker' | 'ventilator' | 'angio'
-export type SimulatorStatus = 'dev' | 'planned'
+export type SimulatorStatus = 'open' | 'dev' | 'planned'
 
 export interface SimulatorInfo {
   id: SimulatorId
@@ -21,8 +21,9 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     id: 'pacemaker',
     title: 'ペースメーカープログラマ',
     audience: 'ペースメーカーチェックを行う技士向け',
-    summary: '心臓のモデルに各種のモードと設定で刺激し、刺激閾値のチェックを練習します。',
-    status: 'dev',
+    summary:
+      '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。',
+    status: 'open',
     icon: mdiHeartPulse,
     route: '/pacemaker'
   },
@@ -43,5 +44,3 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     icon: mdiRadiologyBox
   }
 ]
-
-export const REPOSITORY_URL = 'https://github.com/olcatec/ce-trainer'

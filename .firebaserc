@@ -1,6 +1,6 @@
 {
   "projects": {
-    "dev": "ce-trainer",
+    "dev": "ce-trainer-dev-6e2b8",
     "prod": "ce-trainer-prod"
   }
 }
