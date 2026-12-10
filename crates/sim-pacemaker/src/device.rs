@@ -1,0 +1,578 @@
+//! ペースメーカー(AAI・VVI・DDD と、非同期の AOO・VOO・DOO)と閾値テスト。仕様は docs/models/pacemaker.md。
+//!
+//! DDD は心室の出来事を基準に時間を計る。
+//! 心室の出来事 →(下限レートの周期 − 房室遅延)→ 心房の刺激 →(房室遅延)→ 心室の刺激。
+//! 途中で心房を感知すれば房室遅延を始め、心室を感知すれば心室の刺激をやめる。
+
+use serde::{Deserialize, Serialize};
+
+use crate::hash::Fnv;
+use crate::scenario::{DeviceConfig, Mode};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Chamber {
+    A,
+    V,
+}
+
+/// 恒久の設定
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Settings {
+    pub mode: Mode,
+    pub lower_rate_bpm: u32,
+    pub av_delay_ms: u32,
+    pub a_amplitude_cv: u32,
+    pub a_pulse_width_us: u32,
+    pub a_sensitivity_uv: u32,
+    pub v_amplitude_cv: u32,
+    pub v_pulse_width_us: u32,
+    pub v_sensitivity_uv: u32,
+    pub vrp_ms: u32,
+    pub v_blank_ms: u32,
+    pub pvarp_ms: u32,
+    pub arp_ms: u32,
+    pub a_blank_ms: u32,
+    pub upper_rate_bpm: u32,
+}
+
+/// 恒久の設定の変更。書いた項目だけが変わる。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgramChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lower_rate_bpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_delay_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a_amplitude_cv: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a_pulse_width_us: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a_sensitivity_uv: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_amplitude_cv: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_pulse_width_us: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_sensitivity_uv: Option<u32>,
+}
+
+/// 閾値テストの指定。テストの間だけ、モード・レート・房室遅延と、測る部屋の出力を置き換える。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestParams {
+    /// 閾値を測る部屋
+    pub chamber: Chamber,
+    /// テストの間のモード
+    pub mode: Mode,
+    pub rate_bpm: u32,
+    /// テストの間の房室遅延(DDD のときだけ使う)
+    pub av_delay_ms: u32,
+    pub start_amplitude_cv: u32,
+    pub pulse_width_us: u32,
+    /// 1 段で下げる幅
+    pub step_cv: u32,
+    /// 1 段あたりの刺激の数
+    pub beats_per_step: u32,
+}
+
+/// 進行中の閾値テスト
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ThresholdTest {
+    pub params: TestParams,
+    /// いまの出力
+    pub amplitude_cv: u32,
+    /// いまの段で出した刺激の数
+    pub paces_in_step: u32,
+    pub started_tick: u64,
+}
+
+/// いま有効な設定(テスト中は一時の設定)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Output {
+    pub mode: Mode,
+    pub rate_bpm: u32,
+    pub av_delay_ms: u32,
+    pub a_amplitude_cv: u32,
+    pub a_pulse_width_us: u32,
+    pub v_amplitude_cv: u32,
+    pub v_pulse_width_us: u32,
+}
+
+impl Output {
+    /// その部屋の(出力, パルス幅)
+    pub fn of(&self, chamber: Chamber) -> (u32, u32) {
+        match chamber {
+            Chamber::A => (self.a_amplitude_cv, self.a_pulse_width_us),
+            Chamber::V => (self.v_amplitude_cv, self.v_pulse_width_us),
+        }
+    }
+}
+
+/// 自己の興奮を感知した結果
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SenseResult {
+    /// 感度未満、ブランキングの中、またはその部屋を見ないモード
+    NotSensed,
+    /// 不応期の中で感知(タイマーは動かさない)
+    Refractory,
+    /// 感知(タイマーを動かす)
+    Sensed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Device {
+    pub permanent: Settings,
+    pub test: Option<ThresholdTest>,
+    last_a_event: u64,
+    last_v_event: u64,
+    a_blank_until: u64,
+    a_refractory_until: u64,
+    v_blank_until: u64,
+    vrp_until: u64,
+    /// DDD: 房室遅延が終わって心室を刺激する刻み
+    av_due: Option<u64>,
+}
+
+impl Device {
+    pub fn new(cfg: &DeviceConfig) -> Self {
+        Device {
+            permanent: Settings {
+                mode: cfg.mode,
+                lower_rate_bpm: cfg.lower_rate_bpm,
+                av_delay_ms: cfg.av_delay_ms,
+                a_amplitude_cv: cfg.a_amplitude_cv,
+                a_pulse_width_us: cfg.a_pulse_width_us,
+                a_sensitivity_uv: cfg.a_sensitivity_uv,
+                v_amplitude_cv: cfg.v_amplitude_cv,
+                v_pulse_width_us: cfg.v_pulse_width_us,
+                v_sensitivity_uv: cfg.v_sensitivity_uv,
+                vrp_ms: cfg.vrp_ms,
+                v_blank_ms: cfg.v_blank_ms,
+                pvarp_ms: cfg.pvarp_ms,
+                arp_ms: cfg.arp_ms,
+                a_blank_ms: cfg.a_blank_ms,
+                upper_rate_bpm: cfg.upper_rate_bpm,
+            },
+            test: None,
+            last_a_event: 0,
+            last_v_event: 0,
+            a_blank_until: 0,
+            a_refractory_until: 0,
+            v_blank_until: 0,
+            vrp_until: 0,
+            av_due: None,
+        }
+    }
+
+    pub fn output(&self) -> Output {
+        let s = &self.permanent;
+        let mut output = Output {
+            mode: s.mode,
+            rate_bpm: s.lower_rate_bpm,
+            av_delay_ms: s.av_delay_ms,
+            a_amplitude_cv: s.a_amplitude_cv,
+            a_pulse_width_us: s.a_pulse_width_us,
+            v_amplitude_cv: s.v_amplitude_cv,
+            v_pulse_width_us: s.v_pulse_width_us,
+        };
+        if let Some(test) = &self.test {
+            output.mode = test.params.mode;
+            output.rate_bpm = test.params.rate_bpm;
+            if test.params.mode.is_dual() {
+                output.av_delay_ms = test.params.av_delay_ms;
+            }
+            match test.params.chamber {
+                Chamber::A => {
+                    output.a_amplitude_cv = test.amplitude_cv;
+                    output.a_pulse_width_us = test.params.pulse_width_us;
+                }
+                Chamber::V => {
+                    output.v_amplitude_cv = test.amplitude_cv;
+                    output.v_pulse_width_us = test.params.pulse_width_us;
+                }
+            }
+        }
+        output
+    }
+
+    fn interval_ms(output: &Output) -> u64 {
+        60_000 / u64::from(output.rate_bpm.max(1))
+    }
+
+    /// 心室の出来事(刺激・感知)の後の更新
+    fn on_v_event(&mut self, t: u64, mode: Mode) {
+        self.last_v_event = t;
+        self.vrp_until = t + u64::from(self.permanent.vrp_ms);
+        self.av_due = None;
+        if mode == Mode::Ddd {
+            self.a_refractory_until = t + u64::from(self.permanent.pvarp_ms);
+        }
+    }
+
+    /// 自己の心房の興奮(波高 `p_wave_uv`)を感知する
+    pub fn sense_a(&mut self, t: u64, p_wave_uv: u32) -> SenseResult {
+        let output = self.output();
+        if !output.mode.uses_a()
+            || !output.mode.senses()
+            || p_wave_uv < self.permanent.a_sensitivity_uv
+            || t < self.a_blank_until
+        {
+            return SenseResult::NotSensed;
+        }
+        // DDD では、房室遅延の間も心房は不応期
+        if t < self.a_refractory_until || self.av_due.is_some() {
+            return SenseResult::Refractory;
+        }
+        self.last_a_event = t;
+        if output.mode == Mode::Ddd {
+            // 上限のレートより速くは心室を刺激しない
+            let upper = 60_000 / u64::from(self.permanent.upper_rate_bpm.max(1));
+            let due = (t + u64::from(output.av_delay_ms)).max(self.last_v_event + upper);
+            self.av_due = Some(due);
+        } else {
+            self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
+        }
+        SenseResult::Sensed
+    }
+
+    /// 自己の心室の興奮(波高 `r_wave_uv`)を感知する
+    pub fn sense_v(&mut self, t: u64, r_wave_uv: u32) -> SenseResult {
+        let mode = self.output().mode;
+        if !mode.uses_v()
+            || !mode.senses()
+            || r_wave_uv < self.permanent.v_sensitivity_uv
+            || t < self.v_blank_until
+        {
+            return SenseResult::NotSensed;
+        }
+        if t < self.vrp_until {
+            return SenseResult::Refractory;
+        }
+        self.on_v_event(t, mode);
+        SenseResult::Sensed
+    }
+
+    /// この刻みに刺激する部屋
+    pub fn pace_due(&self, t: u64) -> Option<Chamber> {
+        let output = self.output();
+        let interval = Self::interval_ms(&output);
+        match output.mode {
+            Mode::Vvi | Mode::Voo => (t >= self.last_v_event + interval).then_some(Chamber::V),
+            Mode::Aai | Mode::Aoo => (t >= self.last_a_event + interval).then_some(Chamber::A),
+            Mode::Ddd | Mode::Doo => match self.av_due {
+                Some(due) => (t >= due).then_some(Chamber::V),
+                None => {
+                    let va = interval.saturating_sub(u64::from(output.av_delay_ms));
+                    (t >= self.last_v_event + va).then_some(Chamber::A)
+                }
+            },
+        }
+    }
+
+    /// 刺激を出した後のタイマーの更新。テストの段が進んだら新しい出力を返す。
+    pub fn on_pace(&mut self, t: u64, chamber: Chamber) -> Option<u32> {
+        let output = self.output();
+        match chamber {
+            Chamber::A => {
+                self.last_a_event = t;
+                self.a_blank_until = t + u64::from(self.permanent.a_blank_ms);
+                // 心房の刺激を心室が拾わないように、心室もブランキングする
+                self.v_blank_until = self
+                    .v_blank_until
+                    .max(t + u64::from(self.permanent.v_blank_ms));
+                if output.mode.is_dual() {
+                    self.av_due = Some(t + u64::from(output.av_delay_ms));
+                } else {
+                    self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
+                }
+            }
+            Chamber::V => {
+                self.on_v_event(t, output.mode);
+                self.v_blank_until = t + u64::from(self.permanent.v_blank_ms);
+            }
+        }
+
+        let test = self.test.as_mut()?;
+        if test.params.chamber != chamber {
+            return None;
+        }
+        test.paces_in_step += 1;
+        if test.paces_in_step < test.params.beats_per_step {
+            return None;
+        }
+        test.paces_in_step = 0;
+        if test.amplitude_cv <= test.params.step_cv {
+            return None;
+        }
+        test.amplitude_cv -= test.params.step_cv;
+        Some(test.amplitude_cv)
+    }
+
+    pub fn start_test(&mut self, t: u64, params: TestParams) {
+        self.test = Some(ThresholdTest {
+            params,
+            amplitude_cv: params.start_amplitude_cv,
+            paces_in_step: 0,
+            started_tick: t,
+        });
+        self.on_mode_change();
+    }
+
+    /// テストを止めて恒久の設定へ戻す
+    pub fn stop_test(&mut self) -> Option<ThresholdTest> {
+        let test = self.test.take();
+        self.on_mode_change();
+        test
+    }
+
+    /// モードが変わりうるとき、途中の房室遅延を捨てる
+    pub fn on_mode_change(&mut self) {
+        self.av_due = None;
+    }
+
+    pub fn hash_into(&self, h: &mut Fnv) {
+        let s = &self.permanent;
+        h.write_u64(s.mode.code());
+        for value in [
+            s.lower_rate_bpm,
+            s.av_delay_ms,
+            s.a_amplitude_cv,
+            s.a_pulse_width_us,
+            s.a_sensitivity_uv,
+            s.v_amplitude_cv,
+            s.v_pulse_width_us,
+            s.v_sensitivity_uv,
+            s.vrp_ms,
+            s.v_blank_ms,
+            s.pvarp_ms,
+            s.arp_ms,
+            s.a_blank_ms,
+            s.upper_rate_bpm,
+        ] {
+            h.write_u64(u64::from(value));
+        }
+        match &self.test {
+            None => h.write_u64(0),
+            Some(test) => {
+                h.write_u64(1);
+                let p = &test.params;
+                h.write_u64(match p.chamber {
+                    Chamber::A => 1,
+                    Chamber::V => 2,
+                });
+                h.write_u64(p.mode.code());
+                for value in [
+                    p.rate_bpm,
+                    p.av_delay_ms,
+                    p.start_amplitude_cv,
+                    p.pulse_width_us,
+                    p.step_cv,
+                    p.beats_per_step,
+                    test.amplitude_cv,
+                    test.paces_in_step,
+                ] {
+                    h.write_u64(u64::from(value));
+                }
+                h.write_u64(test.started_tick);
+            }
+        }
+        h.write_u64(self.last_a_event);
+        h.write_u64(self.last_v_event);
+        h.write_u64(self.a_blank_until);
+        h.write_u64(self.a_refractory_until);
+        h.write_u64(self.v_blank_until);
+        h.write_u64(self.vrp_until);
+        h.write_opt(self.av_due);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device(mode: Mode) -> Device {
+        Device::new(&DeviceConfig {
+            mode,
+            lower_rate_bpm: 60,
+            v_amplitude_cv: 250,
+            v_pulse_width_us: 400,
+            v_sensitivity_uv: 2000,
+            vrp_ms: 300,
+            v_blank_ms: 30,
+            a_amplitude_cv: 300,
+            a_pulse_width_us: 400,
+            a_sensitivity_uv: 500,
+            av_delay_ms: 180,
+            pvarp_ms: 250,
+            arp_ms: 250,
+            a_blank_ms: 30,
+            upper_rate_bpm: 120,
+        })
+    }
+
+    fn v_test(start_amplitude_cv: u32) -> TestParams {
+        TestParams {
+            chamber: Chamber::V,
+            mode: Mode::Vvi,
+            rate_bpm: 80,
+            av_delay_ms: 180,
+            start_amplitude_cv,
+            pulse_width_us: 400,
+            step_cv: 25,
+            beats_per_step: 2,
+        }
+    }
+
+    #[test]
+    fn vvi_paces_at_lower_rate_interval() {
+        let mut device = device(Mode::Vvi);
+        assert_eq!(device.pace_due(999), None);
+        assert_eq!(device.pace_due(1000), Some(Chamber::V));
+        device.on_pace(1000, Chamber::V);
+        assert_eq!(device.pace_due(1999), None);
+        assert_eq!(device.pace_due(2000), Some(Chamber::V));
+    }
+
+    #[test]
+    fn vvi_sense_resets_timer_only_outside_refractory() {
+        let mut device = device(Mode::Vvi);
+        device.on_pace(1000, Chamber::V);
+        assert_eq!(device.sense_v(1020, 8000), SenseResult::NotSensed); // ブランキング
+        assert_eq!(device.sense_v(1270, 8000), SenseResult::Refractory);
+        assert!(device.pace_due(2000).is_some());
+        assert_eq!(device.sense_v(1700, 8000), SenseResult::Sensed);
+        assert!(device.pace_due(2000).is_none());
+        assert!(device.pace_due(2700).is_some());
+        // VVI は心房を見ない
+        assert_eq!(device.sense_a(1800, 3000), SenseResult::NotSensed);
+    }
+
+    #[test]
+    fn small_r_wave_is_not_sensed() {
+        let mut device = device(Mode::Vvi);
+        assert_eq!(device.sense_v(700, 1500), SenseResult::NotSensed);
+        assert!(device.pace_due(1000).is_some());
+    }
+
+    #[test]
+    fn aai_paces_atrium_and_ignores_ventricle() {
+        let mut device = device(Mode::Aai);
+        assert_eq!(device.pace_due(1000), Some(Chamber::A));
+        device.on_pace(1000, Chamber::A);
+        assert_eq!(device.sense_v(1160, 8000), SenseResult::NotSensed);
+        assert_eq!(device.sense_a(1200, 3000), SenseResult::Refractory);
+        assert_eq!(device.sense_a(1600, 3000), SenseResult::Sensed);
+        assert_eq!(device.pace_due(2000), None);
+        assert_eq!(device.pace_due(2600), Some(Chamber::A));
+    }
+
+    #[test]
+    fn ddd_paces_atrium_then_ventricle_after_av_delay() {
+        let mut device = device(Mode::Ddd);
+        // 下限レートの周期 1000 − 房室遅延 180 = 820 に心房
+        assert_eq!(device.pace_due(819), None);
+        assert_eq!(device.pace_due(820), Some(Chamber::A));
+        device.on_pace(820, Chamber::A);
+        assert_eq!(device.pace_due(999), None);
+        assert_eq!(device.pace_due(1000), Some(Chamber::V));
+        device.on_pace(1000, Chamber::V);
+        assert_eq!(device.pace_due(1820), Some(Chamber::A));
+    }
+
+    #[test]
+    fn ddd_tracks_sensed_atrium_and_is_inhibited_by_sensed_ventricle() {
+        let mut device = device(Mode::Ddd);
+        device.on_pace(1000, Chamber::V);
+        // 心室の出来事の後 250 ms は心房の不応期
+        assert_eq!(device.sense_a(1200, 3000), SenseResult::Refractory);
+        assert_eq!(device.sense_a(1500, 3000), SenseResult::Sensed);
+        // 房室遅延の間は、次の心房の興奮を追わない
+        assert_eq!(device.sense_a(1600, 3000), SenseResult::Refractory);
+        assert_eq!(device.pace_due(1679), None);
+        assert_eq!(device.pace_due(1680), Some(Chamber::V));
+        // 房室遅延の間に心室を感知すると、心室の刺激をやめる
+        assert_eq!(device.sense_v(1650, 8000), SenseResult::Sensed);
+        assert_eq!(device.pace_due(1680), None);
+        assert_eq!(device.pace_due(1650 + 820), Some(Chamber::A));
+    }
+
+    #[test]
+    fn ddd_does_not_track_faster_than_upper_rate() {
+        let mut device = device(Mode::Ddd);
+        device.on_pace(1000, Chamber::V);
+        // 上限 120 回/分(500 ms)。1260 の感知なら、心室の刺激は 1440 ではなく 1500
+        assert_eq!(device.sense_a(1260, 3000), SenseResult::Sensed);
+        assert_eq!(device.pace_due(1499), None);
+        assert_eq!(device.pace_due(1500), Some(Chamber::V));
+    }
+
+    #[test]
+    fn asynchronous_modes_pace_at_fixed_rate_and_never_sense() {
+        let mut voo = device(Mode::Voo);
+        voo.on_pace(1000, Chamber::V);
+        assert_eq!(voo.sense_v(1700, 8000), SenseResult::NotSensed);
+        assert_eq!(voo.pace_due(1999), None);
+        assert_eq!(voo.pace_due(2000), Some(Chamber::V));
+
+        let mut aoo = device(Mode::Aoo);
+        aoo.on_pace(1000, Chamber::A);
+        assert_eq!(aoo.sense_a(1600, 3000), SenseResult::NotSensed);
+        assert_eq!(aoo.pace_due(2000), Some(Chamber::A));
+
+        let mut doo = device(Mode::Doo);
+        assert_eq!(doo.pace_due(820), Some(Chamber::A));
+        doo.on_pace(820, Chamber::A);
+        // 房室遅延の間に自己の心室の興奮があっても、心室を刺激する
+        assert_eq!(doo.sense_v(950, 8000), SenseResult::NotSensed);
+        assert_eq!(doo.pace_due(1000), Some(Chamber::V));
+        doo.on_pace(1000, Chamber::V);
+        assert_eq!(doo.sense_a(1500, 3000), SenseResult::NotSensed);
+        assert_eq!(doo.pace_due(1820), Some(Chamber::A));
+    }
+
+    #[test]
+    fn test_steps_down_and_restores_permanent_output() {
+        let mut device = device(Mode::Vvi);
+        device.start_test(0, v_test(100));
+        assert_eq!(device.output().v_amplitude_cv, 100);
+        assert_eq!(device.on_pace(750, Chamber::V), None);
+        assert_eq!(device.on_pace(1500, Chamber::V), Some(75));
+        assert_eq!(device.on_pace(2250, Chamber::V), None);
+        assert_eq!(device.on_pace(3000, Chamber::V), Some(50));
+        device.on_pace(3750, Chamber::V);
+        assert_eq!(device.on_pace(4500, Chamber::V), Some(25));
+        // 下げ幅より下へは下げない
+        device.on_pace(5250, Chamber::V);
+        assert_eq!(device.on_pace(6000, Chamber::V), None);
+        assert_eq!(device.output().v_amplitude_cv, 25);
+
+        assert!(device.stop_test().is_some());
+        let output = device.output();
+        assert_eq!((output.rate_bpm, output.v_amplitude_cv), (60, 250));
+    }
+
+    #[test]
+    fn atrial_test_in_ddd_steps_only_on_atrial_paces() {
+        let mut device = device(Mode::Vvi);
+        device.start_test(
+            0,
+            TestParams {
+                chamber: Chamber::A,
+                mode: Mode::Ddd,
+                av_delay_ms: 120,
+                ..v_test(100)
+            },
+        );
+        let output = device.output();
+        assert_eq!((output.mode, output.av_delay_ms), (Mode::Ddd, 120));
+        // 心房だけがテストの出力。心室は恒久の出力のまま
+        assert_eq!((output.a_amplitude_cv, output.v_amplitude_cv), (100, 250));
+        assert_eq!(device.on_pace(630, Chamber::A), None);
+        assert_eq!(device.on_pace(750, Chamber::V), None);
+        assert_eq!(device.on_pace(1380, Chamber::A), Some(75));
+    }
+}

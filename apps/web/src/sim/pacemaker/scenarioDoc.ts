@@ -1,0 +1,56 @@
+/** シナリオのうち、画面が使う部分(採点基準・機器の記録・終了した後の解説)。ビルドで検査済みの JSON を読む。 */
+import type { Rubric } from './judge'
+import type { Chamber } from './types'
+
+/** 終了した後の結果でだけ見せる。プレイ中の画面には出さない */
+export interface Debrief {
+  diagnosis: string
+  explanation: string
+}
+
+/** 自動測定の推移(古い順)。空なら、その測定は無い */
+export interface LeadTrend {
+  threshold_cv: number[]
+  sensing_uv: number[]
+  impedance_ohm: number[]
+}
+
+export type EpisodeKind = 'atrial_high_rate' | 'ventricular_high_rate'
+
+export interface Episode {
+  days_ago: number
+  kind: EpisodeKind
+  rate_bpm: number
+  duration_s: number
+}
+
+/** 機器が覚えている記録。インテロゲートの後のホームの画面に出す */
+export interface DeviceHistory {
+  battery: { voltage_cv: number; remaining_months: number }
+  /** 前回のチェックからの刺激と感知の割合(%)。二腔は as_vs など 4 つ、単腔は vs・vp */
+  counters: Partial<Record<'as_vs' | 'as_vp' | 'ap_vs' | 'ap_vp' | 'vs' | 'vp', number>>
+  episodes: Episode[]
+  leads: Partial<Record<Chamber, LeadTrend>>
+}
+
+export interface ScenarioDoc {
+  debrief: Debrief
+  rubric: Rubric
+  /** 記録の無いシナリオでは null */
+  history: DeviceHistory | null
+}
+
+export function parseScenarioDoc(json: string): ScenarioDoc {
+  const { debrief, rubric, history } = JSON.parse(json) as Partial<ScenarioDoc>
+  if (
+    !debrief ||
+    typeof debrief.diagnosis !== 'string' ||
+    typeof debrief.explanation !== 'string'
+  ) {
+    throw new Error('シナリオに解説がありません')
+  }
+  if (!rubric || !Array.isArray(rubric.safety_margin_percent)) {
+    throw new Error('シナリオに採点基準がありません')
+  }
+  return { debrief, rubric, history: history ?? null }
+}

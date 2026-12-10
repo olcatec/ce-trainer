@@ -1,0 +1,370 @@
+//! 心臓のモデル。各部位が「次に興奮する刻み」と「不応期が終わる刻み」を持つ。
+//! 仕様は docs/models/pacemaker.md。
+
+use serde::Serialize;
+
+use crate::hash::Fnv;
+use crate::scenario::{AvBlock, HeartConfig};
+
+/// 心室の興奮の由来
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VOrigin {
+    /// 房室伝導(自己)
+    Conducted,
+    /// 補充調律(自己)
+    Escape,
+    /// ペーシングの捕捉
+    Paced,
+    /// ペーシングの捕捉と自己の興奮が重なった
+    Fusion,
+}
+
+impl VOrigin {
+    pub fn is_intrinsic(self) -> bool {
+        matches!(self, VOrigin::Conducted | VOrigin::Escape)
+    }
+
+    fn code(self) -> u64 {
+        match self {
+            VOrigin::Conducted => 1,
+            VOrigin::Escape => 2,
+            VOrigin::Paced => 3,
+            VOrigin::Fusion => 4,
+        }
+    }
+}
+
+/// 刺激の結果(心房では Capture と NoCapture の 2 種類だけを使う)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaceOutcome {
+    Capture,
+    Fusion,
+    Pseudofusion,
+    NoCaptureRefractory,
+    NoCaptureSubthreshold,
+}
+
+impl PaceOutcome {
+    pub fn captured(self) -> bool {
+        matches!(self, PaceOutcome::Capture | PaceOutcome::Fusion)
+    }
+}
+
+/// 1 刻みの間に起きた自己の興奮
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeartTick {
+    pub atrial: bool,
+    pub ventricular: Option<VOrigin>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Heart {
+    cfg: HeartConfig,
+    sa_due: u64,
+    a_refractory_until: u64,
+    v_refractory_until: u64,
+    conducted_due: Option<u64>,
+    escape_due: Option<u64>,
+    /// テストが差し込む自己の拍(昇順)
+    scheduled_v: Vec<u64>,
+    last_v: Option<(u64, VOrigin)>,
+}
+
+impl Heart {
+    pub fn new(cfg: HeartConfig) -> Self {
+        let sa_due = u64::from(cfg.sinus_cycle_ms) / 2;
+        let escape_due = cfg.escape_cycle_ms.map(u64::from);
+        Heart {
+            cfg,
+            sa_due,
+            a_refractory_until: 0,
+            v_refractory_until: 0,
+            conducted_due: None,
+            escape_due,
+            scheduled_v: Vec::new(),
+            last_v: None,
+        }
+    }
+
+    /// この刻みの自己の興奮を進める
+    pub fn tick(&mut self, t: u64) -> HeartTick {
+        HeartTick {
+            atrial: self.tick_atrium(t),
+            ventricular: self.tick_ventricle(t),
+        }
+    }
+
+    fn tick_atrium(&mut self, t: u64) -> bool {
+        if t < self.sa_due {
+            return false;
+        }
+        self.sa_due = t + u64::from(self.cfg.sinus_cycle_ms);
+        if t < self.a_refractory_until {
+            return false;
+        }
+        self.depolarize_a(t);
+        true
+    }
+
+    /// 心房が興奮する。房室伝導があれば、心室への伝導を始める
+    fn depolarize_a(&mut self, t: u64) {
+        self.a_refractory_until = t + u64::from(self.cfg.a_erp_ms);
+        if self.cfg.av_block == AvBlock::None && self.conducted_due.is_none() {
+            let delay = u64::from(self.cfg.av_conduction_ms.unwrap_or(0));
+            self.conducted_due = Some(t + delay);
+        }
+    }
+
+    /// 心房へ刺激する。捕捉すると洞結節をリセットし、房室伝導があれば心室へ伝わる。
+    pub fn pace_a(&mut self, t: u64, suprathreshold: bool) -> PaceOutcome {
+        if t < self.a_refractory_until {
+            return PaceOutcome::NoCaptureRefractory;
+        }
+        if !suprathreshold {
+            return PaceOutcome::NoCaptureSubthreshold;
+        }
+        self.depolarize_a(t);
+        self.sa_due = t + u64::from(self.cfg.sinus_cycle_ms);
+        PaceOutcome::Capture
+    }
+
+    fn tick_ventricle(&mut self, t: u64) -> Option<VOrigin> {
+        let conducted = self.conducted_due.is_some_and(|due| due <= t);
+        if conducted {
+            self.conducted_due = None;
+        }
+        let before = self.scheduled_v.len();
+        self.scheduled_v.retain(|&due| due > t);
+        let scheduled = self.scheduled_v.len() != before;
+        let escape = self.escape_due.is_some_and(|due| due <= t);
+
+        if !(conducted || scheduled || escape) || !self.v_excitable(t) {
+            return None;
+        }
+        let origin = if conducted || scheduled {
+            VOrigin::Conducted
+        } else {
+            VOrigin::Escape
+        };
+        self.depolarize_v(t, origin);
+        Some(origin)
+    }
+
+    pub fn v_excitable(&self, t: u64) -> bool {
+        t >= self.v_refractory_until
+    }
+
+    fn depolarize_v(&mut self, t: u64, origin: VOrigin) {
+        self.v_refractory_until = t + u64::from(self.cfg.v_erp_ms);
+        self.last_v = Some((t, origin));
+        let suppression = if origin.is_intrinsic() {
+            0
+        } else {
+            u64::from(self.cfg.overdrive_suppression_ms)
+        };
+        self.escape_due = self
+            .cfg
+            .escape_cycle_ms
+            .map(|cycle| t + u64::from(cycle) + suppression);
+    }
+
+    /// `t` より後、`t + window` までに自己の興奮が届くか
+    fn intrinsic_v_within(&self, t: u64, window: u64) -> bool {
+        let hit = |due: u64| due > t && due <= t + window;
+        self.conducted_due.is_some_and(hit)
+            || self.escape_due.is_some_and(hit)
+            || self.scheduled_v.iter().any(|&due| hit(due))
+    }
+
+    /// 心室へ刺激する。`suprathreshold` は出力が閾値以上か。
+    pub fn pace_v(&mut self, t: u64, suprathreshold: bool) -> PaceOutcome {
+        let on_intrinsic = self.last_v.is_some_and(|(at, origin)| {
+            origin.is_intrinsic() && t - at <= u64::from(self.cfg.pseudofusion_window_ms)
+        });
+        if on_intrinsic {
+            return PaceOutcome::Pseudofusion;
+        }
+        if !self.v_excitable(t) {
+            return PaceOutcome::NoCaptureRefractory;
+        }
+        if !suprathreshold {
+            return PaceOutcome::NoCaptureSubthreshold;
+        }
+        if self.intrinsic_v_within(t, u64::from(self.cfg.fusion_window_ms)) {
+            self.depolarize_v(t, VOrigin::Fusion);
+            PaceOutcome::Fusion
+        } else {
+            self.depolarize_v(t, VOrigin::Paced);
+            PaceOutcome::Capture
+        }
+    }
+
+    /// テスト用: 指定した刻みに自己の心室の拍を差し込む
+    pub fn schedule_v_beat(&mut self, tick: u64) {
+        self.scheduled_v.push(tick);
+        self.scheduled_v.sort_unstable();
+    }
+
+    pub fn hash_into(&self, h: &mut Fnv) {
+        h.write_u64(self.sa_due);
+        h.write_u64(self.a_refractory_until);
+        h.write_u64(self.v_refractory_until);
+        h.write_opt(self.conducted_due);
+        h.write_opt(self.escape_due);
+        h.write_u64(self.scheduled_v.len() as u64);
+        for &due in &self.scheduled_v {
+            h.write_u64(due);
+        }
+        match self.last_v {
+            None => h.write_u64(0),
+            Some((at, origin)) => {
+                h.write_u64(origin.code());
+                h.write_u64(at);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(av_block: AvBlock, escape_cycle_ms: Option<u32>) -> HeartConfig {
+        HeartConfig {
+            sinus_cycle_ms: 800,
+            a_erp_ms: 200,
+            av_block,
+            av_conduction_ms: Some(160),
+            v_erp_ms: 250,
+            escape_cycle_ms,
+            overdrive_suppression_ms: 1000,
+            fusion_window_ms: 40,
+            pseudofusion_window_ms: 40,
+        }
+    }
+
+    fn v_beats(heart: &mut Heart, until: u64) -> Vec<(u64, VOrigin)> {
+        (0..until)
+            .filter_map(|t| heart.tick(t).ventricular.map(|origin| (t, origin)))
+            .collect()
+    }
+
+    #[test]
+    fn sinus_conducts_with_av_delay() {
+        let mut heart = Heart::new(config(AvBlock::None, None));
+        let beats = v_beats(&mut heart, 2500);
+        assert_eq!(
+            beats,
+            vec![
+                (560, VOrigin::Conducted),
+                (1360, VOrigin::Conducted),
+                (2160, VOrigin::Conducted)
+            ]
+        );
+    }
+
+    #[test]
+    fn complete_block_shows_escape_rhythm() {
+        let mut heart = Heart::new(config(AvBlock::Complete, Some(1500)));
+        let beats = v_beats(&mut heart, 5000);
+        assert_eq!(
+            beats,
+            vec![
+                (1500, VOrigin::Escape),
+                (3000, VOrigin::Escape),
+                (4500, VOrigin::Escape)
+            ]
+        );
+    }
+
+    #[test]
+    fn complete_block_without_escape_is_asystole() {
+        let mut heart = Heart::new(config(AvBlock::Complete, None));
+        assert!(v_beats(&mut heart, 10_000).is_empty());
+    }
+
+    #[test]
+    fn escape_after_pacing_waits_for_overdrive_suppression() {
+        let mut heart = Heart::new(config(AvBlock::Complete, Some(1500)));
+        for t in 0..=1000 {
+            heart.tick(t);
+        }
+        assert_eq!(heart.pace_v(1000, true), PaceOutcome::Capture);
+        let beats: Vec<_> = (1001..6000)
+            .filter_map(|t| heart.tick(t).ventricular.map(|o| (t, o)))
+            .collect();
+        // 捕捉から 1500 + 1000 ms 後に最初の補充収縮、その後は 1500 ms ごと
+        assert_eq!(
+            beats,
+            vec![(3500, VOrigin::Escape), (5000, VOrigin::Escape)]
+        );
+    }
+
+    #[test]
+    fn pace_outcomes() {
+        let mut heart = Heart::new(config(AvBlock::Complete, None));
+        assert_eq!(heart.pace_v(100, false), PaceOutcome::NoCaptureSubthreshold);
+        assert_eq!(heart.pace_v(200, true), PaceOutcome::Capture);
+        // 捕捉の後の不応期(250 ms)の中
+        assert_eq!(heart.pace_v(300, true), PaceOutcome::NoCaptureRefractory);
+        assert_eq!(heart.pace_v(450, true), PaceOutcome::Capture);
+    }
+
+    #[test]
+    fn atrial_capture_resets_sinus_and_conducts() {
+        let mut heart = Heart::new(config(AvBlock::None, None));
+        // 洞結節は 400 に出る予定。300 の刺激が捕捉して、洞結節を 1100 へ遅らせる
+        for t in 0..300 {
+            heart.tick(t);
+        }
+        assert_eq!(heart.pace_a(300, true), PaceOutcome::Capture);
+        assert_eq!(heart.pace_a(400, true), PaceOutcome::NoCaptureRefractory);
+        let events: Vec<_> = (301..1200)
+            .filter_map(|t| {
+                let beat = heart.tick(t);
+                (beat.atrial || beat.ventricular.is_some()).then_some((t, beat))
+            })
+            .collect();
+        assert_eq!(events.len(), 2);
+        // 捕捉の 160 ms 後に心室へ伝わる
+        assert_eq!(events[0].0, 460);
+        assert_eq!(events[0].1.ventricular, Some(VOrigin::Conducted));
+        assert_eq!(events[1].0, 1100);
+        assert!(events[1].1.atrial);
+    }
+
+    #[test]
+    fn subthreshold_atrial_pace_leaves_sinus_alone() {
+        let mut heart = Heart::new(config(AvBlock::Complete, None));
+        assert_eq!(heart.pace_a(100, false), PaceOutcome::NoCaptureSubthreshold);
+        let atrial: Vec<_> = (0..900).filter(|&t| heart.tick(t).atrial).collect();
+        assert_eq!(atrial, vec![400]);
+    }
+
+    #[test]
+    fn pace_just_after_intrinsic_beat_is_pseudofusion() {
+        let mut heart = Heart::new(config(AvBlock::Complete, None));
+        heart.schedule_v_beat(980);
+        for t in 0..1000 {
+            heart.tick(t);
+        }
+        assert_eq!(heart.pace_v(1000, true), PaceOutcome::Pseudofusion);
+    }
+
+    #[test]
+    fn pace_just_before_intrinsic_beat_is_fusion() {
+        let mut heart = Heart::new(config(AvBlock::Complete, None));
+        heart.schedule_v_beat(1030);
+        for t in 0..1000 {
+            heart.tick(t);
+        }
+        assert_eq!(heart.pace_v(1000, true), PaceOutcome::Fusion);
+        // 差し込んだ拍は不応期に当たって出ない
+        let later: Vec<_> = (1001..1300)
+            .filter_map(|t| heart.tick(t).ventricular)
+            .collect();
+        assert!(later.is_empty());
+    }
+}

@@ -1,0 +1,213 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://apps.clinicalengineer.jp/schema/pacemaker.schema.json",
+  "title": "ペースメーカーのシナリオ",
+  "description": "手書きの仮の版。コアの型から生成するようになったら置き換える。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "sim", "debrief", "heart", "leads", "device", "rubric"],
+  "properties": {
+    "id": {
+      "description": "症例の内容が分からない番号にする(例: pm-001)",
+      "type": "string",
+      "pattern": "^pm-[0-9]{3}$"
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "sim": { "const": "pacemaker" },
+    "debrief": {
+      "description": "終了した後の結果でだけ見せる解説",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["diagnosis", "explanation"],
+      "properties": {
+        "diagnosis": { "type": "string", "minLength": 1 },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "history": {
+      "description": "機器が覚えている記録。インテロゲートの後のホームの画面に出す(診断の名前は書かない)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["battery", "counters", "episodes", "leads"],
+      "properties": {
+        "battery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["voltage_cv", "remaining_months"],
+          "properties": {
+            "voltage_cv": { "type": "integer", "minimum": 200, "maximum": 330 },
+            "remaining_months": { "type": "integer", "minimum": 0, "maximum": 240 }
+          }
+        },
+        "counters": {
+          "description": "前回のチェックからの刺激と感知の割合(%)。二腔は 4 つ、単腔は vs・vp",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "as_vs": { "$ref": "#/definitions/percent" },
+            "as_vp": { "$ref": "#/definitions/percent" },
+            "ap_vs": { "$ref": "#/definitions/percent" },
+            "ap_vp": { "$ref": "#/definitions/percent" },
+            "vs": { "$ref": "#/definitions/percent" },
+            "vp": { "$ref": "#/definitions/percent" }
+          }
+        },
+        "episodes": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["days_ago", "kind", "rate_bpm", "duration_s"],
+            "properties": {
+              "days_ago": { "type": "integer", "minimum": 0, "maximum": 400 },
+              "kind": { "enum": ["atrial_high_rate", "ventricular_high_rate"] },
+              "rate_bpm": { "type": "integer", "minimum": 100, "maximum": 400 },
+              "duration_s": { "type": "integer", "minimum": 1, "maximum": 86400 }
+            }
+          }
+        },
+        "leads": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v"],
+          "properties": {
+            "a": { "$ref": "#/definitions/trend" },
+            "v": { "$ref": "#/definitions/trend" }
+          }
+        }
+      }
+    },
+    "heart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sinus_cycle_ms",
+        "a_erp_ms",
+        "av_block",
+        "v_erp_ms",
+        "fusion_window_ms",
+        "pseudofusion_window_ms"
+      ],
+      "properties": {
+        "sinus_cycle_ms": { "type": "integer", "minimum": 200, "maximum": 3000 },
+        "a_erp_ms": { "type": "integer", "minimum": 50, "maximum": 500 },
+        "av_block": { "enum": ["none", "complete"] },
+        "av_conduction_ms": { "type": "integer", "minimum": 50, "maximum": 500 },
+        "v_erp_ms": { "type": "integer", "minimum": 100, "maximum": 500 },
+        "escape_cycle_ms": {
+          "description": "補充調律の周期。書かなければ補充調律なし(ペースメーカー依存)",
+          "type": "integer",
+          "minimum": 600,
+          "maximum": 6000
+        },
+        "overdrive_suppression_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "fusion_window_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "pseudofusion_window_ms": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "leads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v"],
+      "properties": {
+        "a": { "$ref": "#/definitions/lead" },
+        "v": { "$ref": "#/definitions/lead" }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "lower_rate_bpm",
+        "v_amplitude_cv",
+        "v_pulse_width_us",
+        "v_sensitivity_uv",
+        "vrp_ms",
+        "v_blank_ms"
+      ],
+      "properties": {
+        "mode": {
+          "description": "最初のモード。AAI と DDD は心房リード(leads.a)が要る",
+          "enum": ["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+        },
+        "lower_rate_bpm": { "type": "integer", "minimum": 30, "maximum": 150 },
+        "v_amplitude_cv": { "type": "integer", "minimum": 0, "maximum": 750 },
+        "v_pulse_width_us": { "type": "integer", "minimum": 50, "maximum": 1500 },
+        "v_sensitivity_uv": { "type": "integer", "minimum": 250, "maximum": 20000 },
+        "vrp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
+        "v_blank_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "a_amplitude_cv": { "type": "integer", "minimum": 25, "maximum": 750 },
+        "a_pulse_width_us": { "type": "integer", "minimum": 50, "maximum": 1500 },
+        "a_sensitivity_uv": { "type": "integer", "minimum": 100, "maximum": 10000 },
+        "av_delay_ms": {
+          "description": "房室遅延(DDD)",
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 350
+        },
+        "pvarp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
+        "arp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
+        "a_blank_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "upper_rate_bpm": { "type": "integer", "minimum": 80, "maximum": 180 }
+      }
+    },
+    "rubric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "threshold_tolerance_cv", "max_pause_ms", "safety_margin_percent"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "threshold_tolerance_cv": { "type": "integer", "minimum": 0 },
+        "max_pause_ms": { "type": "integer", "minimum": 0 },
+        "safety_margin_percent": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 100 }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "trend": {
+      "description": "自動測定の推移(古い順)。threshold_cv が空なら、閾値の自動測定は無い",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threshold_cv", "sensing_uv", "impedance_ohm"],
+      "properties": {
+        "threshold_cv": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "integer", "minimum": 0, "maximum": 750 }
+        },
+        "sensing_uv": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "integer", "minimum": 0, "maximum": 30000 }
+        },
+        "impedance_ohm": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "type": "integer", "minimum": 100, "maximum": 3000 }
+        }
+      }
+    },
+    "lead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rheobase_cv", "chronaxie_us", "capture_band_cv", "impedance_ohm"],
+      "properties": {
+        "rheobase_cv": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "chronaxie_us": { "type": "integer", "minimum": 50, "maximum": 2000 },
+        "capture_band_cv": { "type": "integer", "minimum": 0, "maximum": 50 },
+        "r_wave_uv": { "type": "integer", "minimum": 0, "maximum": 30000 },
+        "p_wave_uv": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "impedance_ohm": { "type": "integer", "minimum": 100, "maximum": 3000 }
+      }
+    }
+  }
+}

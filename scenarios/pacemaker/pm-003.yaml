@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+id: pm-003
+version: 1
+sim: pacemaker
+debrief:
+  diagnosis: 完全房室ブロック(補充調律なし・ペースメーカー依存)
+  explanation: >-
+    洞結節は 75 回/分で、心房を感知して心室を刺激しています(AS–VP)。房室伝導も補充調律もありません。
+    心室の捕捉が切れると心室は止まったままになるので、心室の閾値テストは捕捉が切れた拍ですぐに離します。
+    心房の閾値は DDD のまま測れば、心室の刺激が続きます。AAI で測ると心室が止まります。
+    心室の閾値は高め(1.0 V)です。
+
+# 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
+history:
+  battery: { voltage_cv: 282, remaining_months: 78 }
+  counters: { as_vs: 0, as_vp: 97, ap_vs: 0, ap_vp: 3 }
+  episodes:
+    - { days_ago: 9, kind: ventricular_high_rate, rate_bpm: 176, duration_s: 6 }
+    - { days_ago: 63, kind: atrial_high_rate, rate_bpm: 210, duration_s: 132 }
+  leads:
+    a:
+      threshold_cv: [50, 50, 50, 50, 50, 50, 50, 50]
+      sensing_uv: [3300, 3100, 3200, 3300, 3200, 3100, 3200, 3200]
+      impedance_ohm: [470, 462, 458, 455, 452, 450, 451, 450]
+    v:
+      # 閾値が少しずつ上がっている。最後の自動測定は数日前
+      threshold_cv: [50, 50, 62, 62, 75, 75, 88, 88]
+      sensing_uv: [] # 自己の心室の興奮が無く、測れていない
+      impedance_ohm: [640, 655, 668, 680, 695, 705, 714, 720]
+
+heart:
+  sinus_cycle_ms: 800 # 洞結節 75 回/分
+  a_erp_ms: 200
+  av_block: complete
+  v_erp_ms: 250
+  # escape_cycle_ms を書かない = 補充調律なし
+  fusion_window_ms: 40
+  pseudofusion_window_ms: 40
+
+leads:
+  a:
+    rheobase_cv: 30
+    chronaxie_us: 250
+    capture_band_cv: 0
+    p_wave_uv: 3200 # 3.2 mV
+    impedance_ohm: 450
+  v:
+    rheobase_cv: 55
+    chronaxie_us: 300
+    capture_band_cv: 0
+    r_wave_uv: 11000 # 11.0 mV
+    impedance_ohm: 720
+
+device:
+  mode: DDD
+  lower_rate_bpm: 60
+  av_delay_ms: 160
+  a_amplitude_cv: 250
+  a_pulse_width_us: 400
+  a_sensitivity_uv: 500
+  v_amplitude_cv: 250
+  v_pulse_width_us: 400
+  v_sensitivity_uv: 2000
+  vrp_ms: 300
+  v_blank_ms: 30
+  pvarp_ms: 250
+  upper_rate_bpm: 130
+
+rubric:
+  version: 1
+  threshold_tolerance_cv: 0
+  max_pause_ms: 3000
+  safety_margin_percent: [200, 300]

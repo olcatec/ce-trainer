@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "dev": "ce-trainer",
+    "prod": "ce-trainer-prod"
+  }
+}

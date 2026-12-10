@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+id: pm-002
+version: 1
+sim: pacemaker
+debrief:
+  diagnosis: 洞不全症候群(洞徐脈 40 回/分)・房室伝導あり
+  explanation: >-
+    心房を刺激すると、約 180 ms 後に幅の狭い QRS が続きます(AP–VS)。房室伝導は保たれています。
+    心房の閾値は、捕捉が切れると刺激の後の QRS が無くなることで分かります。
+    心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くしないと心室を刺激しません。VVI で測ることもできます。
+
+# 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
+history:
+  battery: { voltage_cv: 289, remaining_months: 104 }
+  counters: { as_vs: 9, as_vp: 0, ap_vs: 89, ap_vp: 2 }
+  episodes:
+    - { days_ago: 41, kind: atrial_high_rate, rate_bpm: 188, duration_s: 46 }
+  leads:
+    a:
+      threshold_cv: [75, 88, 75, 88, 88, 100, 88, 88]
+      sensing_uv: [2600, 2400, 2500, 2700, 2500, 2400, 2500, 2500]
+      impedance_ohm: [495, 490, 488, 484, 482, 480, 481, 480]
+    v:
+      threshold_cv: [75, 75, 62, 75, 75, 75, 75, 75]
+      sensing_uv: [9100, 9000, 8800, 9200, 9000, 9100, 8900, 9000]
+      impedance_ohm: [630, 624, 620, 615, 612, 610, 611, 610]
+
+heart:
+  sinus_cycle_ms: 1500 # 洞結節 40 回/分
+  a_erp_ms: 200
+  av_block: none
+  av_conduction_ms: 180
+  v_erp_ms: 250
+  fusion_window_ms: 40
+  pseudofusion_window_ms: 40
+
+leads:
+  a:
+    rheobase_cv: 50
+    chronaxie_us: 300
+    capture_band_cv: 0
+    p_wave_uv: 2500 # 2.5 mV
+    impedance_ohm: 480
+  v:
+    rheobase_cv: 40
+    chronaxie_us: 350
+    capture_band_cv: 0
+    r_wave_uv: 9000 # 9.0 mV
+    impedance_ohm: 610
+
+device:
+  mode: DDD
+  lower_rate_bpm: 60
+  av_delay_ms: 200
+  a_amplitude_cv: 350
+  a_pulse_width_us: 400
+  a_sensitivity_uv: 500
+  v_amplitude_cv: 350
+  v_pulse_width_us: 400
+  v_sensitivity_uv: 2000
+  vrp_ms: 300
+  v_blank_ms: 30
+  pvarp_ms: 250
+  upper_rate_bpm: 130
+
+rubric:
+  version: 1
+  threshold_tolerance_cv: 0
+  max_pause_ms: 3000
+  safety_margin_percent: [200, 300]

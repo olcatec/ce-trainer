@@ -1,0 +1,691 @@
+//! シミュレーションの本体。心臓とペースメーカーを 1 刻みずつ進め、出来事と指標を記録する。
+
+use serde::{Deserialize, Serialize};
+
+pub use crate::device::Chamber;
+use crate::device::{
+    Device, Output, ProgramChange, SenseResult, Settings, TestParams, ThresholdTest,
+};
+use crate::error::SimError;
+use crate::hash::Fnv;
+use crate::heart::{Heart, PaceOutcome, VOrigin};
+use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
+use crate::rng::Rng;
+use crate::scenario::{Lead, Mode, Scenario};
+use crate::wave::{Shape, WaveSynth};
+
+/// コアの版。コアの動きが変わるたびに上げる。
+pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// この刻みごとに状態のハッシュを残す
+const CHECKPOINT_INTERVAL: u64 = 10_000;
+
+/// 利用者の操作
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Command {
+    StartThresholdTest(TestParams),
+    StopThresholdTest,
+    ReportThreshold {
+        chamber: Chamber,
+        amplitude_cv: u32,
+    },
+    /// 恒久の設定(モードを含む)を変える。書いた項目だけが変わる。
+    Program(ProgramChange),
+}
+
+/// コアが出す出来事。`Pace` の `outcome` は正解なので、プレイ中の画面には出さない。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// 興奮。心室のときだけ `origin` を持つ
+    Beat {
+        tick: u64,
+        chamber: Chamber,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        origin: Option<VOrigin>,
+    },
+    Pace {
+        tick: u64,
+        chamber: Chamber,
+        amplitude_cv: u32,
+        pulse_width_us: u32,
+        outcome: PaceOutcome,
+    },
+    Sense {
+        tick: u64,
+        chamber: Chamber,
+        refractory: bool,
+    },
+    TestStarted {
+        tick: u64,
+        chamber: Chamber,
+        mode: Mode,
+        rate_bpm: u32,
+        amplitude_cv: u32,
+        pulse_width_us: u32,
+    },
+    TestStep {
+        tick: u64,
+        chamber: Chamber,
+        amplitude_cv: u32,
+    },
+    TestStopped {
+        tick: u64,
+    },
+    ThresholdReported {
+        tick: u64,
+        chamber: Chamber,
+        amplitude_cv: u32,
+    },
+    SettingsChanged {
+        tick: u64,
+    },
+}
+
+/// 1 つの部屋(リード)の指標
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ChamberMetrics {
+    pub tests_run: u32,
+    pub reported_threshold_cv: Option<u32>,
+    /// 最後のテストのパルス幅での閾値を、テストの出力の格子へ切り上げた値
+    pub true_threshold_cv: Option<u32>,
+    pub test_pulse_width_us: Option<u32>,
+    /// テスト中に閾値未満で捕捉しなかった刺激の数
+    pub loss_of_capture_paces: u32,
+    pub final_amplitude_cv: u32,
+    pub final_pulse_width_us: u32,
+    /// 最終のパルス幅での閾値(安全域 = 出力 ÷ この値)
+    pub final_true_threshold_cv: u32,
+}
+
+/// 採点の材料になる生の指標(点ではない)
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Metrics {
+    /// 心房リードが無ければ `None`
+    pub a: Option<ChamberMetrics>,
+    pub v: ChamberMetrics,
+    pub test_duration_ms: u64,
+    /// テストを始めてから、止めた後の最初の拍までの、いちばん長い心室の間隔
+    pub longest_vv_interval_ms: u64,
+    pub final_mode: Mode,
+}
+
+/// 画面に出す状態(正解は含めない)
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct View {
+    pub tick: u64,
+    pub permanent: Settings,
+    /// いま有効な設定(テスト中は一時の設定)
+    pub output: Output,
+    pub test: Option<ThresholdTest>,
+    pub has_a_lead: bool,
+    pub a_impedance_ohm: Option<u32>,
+    pub v_impedance_ohm: u32,
+    pub reported_a_threshold_cv: Option<u32>,
+    pub reported_v_threshold_cv: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct ChamberTrack {
+    tests_run: u32,
+    reported_threshold_cv: Option<u32>,
+    last_test: Option<TestParams>,
+    loss_of_capture_paces: u32,
+}
+
+impl ChamberTrack {
+    fn hash_into(&self, h: &mut Fnv) {
+        h.write_u64(u64::from(self.tests_run));
+        h.write_opt(self.reported_threshold_cv.map(u64::from));
+        h.write_u64(u64::from(self.loss_of_capture_paces));
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct Tracker {
+    a: ChamberTrack,
+    v: ChamberTrack,
+    test_duration_ms: u64,
+    longest_vv_interval_ms: u64,
+    vv_tracking: bool,
+    last_v_depol: Option<u64>,
+}
+
+impl Tracker {
+    fn of(&mut self, chamber: Chamber) -> &mut ChamberTrack {
+        match chamber {
+            Chamber::A => &mut self.a,
+            Chamber::V => &mut self.v,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Sim {
+    scenario: Scenario,
+    seed: u64,
+    tick: u64,
+    heart: Heart,
+    device: Device,
+    rng: Rng,
+    tracker: Tracker,
+    events: Vec<Event>,
+    wave: WaveSynth,
+    log: Vec<LoggedCommand>,
+    checkpoints: Vec<Checkpoint>,
+}
+
+fn reject<T>(message: &str) -> Result<T, SimError> {
+    Err(SimError::Command(message.to_string()))
+}
+
+fn check_range(name: &str, value: u32, min: u32, max: u32) -> Result<(), SimError> {
+    if (min..=max).contains(&value) {
+        Ok(())
+    } else {
+        reject(&format!(
+            "{name} は {min}〜{max} にしてください(指定は {value})"
+        ))
+    }
+}
+
+fn check_opt(name: &str, value: Option<u32>, min: u32, max: u32) -> Result<(), SimError> {
+    value.map_or(Ok(()), |value| check_range(name, value, min, max))
+}
+
+impl Sim {
+    pub fn new(scenario_json: &str, seed: u64) -> Result<Self, SimError> {
+        let scenario = Scenario::from_json(scenario_json)?;
+        let heart = Heart::new(scenario.heart.clone());
+        let device = Device::new(&scenario.device);
+        Ok(Sim {
+            scenario,
+            seed,
+            tick: 0,
+            heart,
+            device,
+            rng: Rng::new(seed),
+            tracker: Tracker::default(),
+            events: Vec::new(),
+            wave: WaveSynth::default(),
+            log: Vec::new(),
+            checkpoints: Vec::new(),
+        })
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    fn lead(&self, chamber: Chamber) -> Option<&Lead> {
+        match chamber {
+            Chamber::A => self.scenario.leads.a.as_ref(),
+            Chamber::V => Some(&self.scenario.leads.v),
+        }
+    }
+
+    /// `ticks` 刻み進め、その間の出来事を返す
+    pub fn step(&mut self, ticks: u32) -> Vec<Event> {
+        for _ in 0..ticks {
+            self.advance_one();
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    /// 表示用の波形を取り出す(1 刻みにつき `wave::CHANNELS` 個)
+    pub fn take_samples(&mut self) -> Vec<f32> {
+        self.wave.take()
+    }
+
+    fn advance_one(&mut self) {
+        let t = self.tick;
+        let beat = self.heart.tick(t);
+        if beat.atrial {
+            self.on_intrinsic_a(t);
+        }
+        if let Some(origin) = beat.ventricular {
+            self.on_intrinsic_v(t, origin);
+        }
+        if let Some(chamber) = self.device.pace_due(t) {
+            self.pace(t, chamber);
+        }
+        self.wave.render(t);
+        self.tick = t + 1;
+        if self.tick.is_multiple_of(CHECKPOINT_INTERVAL) {
+            let state_hash = self.state_hash();
+            self.checkpoints.push(Checkpoint {
+                tick: self.tick,
+                state_hash,
+            });
+        }
+    }
+
+    fn push_sense(&mut self, t: u64, chamber: Chamber, result: SenseResult) {
+        if result == SenseResult::NotSensed {
+            return;
+        }
+        self.events.push(Event::Sense {
+            tick: t,
+            chamber,
+            refractory: result == SenseResult::Refractory,
+        });
+    }
+
+    fn on_intrinsic_a(&mut self, t: u64) {
+        self.events.push(Event::Beat {
+            tick: t,
+            chamber: Chamber::A,
+            origin: None,
+        });
+        let p_wave_uv = self.lead(Chamber::A).and_then(|lead| lead.p_wave_uv);
+        self.wave.add(
+            t,
+            Shape::Atrial {
+                egm_mv: p_wave_uv.unwrap_or(0) as f32 / 1000.0,
+            },
+        );
+        if let Some(p_wave_uv) = p_wave_uv {
+            let result = self.device.sense_a(t, p_wave_uv);
+            self.push_sense(t, Chamber::A, result);
+        }
+    }
+
+    fn on_intrinsic_v(&mut self, t: u64, origin: VOrigin) {
+        self.events.push(Event::Beat {
+            tick: t,
+            chamber: Chamber::V,
+            origin: Some(origin),
+        });
+        self.on_v_depol(t);
+        let r_wave_uv = self.scenario.leads.v.r_wave_uv.unwrap_or(0);
+        let egm_mv = r_wave_uv as f32 / 1000.0;
+        let shape = if origin == VOrigin::Escape {
+            Shape::Escape { egm_mv }
+        } else {
+            Shape::Conducted { egm_mv }
+        };
+        self.wave.add(t, shape);
+        let result = self.device.sense_v(t, r_wave_uv);
+        self.push_sense(t, Chamber::V, result);
+    }
+
+    fn pace(&mut self, t: u64, chamber: Chamber) {
+        let (amplitude_cv, pulse_width_us) = self.device.output().of(chamber);
+        let suprathreshold = self.suprathreshold(chamber, amplitude_cv, pulse_width_us);
+        let outcome = match chamber {
+            Chamber::A => self.heart.pace_a(t, suprathreshold),
+            Chamber::V => self.heart.pace_v(t, suprathreshold),
+        };
+        let tested = self
+            .device
+            .test
+            .as_ref()
+            .is_some_and(|test| test.params.chamber == chamber);
+        let stepped = self.device.on_pace(t, chamber);
+
+        self.events.push(Event::Pace {
+            tick: t,
+            chamber,
+            amplitude_cv,
+            pulse_width_us,
+            outcome,
+        });
+        if tested && outcome == PaceOutcome::NoCaptureSubthreshold {
+            self.tracker.of(chamber).loss_of_capture_paces += 1;
+        }
+        match chamber {
+            Chamber::A => self.after_a_pace(t, outcome),
+            Chamber::V => self.after_v_pace(t, outcome),
+        }
+        if let Some(amplitude_cv) = stepped {
+            self.events.push(Event::TestStep {
+                tick: t,
+                chamber,
+                amplitude_cv,
+            });
+        }
+    }
+
+    fn after_a_pace(&mut self, t: u64, outcome: PaceOutcome) {
+        if !outcome.captured() {
+            self.wave.add(t, Shape::AtrialSpike);
+            return;
+        }
+        self.wave.add(t, Shape::AtrialPaced);
+        self.events.push(Event::Beat {
+            tick: t,
+            chamber: Chamber::A,
+            origin: None,
+        });
+    }
+
+    fn after_v_pace(&mut self, t: u64, outcome: PaceOutcome) {
+        let shape = match outcome {
+            PaceOutcome::Capture => Shape::Paced,
+            PaceOutcome::Fusion => Shape::Fusion,
+            _ => Shape::Spike,
+        };
+        self.wave.add(t, shape);
+        if !outcome.captured() {
+            return;
+        }
+        let origin = if outcome == PaceOutcome::Fusion {
+            VOrigin::Fusion
+        } else {
+            VOrigin::Paced
+        };
+        self.events.push(Event::Beat {
+            tick: t,
+            chamber: Chamber::V,
+            origin: Some(origin),
+        });
+        self.on_v_depol(t);
+    }
+
+    /// 出力が閾値以上か。閾値の近くの帯の中では確率で決める。
+    fn suprathreshold(&mut self, chamber: Chamber, amplitude_cv: u32, pulse_width_us: u32) -> bool {
+        let Some(lead) = self.lead(chamber) else {
+            return false;
+        };
+        let threshold = lead.threshold_cv(pulse_width_us);
+        let band = lead.capture_band_cv;
+        if band == 0 || amplitude_cv >= threshold + band {
+            return amplitude_cv >= threshold;
+        }
+        if amplitude_cv + band <= threshold {
+            return false;
+        }
+        self.rng.below(2 * band) < amplitude_cv + band - threshold
+    }
+
+    fn on_v_depol(&mut self, t: u64) {
+        let tracker = &mut self.tracker;
+        if tracker.vv_tracking {
+            if let Some(previous) = tracker.last_v_depol {
+                tracker.longest_vv_interval_ms = tracker.longest_vv_interval_ms.max(t - previous);
+            }
+            if self.device.test.is_none() {
+                tracker.vv_tracking = false;
+            }
+        }
+        tracker.last_v_depol = Some(t);
+    }
+
+    /// 操作を JSON で受け取る
+    pub fn apply_json(&mut self, json: &str) -> Result<(), SimError> {
+        let command: Command =
+            serde_json::from_str(json).map_err(|e| SimError::Command(e.to_string()))?;
+        self.apply(command)
+    }
+
+    /// 操作を受け取る。受け取った刻みと一緒にリプレイへ記録する。
+    pub fn apply(&mut self, command: Command) -> Result<(), SimError> {
+        self.execute(&command)?;
+        self.log.push(LoggedCommand {
+            tick: self.tick,
+            cmd: command,
+        });
+        Ok(())
+    }
+
+    /// そのモードに要るリードがあるか
+    fn check_mode(&self, mode: Mode) -> Result<(), SimError> {
+        if mode.uses_a() && self.scenario.leads.a.is_none() {
+            return reject("心房リードが無いので、このモードは選べません");
+        }
+        Ok(())
+    }
+
+    fn execute(&mut self, command: &Command) -> Result<(), SimError> {
+        match command {
+            Command::StartThresholdTest(params) => self.start_test(*params),
+            Command::StopThresholdTest => {
+                let Some(test) = self.device.stop_test() else {
+                    return reject("テストは始まっていません");
+                };
+                self.tracker.test_duration_ms += self.tick - test.started_tick;
+                self.events.push(Event::TestStopped { tick: self.tick });
+                Ok(())
+            }
+            Command::ReportThreshold {
+                chamber,
+                amplitude_cv,
+            } => self.report(*chamber, *amplitude_cv),
+            Command::Program(change) => self.program(change),
+        }
+    }
+
+    fn start_test(&mut self, params: TestParams) -> Result<(), SimError> {
+        if self.device.test.is_some() {
+            return reject("テストはすでに始まっています");
+        }
+        if self.lead(params.chamber).is_none() {
+            return reject("心房リードが無いので、心房の閾値は測れません");
+        }
+        self.check_mode(params.mode)?;
+        let paces_chamber = match params.chamber {
+            Chamber::A => params.mode.uses_a(),
+            Chamber::V => params.mode.uses_v(),
+        };
+        if !paces_chamber {
+            return reject("このモードは、測る部屋を刺激しません");
+        }
+        check_range("rate_bpm", params.rate_bpm, 30, 150)?;
+        check_range("av_delay_ms", params.av_delay_ms, 30, 350)?;
+        check_range("start_amplitude_cv", params.start_amplitude_cv, 25, 750)?;
+        check_range("pulse_width_us", params.pulse_width_us, 50, 1500)?;
+        check_range("step_cv", params.step_cv, 5, 100)?;
+        check_range("beats_per_step", params.beats_per_step, 1, 10)?;
+
+        let t = self.tick;
+        self.device.start_test(t, params);
+        let track = self.tracker.of(params.chamber);
+        track.tests_run += 1;
+        track.last_test = Some(params);
+        self.tracker.vv_tracking = true;
+        self.events.push(Event::TestStarted {
+            tick: t,
+            chamber: params.chamber,
+            mode: params.mode,
+            rate_bpm: params.rate_bpm,
+            amplitude_cv: params.start_amplitude_cv,
+            pulse_width_us: params.pulse_width_us,
+        });
+        Ok(())
+    }
+
+    fn report(&mut self, chamber: Chamber, amplitude_cv: u32) -> Result<(), SimError> {
+        if self.device.test.is_some() {
+            return reject("テストを止めてから保存してください");
+        }
+        if self.tracker.of(chamber).last_test.is_none() {
+            return reject("テストをしてから保存してください");
+        }
+        check_range("amplitude_cv", amplitude_cv, 0, 750)?;
+        self.tracker.of(chamber).reported_threshold_cv = Some(amplitude_cv);
+        self.events.push(Event::ThresholdReported {
+            tick: self.tick,
+            chamber,
+            amplitude_cv,
+        });
+        Ok(())
+    }
+
+    fn program(&mut self, change: &ProgramChange) -> Result<(), SimError> {
+        if self.device.test.is_some() {
+            return reject("テスト中は設定を変えられません");
+        }
+        if let Some(mode) = change.mode {
+            self.check_mode(mode)?;
+        }
+        let atrial = change.a_amplitude_cv.is_some()
+            || change.a_pulse_width_us.is_some()
+            || change.a_sensitivity_uv.is_some();
+        if atrial && self.scenario.leads.a.is_none() {
+            return reject("心房リードが無いので、心房の設定は変えられません");
+        }
+        check_opt("lower_rate_bpm", change.lower_rate_bpm, 30, 150)?;
+        check_opt("av_delay_ms", change.av_delay_ms, 30, 350)?;
+        check_opt("a_amplitude_cv", change.a_amplitude_cv, 25, 750)?;
+        check_opt("a_pulse_width_us", change.a_pulse_width_us, 50, 1500)?;
+        check_opt("a_sensitivity_uv", change.a_sensitivity_uv, 100, 10_000)?;
+        check_opt("v_amplitude_cv", change.v_amplitude_cv, 25, 750)?;
+        check_opt("v_pulse_width_us", change.v_pulse_width_us, 50, 1500)?;
+        check_opt("v_sensitivity_uv", change.v_sensitivity_uv, 250, 20_000)?;
+
+        let s = &mut self.device.permanent;
+        s.mode = change.mode.unwrap_or(s.mode);
+        s.lower_rate_bpm = change.lower_rate_bpm.unwrap_or(s.lower_rate_bpm);
+        s.av_delay_ms = change.av_delay_ms.unwrap_or(s.av_delay_ms);
+        s.a_amplitude_cv = change.a_amplitude_cv.unwrap_or(s.a_amplitude_cv);
+        s.a_pulse_width_us = change.a_pulse_width_us.unwrap_or(s.a_pulse_width_us);
+        s.a_sensitivity_uv = change.a_sensitivity_uv.unwrap_or(s.a_sensitivity_uv);
+        s.v_amplitude_cv = change.v_amplitude_cv.unwrap_or(s.v_amplitude_cv);
+        s.v_pulse_width_us = change.v_pulse_width_us.unwrap_or(s.v_pulse_width_us);
+        s.v_sensitivity_uv = change.v_sensitivity_uv.unwrap_or(s.v_sensitivity_uv);
+        if change.mode.is_some() {
+            self.device.on_mode_change();
+        }
+        self.events.push(Event::SettingsChanged { tick: self.tick });
+        Ok(())
+    }
+
+    pub fn view(&self) -> View {
+        View {
+            tick: self.tick,
+            permanent: self.device.permanent.clone(),
+            output: self.device.output(),
+            test: self.device.test.clone(),
+            has_a_lead: self.scenario.leads.a.is_some(),
+            a_impedance_ohm: self
+                .scenario
+                .leads
+                .a
+                .as_ref()
+                .map(|lead| lead.impedance_ohm),
+            v_impedance_ohm: self.scenario.leads.v.impedance_ohm,
+            reported_a_threshold_cv: self.tracker.a.reported_threshold_cv,
+            reported_v_threshold_cv: self.tracker.v.reported_threshold_cv,
+        }
+    }
+
+    fn chamber_metrics(
+        lead: &Lead,
+        track: &ChamberTrack,
+        amplitude_cv: u32,
+        pulse_width_us: u32,
+    ) -> ChamberMetrics {
+        ChamberMetrics {
+            tests_run: track.tests_run,
+            reported_threshold_cv: track.reported_threshold_cv,
+            true_threshold_cv: track
+                .last_test
+                .and_then(|test| grid_threshold(test, lead.threshold_cv(test.pulse_width_us))),
+            test_pulse_width_us: track.last_test.map(|test| test.pulse_width_us),
+            loss_of_capture_paces: track.loss_of_capture_paces,
+            final_amplitude_cv: amplitude_cv,
+            final_pulse_width_us: pulse_width_us,
+            final_true_threshold_cv: lead.threshold_cv(pulse_width_us),
+        }
+    }
+
+    pub fn metrics(&self) -> Metrics {
+        let tracker = &self.tracker;
+        let s = &self.device.permanent;
+        // 心停止が続いたままなら、いまの刻みまでを間隔として数える
+        let open_interval = match tracker.last_v_depol {
+            Some(previous) if tracker.vv_tracking => self.tick - previous,
+            _ => 0,
+        };
+        let running_test = self
+            .device
+            .test
+            .as_ref()
+            .map_or(0, |test| self.tick - test.started_tick);
+        Metrics {
+            a: self.scenario.leads.a.as_ref().map(|lead| {
+                Self::chamber_metrics(lead, &tracker.a, s.a_amplitude_cv, s.a_pulse_width_us)
+            }),
+            v: Self::chamber_metrics(
+                &self.scenario.leads.v,
+                &tracker.v,
+                s.v_amplitude_cv,
+                s.v_pulse_width_us,
+            ),
+            test_duration_ms: tracker.test_duration_ms + running_test,
+            longest_vv_interval_ms: tracker.longest_vv_interval_ms.max(open_interval),
+            final_mode: s.mode,
+        }
+    }
+
+    /// 状態のハッシュ。整数の状態だけを決まった順に入れる(波形は入れない)。
+    pub fn state_hash(&self) -> String {
+        let mut h = Fnv::default();
+        h.write_u64(self.tick);
+        self.heart.hash_into(&mut h);
+        self.device.hash_into(&mut h);
+        self.rng.hash_into(&mut h);
+        let tracker = &self.tracker;
+        tracker.a.hash_into(&mut h);
+        tracker.v.hash_into(&mut h);
+        h.write_u64(tracker.test_duration_ms);
+        h.write_u64(tracker.longest_vv_interval_ms);
+        h.write_bool(tracker.vv_tracking);
+        h.write_opt(tracker.last_v_depol);
+        h.hex()
+    }
+
+    /// ここまでのリプレイ(コアが持つ部分)
+    pub fn replay(&self) -> ReplayCore {
+        ReplayCore {
+            seed: self.seed.to_string(),
+            commands: self.log.clone(),
+            end_tick: self.tick,
+            checkpoints: self.checkpoints.clone(),
+        }
+    }
+
+    /// テスト用: 指定した刻みに自己の心室の拍を差し込む。リプレイには残らない。
+    #[doc(hidden)]
+    pub fn debug_schedule_v_beat(&mut self, tick: u64) {
+        self.heart.schedule_v_beat(tick);
+    }
+}
+
+/// 閾値を、テストが通る出力(開始の出力から下げ幅ずつ下げた値)へ切り上げる。
+/// 開始の出力が閾値より低ければ測れないので `None`。
+fn grid_threshold(test: TestParams, threshold_cv: u32) -> Option<u32> {
+    if test.start_amplitude_cv < threshold_cv || test.step_cv == 0 {
+        return None;
+    }
+    let steps = (test.start_amplitude_cv - threshold_cv) / test.step_cv;
+    Some(test.start_amplitude_cv - steps * test.step_cv)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(start_amplitude_cv: u32, step_cv: u32) -> TestParams {
+        TestParams {
+            chamber: Chamber::V,
+            mode: Mode::Vvi,
+            rate_bpm: 80,
+            av_delay_ms: 180,
+            start_amplitude_cv,
+            pulse_width_us: 400,
+            step_cv,
+            beats_per_step: 2,
+        }
+    }
+
+    #[test]
+    fn grid_threshold_rounds_up_to_tested_output() {
+        assert_eq!(grid_threshold(params(250, 25), 62), Some(75));
+        assert_eq!(grid_threshold(params(250, 25), 75), Some(75));
+        assert_eq!(grid_threshold(params(250, 25), 76), Some(100));
+        assert_eq!(grid_threshold(params(100, 10), 62), Some(70));
+        assert_eq!(grid_threshold(params(50, 25), 62), None);
+    }
+}

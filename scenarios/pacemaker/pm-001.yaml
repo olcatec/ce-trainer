@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# 形式は案(コアの実装で JSON Schema を出したら、それに合わせて直す)
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+# 利用者は、心電図と心内心電図から症例を見分ける。
+id: pm-001
+version: 1
+sim: pacemaker
+# 終了した後の結果でだけ見せる解説
+debrief:
+  diagnosis: 完全房室ブロック(心室の補充調律 40 回/分)
+  explanation: >-
+    P 波と QRS 波が無関係に出ており、房室伝導がありません。
+    ペーシングが捕捉しなくなると、約 2.5 秒の心停止の後に心室の補充調律(40 回/分)が出ます。
+    補充調律が遅いので、閾値テストは捕捉が切れたらすぐに止めます。
+
+# 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
+history:
+  battery: { voltage_cv: 271, remaining_months: 52 }
+  counters: { vs: 3, vp: 97 }
+  episodes: []
+  leads:
+    v:
+      threshold_cv: [] # この機種は閾値の自動測定が無い
+      sensing_uv: [8200, 8000, 7900, 8100, 8000, 8000]
+      impedance_ohm: [540, 530, 525, 520, 522, 520]
+
+heart:
+  sinus_cycle_ms: 800
+  a_erp_ms: 200
+  av_block: complete
+  v_erp_ms: 250
+  escape_cycle_ms: 1500 # 心室の補充調律 40 回/分
+  overdrive_suppression_ms: 1000
+  fusion_window_ms: 40
+  pseudofusion_window_ms: 40
+
+leads:
+  v:
+    rheobase_cv: 35 # 0.35 V
+    chronaxie_us: 300 # 0.30 ms
+    capture_band_cv: 0
+    r_wave_uv: 8000 # 8.0 mV
+    impedance_ohm: 520
+
+device:
+  mode: VVI
+  lower_rate_bpm: 60
+  v_amplitude_cv: 350 # 3.5 V
+  v_pulse_width_us: 400 # 0.4 ms
+  v_sensitivity_uv: 2000 # 2.0 mV
+  vrp_ms: 300
+  v_blank_ms: 30
+
+rubric:
+  version: 1
+  threshold_tolerance_cv: 0 # 格子の 1 点だけを正解にする
+  max_pause_ms: 3000
+  safety_margin_percent: [200, 300] # 出力は閾値の 2〜3 倍

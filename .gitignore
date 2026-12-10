@@ -1,0 +1,21 @@
+node_modules/
+dist/
+target/
+.quasar/
+*.log
+.DS_Store
+Thumbs.db
+.env.local
+.env.*.local
+# wasm-pack の出力(ビルドで作る)
+apps/web/src/wasm/
+# Firebase
+.firebase/
+firebase-debug.log
+ui-debug.log
+# エディタ
+.vscode/*
+!.vscode/extensions.json
+.idea/
+# シナリオの JSON(scripts/build-scenarios.mjs で作る)
+apps/web/public/scenarios/
