@@ -84,9 +84,13 @@ export class OutputCard extends Container {
     this._mode.text = modeLabel(output.mode, output.rate_response)
     this._mode.style.fill = temporary ? THEME.warn : THEME.text
     this._rate.text = this._t('{value} /分', { value: output.rate_bpm })
-    this._av.text = isDual(output.mode)
-      ? this._t('房室遅延 {value} ms', { value: output.av_delay_ms })
-      : ''
+    this._av.text = output.atrial_priority
+      ? this._t('心房優先(心室は感知だけ)')
+      : !isDual(output.mode)
+        ? ''
+        : output.av_extended
+          ? this._t('AV ディレイ {value} ms(延長中)', { value: output.av_delay_ms })
+          : this._t('房室遅延 {value} ms', { value: output.av_delay_ms })
     this._pillText.text = temporary ? this._t('一時設定(テスト中)') : this._t('恒久の設定で作動中')
     this._pillText.style.fill = color
     this._pill

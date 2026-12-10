@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-023',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '閾値の上昇(長いパルス幅のほうが効率がよい)',
+      'problem': 'capture_failure',
+      'explanation': '0.4 ms では閾値が 3.0 V と高く、いまの出力 5.0 V では安全域が約 1.7 倍しかないので、医師の指示でまず出力を補正します。強さ–時間曲線から、パルス幅を 1.0 ms にすると閾値は約 1.9 V に下がります。出力が電池の電圧を超えると昇圧回路が要り効率が悪いので、パルス幅を延ばすほうが電池にやさしいことがあります。閾値は 40 か月で 2.0 V から 3.0 V へ少しずつ上がっているので医師へ報告します。',
+      'references':
+        [
+          {
+            'title': 'The Strength-Duration Curve and Its Importance in Pacing Efficiency(PACE, 2000)',
+            'url': 'https://warwick.ac.uk/fac/sci/eng/research/grouplist/biomedicaleng/abspie/es97f_heathtechnologyengineering2018/coates_et_al-2000-pacing_and_clinical_electrophysiology.pdf'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 274,
+          'remaining_months': 44,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 40
+        },
+      'counters': { 'vs': 7, 'vp': 93 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [200, 225, 250, 275, 300],
+              'sensing_uv': [8100, 8000, 7800, 7600, 7500],
+              'impedance_ohm': [700, 690, 680, 660, 640]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 820,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1700
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 120,
+          'chronaxie_us': 600,
+          'capture_band_cv': 0,
+          'r_wave_uv': 7500,
+          'impedance_ohm': 640
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 500,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

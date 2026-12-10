@@ -2,7 +2,7 @@
  * ホームの画面(インテロゲートの後)。機器が覚えている記録を出す。
  * 左: リードの測定値と、閾値・波高のテストへの入口(homeLeads.ts)
  * 中: イベント(homeEvents.ts)
- * 右: いまの設定・自己調律の記録・設定の変更・終了
+ * 右: いまの設定・所見の記録・設定の変更・終了
  */
 import { Container, type Text } from 'pixi.js'
 import { formatPulseWidth, formatVolts } from '../format'
@@ -46,13 +46,13 @@ export class HomeView extends Container {
     this._mode.position.set(18, 32)
     this._rate = makeLabel('', 17, THEME.text, true)
     this._rate.position.set(118, 42)
-    this._lines = [0, 1, 2].map(index => {
+    this._lines = [0, 1, 2, 3].map(index => {
       const line = makeLabel('', 13, THEME.dim)
-      line.position.set(20, 80 + index * 22)
+      line.position.set(20, 78 + index * 20)
       return line
     })
     this._rhythm = makeLabel('', 13, THEME.dim)
-    this._rhythm.position.set(20, 152)
+    this._rhythm.position.set(20, 160)
     const button = (text: string, index: number, onRelease: () => void) => {
       const item = new Button({ width: width - 24, height: 40, text, onRelease })
       item.position.set(12, cards.height - 152 + index * 48)
@@ -67,7 +67,7 @@ export class HomeView extends Container {
       this._rhythm
     )
     settings.addChild(
-      button(t('自己調律を記録'), 0, () => actions.openRhythm()),
+      button(t('所見を記録'), 0, () => actions.openRhythm()),
       button(t('設定を変える'), 1, () => actions.openParams()),
       button(t('終了して結果を見る'), 2, () => actions.finish())
     )
@@ -86,10 +86,15 @@ export class HomeView extends Container {
     const lines = [
       ...(view.has_a_lead ? [`${t('心房')}  ${output('a')}`] : []),
       `${t('心室')}  ${output('v')}`,
-      ...(isDual(s.mode) ? [t('房室遅延 {value} ms', { value: s.av_delay_ms })] : [])
+      ...(isDual(s.mode) ? [t('房室遅延 {value} ms', { value: s.av_delay_ms })] : []),
+      ...(s.vp_min === 'av_search'
+        ? [t('心室ペーシング抑制: AV 延長サーチ')]
+        : s.vp_min === 'atrial_priority'
+          ? [t('心室ペーシング抑制: 心房優先')]
+          : [])
     ]
     this._lines.forEach((line, index) => (line.text = lines[index] ?? ''))
-    this._rhythm.text = view.reported_rhythm ? t('自己調律: 記録済み') : t('自己調律: 未記録')
+    this._rhythm.text = view.reported_rhythm ? t('所見: 記録済み') : t('所見: 未記録')
     this._rhythm.style.fill = view.reported_rhythm ? THEME.accentText : THEME.faint
   }
 }

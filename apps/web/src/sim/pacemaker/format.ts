@@ -12,7 +12,8 @@ export function formatPulseWidth(us: number): string {
 
 /** 1 µV → "2.0 mV" */
 export function formatMillivolts(uv: number): string {
-  return `${(uv / 1000).toFixed(1)} mV`
+  // 1 mV 未満(心房の感度など)は 0.05 mV 刻みが見えるように 2 桁
+  return `${(uv / 1000).toFixed(uv < 1000 && uv % 100 !== 0 ? 2 : 1)} mV`
 }
 
 /** 1 ms → "2.5 秒" */

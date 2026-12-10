@@ -31,7 +31,12 @@ const _metrics: Metrics = {
   longest_vv_interval_ms: 2500,
   final_mode: 'VVI',
   reported_rhythm: null,
-  true_rhythm: { sinus: 'normal', av_conduction: 'blocked', intrinsic_ventricular: 'present' }
+  true_rhythm: {
+    sinus: 'normal',
+    av_conduction: 'blocked',
+    intrinsic_ventricular: 'present',
+    problem: 'none'
+  }
 }
 
 const _withV = (change: Partial<ChamberMetrics>): Metrics => ({
@@ -105,12 +110,13 @@ describe('judge', () => {
     const reported = {
       sinus: 'bradycardia',
       av_conduction: 'blocked',
-      intrinsic_ventricular: 'absent'
+      intrinsic_ventricular: 'absent',
+      problem: 'none'
     } as const
     const result = judge({ ..._metrics, reported_rhythm: reported }, _rubric).rhythm
     expect(result).toEqual({
-      items: { sinus: false, av_conduction: true, intrinsic_ventricular: false },
-      correct: 1
+      items: { sinus: false, av_conduction: true, intrinsic_ventricular: false, problem: true },
+      correct: 2
     })
   })
 })

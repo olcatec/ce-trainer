@@ -11,6 +11,8 @@ export interface Rubric {
   safety_margin_percent: [number, number]
   /** 波高 ÷ 感度(%)の下限。書いていなければ 200 */
   sensing_margin_percent?: number
+  /** 閾値の正否を採点するか。書いていなければ採点する */
+  score_threshold?: boolean
 }
 
 /** 波高テストをした部屋の、感度の判定 */
@@ -24,7 +26,8 @@ export interface SensingJudgment {
 
 /** 1 つの部屋(リード)の判定 */
 export interface ChamberJudgment {
-  threshold: 'correct' | 'wrong' | 'missing'
+  /** skipped: この症例では閾値を正しく測れないので採点しない */
+  threshold: 'correct' | 'wrong' | 'missing' | 'skipped'
   /** 出力 ÷ 閾値(%)。閾値が分からなければ null */
   marginPercent: number | null
   margin: 'ok' | 'low' | 'high' | 'unknown'
@@ -33,7 +36,7 @@ export interface ChamberJudgment {
 }
 
 /** 所見の問い。結果の画面はこの順に並べる */
-export const RHYTHM_KEYS = ['sinus', 'av_conduction', 'intrinsic_ventricular'] as const
+export const RHYTHM_KEYS = ['sinus', 'av_conduction', 'intrinsic_ventricular', 'problem'] as const
 
 export interface RhythmJudgment {
   /** 問いごとの正否。記録していなければ null */
@@ -50,6 +53,7 @@ export interface Judgment {
 }
 
 function _judgeThreshold(metrics: ChamberMetrics, rubric: Rubric): ChamberJudgment['threshold'] {
+  if (rubric.score_threshold === false) return 'skipped'
   const { reported_threshold_cv: reported, true_threshold_cv: truth } = metrics
   if (reported === null || truth === null) return 'missing'
   return Math.abs(reported - truth) <= rubric.threshold_tolerance_cv ? 'correct' : 'wrong'
@@ -98,7 +102,8 @@ export function judgeRhythm(reported: Rhythm | null, truth: Rhythm): RhythmJudgm
   const items = {
     sinus: reported.sinus === truth.sinus,
     av_conduction: reported.av_conduction === truth.av_conduction,
-    intrinsic_ventricular: reported.intrinsic_ventricular === truth.intrinsic_ventricular
+    intrinsic_ventricular: reported.intrinsic_ventricular === truth.intrinsic_ventricular,
+    problem: reported.problem === truth.problem
   }
   return { items, correct: Object.values(items).filter(Boolean).length }
 }

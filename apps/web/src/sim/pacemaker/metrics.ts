@@ -1,13 +1,26 @@
-/** コアが出す指標・リプレイと、自己調律の所見の型 */
+/** コアが出す指標・リプレイと、所見(自己調律と機器・リードの問題)の型 */
 import type { Mode } from './modes'
 import type { Command } from './types'
 
-/** 自己調律の所見(コアの findings.rs と同じ形) */
+/** 機器・リードの問題 */
+export type Problem =
+  | 'none'
+  | 'capture_failure'
+  | 'undersensing'
+  | 'oversensing'
+  | 'lead_fracture'
+  | 'insulation_failure'
+  | 'battery_depletion'
+  | 'pmt'
+  | 'pacemaker_syndrome'
+
+/** 所見(コアの findings.rs と同じ形) */
 export interface Rhythm {
-  sinus: 'normal' | 'bradycardia'
-  av_conduction: 'intact' | 'blocked'
+  sinus: 'normal' | 'bradycardia' | 'atrial_fibrillation' | 'atrial_tachycardia'
+  av_conduction: 'intact' | 'second_degree' | 'blocked'
   /** 刺激をやめたときに、自己の心室の拍が出るか */
   intrinsic_ventricular: 'present' | 'absent'
+  problem: Problem
 }
 
 /** 1 つの部屋(リード)の指標 */

@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-007',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '洞不全症候群(洞停止)',
+      'explanation': '洞結節が数拍ごとに数秒止まり、その間を心房の刺激が補っています。房室伝導は保たれているので、心房を刺激すると自己の QRS が続きます(AP–VS)。心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くします。'
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 84,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 30
+        },
+      'counters': { 'as_vs': 80, 'as_vp': 1, 'ap_vs': 17, 'ap_vp': 2 },
+      'episodes':
+        [{ 'days_ago': 12, 'kind': 'atrial_high_rate', 'rate_bpm': 166, 'duration_s': 380 }],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 75, 62],
+              'sensing_uv': [2200, 2100, 2300, 2200],
+              'impedance_ohm': [470, 465, 470, 468]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62, 75],
+              'sensing_uv': [9500, 9300, 9600, 9400],
+              'impedance_ohm': [600, 590, 595, 590]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 900,
+      'sinus_pause_every': 6,
+      'sinus_pause_ms': 3500,
+      'av_block': 'none',
+      'av_conduction_ms': 170
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 220,
+      'pv_delay_ms': 200,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

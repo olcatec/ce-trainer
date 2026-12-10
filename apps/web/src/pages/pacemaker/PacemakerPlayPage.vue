@@ -206,7 +206,7 @@ onBeforeUnmount(_cleanup)
         </p>
         <div class="text-subtitle2 text-weight-bold">{{ t('目標') }}</div>
         <ul class="q-my-sm q-pl-lg">
-          <li>{{ t('調律を見分ける') }}</li>
+          <li>{{ t('調律と機器・リードの問題を見分ける') }}</li>
           <li>{{ t('閾値を測って保存する') }}</li>
           <li>{{ t('テスト中の心停止を短くする') }}</li>
           <li>{{ t('安全域をとった出力に設定する') }}</li>

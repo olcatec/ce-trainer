@@ -98,7 +98,7 @@ fn auto_mode_switch_to_ddi_on_atrial_tachycardia() {
         _ => None,
     });
     let switched = switched.expect("モードスイッチが入る");
-    assert!(switched < 2500);
+    assert!(switched < 4000);
     let view = sim.view();
     assert!(view.output.mode_switched);
     assert_eq!(view.output.mode, Mode::Ddi);

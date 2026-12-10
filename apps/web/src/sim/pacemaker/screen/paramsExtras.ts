@@ -4,7 +4,7 @@ import type { MessageKey } from '@/i18n'
 import { formatMillivolts } from '../format'
 import { modeLabel, type Chamber, type Mode, type Settings, type View } from '../types'
 import type { Translate } from './actions'
-import type { Category } from './paramsFields'
+import type { Category } from './fieldKit'
 import { RateChart } from './rateChart'
 import { THEME } from './theme'
 import { TimingDiagram } from './timingDiagram'
@@ -17,7 +17,20 @@ const _MODE_TEXT: Record<Mode, MessageKey> = {
   DDI: '心房と心室を感知・刺激しますが、心房に追従しません。',
   AOO: '心房を決まった間隔で刺激します(感知しません)。',
   VOO: '心室を決まった間隔で刺激します(感知しません)。',
-  DOO: '心房と心室を決まった間隔で刺激します(感知しません)。'
+  DOO: '心房と心室を決まった間隔で刺激します(感知しません)。',
+  ADI: '心房を感知・刺激し、心室は感知だけします(心室ペーシング抑制の中だけ)。'
+}
+
+const _VP_TEXT: Record<Settings['vp_min'], [MessageKey, MessageKey]> = {
+  off: ['心室ペーシング抑制を使いません。', 'AV/PV ディレイはいつも設定のとおりです。'],
+  av_search: [
+    'AV 延長サーチ: ときどき AV/PV ディレイを延ばして、自己の房室伝導を探します。',
+    '延ばした中で心室を感知すれば延ばしたまま。延ばしても心室を刺激する拍が 2 つ続けば元に戻します。'
+  ],
+  atrial_priority: [
+    '心房優先: 心房を刺激・感知し、心室は感知だけします(ADI)。',
+    '心室に伝わらない心房の拍が直近 4 拍のうち 2 拍あれば DDD に切り替え、決まった時間ごとに心房優先を試します。'
+  ]
 }
 
 export interface Extra {
@@ -50,6 +63,7 @@ export function buildExtras(width: number, height: number, t: Translate): Record
   caption.style.wordWrapWidth = width * 0.38 - 20
   rate.addChild(chart, caption)
   const modeSwitch = _lines(2, 14)
+  const vpMin = _lines(3, 13)
 
   const ratio = (numerator: number, denominator: number | null) =>
     denominator ? (numerator / denominator).toFixed(1) : '—'
@@ -96,6 +110,23 @@ export function buildExtras(width: number, height: number, t: Translate): Record
               }
             )
           : t('オフのときは、活動にかかわらず下限レートで刺激します。')
+      }
+    },
+    vpmin: {
+      node: vpMin.node,
+      update: (pending, view) => {
+        const [what, how, state] = vpMin.texts
+        const [first, second] = _VP_TEXT[pending.vp_min]
+        if (what) what.text = t(first)
+        if (how) how.text = t(second)
+        if (!state) return
+        const { atrial_priority: priority, av_extended: extended } = view.output
+        state.text = priority
+          ? t('いまの状態: 心房優先(ADI)')
+          : extended
+            ? t('いまの状態: AV ディレイを延ばしている')
+            : t('いまの状態: 設定のとおり')
+        state.style.fill = priority || extended ? THEME.warn : THEME.dim
       }
     },
     switch: {

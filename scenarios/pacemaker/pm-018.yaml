@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-018',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'ペースメーカー症候群(心室ペーシングと室房伝導)',
+      'problem': 'pacemaker_syndrome',
+      'explanation': 'VVI で心室を刺激するたびに心房へ逆行性に伝わり(QRS の後の陰性の P 波)、心房と心室が逆の順に収縮しています。めまい・動悸などの症状の原因になります。逆行性の P 波が洞結節を戻すので、下限レートを少し下げても刺激が続きます。医師の指示で下限レートを 45 /分ほどに下げると自己の調律が出ます。二腔のペースメーカーへの変更も検討します。',
+      'references':
+        [
+          {
+            'title': 'Adverse clinical events caused by pacemaker battery depletion: two case reports(BMC Cardiovascular Disorders, 2020)',
+            'url': 'https://link.springer.com/article/10.1186/s12872-020-01622-x'
+          },
+          {
+            'title': 'Pacemaker syndrome due to atrial lead fracture(Clinical Case Reports, 2020)',
+            'url': 'https://doi.org/10.1002/ccr3.2579'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 84,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 36
+        },
+      'counters': { 'vs': 4, 'vp': 96 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [62, 62, 62, 62],
+              'sensing_uv': [9500, 9400, 9500, 9500],
+              'impedance_ohm': [620, 615, 610, 610]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 900,
+      'av_block': 'none',
+      'av_conduction_ms': 200,
+      'va_conduction_ms': 220
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 70,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

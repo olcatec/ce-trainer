@@ -10,7 +10,7 @@ use crate::device::{
 use crate::error::SimError;
 use crate::findings::Rhythm;
 use crate::hash::Fnv;
-use crate::heart::{Heart, PaceOutcome, VOrigin};
+use crate::heart::{AOrigin, Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
 use crate::scenario::{Lead, Mode, Scenario};
@@ -120,6 +120,12 @@ pub enum Event {
     ModeSwitch {
         tick: u64,
         active: bool,
+    },
+    /// 心室ペーシング抑制の状態が変わった(AV ディレイを延ばした・心房優先になった)
+    VpMinState {
+        tick: u64,
+        av_extended: bool,
+        atrial_priority: bool,
     },
 }
 
@@ -234,6 +240,8 @@ pub struct Sim {
     wave: WaveSynth,
     log: Vec<LoggedCommand>,
     checkpoints: Vec<Checkpoint>,
+    /// 予約した信号(刻み・部屋・大きさ)。T 波・遠隔 R 波のオーバーセンシング
+    signals: Vec<(u64, Chamber, u32)>,
 }
 
 fn reject<T>(message: &str) -> Result<T, SimError> {
@@ -267,6 +275,9 @@ fn program_range(name: &str) -> (u32, u32) {
         "recovery_time_min" => (1, 16),
         "ams_detect_rate_bpm" => (120, 250),
         "ams_base_rate_bpm" => (30, 120),
+        "av_search_extended_ms" => (200, 450),
+        "av_search_interval_beats" => (8, 256),
+        "ap_check_interval_s" => (30, 600),
         _ => (0, u32::MAX),
     }
 }
@@ -274,7 +285,7 @@ fn program_range(name: &str) -> (u32, u32) {
 impl Sim {
     pub fn new(scenario_json: &str, seed: u64) -> Result<Self, SimError> {
         let scenario = Scenario::from_json(scenario_json)?;
-        let heart = Heart::new(scenario.heart.clone());
+        let heart = Heart::new(scenario.heart.clone(), seed);
         let device = Device::new(&scenario.device);
         Ok(Sim {
             scenario,
@@ -288,6 +299,7 @@ impl Sim {
             wave: WaveSynth::default(),
             log: Vec::new(),
             checkpoints: Vec::new(),
+            signals: Vec::new(),
         })
     }
 
@@ -317,16 +329,27 @@ impl Sim {
 
     fn advance_one(&mut self) {
         let t = self.tick;
+        let before = self.vp_state();
+        self.heart.set_activity(self.device.activity);
         let beat = self.heart.tick(t);
-        if beat.atrial {
-            self.on_intrinsic_a(t);
+        if let Some(origin) = beat.atrial {
+            self.on_intrinsic_a(t, origin);
         }
         if let Some(origin) = beat.ventricular {
             self.on_intrinsic_v(t, origin);
         }
+        self.process_signals(t);
         self.device.tick(t);
         if let Some(chamber) = self.device.pace_due(t) {
             self.pace(t, chamber);
+        }
+        let after = self.vp_state();
+        if after != before {
+            self.events.push(Event::VpMinState {
+                tick: t,
+                av_extended: after.0,
+                atrial_priority: after.1,
+            });
         }
         self.wave.render(t);
         self.tick = t + 1;
@@ -337,6 +360,12 @@ impl Sim {
                 state_hash,
             });
         }
+    }
+
+    /// 心室ペーシング抑制のいまの状態(AV ディレイを延ばしているか, 心房優先か)
+    fn vp_state(&self) -> (bool, bool) {
+        let output = self.device.output();
+        (output.av_extended, output.atrial_priority)
     }
 
     fn push_sense(&mut self, t: u64, chamber: Chamber, result: SenseResult) {
@@ -350,29 +379,68 @@ impl Sim {
         });
     }
 
-    fn on_intrinsic_a(&mut self, t: u64) {
+    fn on_intrinsic_a(&mut self, t: u64, origin: AOrigin) {
         self.events.push(Event::Beat {
             tick: t,
             chamber: Chamber::A,
             origin: None,
         });
         let p_wave_uv = self.lead(Chamber::A).and_then(|lead| lead.p_wave_uv);
-        self.wave.add(
-            t,
-            Shape::Atrial {
-                egm_mv: p_wave_uv.unwrap_or(0) as f32 / 1000.0,
-            },
-        );
+        let egm_mv = p_wave_uv.unwrap_or(0) as f32 / 1000.0;
+        let shape = match origin {
+            AOrigin::Sinus => Shape::Atrial { egm_mv },
+            AOrigin::Fibrillation => Shape::Fibrillatory { egm_mv },
+            AOrigin::Retrograde => Shape::Retrograde { egm_mv },
+        };
+        self.wave.add(t, shape);
         if let Some(p_wave_uv) = p_wave_uv {
-            let (result, switched) = self.device.sense_a(t, p_wave_uv);
-            self.push_sense(t, Chamber::A, result);
-            if switched {
-                self.events.push(Event::ModeSwitch {
-                    tick: t,
-                    active: self.device.switch.active,
-                });
-            }
+            self.sense_a_signal(t, p_wave_uv);
             self.measure(t, Chamber::A);
+        }
+    }
+
+    /// 心房のリードの信号(P 波・遠隔 R 波)を機器に感知させる
+    fn sense_a_signal(&mut self, t: u64, amplitude_uv: u32) {
+        let (result, switched) = self.device.sense_a(t, amplitude_uv);
+        self.push_sense(t, Chamber::A, result);
+        if switched {
+            self.events.push(Event::ModeSwitch {
+                tick: t,
+                active: self.device.switch.active,
+            });
+        }
+    }
+
+    /// 心室の興奮の後にリードが拾う信号(T 波・遠隔 R 波)を予約する
+    fn schedule_signals(&mut self, t: u64, wide: bool) {
+        let qt = if wide { 380 } else { 320 };
+        if let Some(amplitude) = self.scenario.leads.v.t_wave_uv {
+            self.signals.push((t + qt, Chamber::V, amplitude));
+        }
+        if let Some(amplitude) = self.lead(Chamber::A).and_then(|lead| lead.far_field_uv) {
+            self.signals.push((t + 30, Chamber::A, amplitude));
+        }
+    }
+
+    /// 予約した信号のうち、この刻みのものを機器に感知させる(心臓の興奮ではない)
+    fn process_signals(&mut self, t: u64) {
+        let due: Vec<_> = self.signals.iter().copied().filter(|s| s.0 <= t).collect();
+        self.signals.retain(|s| s.0 > t);
+        for (_, chamber, amplitude) in due {
+            self.wave.add(
+                t,
+                Shape::Signal {
+                    atrial: chamber == Chamber::A,
+                    egm_mv: amplitude as f32 / 1000.0,
+                },
+            );
+            match chamber {
+                Chamber::A => self.sense_a_signal(t, amplitude),
+                Chamber::V => {
+                    let result = self.device.sense_v(t, amplitude);
+                    self.push_sense(t, Chamber::V, result);
+                }
+            }
         }
     }
 
@@ -383,6 +451,7 @@ impl Sim {
             origin: Some(origin),
         });
         self.on_v_depol(t);
+        self.schedule_signals(t, origin != VOrigin::Conducted);
         let r_wave_uv = self.scenario.leads.v.r_wave_uv.unwrap_or(0);
         let egm_mv = r_wave_uv as f32 / 1000.0;
         let shape = if origin == VOrigin::Escape {
@@ -467,10 +536,19 @@ impl Sim {
             origin: Some(origin),
         });
         self.on_v_depol(t);
+        self.schedule_signals(t, true);
     }
 
     /// 出力が閾値以上か。閾値の近くの帯の中では確率で決める。
     fn suprathreshold(&mut self, chamber: Chamber, amplitude_cv: u32, pulse_width_us: u32) -> bool {
+        let Some(lead) = self.lead(chamber) else {
+            return false;
+        };
+        // 断線では、出力にかかわらず刺激が届かないことがある
+        let failure = lead.intermittent_failure_percent;
+        if failure > 0 && self.rng.below(100) < failure {
+            return false;
+        }
         let Some(lead) = self.lead(chamber) else {
             return false;
         };
@@ -515,8 +593,11 @@ impl Sim {
         Ok(())
     }
 
-    /// そのモードに要るリードがあるか
+    /// そのモードに要るリードがあるか。機能の中だけで使うモードは選べない
     fn check_mode(&self, mode: Mode) -> Result<(), SimError> {
+        if mode.internal() {
+            return reject("このモードは選べません");
+        }
         if mode.uses_a() && self.scenario.leads.a.is_none() {
             return reject("心房リードが無いので、このモードは選べません");
         }
@@ -566,7 +647,7 @@ impl Sim {
         self.check_mode(params.mode)?;
         let paces_chamber = match params.chamber {
             Chamber::A => params.mode.uses_a(),
-            Chamber::V => params.mode.uses_v(),
+            Chamber::V => params.mode.paces_v(),
         };
         if !paces_chamber {
             return reject("このモードは、測る部屋を刺激しません");
@@ -625,6 +706,10 @@ impl Sim {
         if atrial && self.scenario.leads.a.is_none() {
             return reject("心房リードが無いので、心房の設定は変えられません");
         }
+        let vp_min = change.vp_min.is_some_and(|v| v != crate::vpmin::VpMin::Off);
+        if vp_min && self.scenario.leads.a.is_none() {
+            return reject("心房リードが無いので、心室ペーシング抑制は使えません");
+        }
         for (name, value) in change.numbers() {
             let (min, max) = program_range(name);
             check_range(name, value, min, max)?;
@@ -638,7 +723,8 @@ impl Sim {
             return reject("最大センサーレートは下限レート以上にしてください");
         }
         self.device.permanent = next;
-        self.device.on_program(change.mode.is_some());
+        self.device
+            .on_program(change.mode.is_some(), change.vp_min.is_some());
         self.events.push(Event::SettingsChanged { tick: self.tick });
         Ok(())
     }
@@ -726,7 +812,7 @@ impl Sim {
             longest_vv_interval_ms: tracker.longest_vv_interval_ms.max(open_interval),
             final_mode: s.mode,
             reported_rhythm: tracker.reported_rhythm,
-            true_rhythm: Rhythm::of(&self.scenario.heart),
+            true_rhythm: Rhythm::of(&self.scenario.heart, self.scenario.debrief.problem),
         }
     }
 
@@ -745,6 +831,12 @@ impl Sim {
         h.write_bool(tracker.vv_tracking);
         h.write_opt(tracker.last_v_depol);
         h.write_opt(tracker.reported_rhythm.map(Rhythm::code));
+        h.write_u64(self.signals.len() as u64);
+        for &(at, chamber, amplitude) in &self.signals {
+            h.write_u64(at);
+            h.write_bool(chamber == Chamber::A);
+            h.write_u64(u64::from(amplitude));
+        }
         h.hex()
     }
 

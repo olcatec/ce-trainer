@@ -1,0 +1,96 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-005',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '2:1 房室ブロック(2 度)',
+      'explanation': '心房の興奮 2 つに 1 つだけが心室へ伝わります。PV ディレイ(120 ms)が伝導時間(180 ms)より短いと、すべて心室を刺激するので伝導が見えません。PV ディレイを 200 ms 以上に延ばすと、伝わる拍と伝わらない拍が交互に現れます。2:1 では Wenckebach 型か Mobitz II 型かは区別できません。'
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 293,
+          'remaining_months': 120,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 14
+        },
+      'counters': { 'as_vs': 12, 'as_vp': 84, 'ap_vs': 1, 'ap_vp': 3 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 75, 62],
+              'sensing_uv': [2600, 2500, 2700, 2600],
+              'impedance_ohm': [500, 490, 485, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 75, 62, 62],
+              'sensing_uv': [9000, 9200, 9100, 9000],
+              'impedance_ohm': [640, 625, 610, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 750,
+      'av_block': 'mobitz2',
+      'block_every': 2,
+      'av_conduction_ms': 180,
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 120,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

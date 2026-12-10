@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-022',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '運動時の上限レートの動作(ペースメーカーの Wenckebach 型の動作)',
+      'explanation': '安静では洞調律(80 /分)に追従しています。活動(速歩)で洞結節が約 140 /分になると上限レート(120 /分)を超え、PV が延びて心房の拍に追従しきれない動作が出ます(ペースメーカーの Wenckebach 型、さらに速いと PVARP に入る 2:1)。機器の正常な動作です。患者の活動に合わせて、医師と上限レートや PVARP を見直します。安静で同じ速さが続くなら、原因の評価のため医師へ報告します。',
+      'references':
+        [
+          {
+            'title': 'Hitting the Wall: 2:1 Block in Pacemaker Patients(PACE, 2025)',
+            'url': 'https://doi.org/10.1111/pace.70006'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 291,
+          'remaining_months': 112,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 18
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 95, 'ap_vs': 0, 'ap_vp': 5 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2400, 2500, 2400],
+              'impedance_ohm': [470, 470, 468]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 8900, 9000],
+              'impedance_ohm': [610, 605, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 750,
+      'sinus_cycle_active_ms': 420,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 120
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

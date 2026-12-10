@@ -56,9 +56,9 @@ function toggleSensing(): void {
 }
 
 function saveRhythm(): void {
-  const { sinus, av_conduction, intrinsic_ventricular } = rhythm
-  if (sinus && av_conduction && intrinsic_ventricular) {
-    props.actions.reportRhythm({ sinus, av_conduction, intrinsic_ventricular })
+  const { sinus, av_conduction, intrinsic_ventricular, problem } = rhythm
+  if (sinus && av_conduction && intrinsic_ventricular && problem) {
+    props.actions.reportRhythm({ sinus, av_conduction, intrinsic_ventricular, problem })
   }
 }
 </script>
@@ -92,7 +92,7 @@ function saveRhythm(): void {
       </button>
     </template>
     <button type="button" data-testid="pm-dom-open-rhythm" @click="navigate('rhythm')">
-      {{ t('自己調律を記録') }}
+      {{ t('所見を記録') }}
     </button>
     <button type="button" data-testid="pm-dom-open-params" @click="navigate('params')">
       {{ t('設定を変える') }}
@@ -113,7 +113,7 @@ function saveRhythm(): void {
       {{ view?.sensing ? t('テストを止める') : t('テスト開始') }}
     </button>
     <fieldset class="q-pa-sm">
-      <legend>{{ t('自己調律の記録') }}</legend>
+      <legend>{{ t('所見の記録') }}</legend>
       <label v-for="question in RHYTHM_QUESTIONS" :key="question.key" class="q-mr-sm">
         {{ t(question.label) }}
         <select v-model="rhythm[question.key]" :data-testid="`pm-dom-rhythm-${question.key}`">

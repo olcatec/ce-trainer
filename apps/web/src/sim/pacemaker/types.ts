@@ -4,7 +4,7 @@
  * 単位は名前の末尾: _ms(1 ms)・_cv(0.01 V)・_us(1 µs)・_uv(1 µV)・_ohm(1 Ω)
  */
 import type { Rhythm } from './metrics'
-import type { Mode } from './modes'
+import type { Mode, VpMin } from './modes'
 
 export * from './metrics'
 export * from './modes'
@@ -82,6 +82,7 @@ export type SimEvent =
   | { type: 'sensing_test_stopped'; tick: number; chamber: Chamber; measured_uv?: number }
   | { type: 'rhythm_reported'; tick: number }
   | { type: 'mode_switch'; tick: number; active: boolean }
+  | { type: 'vp_min_state'; tick: number; av_extended: boolean; atrial_priority: boolean }
 
 export interface Settings {
   mode: Mode
@@ -114,6 +115,14 @@ export interface Settings {
   ams_detect_rate_bpm: number
   /** モードスイッチ中の下限レート */
   ams_base_rate_bpm: number
+  /** 心室ペーシング抑制 */
+  vp_min: VpMin
+  /** AV 延長サーチ型: 延ばした AV ディレイ */
+  av_search_extended_ms: number
+  /** AV 延長サーチ型: この数の心室の拍ごとに延ばして探す */
+  av_search_interval_beats: number
+  /** 心房優先型: DDD に切り替えてから、心房優先に戻して確かめるまでの時間(秒) */
+  ap_check_interval_s: number
 }
 
 /** いま有効な設定(テスト中は一時の設定) */
@@ -126,6 +135,10 @@ export interface Output {
   rate_response: boolean
   /** モードスイッチで DDI に切り替わっているか */
   mode_switched: boolean
+  /** 心室ペーシング抑制(AV 延長サーチ型)で AV ディレイを延ばしているか */
+  av_extended: boolean
+  /** 心室ペーシング抑制(心房優先型)で心房優先(ADI)になっているか */
+  atrial_priority: boolean
   a_amplitude_cv: number
   a_pulse_width_us: number
   v_amplitude_cv: number

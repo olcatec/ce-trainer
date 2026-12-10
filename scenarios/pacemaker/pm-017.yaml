@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-017',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '電池の消耗(交換の目安: ERI)',
+      'problem': 'battery_depletion',
+      'explanation': '電池の状態が交換の目安(ERI)で、電圧が 2.48 V に下がり、マグネットレートも 100 から 85 /分に下がっています。多くの機種は ERI でレート応答などの機能を止め、VVI へ切り替わることもあります(判定の電圧・マグネットレートは機種で違う)。ERI から寿命までは数か月です。依存の患者なので、閾値と依存の有無を確かめ、早めの交換を医師と予定します。',
+      'references':
+        [
+          {
+            'title': 'Magnet Rate, Battery Voltage and ERI Indications(Abbott Technical Insight, 2017)',
+            'url': 'https://www.cardiovascular.abbott/content/dam/cv/cardiovascular/pdf/guides/TI-Nonlatching-Pacers-MagnetRate-BatteryVoltage-ERIIndications-Jan-2017.pdf'
+          },
+          {
+            'title': 'Adverse clinical events caused by pacemaker battery depletion: two case reports(BMC Cardiovascular Disorders, 2020)',
+            'url': 'https://link.springer.com/article/10.1186/s12872-020-01622-x'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 248,
+          'remaining_months': 3,
+          'magnet_rate_bpm': 85,
+          'status': 'eri',
+          'implanted_months_ago': 122
+        },
+      'counters': { 'vs': 2, 'vp': 98 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [75, 75, 88, 75],
+              'sensing_uv': [8000, 8200, 7900, 8100],
+              'impedance_ohm': [560, 555, 560, 558]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 800,
+      'av_block': 'complete',
+      'escape_cycle_ms': 2000
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 65,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

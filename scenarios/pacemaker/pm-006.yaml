@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-006',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'Wenckebach 型の 2 度房室ブロック',
+      'explanation': 'AS から VS までの間隔が 160 → 200 → 240 ms と拍ごとに延び、4 つ目の心房の興奮が伝わらずに PV ディレイ(250 ms)で心室を刺激します。自己の伝導と心室の刺激が周期的に入れ替わる様子を、マーカーと間隔で確かめます。'
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 295,
+          'remaining_months': 130,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 8
+        },
+      'counters': { 'as_vs': 55, 'as_vp': 41, 'ap_vs': 2, 'ap_vp': 2 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [75, 75, 62],
+              'sensing_uv': [2400, 2500, 2600],
+              'impedance_ohm': [520, 500, 490]
+            },
+          'v':
+            {
+              'threshold_cv': [75, 62, 62],
+              'sensing_uv': [10000, 10500, 10200],
+              'impedance_ohm': [680, 650, 630]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 800,
+      'av_block': 'wenckebach',
+      'block_every': 4,
+      'av_conduction_ms': 160,
+      'wenckebach_increment_ms': 40,
+      'escape_cycle_ms': 2000
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 50,
+      'av_delay_ms': 250,
+      'pv_delay_ms': 250,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

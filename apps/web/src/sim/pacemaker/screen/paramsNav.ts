@@ -2,7 +2,7 @@
 import { Container, Graphics, type Text } from 'pixi.js'
 import { modeLabel, type Settings } from '../types'
 import type { Translate } from './actions'
-import type { Category } from './paramsFields'
+import type { Category } from './fieldKit'
 import { THEME } from './theme'
 import { makeCard, makeLabel } from './widgets'
 
@@ -99,6 +99,12 @@ export function categorySummary(
       return s.rate_response ? `${onOff(true)} ・ ${s.max_sensor_rate_bpm} /分` : onOff(false)
     case 'switch':
       return s.mode_switch ? `${onOff(true)} ・ ${s.ams_detect_rate_bpm} /分` : onOff(false)
+    case 'vpmin':
+      return s.vp_min === 'av_search'
+        ? t('AV 延長サーチ ・ {value} ms', { value: s.av_search_extended_ms })
+        : s.vp_min === 'atrial_priority'
+          ? t('心房優先')
+          : onOff(false)
   }
 }
 
@@ -109,6 +115,7 @@ export function categoryTitles(t: Translate, hasALead: boolean): [Category, stri
     ['output', t('出力と感度')],
     ['timing', hasALead ? t('AV ディレイと不応期') : t('不応期')],
     ['rate', t('レート応答')],
-    ['switch', t('モードスイッチ')]
+    ['switch', t('モードスイッチ')],
+    ['vpmin', t('心室ペーシング抑制')]
   ]
 }

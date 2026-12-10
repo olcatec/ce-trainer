@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-016',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'ペースメーカー起因性頻拍(PMT)',
+      'problem': 'pmt',
+      'explanation': '心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275 ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。マグネットで止められます。医師の指示で PVARP を室房伝導より長く(例: 400 ms)すると止まりますが、TARP(PV + PVARP)が延び、2:1 になる心拍数が下がります。房室伝導があるので、AV ディレイを延ばして心室の刺激を減らすのも根本的な対策です。もとの調律は洞徐脈(約 55 /分)です。',
+      'references':
+        [
+          {
+            'title': 'CRT-D でペースメーカ起因性頻拍の経験(Therapeutic Research 45(6), 2024)',
+            'url': 'https://square.umin.ac.jp/saspe/archive/62/62nd_01.pdf'
+          },
+          {
+            'title': 'Algorithm-Facilitated PMT Mimicking Refractory Septic Shock(JACC Case Reports, 2026)',
+            'url': 'https://doi.org/10.1016/j.jaccas.2026.110616'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 84,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 36
+        },
+      'counters': { 'as_vs': 10, 'as_vp': 60, 'ap_vs': 20, 'ap_vp': 10 },
+      'episodes':
+        [{ 'days_ago': 6, 'kind': 'ventricular_high_rate', 'rate_bpm': 120, 'duration_s': 240 }],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2500, 2400, 2500],
+              'impedance_ohm': [480, 478, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9000, 9100],
+              'impedance_ohm': [600, 600, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1100,
+      'av_block': 'none',
+      'av_conduction_ms': 220,
+      'va_conduction_ms': 350
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_cv': 35,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 275,
+      'upper_rate_bpm': 120
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

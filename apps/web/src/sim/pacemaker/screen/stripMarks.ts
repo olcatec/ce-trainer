@@ -54,6 +54,10 @@ export class StripMarks extends Container {
       this._add(event.tick, makeLabel(text, 12, THEME.warn, true), 50, false)
       return
     }
+    if (event.type === 'mode_switch' || event.type === 'vp_min_state') {
+      this._add(event.tick, makeLabel(_stateText(event), 11, THEME.accentText, true), 50, false)
+      return
+    }
     if (event.type !== 'pace' && event.type !== 'sense') return
     const chamber = event.chamber.toUpperCase()
     const refractory = event.type === 'sense' && event.refractory
@@ -122,4 +126,12 @@ export function makeStripGrid(
     g.stroke({ width: 1, color: THEME.border })
   }
   return g
+}
+
+/** モードスイッチと心室ペーシング抑制の状態の変化の印 */
+function _stateText(event: SimEvent): string {
+  if (event.type === 'mode_switch') return event.active ? 'MS ▶' : 'MS ■'
+  if (event.type !== 'vp_min_state') return ''
+  if (event.atrial_priority) return 'ADI ▶'
+  return event.av_extended ? 'AV ▲' : 'DDD'
 }

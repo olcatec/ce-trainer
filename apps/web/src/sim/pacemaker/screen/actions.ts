@@ -10,7 +10,7 @@ export interface ScreenActions {
   report(chamber: Chamber, amplitudeCv: number): void
   startSensing(params: SensingParams): void
   stopSensing(): void
-  /** 見分けた自己調律を記録する */
+  /** 見分けた所見(自己調律と機器・リードの問題)を記録する */
   reportRhythm(rhythm: Rhythm): void
   /** テストを止めて、緊急 VVI の設定にする */
   emergency(): void

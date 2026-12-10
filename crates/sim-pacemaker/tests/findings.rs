@@ -1,7 +1,7 @@
 //! 波高(感度)テストと、自己調律の所見。
 
 use sim_pacemaker::device::{SensingParams, TestParams};
-use sim_pacemaker::findings::{AvConduction, IntrinsicVentricular, Rhythm, Sinus};
+use sim_pacemaker::findings::{AvConduction, IntrinsicVentricular, Problem, Rhythm, Sinus};
 use sim_pacemaker::scenario::Mode;
 use sim_pacemaker::{Chamber, Command, Event, Sim};
 
@@ -174,6 +174,7 @@ fn rhythm_report_and_truth() {
             sinus: Sinus::Normal,
             av_conduction: AvConduction::Blocked,
             intrinsic_ventricular: IntrinsicVentricular::Present,
+            problem: Problem::None,
         }
     );
     assert_eq!(
@@ -189,7 +190,7 @@ fn rhythm_report_and_truth() {
     let mut sim = Sim::new(&scenario(BLOCK_DEPENDENT, "VVI", false), 1).expect("読める");
     let before = sim.state_hash();
     sim.apply_json(
-        r#"{"type":"report_rhythm","sinus":"normal","av_conduction":"blocked","intrinsic_ventricular":"absent"}"#,
+        r#"{"type":"report_rhythm","sinus":"normal","av_conduction":"blocked","intrinsic_ventricular":"absent","problem":"none"}"#,
     )
     .expect("所見を記録できる");
     assert_ne!(sim.state_hash(), before);

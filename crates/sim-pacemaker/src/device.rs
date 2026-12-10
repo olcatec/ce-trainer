@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::adaptive::{MAX_ACTIVITY, ModeSwitch, Sensor};
 use crate::hash::Fnv;
 use crate::scenario::{DeviceConfig, Mode};
+use crate::vpmin::{VpMin, VpMinState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +47,10 @@ pub struct Settings {
     pub mode_switch: bool,
     pub ams_detect_rate_bpm: u32,
     pub ams_base_rate_bpm: u32,
+    pub vp_min: VpMin,
+    pub av_search_extended_ms: u32,
+    pub av_search_interval_beats: u32,
+    pub ap_check_interval_s: u32,
 }
 
 /// 恒久の設定の変更を作る。数の項目は `$num`、真偽の項目は `$flag` に並べる
@@ -57,6 +62,8 @@ macro_rules! program_change {
         pub struct ProgramChange {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub mode: Option<Mode>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub vp_min: Option<VpMin>,
             $(
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 pub $num: Option<u32>,
@@ -77,6 +84,7 @@ macro_rules! program_change {
 
             pub fn apply(&self, s: &mut Settings) {
                 s.mode = self.mode.unwrap_or(s.mode);
+                s.vp_min = self.vp_min.unwrap_or(s.vp_min);
                 $(s.$num = self.$num.unwrap_or(s.$num);)*
                 $(s.$flag = self.$flag.unwrap_or(s.$flag);)*
             }
@@ -88,7 +96,8 @@ program_change!(
     lower_rate_bpm, av_delay_ms, pv_delay_ms, a_amplitude_cv, a_pulse_width_us, a_sensitivity_uv,
     v_amplitude_cv, v_pulse_width_us, v_sensitivity_uv, vrp_ms, pvarp_ms, arp_ms, upper_rate_bpm,
     max_sensor_rate_bpm, activity_threshold, response_factor, reaction_time_s, recovery_time_min,
-    ams_detect_rate_bpm, ams_base_rate_bpm;
+    ams_detect_rate_bpm, ams_base_rate_bpm, av_search_extended_ms, av_search_interval_beats,
+    ap_check_interval_s;
     rate_response, mode_switch
 );
 
@@ -155,6 +164,10 @@ pub struct Output {
     pub rate_response: bool,
     /// モードスイッチで DDI に切り替わっているか
     pub mode_switched: bool,
+    /// 心室ペーシング抑制(AV 延長サーチ型)で AV ディレイを延ばしているか
+    pub av_extended: bool,
+    /// 心室ペーシング抑制(心房優先型)で心房優先(ADI)になっているか
+    pub atrial_priority: bool,
     pub a_amplitude_cv: u32,
     pub a_pulse_width_us: u32,
     pub v_amplitude_cv: u32,
@@ -189,6 +202,7 @@ pub struct Device {
     pub sensing: Option<SensingTest>,
     pub sensor: Sensor,
     pub switch: ModeSwitch,
+    pub vpmin: VpMinState,
     /// 患者の活動(0: 安静・1: 歩行・2: 速歩)
     pub activity: u32,
     /// DDI: 前の心室の出来事の後に、心房を感知したか
@@ -232,11 +246,16 @@ impl Device {
                 mode_switch: cfg.mode_switch,
                 ams_detect_rate_bpm: cfg.ams_detect_rate_bpm,
                 ams_base_rate_bpm: cfg.ams_base_rate_bpm,
+                vp_min: cfg.vp_min,
+                av_search_extended_ms: cfg.av_search_extended_ms,
+                av_search_interval_beats: cfg.av_search_interval_beats,
+                ap_check_interval_s: cfg.ap_check_interval_s,
             },
             test: None,
             sensing: None,
             sensor: Sensor::new(cfg.lower_rate_bpm),
             switch: ModeSwitch::default(),
+            vpmin: VpMinState::default(),
             activity: 0,
             a_sensed_since_v: false,
             last_a_event: 0,
@@ -268,13 +287,31 @@ impl Device {
             pv_delay_ms: s.pv_delay_ms,
             rate_response: s.rate_response,
             mode_switched: switched,
+            av_extended: false,
+            atrial_priority: false,
             a_amplitude_cv: s.a_amplitude_cv,
             a_pulse_width_us: s.a_pulse_width_us,
             v_amplitude_cv: s.v_amplitude_cv,
             v_pulse_width_us: s.v_pulse_width_us,
         };
+        if !switched && s.mode == Mode::Ddd {
+            match s.vp_min {
+                VpMin::AtrialPriority if self.vpmin.priority => {
+                    output.mode = Mode::Adi;
+                    output.atrial_priority = true;
+                }
+                VpMin::AvSearch if self.vpmin.extended => {
+                    output.av_delay_ms = s.av_search_extended_ms;
+                    output.pv_delay_ms = s.av_search_extended_ms;
+                    output.av_extended = true;
+                }
+                _ => {}
+            }
+        }
         if let Some(test) = &self.test {
             output.mode = test.params.mode;
+            output.av_extended = false;
+            output.atrial_priority = false;
             output.rate_bpm = test.params.rate_bpm;
             output.rate_response = false;
             output.mode_switched = false;
@@ -295,6 +332,8 @@ impl Device {
         }
         if let Some(sensing) = &self.sensing {
             output.mode = sensing.params.mode;
+            output.av_extended = false;
+            output.atrial_priority = false;
             output.rate_bpm = sensing.params.rate_bpm;
             output.rate_response = false;
             output.mode_switched = false;
@@ -315,12 +354,47 @@ impl Device {
     pub fn tick(&mut self, t: u64) {
         self.sensor
             .tick(t, &self.permanent, self.activity.min(MAX_ACTIVITY));
+        if !self.priority_applies() {
+            return;
+        }
+        if self.vpmin.priority {
+            // 心室の休止が下限レートの周期の 2 倍を超えたら、すぐ DDD にして心室を刺激する
+            let limit = 2 * Self::interval_ms(&self.output());
+            if t >= self.last_v_event + limit {
+                self.vpmin.switch_to_ddd(t);
+                self.av_due = Some(t);
+            }
+        } else if self
+            .vpmin
+            .try_priority(t, self.permanent.ap_check_interval_s)
+        {
+            self.av_due = None;
+        }
+    }
+
+    /// 心室ペーシング抑制(心房優先型)が働く状態か
+    fn priority_applies(&self) -> bool {
+        let s = &self.permanent;
+        s.mode == Mode::Ddd
+            && s.vp_min == VpMin::AtrialPriority
+            && !self.in_temporary()
+            && !self.switch.active
+    }
+
+    /// 心房優先型で、心房の拍を数える。DDD へ切り替えたら、この心房の拍から AV(PV)ディレイで心室を刺激する
+    fn priority_atrium(&mut self, t: u64, delay_ms: u32) {
+        if self.priority_applies() && self.vpmin.on_atrium(t) {
+            self.av_due = Some(t + u64::from(delay_ms));
+        }
     }
 
     /// 設定を変えた後。モードスイッチが働けない設定になったら解く
-    pub fn on_program(&mut self, mode_changed: bool) {
+    pub fn on_program(&mut self, mode_changed: bool, vp_changed: bool) {
         if !ModeSwitch::eligible(&self.permanent) {
             self.switch.reset();
+        }
+        if mode_changed || vp_changed {
+            self.vpmin.reset();
         }
         if mode_changed {
             self.on_mode_change();
@@ -332,7 +406,12 @@ impl Device {
     }
 
     /// 心室の出来事(刺激・感知)の後の更新
-    fn on_v_event(&mut self, t: u64, mode: Mode) {
+    fn on_v_event(&mut self, t: u64, mode: Mode, paced: bool) {
+        if self.permanent.mode == Mode::Ddd && !self.in_temporary() && !self.switch.active {
+            let s = &self.permanent;
+            self.vpmin
+                .on_ventricle(s.vp_min, paced, s.av_search_interval_beats);
+        }
         self.last_v_event = t;
         self.vrp_until = t + u64::from(self.permanent.vrp_ms);
         self.av_due = None;
@@ -370,6 +449,7 @@ impl Device {
             return SenseResult::Refractory;
         }
         self.last_a_event = t;
+        self.priority_atrium(t, self.permanent.pv_delay_ms);
         if output.mode == Mode::Ddd {
             // 上限のレートより速くは心室を刺激しない
             let upper = 60_000 / u64::from(self.permanent.upper_rate_bpm.max(1));
@@ -397,7 +477,7 @@ impl Device {
         if t < self.vrp_until {
             return SenseResult::Refractory;
         }
-        self.on_v_event(t, mode);
+        self.on_v_event(t, mode, false);
         SenseResult::Sensed
     }
 
@@ -407,7 +487,9 @@ impl Device {
         let interval = Self::interval_ms(&output);
         match output.mode {
             Mode::Vvi | Mode::Voo => (t >= self.last_v_event + interval).then_some(Chamber::V),
-            Mode::Aai | Mode::Aoo => (t >= self.last_a_event + interval).then_some(Chamber::A),
+            Mode::Aai | Mode::Aoo | Mode::Adi => {
+                (t >= self.last_a_event + interval).then_some(Chamber::A)
+            }
             Mode::Ddd | Mode::Doo | Mode::Ddi => match self.av_due {
                 Some(due) => (t >= due).then_some(Chamber::V),
                 None => {
@@ -430,6 +512,7 @@ impl Device {
         let output = self.output();
         match chamber {
             Chamber::A => {
+                self.priority_atrium(t, self.permanent.av_delay_ms);
                 self.last_a_event = t;
                 self.a_blank_until = t + u64::from(self.permanent.a_blank_ms);
                 // 心房の刺激を心室が拾わないように、心室もブランキングする
@@ -443,7 +526,7 @@ impl Device {
                 }
             }
             Chamber::V => {
-                self.on_v_event(t, output.mode);
+                self.on_v_event(t, output.mode, true);
                 self.v_blank_until = t + u64::from(self.permanent.v_blank_ms);
             }
         }
@@ -478,6 +561,7 @@ impl Device {
     pub fn stop_test(&mut self) -> Option<ThresholdTest> {
         let test = self.test.take();
         self.on_mode_change();
+        self.vpmin.reset();
         test
     }
 
@@ -494,6 +578,7 @@ impl Device {
     pub fn stop_sensing(&mut self) -> Option<SensingTest> {
         let sensing = self.sensing.take();
         self.on_mode_change();
+        self.vpmin.reset();
         sensing
     }
 
@@ -528,6 +613,9 @@ impl Device {
             s.recovery_time_min,
             s.ams_detect_rate_bpm,
             s.ams_base_rate_bpm,
+            s.av_search_extended_ms,
+            s.av_search_interval_beats,
+            s.ap_check_interval_s,
         ] {
             h.write_u64(u64::from(value));
         }
@@ -535,6 +623,8 @@ impl Device {
         h.write_bool(s.mode_switch);
         self.sensor.hash_into(h);
         self.switch.hash_into(h);
+        h.write_u64(s.vp_min.code());
+        self.vpmin.hash_into(h);
         h.write_u64(u64::from(self.activity));
         h.write_bool(self.a_sensed_since_v);
         match &self.test {
@@ -618,6 +708,10 @@ mod tests {
             mode_switch: true,
             ams_detect_rate_bpm: 170,
             ams_base_rate_bpm: 70,
+            vp_min: VpMin::Off,
+            av_search_extended_ms: 300,
+            av_search_interval_beats: 32,
+            ap_check_interval_s: 60,
         })
     }
 

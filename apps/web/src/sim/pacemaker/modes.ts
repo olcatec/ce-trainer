@@ -1,8 +1,14 @@
 /** ペースメーカーのモードと、部屋(心房・心室)との関係 */
 import type { Chamber } from './types'
 
-/** AOO・VOO・DOO は非同期(自己の興奮を感知しない)。DDI は心房に追従しない */
-export type Mode = 'AAI' | 'VVI' | 'DDD' | 'DDI' | 'AOO' | 'VOO' | 'DOO'
+/**
+ * AOO・VOO・DOO は非同期(自己の興奮を感知しない)。DDI は心房に追従しない。
+ * ADI は心室ペーシング抑制(心房優先型)の中だけで使い、選べない
+ */
+export type Mode = 'AAI' | 'VVI' | 'DDD' | 'DDI' | 'AOO' | 'VOO' | 'DOO' | 'ADI'
+
+/** 心室ペーシング抑制 */
+export type VpMin = 'off' | 'av_search' | 'atrial_priority'
 
 /** 心房リードのある機種で選べるモード */
 export const MODES: readonly Mode[] = ['AAI', 'VVI', 'DDD', 'DDI', 'AOO', 'VOO', 'DOO']

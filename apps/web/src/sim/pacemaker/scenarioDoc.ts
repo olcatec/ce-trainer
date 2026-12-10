@@ -6,6 +6,8 @@ import type { Chamber } from './types'
 export interface Debrief {
   diagnosis: string
   explanation: string
+  /** 症例のもとにした文献・資料 */
+  references?: { title: string; url: string }[]
 }
 
 /** 自動測定の推移(古い順)。空なら、その測定は無い */

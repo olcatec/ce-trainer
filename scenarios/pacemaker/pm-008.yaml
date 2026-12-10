@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-008',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '植込み後の急性期の閾値の上昇(exit block の可能性)',
+      'problem': 'capture_failure',
+      'explanation': '植込みから約 2 か月で、心室の閾値が 0.75 V から約 3 V へ上がっています(リード抵抗は変わらない)。いまの出力 3.0 V では捕捉が不安定で、補充調律が 30 /分と遅いため心停止が出ます。まず医師の指示のもとで直ちに出力を上げ(例: 6.0 V/0.4 ms、または 5.0 V/1.0 ms)、当日に医師へ報告します。胸部 X 線でリードの小さな位置ずれも確かめてもらいます。',
+      'references':
+        [
+          {
+            'title': '植込み時良好の心室閾値が慢性期に急上昇し 2 回の再手術を要した完全房室ブロックの 1 例(Therapeutic Research 36(3), 2015)',
+            'url': 'https://square.umin.ac.jp/saspe/archive/44/44th_01.pdf'
+          },
+          {
+            'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
+          }
+        ]
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 300,
+          'remaining_months': 140,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 2
+        },
+      'counters': { 'vs': 4, 'vp': 96 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [75, 88, 150, 225, 300],
+              'sensing_uv': [8600, 8000, 7500, 7200, 7000],
+              'impedance_ohm': [680, 675, 670, 672, 670]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 820,
+      'av_block': 'complete',
+      'escape_cycle_ms': 2000
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_cv': 160,
+          'chronaxie_us': 350,
+          'capture_band_cv': 15,
+          'r_wave_uv': 7000,
+          'impedance_ohm': 670
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 300,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

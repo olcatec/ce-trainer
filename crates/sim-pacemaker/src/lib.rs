@@ -7,6 +7,7 @@
 //! - 波形(`wave`)は表示用で、採点にも状態のハッシュにも使わない。
 
 pub mod adaptive;
+pub mod atria;
 pub mod device;
 pub mod engine;
 pub mod error;
@@ -16,6 +17,7 @@ pub mod heart;
 pub mod replay;
 pub mod rng;
 pub mod scenario;
+pub mod vpmin;
 pub mod wave;
 
 #[cfg(target_arch = "wasm32")]

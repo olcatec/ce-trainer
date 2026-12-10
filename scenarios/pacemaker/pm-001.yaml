@@ -19,7 +19,7 @@ history:
     {
       voltage_cv: 271,
       remaining_months: 52,
-      magnet_rate_bpm: 85,
+      magnet_rate_bpm: 100,
       status: ok,
       implanted_months_ago: 74
     }
