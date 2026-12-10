@@ -10,6 +10,7 @@ import { RHYTHM_QUESTIONS, rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
+import { useSaveAttempt } from './useSaveAttempt'
 
 const props = defineProps<{
   metrics: Metrics
@@ -19,6 +20,8 @@ const props = defineProps<{
   random?: boolean
   /** 症例の番号(アンケートに一緒に残す) */
   scenarioId: string
+  /** 始めてから終えるまでの秒数(記録に残す) */
+  durationS: number
 }>()
 const emit = defineEmits<{ retry: []; next: [] }>()
 
@@ -164,6 +167,24 @@ const rows = computed<Row[]>(() => [
   }
 ])
 
+// ログインしていれば、結果の概要を記録に残す
+const saved = useSaveAttempt(() => {
+  const judged = rows.value.filter(row => !row.neutral)
+  return {
+    sim: 'pacemaker',
+    scenarioId: props.scenarioId,
+    mode: props.random ? 'random' : 'pick',
+    ok: judged.filter(row => row.ok).length,
+    total: judged.length,
+    rhythmCorrect: judgment.value.rhythm.correct,
+    rhythmTotal: RHYTHM_QUESTIONS.length,
+    thresholdA: judgment.value.a?.threshold ?? null,
+    thresholdV: judgment.value.v.threshold,
+    pauseOk: judgment.value.pauseOk,
+    durationS: props.durationS
+  }
+})
+
 const lostPaces = computed(
   () => props.metrics.v.loss_of_capture_paces + (props.metrics.a?.loss_of_capture_paces ?? 0)
 )
@@ -199,6 +220,19 @@ const lostPaces = computed(
             <p class="font-medium">{{ row.title }}</p>
             <p class="text-sm text-slate-600">{{ row.detail }}</p>
           </div>
+        </li>
+        <li
+          v-if="saved !== 'idle'"
+          class="px-6 py-2 pl-[4.5rem] text-xs text-slate-500"
+          data-testid="pm-result-saved"
+        >
+          {{
+            saved === 'saved'
+              ? t('この結果を記録しました。')
+              : saved === 'failed'
+                ? t('記録できませんでした。')
+                : t('記録しています…')
+          }}
         </li>
         <li class="px-6 py-3 pl-[4.5rem] text-sm text-slate-600" data-testid="pm-result-extra">
           {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・

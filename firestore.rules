@@ -53,6 +53,31 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
+    // ログインした人の練習の記録。本人だけが読む・作る・消す(変えるのは不可)。apps/web/src/records/attempts.ts
+    match /users/{uid}/attempts/{attemptId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+            ['sim', 'scenarioId', 'mode', 'ok', 'total', 'rhythmCorrect', 'rhythmTotal',
+             'thresholdA', 'thresholdV', 'pauseOk', 'durationS', 'appVersion', 'createdAt'])
+        && request.resource.data.keys().hasAll(['sim', 'scenarioId', 'mode', 'ok', 'total', 'createdAt'])
+        && request.resource.data.sim == 'pacemaker'
+        && isString(request.resource.data.scenarioId, 1, 40)
+        && request.resource.data.mode in ['random', 'pick']
+        && request.resource.data.ok is int && request.resource.data.ok >= 0
+        && request.resource.data.total is int && request.resource.data.total >= request.resource.data.ok
+        && request.resource.data.total <= 50
+        && request.resource.data.get('rhythmCorrect', 0) is int
+        && request.resource.data.get('rhythmTotal', 0) is int
+        && (request.resource.data.get('thresholdA', null) == null
+            || isString(request.resource.data.thresholdA, 1, 20))
+        && isString(request.resource.data.get('thresholdV', ''), 0, 20)
+        && request.resource.data.get('pauseOk', false) is bool
+        && request.resource.data.get('durationS', 0) is int
+        && isString(request.resource.data.get('appVersion', ''), 0, 20)
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

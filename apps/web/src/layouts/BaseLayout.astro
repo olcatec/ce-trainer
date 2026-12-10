@@ -100,6 +100,35 @@ const nav = [
               {item.label}
             </a>
           ))}
+          <!-- ログイン・記録・ログアウト(scripts/userMenu.ts が出す。登録前は隠したまま) -->
+          <span data-user-menu hidden class="flex items-center gap-1">
+            <button
+              type="button"
+              data-when="out"
+              data-login
+              class="rounded-md border border-white/20 px-2.5 py-1 whitespace-nowrap text-slate-100 hover:bg-white/10"
+              data-testid="login-button"
+            >
+              {t('ログイン')}
+            </button>
+            <a
+              href="/records/"
+              data-when="in"
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10"
+              data-testid="records-link"
+            >
+              {t('記録')}
+            </a>
+            <button
+              type="button"
+              data-when="in"
+              data-logout
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-300 hover:bg-white/10"
+              data-testid="logout-button"
+            >
+              {t('ログアウト')}
+            </button>
+          </span>
         </nav>
       </div>
     </header>
@@ -151,7 +180,9 @@ const nav = [
 
     <script>
       import { startAnalytics } from '@/scripts/analytics'
+      import { startUserMenu } from '@/scripts/userMenu'
       startAnalytics()
+      startUserMenu()
     </script>
   </body>
 </html>

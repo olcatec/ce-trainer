@@ -22,12 +22,15 @@
     "format:check": "prettier --check .",
     "build:wasm": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
     "prepare_sim": "npm run build:scenarios && npm run build:wasm",
-    "preview": "npm run preview -w @ce-trainer/web"
+    "preview": "npm run preview -w @ce-trainer/web",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-ce-trainer \"vitest run --root . tests/rules\""
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "ajv": "^8.20.0",
     "prettier": "^3.10.2",
     "prettier-plugin-astro": "^1.1.2",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }

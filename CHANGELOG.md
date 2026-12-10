@@ -2,6 +2,11 @@
 
 版は画面(`package.json`)の版です。コアのエンジンの版は `Cargo.toml` にあり、リプレイに記録します。
 
+## 0.3.0(未公開)
+
+- お問い合わせ(/contact/)と、練習の終わりのアンケート。Firestore に直接書き、App Check(reCAPTCHA Enterprise)でボットを断る。お問い合わせは Google Chat に知らせる。
+- MANAMED ID でのログイン(MANAMED のアプリの登録まではボタンを出さない)と、練習の記録(/records/)。
+
 ## 0.2.0(2026-12-11)
 
 検索エンジンには載せない(noindex)まま。独自ドメイン https://apps.clinicalengineer.jp を Cloud DNS(別ゾーン)でつないだ。

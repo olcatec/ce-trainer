@@ -13,7 +13,10 @@ export default defineConfig({
   integrations: [
     vue(),
     // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)は検索に載せない
-    sitemap({ filter: page => !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) })
+    sitemap({
+      filter: page =>
+        !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) && !/\/(records|auth\/callback)\/$/.test(page)
+    })
   ],
   // CSP はページの meta に出す(インラインのスクリプトのハッシュを Astro が入れる)。GA4 の宛先は Google の案内どおり
   security: {
@@ -23,8 +26,9 @@ export default defineConfig({
         "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://www.gstatic.com/recaptcha/",
         "font-src 'self' data:",
         "worker-src 'self' blob:",
-        // Firestore(お問い合わせ・アンケート)・App Check・reCAPTCHA Enterprise・GA4
-        "connect-src 'self' https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        // Firestore(お問い合わせ・アンケート・記録)・App Check・reCAPTCHA Enterprise・GA4
+        // ログイン: Firebase Auth(identitytoolkit・securetoken)と MANAMED ID の token(本番・テスト系)
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://manamed.jp https://manamed-test-user.web.app https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
         // reCAPTCHA の見えない iframe
         'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
         "object-src 'none'",

@@ -32,6 +32,8 @@ const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 let _startedAt = 0
+/** 最後に終えた回の、始めてから終えるまでの秒数 */
+const durationS = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
@@ -196,7 +198,7 @@ async function _finish(): Promise<void> {
     sim: 'pacemaker',
     scenario_id: _entryId(),
     mode: random ? 'random' : 'pick',
-    duration_s: Math.round((performance.now() - _startedAt) / 1000)
+    duration_s: (durationS.value = Math.round((performance.now() - _startedAt) / 1000))
   })
   _cleanup()
   phase.value = 'result'
@@ -349,6 +351,7 @@ onBeforeUnmount(_cleanup)
       :debrief="doc.debrief"
       :random="random"
       :scenario-id="current?.id ?? ''"
+      :duration-s="durationS"
       @retry="start"
       @next="_load"
     />

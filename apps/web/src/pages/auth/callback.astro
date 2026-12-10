@@ -1,0 +1,44 @@
+---
+/** MANAMED ID から戻るページ(redirect URI)。code を token にかえて Firebase にログインし、元のページへ戻る */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+---
+
+<BaseLayout title={t('ログイン')} noindex>
+  <section class="mx-auto max-w-xl px-4 py-20 text-center">
+    <p data-status="working" class="text-slate-600">
+      {t('ログインしています…')}
+    </p>
+    <div data-status="failed" hidden>
+      <p class="font-bold text-red-800">{t('ログインできませんでした。')}</p>
+      <p class="mt-2 text-sm text-slate-600">
+        {t('もう一度お試しください。続くときは、お問い合わせからお知らせください。')}
+      </p>
+      <p class="mt-1 text-xs text-slate-400" data-error></p>
+      <a href="/" class="mt-6 inline-block text-teal-700 underline">
+        {t('ホームへ戻る')}
+      </a>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { completeLogin } from '@/auth/oidc'
+  import { signInWithManamed } from '@/auth/session'
+  import { track } from '@/scripts/analytics'
+
+  async function run(): Promise<void> {
+    try {
+      const result = await completeLogin(location.search)
+      await signInWithManamed(result.idToken, result.nonce)
+      track('login', { method: 'manamed' })
+      location.replace(result.returnTo)
+    } catch (error) {
+      document.querySelector<HTMLElement>('[data-status="working"]')!.hidden = true
+      document.querySelector<HTMLElement>('[data-status="failed"]')!.hidden = false
+      document.querySelector<HTMLElement>('[data-error]')!.textContent =
+        error instanceof Error ? error.message : String(error)
+    }
+  }
+  void run()
+</script>
