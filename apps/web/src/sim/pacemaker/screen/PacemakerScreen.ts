@@ -1,7 +1,6 @@
 /**
  * 機器の画面の全体。ボタンや設定のカードも含めて PixiJS でキャンバスに描く。
- * 上に波形(常に出ている)、その上に帯。下は作業の流れに沿って切り替わる(stages.ts)。
- * 構成の考え方は docs/research/pacemaker-programmer-ui.md。
+ * 上に波形(常に出ている)、その上に帯。下は作業の流れに沿って切り替わる(stages.ts)。構成は docs/research/pacemaker-programmer-ui.md
  */
 import { Application } from 'pixi.js'
 // eval を使わない描画に替える(本番の CSP は 'unsafe-eval' を許さない。firebase.json)
@@ -12,6 +11,7 @@ import type { Chamber, SensingParams, TestParams, View } from '../types'
 import type { ScreenActions, Translate } from './actions'
 import { Header, intervalChamber } from './header'
 import { StageViews, type Navigation, type Stage } from './stages'
+import { fitResolution, installRotatedPointer } from './viewportFit'
 import { StripView } from './StripView'
 import { LAYOUT, SCREEN, THEME } from './theme'
 
@@ -25,6 +25,7 @@ export class PacemakerScreen implements Navigation {
   private readonly _channels: number
   private _stage: Stage = 'before'
   private _dirty = true
+  private _rotated = false
   private _view: View
 
   private constructor(
@@ -89,7 +90,9 @@ export class PacemakerScreen implements Navigation {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: false
     })
-    return new PacemakerScreen(app, view, channels, t, actions, history)
+    const screen = new PacemakerScreen(app, view, channels, t, actions, history)
+    installRotatedPointer(app, () => screen._rotated)
+    return screen
   }
 
   private _show(stage: Stage): void {
@@ -184,6 +187,11 @@ export class PacemakerScreen implements Navigation {
 
   reportValue(): number {
     return this._stages.action.reportValue()
+  }
+  /** 表示の幅(CSS の px)と向き(縦長の画面で 90 度回しているか)に合わせる(viewportFit.ts) */
+  fitTo(cssWidth: number, rotated = false): void {
+    this._rotated = rotated
+    fitResolution(this._app, cssWidth)
   }
 
   destroy(): void {

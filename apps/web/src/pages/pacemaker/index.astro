@@ -1,17 +1,49 @@
 ---
 /**
- * ペースメーカープログラマの説明と症例の一覧。一覧は番号だけで、症例の内容(診断・課題)は出さない。
+ * ペースメーカープログラマの説明と、練習のしかたの選択(ランダムに出題・症例を選ぶ)。
+ * ランダムは症例の内容を終わるまで出さない。選ぶときは一覧に内容を出す(2026-12-11 オーナー決定)。
  */
-import { mdiCheckDecagramOutline, mdiPlayCircleOutline } from '@mdi/js'
+import {
+  mdiArrowRight,
+  mdiCheckDecagramOutline,
+  mdiFormatListChecks,
+  mdiShuffleVariant
+} from '@mdi/js'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
-import { readScenarioIndex } from '@/scenarios/buildIndex'
 import { breadcrumbLd, SITE_NAME } from '@/seo'
 
 const site = Astro.site!
-const scenarios = readScenarioIndex('pacemaker')
+const CHOICES: readonly {
+  href: string
+  icon: string
+  title: MessageKey
+  body: MessageKey
+  action: MessageKey
+  track: string
+  testid: string
+}[] = [
+  {
+    href: '/pacemaker/random/',
+    icon: mdiShuffleVariant,
+    title: 'ランダムに出題',
+    body: '症例の内容は終わるまで分かりません。インテロゲートの結果と心内心電図から、自分で見分けます。実際のチェックに近い練習です。',
+    action: 'ランダムに始める',
+    track: 'choose_random',
+    testid: 'choose-random'
+  },
+  {
+    href: '/pacemaker/cases/',
+    icon: mdiFormatListChecks,
+    title: '症例を選ぶ',
+    body: '症例の内容を見て選びます。苦手な症例や、特定のテストを繰り返し練習するときに。',
+    action: '症例の一覧へ',
+    track: 'choose_list',
+    testid: 'choose-list'
+  }
+]
 const title = t('ペースメーカープログラマ')
 const description = t(
   'ペースメーカーチェックの練習用シミュレータ。インテロゲート・心内心電図の読み取り・刺激閾値と波高のテスト・設定の変更を、未知の症例で練習できます。無料・登録不要。'
@@ -56,9 +88,7 @@ const appLd = {
       <p class="text-sm font-medium text-teal-300">{t('ペースメーカーチェックを行う技士向け')}</p>
       <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
       <p class="mt-4 max-w-3xl leading-relaxed text-slate-200">
-        {t(
-          '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。'
-        )}
+        {t('心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。')}
       </p>
     </div>
   </section>
@@ -66,39 +96,30 @@ const appLd = {
   <div class="mx-auto max-w-5xl px-4 py-10">
     <DisclaimerBanner />
 
-    <section class="mt-10" aria-labelledby="cases">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="cases" class="text-xl font-bold">
-          {t('症例を選ぶ')}
-        </h2>
-        <p class="text-sm text-slate-500">{t('症例の内容は、終了するまで表示しません。')}</p>
+    <section class="mt-10" aria-labelledby="start">
+      <h2 id="start" class="text-xl font-bold">
+        {t('練習のしかたを選ぶ')}
+      </h2>
+      <div class="mt-4 grid gap-4 md:grid-cols-2">
+        {CHOICES.map(choice => (
+          <a
+            href={choice.href}
+            class="group flex flex-col rounded-2xl border border-slate-200 p-6 transition hover:border-teal-500 hover:bg-teal-50/40"
+            data-track={choice.track}
+            data-testid={choice.testid}
+          >
+            <span class="grid size-12 place-items-center rounded-xl bg-teal-50 text-teal-700 group-hover:bg-teal-100">
+              <SvgIcon path={choice.icon} size={28} />
+            </span>
+            <span class="mt-4 text-lg font-bold">{t(choice.title)}</span>
+            <span class="mt-2 flex-1 text-sm leading-relaxed text-slate-600">{t(choice.body)}</span>
+            <span class="mt-4 inline-flex items-center gap-1 text-sm font-bold text-teal-700">
+              {t(choice.action)}
+              <SvgIcon path={mdiArrowRight} size={18} />
+            </span>
+          </a>
+        ))}
       </div>
-      {scenarios.length === 0 ? (
-        <p class="mt-4 text-slate-500">{t('シナリオはまだありません。')}</p>
-      ) : (
-        <ol
-          class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5"
-          data-testid="scenario-list"
-        >
-          {scenarios.map((scenario, index) => (
-            <li>
-              <a
-                href={`/pacemaker/${scenario.id}/`}
-                class="group flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 transition hover:border-teal-500 hover:bg-teal-50"
-                data-testid={`scenario-${scenario.id}`}
-                data-track="case_list"
-              >
-                <span class="font-medium">{t('症例 {number}', { number: index + 1 })}</span>
-                <SvgIcon
-                  path={mdiPlayCircleOutline}
-                  size={22}
-                  class="text-slate-400 group-hover:text-teal-600"
-                />
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
     </section>
 
     <div class="mt-12 grid gap-8 md:grid-cols-2">

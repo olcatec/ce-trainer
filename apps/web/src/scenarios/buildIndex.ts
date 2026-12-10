@@ -16,3 +16,29 @@ export function readScenarioIndex(sim: string): ScenarioEntry[] {
   }
   return parseScenarioIndex(data).filter(entry => entry.sim === sim)
 }
+
+/** 「症例を選ぶ」の一覧に出す、症例の中身(2026-12-11 オーナー決定: 選ぶときは内容を見せる) */
+export interface CaseSummary {
+  entry: ScenarioEntry
+  diagnosis: string
+  /** 植え込みの設定のモード(DDD など) */
+  mode: string
+  /** 機器・リードの問題(findings の problem。無ければ none) */
+  problem: string
+}
+
+export function readCaseSummaries(sim: string): CaseSummary[] {
+  return readScenarioIndex(sim).map(entry => {
+    const path = join(process.cwd(), 'public', 'scenarios', entry.path)
+    const doc = JSON.parse(readFileSync(path, 'utf8')) as {
+      debrief: { diagnosis: string; problem?: string }
+      device: { mode: string }
+    }
+    return {
+      entry,
+      diagnosis: doc.debrief.diagnosis,
+      mode: doc.device.mode,
+      problem: doc.debrief.problem ?? 'none'
+    }
+  })
+}
