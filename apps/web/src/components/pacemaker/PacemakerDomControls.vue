@@ -65,7 +65,7 @@ function saveRhythm(): void {
 
 <template>
   <div
-    class="tw:sr-only tw:focus-within:not-sr-only q-gutter-sm q-mt-sm"
+    class="sr-only mt-2 flex flex-wrap gap-2 focus-within:not-sr-only"
     role="group"
     :aria-label="t('キャンバスの操作(キーボード・読み上げ用)')"
   >
@@ -112,9 +112,9 @@ function saveRhythm(): void {
     <button type="button" data-testid="pm-dom-sensing-toggle" @click="toggleSensing">
       {{ view?.sensing ? t('テストを止める') : t('テスト開始') }}
     </button>
-    <fieldset class="q-pa-sm">
+    <fieldset class="p-2">
       <legend>{{ t('所見の記録') }}</legend>
-      <label v-for="question in RHYTHM_QUESTIONS" :key="question.key" class="q-mr-sm">
+      <label v-for="question in RHYTHM_QUESTIONS" :key="question.key" class="mr-2">
         {{ t(question.label) }}
         <select v-model="rhythm[question.key]" :data-testid="`pm-dom-rhythm-${question.key}`">
           <option v-for="option in question.options" :key="option.value" :value="option.value">

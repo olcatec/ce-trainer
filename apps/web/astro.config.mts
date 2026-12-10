@@ -1,0 +1,42 @@
+import sitemap from '@astrojs/sitemap'
+import vue from '@astrojs/vue'
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'astro/config'
+
+/** 本番の URL。canonical・OGP・サイトマップの基点 */
+export const SITE_URL = 'https://apps.clinicalengineer.jp'
+
+export default defineConfig({
+  site: SITE_URL,
+  trailingSlash: 'always',
+  build: { format: 'directory' },
+  integrations: [
+    vue(),
+    // 症例を遊ぶページ(/pacemaker/pm-001/ など)は検索に載せない
+    sitemap({ filter: page => !/\/pacemaker\/[^/]+\/$/.test(page) })
+  ],
+  // CSP はページの meta に出す(インラインのスクリプトのハッシュを Astro が入れる)。GA4 の宛先は Google の案内どおり
+  security: {
+    csp: {
+      directives: [
+        "default-src 'self'",
+        "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com",
+        "font-src 'self' data:",
+        "worker-src 'self' blob:",
+        "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'"
+      ],
+      scriptDirective: {
+        // WebAssembly のコンパイル・GA4 の gtag.js。eval は許さない(PixiJS は pixi.js/unsafe-eval で eval なし)
+        resources: ["'self'", "'wasm-unsafe-eval'", 'https://*.googletagmanager.com']
+      }
+    }
+  },
+  vite: {
+    plugins: [tailwindcss()],
+    worker: { format: 'es' }
+  },
+  server: { port: 9000 }
+})

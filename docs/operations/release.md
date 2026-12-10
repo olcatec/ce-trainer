@@ -1,56 +1,76 @@
 # リリースの手順
 
-状態: 0.1.0(最初の公開)に合わせた版
+状態: 0.1.0(最初の公開)に合わせた版。CI/CD は Cloud Build で組む予定で、まだない(2026-12-11 オーナー決定)
 
 ## 環境
 
-|        | Firebase プロジェクト  | Hosting のサイト                | 配る契機         | 検索エンジン                        |
-| ------ | ---------------------- | ------------------------------- | ---------------- | ----------------------------------- |
-| テスト | `ce-trainer-dev-6e2b8` | `ce-trainer-dev-6e2b8.web.app`  | `main` への push | 載せない(`scripts/noindex.mjs`)     |
-| 本番   | `ce-trainer-prod`      | `ce-trainer-prod`(既定のサイト) | `v*` タグの push | 載せる(`robots.txt`・`sitemap.xml`) |
+|        | Firebase プロジェクト  | Hosting のサイト                | ビルドの環境変数               | 検索エンジン |
+| ------ | ---------------------- | ------------------------------- | ------------------------------ | ------------ |
+| テスト | `ce-trainer-dev-6e2b8` | `ce-trainer-dev-6e2b8.web.app`  | なし(既定で noindex)           | 載せない     |
+| 本番   | `ce-trainer-prod`      | `ce-trainer-prod`(既定のサイト) | `PUBLIC_DEPLOY_ENV=production` | 載せる       |
 
-本番のプロジェクトにはサイト `ce-trainer-01`(Web アプリの登録のときにできたもの)もありますが、使いません。
-独自ドメイン `apps.clinicalengineer.jp` は既定のサイト `ce-trainer-prod` につなぎます。
+- 本番のプロジェクトにはサイト `ce-trainer-01`(Web アプリの登録のときにできたもの)もありますが、使いません。
+  独自ドメイン `apps.clinicalengineer.jp` は既定のサイト `ce-trainer-prod` につなぎます。
+- 配るのは Hosting だけです。ログインと記録の保存がまだないので、Firestore・Authentication は使いません
+  (`firestore.rules` はすべて断る)。
+- **`PUBLIC_DEPLOY_ENV=production` を付けずにビルドすると、全ページが noindex・`robots.txt` がすべて拒否になります。**
+  本番のビルドで付け忘れると検索に載らないので、本番のビルドの設定に必ず入れます。
+- GA4(臨床工学技士.com と同じ測定 ID `G-MWNZH033HM`)は、ホストが `apps.clinicalengineer.jp` のときだけ送ります。
+  ビルドの設定は要りません。
 
-配るのは Hosting だけです。ログインと記録の保存がまだないので、Firestore・Authentication は使いません
-(`firestore.rules` はすべて断る)。
+## ビルドと配布(Cloud Build を組むまでは手で)
+
+```sh
+npm ci
+npm run build                                   # シナリオ → WebAssembly → Astro(apps/web/dist)
+PUBLIC_DEPLOY_ENV=production npm run build      # 本番
+npx firebase-tools deploy --only hosting --project dev   # または prod
+```
+
+ビルドには Node.js 24・Rust(`rust-toolchain.toml`)・wasm-pack が要ります。
+Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査(下)→ ビルド → 配布の順に流します。
+
+検査: `cargo fmt --all --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test`・`npm run format:check`・
+`npm run lint`・`npm run typecheck`・`npm test`。
 
 ## 最初の 1 回だけの準備
 
-1. **Workload Identity**(鍵を置かずに GitHub Actions から配る)。プロジェクトに書き込める権限で:
-
-   ```sh
-   bash scripts/setup-deploy-identity.sh dev    # main からだけ配れる
-   bash scripts/setup-deploy-identity.sh prod   # v* タグからだけ配れる
-   ```
-
-2. **GitHub の environment**: リポジトリの Settings → Environments に `development` と `production` を作り、
-   それぞれに変数 `WIF_PROVIDER`・`DEPLOY_SERVICE_ACCOUNT`(上の出力)を入れる。
-   `production` には承認者(Required reviewers)を付け、タグの配布を承認してから走らせる。
-3. **独自ドメイン**: Firebase コンソールの Hosting(`ce-trainer-prod` サイト)で `apps.clinicalengineer.jp` を足し、
+1. **Cloud Build**: テスト系は `main` への push、本番は `v*` タグで動くトリガーを作る。
+   配布するサービス アカウントには Hosting へ配る権限(Firebase Hosting 管理者)だけを付ける。
+2. **独自ドメイン**: Firebase コンソールの Hosting(`ce-trainer-prod` サイト)で `apps.clinicalengineer.jp` を足し、
    表示された DNS のレコードを clinicalengineer.jp の DNS に入れる。証明書が出るまで数時間かかる。
-4. **ブランチの保護**: `main` に CI(`CI / check`)の合格を必須にする。
-5. **CLA Assistant** を入れる(外部の PR を取り込む前に)。
+3. **Search Console**: `apps.clinicalengineer.jp` を登録し、`https://apps.clinicalengineer.jp/sitemap-index.xml` を送る。
+4. **CLA Assistant** を入れる(外部の PR を取り込む前に)。
 
 ## 毎回の手順
 
-1. `main` で CI が通っていることと、テスト系(`ce-trainer-dev-6e2b8.web.app`)で全部の症例が開けることを確かめる。
+1. テスト系(`ce-trainer-dev-6e2b8.web.app`)で全部の症例が開けることを確かめる。
 2. `CHANGELOG.md` に版の節を書き、ルートと `apps/web` の `package.json`(と `package-lock.json`)の版を上げる。
    コアの動きを変えたら `Cargo.toml` のエンジンの版も上げる([docs/specs/replay.md](../specs/replay.md))。
-3. PR を `main` にマージする。
-4. タグを打って push する: `git tag v0.1.0 && git push origin v0.1.0`。
-   タグと `package.json` の版が違うと配布は止まる。
-5. `production` の承認 → 配布が終わったら、本番で 1 症例を始めから結果まで通す。
+3. PR を `main` にマージし、タグを打って push する: `git tag v0.1.0 && git push origin v0.1.0`。
+4. 本番に配ったら、本番で 1 症例を始めから結果まで通し、GA4 のリアルタイムに出ることを確かめる。
 
 ## 公開の前の確かめ(0.1.0)
 
 - [ ] **臨床の監修**: 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
-      直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。
+      直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。
 - [ ] 利用条件・個人情報の取り扱い(「このサイトについて」)の文を確かめた。
-- [ ] Workload Identity・environment の変数・独自ドメインの準備ができた。
+- [ ] GA4 にカスタム ディメンション(`sim`・`scenario_id`・`placement`)を作った(イベントは下)。
+- [ ] Cloud Build・独自ドメイン・Search Console の準備ができた。
 - [ ] テスト系で、パソコンとタブレットの画面で全部の症例が開けた。
 - [ ] 臨床工学技士.com からのリンク(`/guide/equipment/pacemaker-programmer/` など)を足す時期を決めた。
+
+## GA4 のイベント
+
+| イベント     | いつ                                | パラメータ                                  |
+| ------------ | ----------------------------------- | ------------------------------------------- |
+| `page_view`  | ページを開いた(gtag の既定)         |                                             |
+| `sim_start`  | 症例の「始める」・「もう一度」      | `sim`・`scenario_id`(`pm-001` など番号だけ) |
+| `sim_finish` | 「終了して結果を見る」              | `sim`・`scenario_id`・`duration_s`          |
+| `cta_click`  | `data-track` を付けたリンク・ボタン | `placement`・`link_url`                     |
+
+診断・所見・点は送りません。確かめるときは `localStorage.setItem('cet:analytics-debug', '1')` で送る内容がコンソールに出ます。
 
 ## 戻し方
 

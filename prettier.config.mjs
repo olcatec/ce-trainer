@@ -4,5 +4,7 @@ export default {
   singleQuote: true,
   printWidth: 100,
   trailingComma: 'none',
-  arrowParens: 'avoid'
+  arrowParens: 'avoid',
+  plugins: ['prettier-plugin-astro'],
+  overrides: [{ files: '*.astro', options: { parser: 'astro' } }]
 }

@@ -1,0 +1,61 @@
+---
+import { mdiArrowRight } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t, type MessageKey } from '@/i18n'
+import { SIMULATORS, type SimulatorStatus } from '@/simulators'
+
+interface Props {
+  class?: string
+}
+const { class: className } = Astro.props
+
+const STATUS_LABEL = { open: '公開中', dev: '開発中', planned: '予定' } as const satisfies Record<
+  SimulatorStatus,
+  MessageKey
+>
+---
+
+<div class:list={['grid gap-6 md:grid-cols-3', className]}>
+  {SIMULATORS.map(sim => (
+    <article
+      class:list={[
+        'flex flex-col rounded-2xl border bg-white p-6',
+        sim.route ? 'border-teal-200 shadow-sm' : 'border-slate-200'
+      ]}
+      data-testid={`sim-card-${sim.id}`}
+    >
+      <div class="flex items-center gap-3">
+        <span
+          class:list={[
+            'grid size-11 place-items-center rounded-xl',
+            sim.route ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500'
+          ]}
+        >
+          <SvgIcon path={sim.icon} size={24} />
+        </span>
+        <h3 class="text-lg font-bold">{t(sim.title)}</h3>
+      </div>
+      <span
+        class:list={[
+          'mt-4 w-fit rounded-full px-2.5 py-0.5 text-xs font-medium',
+          sim.status === 'planned' ? 'bg-slate-100 text-slate-600' : 'bg-teal-100 text-teal-800'
+        ]}
+      >
+        {t(STATUS_LABEL[sim.status])}
+      </span>
+      <p class="mt-3 text-xs text-slate-500">{t(sim.audience)}</p>
+      <p class="mt-2 flex-1 text-sm leading-relaxed text-slate-700">{t(sim.summary)}</p>
+      {sim.route && (
+        <a
+          href={sim.route}
+          class="mt-6 inline-flex items-center gap-1 self-end rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+          data-track={`sim_card_${sim.id}`}
+          data-testid={`sim-open-${sim.id}`}
+        >
+          {t('開く')}
+          <SvgIcon path={mdiArrowRight} size={18} />
+        </a>
+      )}
+    </article>
+  ))}
+</div>

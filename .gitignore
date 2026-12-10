@@ -1,7 +1,7 @@
 node_modules/
 dist/
 target/
-.quasar/
+.astro/
 *.log
 .DS_Store
 Thumbs.db

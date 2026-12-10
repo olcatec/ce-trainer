@@ -1,0 +1,78 @@
+---
+import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { breadcrumbLd } from '@/seo'
+import { ISSUES_URL, OPERATOR, POLICY_SECTIONS, POLICY_UPDATED, REPOSITORY_URL } from '@/site'
+
+const site = Astro.site!
+const title = t('このサイトについて')
+const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
+---
+
+<BaseLayout
+  title={title}
+  description={t(
+    '学習シミュレータの利用条件・個人情報の取り扱い・運営者・ライセンスについてのご案内です。'
+  )}
+  jsonLd={[breadcrumbLd(site, [{ name: title, path: '/about/' }])]}
+>
+  <article class="mx-auto max-w-3xl px-4 py-10 leading-relaxed">
+    <h1 class="text-2xl font-bold">{title}</h1>
+
+    <h2 class="mt-8 mb-3 text-lg font-bold">{t('利用上の注意')}</h2>
+    <DisclaimerBanner />
+
+    {POLICY_SECTIONS.map(section => (
+      <section class="mt-8">
+        <h2 class="mb-3 text-lg font-bold">{t(section.title)}</h2>
+        <ul class="list-disc space-y-1.5 pl-6 text-sm">
+          {section.items.map(item => (
+            <li>{t(item)}</li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    <p class="mt-2 pl-6 text-sm">
+      <a href={optOutUrl} class="text-teal-700 underline" target="_blank" rel="noopener">
+        {t('Google アナリティクス オプトアウト アドオン')}
+      </a>
+    </p>
+
+    <h2 class="mt-8 mb-3 text-lg font-bold">{t('運営者・お問い合わせ')}</h2>
+    <p class="text-sm" data-testid="operator">
+      {OPERATOR.legalName}({OPERATOR.nameEn})
+    </p>
+    <p class="mt-1 text-sm">
+      {t('お問い合わせ')}:
+      <a href={`mailto:${OPERATOR.email}`} class="text-teal-700 underline">
+        {OPERATOR.email}
+      </a>
+    </p>
+    <p class="mt-1 text-sm">
+      {t('不具合やモデルの誤りのご指摘は、GitHub の issue でも受け付けています。')}
+      <a href={ISSUES_URL} class="break-all text-teal-700 underline" target="_blank" rel="noopener">
+        {ISSUES_URL}
+      </a>
+    </p>
+
+    <h2 class="mt-8 mb-3 text-lg font-bold">{t('ライセンス')}</h2>
+    <p class="text-sm">
+      {t('コードは GNU AGPL-3.0、シナリオと教材は CC BY-SA 4.0 で公開しています。')}
+    </p>
+    <p class="mt-1 text-sm">
+      {t('ソースコード')}:
+      <a
+        href={REPOSITORY_URL}
+        class="break-all text-teal-700 underline"
+        target="_blank"
+        rel="noopener"
+        data-testid="repository-link"
+      >
+        {REPOSITORY_URL}
+      </a>
+    </p>
+
+    <p class="mt-10 text-xs text-slate-500">{t('最終更新日: {date}', { date: POLICY_UPDATED })}</p>
+  </article>
+</BaseLayout>
