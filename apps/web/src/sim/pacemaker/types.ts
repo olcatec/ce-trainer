@@ -171,6 +171,9 @@ export interface View {
   v_impedance_ohm: number
   reported_a_threshold_cv: number | null
   reported_v_threshold_cv: number | null
+  /** 保存した閾値を測ったパルス幅(µs) */
+  reported_a_pulse_width_us: number | null
+  reported_v_pulse_width_us: number | null
   measured_a_uv: number | null
   measured_v_uv: number | null
   reported_rhythm: Rhythm | null

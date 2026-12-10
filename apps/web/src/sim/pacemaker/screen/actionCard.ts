@@ -1,6 +1,6 @@
 /** 閾値テストの画面の右のカード: 押している間テスト・閾値の保存・ホームへ戻る */
 import { Container } from 'pixi.js'
-import { clamp, formatVolts } from '../format'
+import { clamp, formatPulseWidth, formatVolts } from '../format'
 import type { TestParams, View } from '../types'
 import type { ScreenActions, Translate } from './actions'
 import { Stepper } from './stepper'
@@ -92,8 +92,13 @@ export class ActionCard extends Container {
   update(view: View): void {
     const testing = view.test !== null
     const chamber = view.test?.params.chamber ?? this._testParams().chamber
+    // 閾値は、測ったパルス幅と並べる
+    const pulseWidth = view.test?.params.pulse_width_us ?? this._testParams().pulse_width_us
     this._report.setTitle(
-      chamber === 'a' ? this._t('保存する閾値(心房)') : this._t('保存する閾値(心室)')
+      this._t('保存する閾値({chamber}・{width})', {
+        chamber: chamber === 'a' ? this._t('心房') : this._t('心室'),
+        width: formatPulseWidth(pulseWidth)
+      })
     )
     this._back.setEnabled(!testing)
     this._hold.setActive(testing)

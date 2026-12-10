@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
+import FindingsForm from '@/components/pacemaker/FindingsForm.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
+import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
 import { useT } from '@/i18n'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
-import { formatVolts } from '@/sim/pacemaker/format'
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
-import { EMERGENCY, SCREEN } from '@/sim/pacemaker/screen/theme'
+import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
-import { modeLabel, type Command, type Metrics, type View } from '@/sim/pacemaker/types'
+import type { Command, Metrics, Rhythm, View } from '@/sim/pacemaker/types'
 import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { pickRandomEntry } from './randomCase'
+import { statusText } from './status'
 import { useImmersive } from './useImmersive'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
@@ -25,12 +27,16 @@ const props = defineProps<{ entry?: ScenarioEntry }>()
 const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 
-type Phase = 'loading' | 'intro' | 'playing' | 'result' | 'failed'
+/** findings: チェックを終えて所見を選ぶ(シミュレーションは止めたまま残す。チェックに戻れる) */
+type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
 const doc = shallowRef<ScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
+const patientOpen = ref(false)
+/** いまの速さ(所見のページからチェックに戻ったときに戻す) */
+let _speed = 1
 let _startedAt = 0
 /** 最後に終えた回の、始めてから終えるまでの秒数 */
 const durationS = ref(0)
@@ -38,6 +44,8 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
 const immersive = useImmersive(_fit)
+const canvasStyle = immersive.canvasStyle
+const status = computed(() => statusText(view.value, t))
 const enterButton = ref<HTMLButtonElement | null>(null)
 const exitButton = ref<HTMLButtonElement | null>(null)
 
@@ -49,39 +57,12 @@ watch(phase, next => {
 watch(immersive.active, active => {
   void nextTick(() => (active ? exitButton.value : enterButton.value)?.focus())
 })
-const _EXIT_BAR = 28
-
-/** 全画面のときのキャンバスの大きさ。回しているときは、縦横を入れ替えた枠に収める */
-const canvasStyle = computed(() => {
-  if (!immersive.active.value) return undefined
-  const { width, height } = immersive.viewport.value
-  const [boxWidth, boxHeight] = immersive.rotated.value ? [height, width] : [width, height]
-  // 上に「全画面を終える」の分(_EXIT_BAR px)を空ける
-  const usable = boxHeight - _EXIT_BAR
-  const cssWidth = Math.floor(Math.min(boxWidth, (usable * SCREEN.width) / SCREEN.height))
-  return {
-    width: `${cssWidth}px`,
-    height: `${Math.floor((cssWidth * SCREEN.height) / SCREEN.width)}px`
-  }
-})
 
 let _scenarioJson = ''
 let _session: PacemakerSession | null = null
 let _screen: PacemakerScreen | null = null
 let _queued: FrameMessage[] = []
 let _testStart: Promise<boolean> | null = null
-
-const status = computed(() => {
-  const current = view.value
-  if (!current) return ''
-  return t('モード {mode}・出力 {amplitude}・{state}', {
-    mode: modeLabel(current.output.mode, current.output.rate_response),
-    amplitude: current.has_a_lead
-      ? `A ${formatVolts(current.output.a_amplitude_cv)} / V ${formatVolts(current.output.v_amplitude_cv)}`
-      : formatVolts(current.output.v_amplitude_cv),
-    state: current.test || current.sensing ? t('テスト中') : t('通常')
-  })
-})
 
 /** 操作を送る。受け付けられなければ理由を出して false を返す */
 async function _send(command: Command): Promise<boolean> {
@@ -114,9 +95,11 @@ const actions: ScreenActions = {
   emergency: () => void _emergency(),
   setSpeed: speed => {
     paused.value = speed === 0
+    _speed = speed
     _session?.setSpeed(speed)
   },
-  finish: () => void _finish()
+  openPatient: () => (patientOpen.value = true),
+  finish: () => _toFindings()
 }
 
 /** テスト中なら止めてから、緊急 VVI の設定を送る */
@@ -163,6 +146,8 @@ async function start(): Promise<void> {
   // スマホなど縦長の画面では、横向きの全画面にする(操作の中で呼ぶ必要があるので、最初に)
   if (immersive.shouldAutoEnter()) void immersive.enter()
   metrics.value = null
+  patientOpen.value = false
+  _speed = 1
   paused.value = false
   phase.value = 'playing'
   _startedAt = performance.now()
@@ -188,6 +173,27 @@ async function start(): Promise<void> {
     },
     onError: _fail
   })
+}
+
+/** チェックを終える: シミュレーションを止めて、所見を選ぶページへ */
+function _toFindings(): void {
+  if (!_session) return
+  patientOpen.value = false
+  _session.setSpeed(0)
+  phase.value = 'findings'
+}
+
+/** 所見のページからチェックに戻る */
+function backToCheck(): void {
+  phase.value = 'playing'
+  _session?.setSpeed(_speed)
+  _fit()
+}
+
+/** 所見を記録して(しなければそのまま)結果へ */
+async function finishWithFindings(rhythm: Rhythm | null): Promise<void> {
+  if (rhythm) await _send({ type: 'report_rhythm', ...rhythm })
+  await _finish()
 }
 
 async function _finish(): Promise<void> {
@@ -283,7 +289,8 @@ onBeforeUnmount(_cleanup)
     </section>
 
     <div
-      v-if="phase === 'playing'"
+      v-if="phase === 'playing' || phase === 'findings'"
+      v-show="phase === 'playing'"
       :class="
         immersive.active.value
           ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
@@ -305,7 +312,10 @@ onBeforeUnmount(_cleanup)
       </div>
       <!-- 全画面では「全画面を終える」とキャンバスを 1 つの箱にし、縦長の画面では箱ごと回す -->
       <div
-        :class="['flex shrink-0 flex-col items-end', immersive.rotated.value ? 'rotate-90' : '']"
+        :class="[
+          'relative flex shrink-0 flex-col items-end',
+          immersive.rotated.value ? 'rotate-90' : ''
+        ]"
       >
         <button
           v-if="immersive.active.value"
@@ -327,6 +337,13 @@ onBeforeUnmount(_cleanup)
           :style="canvasStyle"
           data-testid="pm-canvas"
         />
+        <!-- 患者(顔と安静・歩行・速歩)。機器の画面の上に重ねる(回した全画面でも一緒に回る) -->
+        <PatientDialog
+          v-if="patientOpen"
+          :level="view?.activity ?? 0"
+          @select="level => actions.setActivity(level)"
+          @close="patientOpen = false"
+        />
       </div>
       <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
       <!-- 全画面では、キーボードで入ったときに見えるよう左下に重ねる -->
@@ -342,6 +359,13 @@ onBeforeUnmount(_cleanup)
         :paused="paused"
       />
     </div>
+
+    <FindingsForm
+      v-if="phase === 'findings'"
+      @submit="rhythm => void finishWithFindings(rhythm)"
+      @skip="void finishWithFindings(null)"
+      @back="backToCheck"
+    />
 
     <PacemakerResult
       v-if="doc && metrics && phase === 'result'"

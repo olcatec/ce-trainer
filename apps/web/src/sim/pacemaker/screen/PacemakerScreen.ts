@@ -134,10 +134,6 @@ export class PacemakerScreen implements Navigation {
     this._show('sensing')
   }
 
-  openRhythm(): void {
-    if (this._stage === 'home') this._show('rhythm')
-  }
-
   openParams(): void {
     if (this._stage === 'home') this._show('params')
   }

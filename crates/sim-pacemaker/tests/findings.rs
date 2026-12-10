@@ -7,7 +7,7 @@ use sim_pacemaker::{Chamber, Command, Event, Sim};
 
 fn scenario(heart: &str, mode: &str, with_a_lead: bool) -> String {
     let a_lead = if with_a_lead {
-        r#""a": { "rheobase_cv": 50, "chronaxie_us": 300, "capture_band_cv": 0,
+        r#""a": { "rheobase_na": 1041666, "chronaxie_us": 300, "capture_band_cv": 0,
                   "p_wave_uv": 2500, "impedance_ohm": 480 },"#
     } else {
         ""
@@ -22,7 +22,7 @@ fn scenario(heart: &str, mode: &str, with_a_lead: bool) -> String {
           }},
           "leads": {{
             {a_lead}
-            "v": {{ "rheobase_cv": 35, "chronaxie_us": 300, "capture_band_cv": 0,
+            "v": {{ "rheobase_na": 673076, "chronaxie_us": 300, "capture_band_cv": 0,
                     "r_wave_uv": 8000, "impedance_ohm": 520 }}
           }},
           "device": {{

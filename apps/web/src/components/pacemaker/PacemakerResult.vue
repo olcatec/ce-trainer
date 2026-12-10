@@ -4,7 +4,12 @@ import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import type { SurveyContext } from '@/feedback/validate'
 import { useT, type MessageKey } from '@/i18n'
-import { formatMillivolts, formatSeconds, formatVolts } from '@/sim/pacemaker/format'
+import {
+  formatMillivolts,
+  formatSeconds,
+  formatThreshold,
+  formatVolts
+} from '@/sim/pacemaker/format'
 import { judge, type ChamberJudgment, type Rubric } from '@/sim/pacemaker/judge'
 import { RHYTHM_QUESTIONS, rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
@@ -61,18 +66,23 @@ function chamberRows(chamber: Chamber, metrics: ChamberMetrics, result: ChamberJ
           ? t('採点しない')
           : t('保存なし')
   const { reported_threshold_cv: reported, true_threshold_cv: truth } = metrics
+  // 閾値は、測ったパルス幅と必ず並べる
+  const withWidth = (cv: number) =>
+    metrics.test_pulse_width_us === null
+      ? formatVolts(cv)
+      : formatThreshold(cv, metrics.test_pulse_width_us)
   const thresholdDetail =
     result.threshold === 'skipped'
       ? t('この症例では閾値を正しく測れないので、採点しません。')
       : truth === null
         ? t('テストをしていないので、正解を出せません。')
         : t('保存した閾値 {reported}・正解 {truth}', {
-            reported: reported === null ? '—' : formatVolts(reported),
-            truth: formatVolts(truth)
+            reported: reported === null ? '—' : withWidth(reported),
+            truth: withWidth(truth)
           })
   const [low, high] = props.rubric.safety_margin_percent
   let marginDetail = t('{value}(閾値の {percent} %)', {
-    value: formatVolts(metrics.final_amplitude_cv),
+    value: formatThreshold(metrics.final_amplitude_cv, metrics.final_pulse_width_us),
     percent: result.marginPercent ?? '—'
   })
   if (result.margin === 'low') {

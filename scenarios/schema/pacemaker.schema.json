@@ -342,7 +342,7 @@
         "v_sensitivity_uv": {
           "type": "integer",
           "minimum": 250,
-          "maximum": 20000
+          "maximum": 20000000
         },
         "vrp_ms": {
           "type": "integer",
@@ -546,12 +546,13 @@
     "lead": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rheobase_cv", "chronaxie_us", "capture_band_cv", "impedance_ohm"],
+      "required": ["rheobase_na", "chronaxie_us", "capture_band_cv", "impedance_ohm"],
       "properties": {
-        "rheobase_cv": {
+        "rheobase_na": {
+          "description": "基電流(nA)。捕捉は電流で決まり、閾値の電圧 = 閾値の電流 × リード抵抗",
           "type": "integer",
           "minimum": 1,
-          "maximum": 500
+          "maximum": 20000000
         },
         "chronaxie_us": {
           "type": "integer",

@@ -54,7 +54,7 @@
     {
       'v':
         {
-          'rheobase_cv': 120,
+          'rheobase_na': 1875000,
           'chronaxie_us': 600,
           'capture_band_cv': 0,
           'r_wave_uv': 7500,

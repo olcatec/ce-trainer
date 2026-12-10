@@ -7,11 +7,14 @@
  * - 入っている間は、後ろのページ(ヘッダー・フッター)を inert にしてキーボードで行けないようにする
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { SCREEN } from '@/sim/pacemaker/screen/theme'
 
 /** これより幅の狭い縦長の画面は、自動で横向きの全画面にする */
 const _AUTO_MAX_WIDTH = 1024
 /** 横向きでも、これより低いタッチの画面(横に持ったスマホ)は自動で全画面にする */
 const _AUTO_MAX_HEIGHT = 600
+/** 全画面で、キャンバスの上に空ける「全画面を終える」の分(px) */
+const _EXIT_BAR = 28
 /** 全画面の間は操作させない、後ろのページの部分 */
 const _BEHIND = 'body > header, body > footer'
 
@@ -46,6 +49,20 @@ export function useImmersive(onChange: () => void) {
   const rotated = computed(
     () => active.value && _touchScreen && viewport.value.height > viewport.value.width
   )
+
+  /** 全画面のときのキャンバスの大きさ。回しているときは、縦横を入れ替えた枠に収める */
+  const canvasStyle = computed(() => {
+    if (!active.value) return undefined
+    const { width, height } = viewport.value
+    const [boxWidth, boxHeight] = rotated.value ? [height, width] : [width, height]
+    const cssWidth = Math.floor(
+      Math.min(boxWidth, ((boxHeight - _EXIT_BAR) * SCREEN.width) / SCREEN.height)
+    )
+    return {
+      width: `${cssWidth}px`,
+      height: `${Math.floor((cssWidth * SCREEN.height) / SCREEN.width)}px`
+    }
+  })
 
   function _measure(): void {
     viewport.value = { width: innerWidth, height: innerHeight }
@@ -111,5 +128,5 @@ export function useImmersive(onChange: () => void) {
     void exit()
   })
 
-  return { active, rotated, viewport, shouldAutoEnter, enter, exit }
+  return { active, rotated, viewport, canvasStyle, shouldAutoEnter, enter, exit }
 }

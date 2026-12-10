@@ -19,7 +19,7 @@ export interface SimulatorInfo {
 export const SIMULATORS: readonly SimulatorInfo[] = [
   {
     id: 'pacemaker',
-    title: 'ペースメーカープログラマ',
+    title: 'ペースメーカーマスター',
     audience: 'ペースメーカーチェックを行う技士向け',
     summary: '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。',
     status: 'open',
@@ -28,7 +28,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'ventilator',
-    title: '人工呼吸器',
+    title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
     summary: '波形と数値を見て換気設定を変えます。コンプライアンスと気道抵抗から波形を計算します。',
     status: 'planned',
@@ -36,7 +36,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'angio',
-    title: 'アンギオ(IVUS・OCT)',
+    title: 'アンギオマスター(IVUS・OCT)',
     audience: 'カテ室で働く技士向け',
     summary: '冠動脈の透視画像から狭窄の区域を答え、IVUS・OCT で計測と治療計画を行います。',
     status: 'planned',

@@ -17,7 +17,7 @@ export class OutputCard extends Container {
   private readonly _pillText: Text
   /** 表の値。行ごとに [心房, 心室] */
   private readonly _cells: Record<
-    'amplitude' | 'width' | 'impedance' | 'reported' | 'ratio',
+    'amplitude' | 'width' | 'impedance' | 'reported' | 'reportedWidth' | 'ratio',
     Text[]
   >
   private readonly _t: Translate
@@ -72,6 +72,15 @@ export class OutputCard extends Container {
       width: row(t('パルス幅'), 194),
       impedance: row(t('リード抵抗'), 226),
       reported: row(t('閾値(保存)'), 258),
+      reportedWidth: columns.map((x, index) => {
+        // 保存した閾値の下に、測ったパルス幅を小さく並べる(閾値はパルス幅と必ず併記する)
+        const label = makeLabel('', 10, THEME.dim)
+        label.anchor.set(1, 0)
+        label.position.set(x, 277)
+        label.visible = index === 1 || view.has_a_lead
+        this.addChild(label)
+        return label
+      }),
       ratio: row(t('出力 ÷ 閾値'), 290)
     }
     this.update(view)
@@ -119,6 +128,12 @@ export class OutputCard extends Container {
         'reported',
         reported === null ? this._t('未保存') : formatVolts(reported),
         reported === null ? THEME.faint : THEME.text
+      )
+      const reportedWidth = view[`reported_${chamber}_pulse_width_us`]
+      set(
+        'reportedWidth',
+        reported === null || reportedWidth === null ? '' : formatPulseWidth(reportedWidth),
+        THEME.dim
       )
       const ratio = reported ? (permanent[`${chamber}_amplitude_cv`] / reported).toFixed(1) : null
       set(
