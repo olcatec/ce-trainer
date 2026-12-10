@@ -1,196 +1,163 @@
 /**
- * 恒久の設定の画面。ホームから開く(閾値テストの画面とは別の動線)。
- * 左: 設定の項目。右: まだ送っていない変更の一覧(いまの値 → 新しい値)と、プログラム・取り消し・戻る。
+ * 恒久の設定の画面。ホームから開く(閾値テストの画面とは別の動線)。波形は 1 つにして、広く使う。
+ * 左: 分類の一覧。中: 分類ごとの項目と、説明・図。右: まだ送っていない変更の一覧と、プログラム・取り消し・戻る。
  * 変えた値は「プログラム」を押すまで機器へ送らない。
  */
 import { Container, type Text } from 'pixi.js'
-import { formatMillivolts, formatPulseWidth, formatVolts } from '../format'
-import {
-  MODES,
-  SINGLE_CHAMBER_MODES,
-  type Mode,
-  type Settings,
-  type SettingsChange,
-  type View
-} from '../types'
+import type { Settings, SettingsChange, View } from '../types'
 import type { ScreenActions, Translate } from './actions'
+import { buildExtras, type Extra } from './paramsExtras'
+import { buildFields, type Category, type Field } from './paramsFields'
+import { categorySummary, categoryTitles, ParamsNav } from './paramsNav'
 import { LAYOUT, SCREEN, THEME } from './theme'
-import { Button, makeCard, makeLabel, Stepper } from './widgets'
+import { Button, makeCard, makeLabel } from './widgets'
 
-type Range = readonly [min: number, max: number, step: number]
-
-interface Field {
-  key: keyof SettingsChange
-  title: string
-  stepper: Stepper
-  format: (value: number) => string
-}
-
-const _SIDE = 384
-const _STEPPER = 236
-const _MAX_LINES = 6
-const _millis = (value: number) => `${value} ms`
+const _NAV = 210
+const _SIDE = 330
+const _MAX_LINES = 12
 
 export class ParamsView extends Container {
   private readonly _fields: Field[]
-  private readonly _modes: readonly Mode[]
+  private readonly _nav: ParamsNav
+  private readonly _pages = new Map<Category, Container>()
+  private readonly _extras: Record<Category, Extra>
   private readonly _lines: Text[]
   private readonly _program: Button
   private readonly _cancel: Button
   private readonly _back: Button
   private readonly _t: Translate
   private _permanent: Settings
+  private _view: View
 
   constructor(view: View, t: Translate, actions: ScreenActions, onBack: () => void) {
     super()
     this._t = t
+    this._view = view
     this._permanent = view.permanent
-    this._modes = view.has_a_lead ? MODES : SINGLE_CHAMBER_MODES
-    const { pad, cards } = LAYOUT
-    const mainWidth = SCREEN.width - pad * 3 - _SIDE
-    const perMinute = (value: number) => t('{value} /分', { value })
-    const field = (
-      key: keyof SettingsChange,
-      title: string,
-      range: Range,
-      format: (value: number) => string
-    ): Field => {
-      const stepper = new Stepper({
-        title,
-        width: _STEPPER,
-        value: this._value(view.permanent, key),
-        min: range[0],
-        max: range[1],
-        step: range[2],
-        format,
-        onChange: () => this._refresh(false)
-      })
-      return { key, title, stepper, format }
-    }
-    const general = [
-      field('mode', t('モード'), [0, this._modes.length - 1, 1], index => this._modes[index] ?? ''),
-      field('lower_rate_bpm', t('レート'), [30, 150, 5], perMinute),
-      ...(view.has_a_lead ? [field('av_delay_ms', t('房室遅延'), [30, 350, 10], _millis)] : [])
-    ]
-    const atrial = [
-      field('a_amplitude_cv', t('出力'), [25, 750, 25], formatVolts),
-      field('a_pulse_width_us', t('パルス幅'), [100, 1500, 100], formatPulseWidth),
-      field('a_sensitivity_uv', t('感度'), [100, 5000, 100], formatMillivolts)
-    ]
-    const ventricular = [
-      field('v_amplitude_cv', t('出力'), [25, 750, 25], formatVolts),
-      field('v_pulse_width_us', t('パルス幅'), [100, 1500, 100], formatPulseWidth),
-      field('v_sensitivity_uv', t('感度'), [500, 10_000, 500], formatMillivolts)
-    ]
-    // 心房リードが無ければ、心房の行は出さない
-    const rows: [string, Field[]][] = view.has_a_lead
-      ? [
-          [t('基本'), general],
-          [t('心房'), atrial],
-          [t('心室'), ventricular]
-        ]
-      : [
-          [t('基本'), general],
-          [t('心室'), ventricular]
-        ]
-
-    const main = new Container()
-    const title = makeLabel(t('恒久の設定'), 17, THEME.text, true)
-    title.position.set(20, 20)
-    main.addChild(makeCard(mainWidth, cards.height), title)
-    rows.forEach(([label, items], rowIndex) => {
-      const y = 60 + rowIndex * 88
-      const name = makeLabel(label, 14, THEME.dim, true)
-      name.position.set(20, y + 30)
-      main.addChild(name)
-      items.forEach((item, column) => {
-        item.stepper.position.set(96 + column * (_STEPPER + 16), y)
-        main.addChild(item.stepper)
-      })
-    })
-    this._fields = rows.flatMap(([, items]) => items)
+    const { pad, compact } = LAYOUT
+    const height = compact.height
+    const width = SCREEN.width - pad * 2 - _NAV - _SIDE - pad * 2
+    this._fields = buildFields(view, t, () => this._refresh(false))
+    this._extras = buildExtras(width - 40, height - 250, t)
+    const titles = categoryTitles(t, view.has_a_lead)
+    const shown = titles.filter(([category]) =>
+      this._fields.some(field => field.category === category)
+    )
+    this._nav = new ParamsNav(_NAV, height, shown, category => this._select(category))
+    for (const [category, title] of shown)
+      this._pages.set(category, this._page(category, title, width, height))
 
     const side = new Container()
-    side.x = mainWidth + pad
+    side.x = _NAV + width + pad * 2
     const sideTitle = makeLabel(t('まだ送っていない変更'), 15, THEME.text, true)
     sideTitle.position.set(20, 18)
     this._lines = Array.from({ length: _MAX_LINES }, (_, index) => {
-      const line = makeLabel('', 14, THEME.warn, true)
-      line.position.set(20, 54 + index * 24)
+      const line = makeLabel('', 13, THEME.warn, true)
+      line.position.set(20, 52 + index * 24)
       return line
     })
     const inner = _SIDE - 24
     this._cancel = new Button({
-      width: 116,
+      width: 110,
       height: 44,
       text: t('取り消し'),
       onRelease: () => {
-        for (const item of this._fields)
-          item.stepper.setValue(this._value(this._permanent, item.key))
+        for (const field of this._fields) field.control.setValue(field.read(this._permanent))
         this._refresh(false)
       }
     })
-    this._cancel.position.set(12, cards.height - 112)
+    this._cancel.position.set(12, height - 112)
     this._program = new Button({
-      width: inner - 128,
+      width: inner - 122,
       height: 44,
       text: t('プログラム'),
       variant: 'primary',
       onRelease: () => actions.program(this._changes())
     })
-    this._program.position.set(12 + 128, cards.height - 112)
+    this._program.position.set(134, height - 112)
     this._back = new Button({
       width: inner,
       height: 44,
       text: t('ホームへ戻る'),
       onRelease: onBack
     })
-    this._back.position.set(12, cards.height - 56)
-    side.addChild(makeCard(_SIDE, cards.height), sideTitle, ...this._lines)
-    side.addChild(this._cancel, this._program, this._back)
+    this._back.position.set(12, height - 56)
+    side.addChild(
+      makeCard(_SIDE, height),
+      sideTitle,
+      ...this._lines,
+      this._cancel,
+      this._program,
+      this._back
+    )
 
-    this.addChild(main, side)
+    this.addChild(this._nav, ...this._pages.values(), side)
+    this._select(shown[0]?.[0] ?? 'mode')
     this._refresh(false)
   }
 
-  /** 設定の値を、増減つきの値で扱う数にする(モードは一覧の中の位置) */
-  private _value(settings: Settings, key: keyof SettingsChange): number {
-    return key === 'mode' ? Math.max(0, this._modes.indexOf(settings.mode)) : settings[key]
+  /** 分類の項目を左から並べ、入りきらなければ次の行へ。下に説明・図を置く */
+  private _page(category: Category, title: string, width: number, height: number): Container {
+    const page = new Container()
+    page.x = _NAV + LAYOUT.pad
+    const heading = makeLabel(title, 17, THEME.text, true)
+    heading.position.set(20, 18)
+    page.addChild(makeCard(width, height), heading)
+    let x = 20
+    let y = 56
+    for (const field of this._fields.filter(item => item.category === category)) {
+      if (x > 20 && x + field.control.width > width - 20) {
+        x = 20
+        y += 84
+      }
+      field.control.position.set(x, y)
+      page.addChild(field.control)
+      x += field.control.width + 16
+    }
+    const extra = this._extras[category]
+    extra.node.position.set(20, y + 96)
+    page.addChild(extra.node)
+    return page
+  }
+
+  private _select(category: Category): void {
+    for (const [key, page] of this._pages) page.visible = key === category
+    this._nav.select(category)
+  }
+
+  /** まだ送っていない値を当てた設定 */
+  private _pending(): Settings {
+    const pending = { ...this._permanent }
+    Object.assign(pending, this._changes())
+    return pending
   }
 
   /** 恒久の設定と違う項目だけを集める */
   private _changes(): SettingsChange {
-    const change: SettingsChange = {}
-    for (const { key, stepper } of this._fields) {
-      if (stepper.value === this._value(this._permanent, key)) continue
-      if (key === 'mode') {
-        const mode = this._modes[stepper.value]
-        if (mode) change.mode = mode
-      } else {
-        change[key] = stepper.value
-      }
+    const change: Record<string, unknown> = {}
+    for (const field of this._fields) {
+      if (field.control.value !== field.read(this._permanent))
+        change[field.key] = field.write(field.control.value)
     }
     return change
   }
 
   private _refresh(testing: boolean): void {
     const changed = this._fields.filter(
-      item => item.stepper.value !== this._value(this._permanent, item.key)
+      field => field.control.value !== field.read(this._permanent)
     )
-    for (const item of this._fields) {
-      const old = this._value(this._permanent, item.key)
-      item.stepper.setPending(
-        item.stepper.value !== old,
-        this._t('いま {value}', { value: item.format(old) })
+    for (const field of this._fields) {
+      const old = field.read(this._permanent)
+      field.control.setPending(
+        field.control.value !== old,
+        this._t('いま {value}', { value: field.format(old) })
       )
-      item.stepper.setEnabled(!testing)
+      field.control.setEnabled(!testing)
     }
-    // いまの値 → 新しい値。心房と心室で同じ名前の項目は、部屋の文字を頭に付ける
-    const texts = changed.map(item => {
-      const prefix = item.key.startsWith('a_') ? 'A ' : item.key.startsWith('v_') ? 'V ' : ''
-      const old = item.format(this._value(this._permanent, item.key))
-      return `${prefix}${item.title}   ${old}  →  ${item.format(item.stepper.value)}`
-    })
+    const texts = changed.map(
+      field =>
+        `${field.title}   ${field.format(field.read(this._permanent))} → ${field.format(field.control.value)}`
+    )
     if (texts.length > _MAX_LINES) {
       texts.splice(
         _MAX_LINES - 1,
@@ -204,15 +171,27 @@ export class ParamsView extends Container {
     })
     this._program.setEnabled(!testing && changed.length > 0)
     this._cancel.setEnabled(!testing && changed.length > 0)
+    const pending = this._pending()
+    for (const [category] of this._pages) {
+      const fields = this._fields.filter(field => field.category === category)
+      const count = fields.filter(field => changed.includes(field)).length
+      this._nav.setStatus(
+        category,
+        categorySummary(category, pending, this._view.has_a_lead, this._t),
+        count
+      )
+      this._extras[category].update(pending, this._view)
+    }
   }
 
   update(view: View): void {
+    this._view = view
     // 送っていない変更はそのまま残し、変えていない項目だけ恒久の設定に合わせる
-    for (const item of this._fields) {
-      const untouched = item.stepper.value === this._value(this._permanent, item.key)
-      if (untouched) item.stepper.setValue(this._value(view.permanent, item.key))
+    for (const field of this._fields) {
+      if (field.control.value === field.read(this._permanent))
+        field.control.setValue(field.read(view.permanent))
     }
     this._permanent = view.permanent
-    this._refresh(view.test !== null)
+    this._refresh(view.test !== null || view.sensing !== null)
   }
 }

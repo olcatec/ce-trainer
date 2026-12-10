@@ -4,9 +4,10 @@ import {
   mdiCheckCircleOutline,
   mdiMinusCircleOutline
 } from '@quasar/extras/mdi-v7'
-import { useT } from '@/i18n'
-import { formatSeconds, formatVolts } from '@/sim/pacemaker/format'
+import { useT, type MessageKey } from '@/i18n'
+import { formatMillivolts, formatSeconds, formatVolts } from '@/sim/pacemaker/format'
 import { judge, type ChamberJudgment, type Rubric } from '@/sim/pacemaker/judge'
+import { RHYTHM_QUESTIONS, rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
@@ -54,7 +55,31 @@ function chamberRows(chamber: Chamber, metrics: ChamberMetrics, result: ChamberJ
   } else if (result.margin === 'high') {
     marginDetail += ` ${t('出力が高すぎます(目安は閾値の {low}〜{high} %)', { low, high })}`
   }
+  const sensingRows: Row[] = result.sensing
+    ? [
+        {
+          id: `${chamber}-sensing`,
+          ok: result.sensing.ok,
+          // 自己の拍が出ず波高を測れなかったときは、感度の良し悪しを判定しない
+          neutral: result.sensing.measuredUv === null,
+          title: `${name}${t('感度')}`,
+          detail: t(
+            '測定した波高 {measured}・感度 {sensitivity}(波高 ÷ 感度 {percent} %、目安は {min} % 以上)',
+            {
+              measured:
+                result.sensing.measuredUv === null
+                  ? t('測れず')
+                  : formatMillivolts(result.sensing.measuredUv),
+              sensitivity: formatMillivolts(metrics.final_sensitivity_uv),
+              percent: result.sensing.marginPercent,
+              min: props.rubric.sensing_margin_percent ?? 200
+            }
+          )
+        }
+      ]
+    : []
   return [
+    ...sensingRows,
     {
       id: `${chamber}-threshold`,
       ok: result.threshold === 'correct',
@@ -72,7 +97,35 @@ function chamberRows(chamber: Chamber, metrics: ChamberMetrics, result: ChamberJ
   ]
 }
 
+/** 自己調律の所見。問いごとに「あなたの記録(正解)」を並べる */
+const rhythmRow = computed<Row>(() => {
+  const result = judgment.value.rhythm
+  const { reported_rhythm: reported, true_rhythm: truth } = props.metrics
+  if (!result.items || !reported) {
+    return { id: 'rhythm', ok: false, neutral: true, title: t('自己調律: 記録なし'), detail: '' }
+  }
+  const label = (key: MessageKey | null) => (key ? t(key) : '—')
+  const detail = RHYTHM_QUESTIONS.map(question =>
+    t('{question}: {yours}(正解 {truth})', {
+      question: t(question.label),
+      yours: label(rhythmLabel(question.key, reported[question.key])),
+      truth: label(rhythmLabel(question.key, truth[question.key]))
+    })
+  ).join(' ・ ')
+  return {
+    id: 'rhythm',
+    ok: result.correct === RHYTHM_QUESTIONS.length,
+    neutral: false,
+    title: t('自己調律: {correct} / {total} 問正解', {
+      correct: result.correct,
+      total: RHYTHM_QUESTIONS.length
+    }),
+    detail
+  }
+})
+
 const rows = computed<Row[]>(() => [
+  rhythmRow.value,
   ...(props.metrics.a && judgment.value.a
     ? chamberRows('a', props.metrics.a, judgment.value.a)
     : []),

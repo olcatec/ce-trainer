@@ -43,6 +43,8 @@ export const LAYOUT = {
   pad: 12,
   header: 56,
   strip: { x: 12, y: 64, width: 1256, height: 340 },
+  /** 恒久の設定の画面: 波形を 1 つにして、下を広く使う */
+  compact: { stripHeight: 150, y: 226, height: 522 },
   /** 下の 3 枚のカード */
   cards: { y: 416, height: 332, left: 300, right: 288 },
   radius: 14,
@@ -57,5 +59,6 @@ export const EMERGENCY = {
   mode: 'VVI',
   lower_rate_bpm: 70,
   v_amplitude_cv: 750,
-  v_pulse_width_us: 1000
+  v_pulse_width_us: 1000,
+  rate_response: false
 } as const

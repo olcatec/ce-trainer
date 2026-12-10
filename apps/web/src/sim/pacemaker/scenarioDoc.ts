@@ -26,7 +26,16 @@ export interface Episode {
 
 /** 機器が覚えている記録。インテロゲートの後のホームの画面に出す */
 export interface DeviceHistory {
-  battery: { voltage_cv: number; remaining_months: number }
+  battery: {
+    voltage_cv: number
+    /** 推定の残りの寿命(月) */
+    remaining_months: number
+    /** マグネットを当てたときの刺激のレート */
+    magnet_rate_bpm: number
+    /** ok: 交換の目安の前・eri: 交換の目安・eos: 寿命 */
+    status: 'ok' | 'eri' | 'eos'
+    implanted_months_ago: number
+  }
   /** 前回のチェックからの刺激と感知の割合(%)。二腔は as_vs など 4 つ、単腔は vs・vp */
   counters: Partial<Record<'as_vs' | 'as_vp' | 'ap_vs' | 'ap_vp' | 'vs' | 'vp', number>>
   episodes: Episode[]

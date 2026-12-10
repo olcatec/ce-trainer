@@ -33,10 +33,27 @@
         "battery": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["voltage_cv", "remaining_months"],
+          "required": [
+            "voltage_cv",
+            "remaining_months",
+            "magnet_rate_bpm",
+            "status",
+            "implanted_months_ago"
+          ],
           "properties": {
             "voltage_cv": { "type": "integer", "minimum": 200, "maximum": 330 },
-            "remaining_months": { "type": "integer", "minimum": 0, "maximum": 240 }
+            "remaining_months": { "type": "integer", "minimum": 0, "maximum": 240 },
+            "magnet_rate_bpm": {
+              "description": "マグネットを当てたときの刺激のレート(電池が減ると下がる)",
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 120
+            },
+            "status": {
+              "description": "ok: 交換の目安の前・eri: 交換の目安(選択的交換時期)・eos: 寿命",
+              "enum": ["ok", "eri", "eos"]
+            },
+            "implanted_months_ago": { "type": "integer", "minimum": 0, "maximum": 240 }
           }
         },
         "counters": {
@@ -130,7 +147,7 @@
       "properties": {
         "mode": {
           "description": "最初のモード。AAI と DDD は心房リード(leads.a)が要る",
-          "enum": ["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+          "enum": ["AAI", "VVI", "DDD", "AOO", "VOO", "DOO", "DDI"]
         },
         "lower_rate_bpm": { "type": "integer", "minimum": 30, "maximum": 150 },
         "v_amplitude_cv": { "type": "integer", "minimum": 0, "maximum": 750 },
@@ -150,7 +167,22 @@
         "pvarp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
         "arp_ms": { "type": "integer", "minimum": 150, "maximum": 500 },
         "a_blank_ms": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "upper_rate_bpm": { "type": "integer", "minimum": 80, "maximum": 180 }
+        "upper_rate_bpm": { "type": "integer", "minimum": 80, "maximum": 180 },
+        "pv_delay_ms": {
+          "description": "PV ディレイ(心房を感知してから心室を刺激するまで)",
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 350
+        },
+        "rate_response": { "type": "boolean" },
+        "max_sensor_rate_bpm": { "type": "integer", "minimum": 80, "maximum": 180 },
+        "activity_threshold": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "response_factor": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "reaction_time_s": { "type": "integer", "minimum": 10, "maximum": 60 },
+        "recovery_time_min": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "mode_switch": { "type": "boolean" },
+        "ams_detect_rate_bpm": { "type": "integer", "minimum": 120, "maximum": 250 },
+        "ams_base_rate_bpm": { "type": "integer", "minimum": 30, "maximum": 120 }
       }
     },
     "rubric": {
@@ -161,6 +193,11 @@
         "version": { "type": "integer", "minimum": 1 },
         "threshold_tolerance_cv": { "type": "integer", "minimum": 0 },
         "max_pause_ms": { "type": "integer", "minimum": 0 },
+        "sensing_margin_percent": {
+          "description": "波高 ÷ 感度(%)の下限。書かなければ 200",
+          "type": "integer",
+          "minimum": 100
+        },
         "safety_margin_percent": {
           "type": "array",
           "minItems": 2,

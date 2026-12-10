@@ -13,7 +13,14 @@ debrief:
 
 # 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
 history:
-  battery: { voltage_cv: 282, remaining_months: 78 }
+  battery:
+    {
+      voltage_cv: 282,
+      remaining_months: 78,
+      magnet_rate_bpm: 100,
+      status: ok,
+      implanted_months_ago: 41
+    }
   counters: { as_vs: 0, as_vp: 97, ap_vs: 0, ap_vp: 3 }
   episodes:
     - { days_ago: 9, kind: ventricular_high_rate, rate_bpm: 176, duration_s: 6 }

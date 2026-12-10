@@ -1,5 +1,5 @@
 /** 閾値テストの画面のまん中のカード: テストの条件(テストの間のモード・出力の下げ方)と、段の帯 */
-import { Container, Graphics, type Text } from 'pixi.js'
+import { Container, type Text } from 'pixi.js'
 import { formatPulseWidth, formatVolts } from '../format'
 import {
   isDual,
@@ -12,8 +12,11 @@ import {
   type View
 } from '../types'
 import type { Translate } from './actions'
+import { Ladder } from './ladder'
 import { THEME } from './theme'
-import { makeCard, makeLabel, Stepper, Tabs } from './widgets'
+import { makeCard, makeLabel } from './widgets'
+import { Stepper } from './stepper'
+import { Tabs } from './tabs'
 
 type Range = readonly [min: number, max: number, step: number]
 
@@ -31,17 +34,14 @@ export class WorkCard extends Container {
   private readonly _rate: Stepper
   private readonly _pulseWidth: Stepper
   private readonly _avDelay: Stepper
-  private readonly _ladder = new Graphics()
+  private readonly _ladder: Ladder
   private readonly _ladderValue: Text
-  private readonly _width: number
   private readonly _hasALead: boolean
   private readonly _t: Translate
   private _chamber: Chamber = 'v'
   /** テストの間のモード(`_modes()` の中の位置) */
   private _modeIndex = 0
   private _permanent: Settings
-  /** 最後に離した段(条件を変えるまで、帯に枠で残す) */
-  private _stoppedAt: number | null = null
 
   constructor(
     width: number,
@@ -53,7 +53,6 @@ export class WorkCard extends Container {
     onStepChange: (step: number) => void
   ) {
     super()
-    this._width = width
     this._t = t
     this._permanent = view.permanent
     this._hasALead = view.has_a_lead
@@ -119,6 +118,8 @@ export class WorkCard extends Container {
     this._ladderValue.anchor.set(1, 0)
     this._ladderValue.position.set(width - 20, _TOP + 191)
     this.addChild(makeCard(width, height), this._title, modeLabel, this._modeTabs, ...grid)
+    this._ladder = new Ladder(width - 40)
+    this._ladder.position.set(20, _TOP + 212)
     this.addChild(ladderTitle, this._ladderValue, this._ladder)
     this.setChamber('v')
     this.update(view)
@@ -152,7 +153,7 @@ export class WorkCard extends Container {
 
   /** 離した段の跡を消す */
   private _clear(): void {
-    this._stoppedAt = null
+    this._ladder.forget()
     this._drawLadder(null)
   }
 
@@ -172,7 +173,6 @@ export class WorkCard extends Container {
   update(view: View): void {
     const test = view.test
     this._permanent = view.permanent
-    if (test) this._stoppedAt = test.amplitude_cv
     for (const item of [this._start, this._step, this._beats, this._rate, this._pulseWidth]) {
       item.setEnabled(!test)
     }
@@ -184,27 +184,7 @@ export class WorkCard extends Container {
     this._drawLadder(test?.amplitude_cv ?? null)
   }
 
-  /** 開始の出力から 0 に向かって、段を左から並べる */
   private _drawLadder(current: number | null): void {
-    const g = this._ladder.clear()
-    const start = this._start.value
-    const step = this._step.value
-    const count = Math.ceil(start / step)
-    const cell = (this._width - 40) / count
-    for (let i = 0; i < count; i++) {
-      const amplitude = start - i * step
-      const active = current !== null && amplitude === current
-      const passed = current !== null && amplitude > current
-      const x = 20 + i * cell + 1
-      const width = Math.max(1, cell - 2)
-      const radius = Math.min(6, cell / 3)
-      g.roundRect(x, _TOP + 212, width, 26, radius).fill({
-        color: active || passed ? THEME.warn : THEME.cardRaised,
-        alpha: passed ? 0.35 : 1
-      })
-      if (current === null && this._stoppedAt === amplitude) {
-        g.roundRect(x, _TOP + 212, width, 26, radius).stroke({ width: 2, color: THEME.warn })
-      }
-    }
+    this._ladder.draw(this._start.value, this._step.value, current)
   }
 }

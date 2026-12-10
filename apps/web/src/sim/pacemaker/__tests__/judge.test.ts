@@ -17,7 +17,11 @@ const _v: ChamberMetrics = {
   loss_of_capture_paces: 2,
   final_amplitude_cv: 150,
   final_pulse_width_us: 400,
-  final_true_threshold_cv: 62
+  final_true_threshold_cv: 62,
+  sensing_tests_run: 0,
+  measured_sensing_uv: null,
+  true_wave_uv: 8000,
+  final_sensitivity_uv: 2000
 }
 
 const _metrics: Metrics = {
@@ -25,7 +29,9 @@ const _metrics: Metrics = {
   v: _v,
   test_duration_ms: 8000,
   longest_vv_interval_ms: 2500,
-  final_mode: 'VVI'
+  final_mode: 'VVI',
+  reported_rhythm: null,
+  true_rhythm: { sinus: 'normal', av_conduction: 'blocked', intrinsic_ventricular: 'present' }
 }
 
 const _withV = (change: Partial<ChamberMetrics>): Metrics => ({
@@ -37,8 +43,9 @@ describe('judge', () => {
   it('正しい閾値・短い心停止・2 倍の出力なら、すべて良い', () => {
     expect(judge(_metrics, _rubric)).toEqual({
       a: null,
-      v: { threshold: 'correct', marginPercent: 200, margin: 'ok' },
-      pauseOk: true
+      v: { threshold: 'correct', marginPercent: 200, margin: 'ok', sensing: null },
+      pauseOk: true,
+      rhythm: { items: null, correct: 0 }
     })
   })
 
@@ -74,7 +81,36 @@ describe('judge', () => {
       final_amplitude_cv: 350
     }
     const result = judge({ ..._metrics, a }, _rubric)
-    expect(result.a).toEqual({ threshold: 'correct', marginPercent: 350, margin: 'high' })
+    expect(result.a).toEqual({
+      threshold: 'correct',
+      marginPercent: 350,
+      margin: 'high',
+      sensing: null
+    })
     expect(result.v.threshold).toBe('correct')
+  })
+
+  it('波高テストをした部屋は、波高 ÷ 感度で感度の設定を判定する', () => {
+    const tested = judge(_withV({ sensing_tests_run: 1, measured_sensing_uv: 8000 }), _rubric).v
+      .sensing
+    expect(tested).toEqual({ measuredUv: 8000, marginPercent: 400, ok: true })
+    const tooHigh = judge(
+      _withV({ sensing_tests_run: 1, measured_sensing_uv: null, final_sensitivity_uv: 5000 }),
+      _rubric
+    ).v.sensing
+    expect(tooHigh).toEqual({ measuredUv: null, marginPercent: 160, ok: false })
+  })
+
+  it('所見は問いごとに正否を出す', () => {
+    const reported = {
+      sinus: 'bradycardia',
+      av_conduction: 'blocked',
+      intrinsic_ventricular: 'absent'
+    } as const
+    const result = judge({ ..._metrics, reported_rhythm: reported }, _rubric).rhythm
+    expect(result).toEqual({
+      items: { sinus: false, av_conduction: true, intrinsic_ventricular: false },
+      correct: 1
+    })
   })
 })

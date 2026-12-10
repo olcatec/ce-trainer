@@ -157,9 +157,16 @@ impl Heart {
     }
 
     fn depolarize_v(&mut self, t: u64, origin: VOrigin) {
+        // 補充調律より速く刺激していたとき(オーバードライブ)だけ、次の補充収縮を遅らせる。
+        // 補充調律より遅いレートで刺激していれば、補充収縮はいつもの周期で出る
+        let previous = self.last_v.map_or(0, |(at, _)| at);
+        let overdriven = self
+            .cfg
+            .escape_cycle_ms
+            .is_some_and(|cycle| t - previous < u64::from(cycle));
         self.v_refractory_until = t + u64::from(self.cfg.v_erp_ms);
         self.last_v = Some((t, origin));
-        let suppression = if origin.is_intrinsic() {
+        let suppression = if origin.is_intrinsic() || !overdriven {
             0
         } else {
             u64::from(self.cfg.overdrive_suppression_ms)
@@ -300,6 +307,25 @@ mod tests {
             beats,
             vec![(3500, VOrigin::Escape), (5000, VOrigin::Escape)]
         );
+    }
+
+    #[test]
+    fn slow_pacing_does_not_suppress_escape() {
+        let mut heart = Heart::new(config(AvBlock::Complete, Some(1500)));
+        for t in 0..=1000 {
+            heart.tick(t);
+        }
+        // 1000 ms(補充調律より速い)で捕捉 → 次の補充収縮は 1500 + 1000 ms 後
+        assert_eq!(heart.pace_v(1000, true), PaceOutcome::Capture);
+        for t in 1001..=3000 {
+            assert!(heart.tick(t).ventricular.is_none());
+        }
+        // 2000 ms(補充調律より遅い)で捕捉 → 次の補充収縮は 1500 ms 後
+        assert_eq!(heart.pace_v(3000, true), PaceOutcome::Capture);
+        let beats: Vec<_> = (3001..5000)
+            .filter_map(|t| heart.tick(t).ventricular.map(|o| (t, o)))
+            .collect();
+        assert_eq!(beats, vec![(4500, VOrigin::Escape)]);
     }
 
     #[test]

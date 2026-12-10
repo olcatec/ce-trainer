@@ -4,15 +4,19 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::device::Chamber;
 use crate::device::{
-    Device, Output, ProgramChange, SenseResult, Settings, TestParams, ThresholdTest,
+    Device, Output, ProgramChange, SenseResult, SensingParams, SensingTest, Settings, TestParams,
+    ThresholdTest,
 };
 use crate::error::SimError;
+use crate::findings::Rhythm;
 use crate::hash::Fnv;
 use crate::heart::{Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
 use crate::scenario::{Lead, Mode, Scenario};
 use crate::wave::{Shape, WaveSynth};
+
+mod sensing;
 
 /// コアの版。コアの動きが変わるたびに上げる。
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -32,6 +36,15 @@ pub enum Command {
     },
     /// 恒久の設定(モードを含む)を変える。書いた項目だけが変わる。
     Program(ProgramChange),
+    /// 波高(感度)テストを始める。自己の拍を決まった数だけ測ると、自動で終わる
+    StartSensingTest(SensingParams),
+    StopSensingTest,
+    /// 見分けた自己調律を記録する
+    ReportRhythm(Rhythm),
+    /// 患者の活動を変える(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う
+    SetActivity {
+        level: u32,
+    },
 }
 
 /// コアが出す出来事。`Pace` の `outcome` は正解なので、プレイ中の画面には出さない。
@@ -81,6 +94,33 @@ pub enum Event {
     SettingsChanged {
         tick: u64,
     },
+    SensingTestStarted {
+        tick: u64,
+        chamber: Chamber,
+        mode: Mode,
+        rate_bpm: u32,
+    },
+    /// 波高テストの中で、自己の拍の波高を測った
+    SensingMeasured {
+        tick: u64,
+        chamber: Chamber,
+        amplitude_uv: u32,
+    },
+    /// 波高テストが終わった。自己の拍が無ければ `measured_uv` は無い
+    SensingTestStopped {
+        tick: u64,
+        chamber: Chamber,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        measured_uv: Option<u32>,
+    },
+    RhythmReported {
+        tick: u64,
+    },
+    /// オートモードスイッチが入った(`active`)・戻った
+    ModeSwitch {
+        tick: u64,
+        active: bool,
+    },
 }
 
 /// 1 つの部屋(リード)の指標
@@ -97,6 +137,12 @@ pub struct ChamberMetrics {
     pub final_pulse_width_us: u32,
     /// 最終のパルス幅での閾値(安全域 = 出力 ÷ この値)
     pub final_true_threshold_cv: u32,
+    pub sensing_tests_run: u32,
+    /// 波高テストで測った波高。自己の拍が出なければ `None`
+    pub measured_sensing_uv: Option<u32>,
+    /// リードの本当の波高
+    pub true_wave_uv: u32,
+    pub final_sensitivity_uv: u32,
 }
 
 /// 採点の材料になる生の指標(点ではない)
@@ -109,6 +155,8 @@ pub struct Metrics {
     /// テストを始めてから、止めた後の最初の拍までの、いちばん長い心室の間隔
     pub longest_vv_interval_ms: u64,
     pub final_mode: Mode,
+    pub reported_rhythm: Option<Rhythm>,
+    pub true_rhythm: Rhythm,
 }
 
 /// 画面に出す状態(正解は含めない)
@@ -119,11 +167,18 @@ pub struct View {
     /// いま有効な設定(テスト中は一時の設定)
     pub output: Output,
     pub test: Option<ThresholdTest>,
+    pub sensing: Option<SensingTest>,
     pub has_a_lead: bool,
     pub a_impedance_ohm: Option<u32>,
     pub v_impedance_ohm: u32,
     pub reported_a_threshold_cv: Option<u32>,
     pub reported_v_threshold_cv: Option<u32>,
+    /// 波高テストで測った波高
+    pub measured_a_uv: Option<u32>,
+    pub measured_v_uv: Option<u32>,
+    pub reported_rhythm: Option<Rhythm>,
+    /// 患者の活動(0: 安静・1: 歩行・2: 速歩)
+    pub activity: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -132,6 +187,8 @@ struct ChamberTrack {
     reported_threshold_cv: Option<u32>,
     last_test: Option<TestParams>,
     loss_of_capture_paces: u32,
+    sensing_tests_run: u32,
+    measured_uv: Option<u32>,
 }
 
 impl ChamberTrack {
@@ -139,6 +196,8 @@ impl ChamberTrack {
         h.write_u64(u64::from(self.tests_run));
         h.write_opt(self.reported_threshold_cv.map(u64::from));
         h.write_u64(u64::from(self.loss_of_capture_paces));
+        h.write_u64(u64::from(self.sensing_tests_run));
+        h.write_opt(self.measured_uv.map(u64::from));
     }
 }
 
@@ -150,6 +209,7 @@ struct Tracker {
     longest_vv_interval_ms: u64,
     vv_tracking: bool,
     last_v_depol: Option<u64>,
+    reported_rhythm: Option<Rhythm>,
 }
 
 impl Tracker {
@@ -190,8 +250,25 @@ fn check_range(name: &str, value: u32, min: u32, max: u32) -> Result<(), SimErro
     }
 }
 
-fn check_opt(name: &str, value: Option<u32>, min: u32, max: u32) -> Result<(), SimError> {
-    value.map_or(Ok(()), |value| check_range(name, value, min, max))
+/// 恒久の設定の、項目ごとの範囲
+fn program_range(name: &str) -> (u32, u32) {
+    match name {
+        "lower_rate_bpm" => (30, 150),
+        "av_delay_ms" | "pv_delay_ms" => (30, 350),
+        "a_amplitude_cv" | "v_amplitude_cv" => (25, 750),
+        "a_pulse_width_us" | "v_pulse_width_us" => (50, 1500),
+        "a_sensitivity_uv" => (100, 10_000),
+        "v_sensitivity_uv" => (250, 20_000),
+        "vrp_ms" | "pvarp_ms" | "arp_ms" => (150, 500),
+        "upper_rate_bpm" | "max_sensor_rate_bpm" => (80, 180),
+        "activity_threshold" => (1, 5),
+        "response_factor" => (1, 16),
+        "reaction_time_s" => (10, 60),
+        "recovery_time_min" => (1, 16),
+        "ams_detect_rate_bpm" => (120, 250),
+        "ams_base_rate_bpm" => (30, 120),
+        _ => (0, u32::MAX),
+    }
 }
 
 impl Sim {
@@ -247,6 +324,7 @@ impl Sim {
         if let Some(origin) = beat.ventricular {
             self.on_intrinsic_v(t, origin);
         }
+        self.device.tick(t);
         if let Some(chamber) = self.device.pace_due(t) {
             self.pace(t, chamber);
         }
@@ -286,8 +364,15 @@ impl Sim {
             },
         );
         if let Some(p_wave_uv) = p_wave_uv {
-            let result = self.device.sense_a(t, p_wave_uv);
+            let (result, switched) = self.device.sense_a(t, p_wave_uv);
             self.push_sense(t, Chamber::A, result);
+            if switched {
+                self.events.push(Event::ModeSwitch {
+                    tick: t,
+                    active: self.device.switch.active,
+                });
+            }
+            self.measure(t, Chamber::A);
         }
     }
 
@@ -308,6 +393,7 @@ impl Sim {
         self.wave.add(t, shape);
         let result = self.device.sense_v(t, r_wave_uv);
         self.push_sense(t, Chamber::V, result);
+        self.measure(t, Chamber::V);
     }
 
     fn pace(&mut self, t: u64, chamber: Chamber) {
@@ -405,7 +491,7 @@ impl Sim {
             if let Some(previous) = tracker.last_v_depol {
                 tracker.longest_vv_interval_ms = tracker.longest_vv_interval_ms.max(t - previous);
             }
-            if self.device.test.is_none() {
+            if !self.device.in_temporary() {
                 tracker.vv_tracking = false;
             }
         }
@@ -453,11 +539,25 @@ impl Sim {
                 amplitude_cv,
             } => self.report(*chamber, *amplitude_cv),
             Command::Program(change) => self.program(change),
+            Command::StartSensingTest(params) => self.start_sensing(*params),
+            Command::StopSensingTest => {
+                if self.finish_sensing(self.tick) {
+                    Ok(())
+                } else {
+                    reject("波高テストは始まっていません")
+                }
+            }
+            Command::ReportRhythm(rhythm) => self.report_rhythm(*rhythm),
+            Command::SetActivity { level } => {
+                check_range("level", *level, 0, crate::adaptive::MAX_ACTIVITY)?;
+                self.device.activity = *level;
+                Ok(())
+            }
         }
     }
 
     fn start_test(&mut self, params: TestParams) -> Result<(), SimError> {
-        if self.device.test.is_some() {
+        if self.device.in_temporary() {
             return reject("テストはすでに始まっています");
         }
         if self.lead(params.chamber).is_none() {
@@ -496,7 +596,7 @@ impl Sim {
     }
 
     fn report(&mut self, chamber: Chamber, amplitude_cv: u32) -> Result<(), SimError> {
-        if self.device.test.is_some() {
+        if self.device.in_temporary() {
             return reject("テストを止めてから保存してください");
         }
         if self.tracker.of(chamber).last_test.is_none() {
@@ -513,7 +613,7 @@ impl Sim {
     }
 
     fn program(&mut self, change: &ProgramChange) -> Result<(), SimError> {
-        if self.device.test.is_some() {
+        if self.device.in_temporary() {
             return reject("テスト中は設定を変えられません");
         }
         if let Some(mode) = change.mode {
@@ -525,28 +625,20 @@ impl Sim {
         if atrial && self.scenario.leads.a.is_none() {
             return reject("心房リードが無いので、心房の設定は変えられません");
         }
-        check_opt("lower_rate_bpm", change.lower_rate_bpm, 30, 150)?;
-        check_opt("av_delay_ms", change.av_delay_ms, 30, 350)?;
-        check_opt("a_amplitude_cv", change.a_amplitude_cv, 25, 750)?;
-        check_opt("a_pulse_width_us", change.a_pulse_width_us, 50, 1500)?;
-        check_opt("a_sensitivity_uv", change.a_sensitivity_uv, 100, 10_000)?;
-        check_opt("v_amplitude_cv", change.v_amplitude_cv, 25, 750)?;
-        check_opt("v_pulse_width_us", change.v_pulse_width_us, 50, 1500)?;
-        check_opt("v_sensitivity_uv", change.v_sensitivity_uv, 250, 20_000)?;
-
-        let s = &mut self.device.permanent;
-        s.mode = change.mode.unwrap_or(s.mode);
-        s.lower_rate_bpm = change.lower_rate_bpm.unwrap_or(s.lower_rate_bpm);
-        s.av_delay_ms = change.av_delay_ms.unwrap_or(s.av_delay_ms);
-        s.a_amplitude_cv = change.a_amplitude_cv.unwrap_or(s.a_amplitude_cv);
-        s.a_pulse_width_us = change.a_pulse_width_us.unwrap_or(s.a_pulse_width_us);
-        s.a_sensitivity_uv = change.a_sensitivity_uv.unwrap_or(s.a_sensitivity_uv);
-        s.v_amplitude_cv = change.v_amplitude_cv.unwrap_or(s.v_amplitude_cv);
-        s.v_pulse_width_us = change.v_pulse_width_us.unwrap_or(s.v_pulse_width_us);
-        s.v_sensitivity_uv = change.v_sensitivity_uv.unwrap_or(s.v_sensitivity_uv);
-        if change.mode.is_some() {
-            self.device.on_mode_change();
+        for (name, value) in change.numbers() {
+            let (min, max) = program_range(name);
+            check_range(name, value, min, max)?;
         }
+        let mut next = self.device.permanent.clone();
+        change.apply(&mut next);
+        if next.upper_rate_bpm <= next.lower_rate_bpm {
+            return reject("上限レートは下限レートより高くしてください");
+        }
+        if next.max_sensor_rate_bpm < next.lower_rate_bpm {
+            return reject("最大センサーレートは下限レート以上にしてください");
+        }
+        self.device.permanent = next;
+        self.device.on_program(change.mode.is_some());
         self.events.push(Event::SettingsChanged { tick: self.tick });
         Ok(())
     }
@@ -557,6 +649,7 @@ impl Sim {
             permanent: self.device.permanent.clone(),
             output: self.device.output(),
             test: self.device.test.clone(),
+            sensing: self.device.sensing.clone(),
             has_a_lead: self.scenario.leads.a.is_some(),
             a_impedance_ohm: self
                 .scenario
@@ -567,14 +660,19 @@ impl Sim {
             v_impedance_ohm: self.scenario.leads.v.impedance_ohm,
             reported_a_threshold_cv: self.tracker.a.reported_threshold_cv,
             reported_v_threshold_cv: self.tracker.v.reported_threshold_cv,
+            measured_a_uv: self.tracker.a.measured_uv,
+            measured_v_uv: self.tracker.v.measured_uv,
+            reported_rhythm: self.tracker.reported_rhythm,
+            activity: self.device.activity,
         }
     }
 
     fn chamber_metrics(
         lead: &Lead,
         track: &ChamberTrack,
-        amplitude_cv: u32,
-        pulse_width_us: u32,
+        (amplitude_cv, pulse_width_us): (u32, u32),
+        true_wave_uv: Option<u32>,
+        final_sensitivity_uv: u32,
     ) -> ChamberMetrics {
         ChamberMetrics {
             tests_run: track.tests_run,
@@ -587,6 +685,10 @@ impl Sim {
             final_amplitude_cv: amplitude_cv,
             final_pulse_width_us: pulse_width_us,
             final_true_threshold_cv: lead.threshold_cv(pulse_width_us),
+            sensing_tests_run: track.sensing_tests_run,
+            measured_sensing_uv: track.measured_uv,
+            true_wave_uv: true_wave_uv.unwrap_or(0),
+            final_sensitivity_uv,
         }
     }
 
@@ -598,24 +700,33 @@ impl Sim {
             Some(previous) if tracker.vv_tracking => self.tick - previous,
             _ => 0,
         };
-        let running_test = self
-            .device
-            .test
-            .as_ref()
-            .map_or(0, |test| self.tick - test.started_tick);
+        let running_test = match (&self.device.test, &self.device.sensing) {
+            (Some(test), _) => self.tick - test.started_tick,
+            (None, Some(sensing)) => self.tick - sensing.started_tick,
+            (None, None) => 0,
+        };
         Metrics {
             a: self.scenario.leads.a.as_ref().map(|lead| {
-                Self::chamber_metrics(lead, &tracker.a, s.a_amplitude_cv, s.a_pulse_width_us)
+                Self::chamber_metrics(
+                    lead,
+                    &tracker.a,
+                    (s.a_amplitude_cv, s.a_pulse_width_us),
+                    lead.p_wave_uv,
+                    s.a_sensitivity_uv,
+                )
             }),
             v: Self::chamber_metrics(
                 &self.scenario.leads.v,
                 &tracker.v,
-                s.v_amplitude_cv,
-                s.v_pulse_width_us,
+                (s.v_amplitude_cv, s.v_pulse_width_us),
+                self.scenario.leads.v.r_wave_uv,
+                s.v_sensitivity_uv,
             ),
             test_duration_ms: tracker.test_duration_ms + running_test,
             longest_vv_interval_ms: tracker.longest_vv_interval_ms.max(open_interval),
             final_mode: s.mode,
+            reported_rhythm: tracker.reported_rhythm,
+            true_rhythm: Rhythm::of(&self.scenario.heart),
         }
     }
 
@@ -633,6 +744,7 @@ impl Sim {
         h.write_u64(tracker.longest_vv_interval_ms);
         h.write_bool(tracker.vv_tracking);
         h.write_opt(tracker.last_v_depol);
+        h.write_opt(tracker.reported_rhythm.map(Rhythm::code));
         h.hex()
     }
 

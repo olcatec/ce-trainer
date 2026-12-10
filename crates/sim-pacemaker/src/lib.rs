@@ -6,9 +6,11 @@
 //! - 同じ(シナリオ・seed・操作の記録)なら、必ず同じ結果になる。
 //! - 波形(`wave`)は表示用で、採点にも状態のハッシュにも使わない。
 
+pub mod adaptive;
 pub mod device;
 pub mod engine;
 pub mod error;
+pub mod findings;
 pub mod hash;
 pub mod heart;
 pub mod replay;

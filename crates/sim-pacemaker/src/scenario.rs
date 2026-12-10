@@ -129,6 +129,31 @@ pub struct DeviceConfig {
     /// 心房に追従して心室を刺激する上限のレート(DDD)
     #[serde(default = "nominal::upper_rate_bpm")]
     pub upper_rate_bpm: u32,
+    /// PV ディレイ(心房を感知してから心室を刺激するまで。DDD)
+    #[serde(default = "nominal::pv_delay_ms")]
+    pub pv_delay_ms: u32,
+    #[serde(default)]
+    pub rate_response: bool,
+    #[serde(default = "nominal::max_sensor_rate_bpm")]
+    pub max_sensor_rate_bpm: u32,
+    /// 活動の閾値(1: 低い〜5: 高い)
+    #[serde(default = "nominal::activity_threshold")]
+    pub activity_threshold: u32,
+    /// 反応の強さ(1〜16)
+    #[serde(default = "nominal::response_factor")]
+    pub response_factor: u32,
+    #[serde(default = "nominal::reaction_time_s")]
+    pub reaction_time_s: u32,
+    #[serde(default = "nominal::recovery_time_min")]
+    pub recovery_time_min: u32,
+    /// オートモードスイッチ
+    #[serde(default = "nominal::mode_switch")]
+    pub mode_switch: bool,
+    #[serde(default = "nominal::ams_detect_rate_bpm")]
+    pub ams_detect_rate_bpm: u32,
+    /// モードスイッチ中の下限レート
+    #[serde(default = "nominal::ams_base_rate_bpm")]
+    pub ams_base_rate_bpm: u32,
 }
 
 /// シナリオに書かなかったときの値
@@ -157,6 +182,36 @@ mod nominal {
     pub fn upper_rate_bpm() -> u32 {
         130
     }
+    pub fn sensing_margin_percent() -> u32 {
+        200
+    }
+    pub fn pv_delay_ms() -> u32 {
+        150
+    }
+    pub fn max_sensor_rate_bpm() -> u32 {
+        120
+    }
+    pub fn activity_threshold() -> u32 {
+        3
+    }
+    pub fn response_factor() -> u32 {
+        8
+    }
+    pub fn reaction_time_s() -> u32 {
+        30
+    }
+    pub fn recovery_time_min() -> u32 {
+        5
+    }
+    pub fn mode_switch() -> bool {
+        true
+    }
+    pub fn ams_detect_rate_bpm() -> u32 {
+        170
+    }
+    pub fn ams_base_rate_bpm() -> u32 {
+        70
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -176,27 +231,36 @@ pub enum Mode {
     /// 非同期の心房と心室の刺激
     #[serde(rename = "DOO")]
     Doo,
+    /// 心房と心室を刺激・感知するが、心房に追従しない(モードスイッチの切り替え先)
+    #[serde(rename = "DDI")]
+    Ddi,
 }
 
 impl Mode {
     /// 心房を刺激するか
     pub fn uses_a(self) -> bool {
-        matches!(self, Mode::Aai | Mode::Aoo | Mode::Ddd | Mode::Doo)
+        matches!(
+            self,
+            Mode::Aai | Mode::Aoo | Mode::Ddd | Mode::Doo | Mode::Ddi
+        )
     }
 
     /// 心室を刺激するか
     pub fn uses_v(self) -> bool {
-        matches!(self, Mode::Vvi | Mode::Voo | Mode::Ddd | Mode::Doo)
+        matches!(
+            self,
+            Mode::Vvi | Mode::Voo | Mode::Ddd | Mode::Doo | Mode::Ddi
+        )
     }
 
     /// 自己の興奮を感知するか(非同期のモードは感知しない)
     pub fn senses(self) -> bool {
-        matches!(self, Mode::Aai | Mode::Vvi | Mode::Ddd)
+        matches!(self, Mode::Aai | Mode::Vvi | Mode::Ddd | Mode::Ddi)
     }
 
     /// 心房の後に房室遅延をおいて心室を刺激するか
     pub fn is_dual(self) -> bool {
-        matches!(self, Mode::Ddd | Mode::Doo)
+        matches!(self, Mode::Ddd | Mode::Doo | Mode::Ddi)
     }
 
     pub fn code(self) -> u64 {
@@ -207,6 +271,7 @@ impl Mode {
             Mode::Aoo => 4,
             Mode::Voo => 5,
             Mode::Doo => 6,
+            Mode::Ddi => 7,
         }
     }
 }
@@ -218,6 +283,9 @@ pub struct Rubric {
     pub threshold_tolerance_cv: u32,
     pub max_pause_ms: u32,
     pub safety_margin_percent: [u32; 2],
+    /// 波高 ÷ 感度(%)の下限。これより小さいとアンダーセンシングの恐れ
+    #[serde(default = "nominal::sensing_margin_percent")]
+    pub sensing_margin_percent: u32,
 }
 
 impl Scenario {
