@@ -348,6 +348,7 @@ onBeforeUnmount(_cleanup)
       :rubric="doc.rubric"
       :debrief="doc.debrief"
       :random="random"
+      :scenario-id="current?.id ?? ''"
       @retry="start"
       @next="_load"
     />

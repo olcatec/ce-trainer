@@ -20,17 +20,26 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com",
+        "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://www.gstatic.com/recaptcha/",
         "font-src 'self' data:",
         "worker-src 'self' blob:",
-        "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        // Firestore(お問い合わせ・アンケート)・App Check・reCAPTCHA Enterprise・GA4
+        "connect-src 'self' https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        // reCAPTCHA の見えない iframe
+        'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'"
       ],
       scriptDirective: {
         // WebAssembly のコンパイル・GA4 の gtag.js。eval は許さない(PixiJS は pixi.js/unsafe-eval で eval なし)
-        resources: ["'self'", "'wasm-unsafe-eval'", 'https://*.googletagmanager.com']
+        resources: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          'https://*.googletagmanager.com',
+          'https://www.google.com/recaptcha/',
+          'https://www.gstatic.com/recaptcha/'
+        ]
       }
     }
   },

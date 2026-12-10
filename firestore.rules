@@ -1,8 +1,58 @@
 rules_version = '2';
 
-// まだ Firestore を使っていません。記録の保存(P1)を作るまで、すべて断ります。
+// 書けるのは、お問い合わせ(inquiries)とアンケート(surveys)の新規作成だけ。読む・変える・消すのは運営(コンソール)だけ。
+// どちらも App Check(reCAPTCHA Enterprise)を Firestore で強制して、ボットの書き込みを断る(docs/operations/firebase.md)。
+// 項目と長さの上限は apps/web/src/feedback/limits.ts と同じ値(変えるときは両方)。
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isString(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function isScaleOrNull(value) {
+      return value == null || (value is int && value >= 1 && value <= 5);
+    }
+
+    match /inquiries/{inquiryId} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['category', 'name', 'email', 'message', 'page', 'appVersion', 'createdAt'])
+        && request.resource.data.keys().hasAll(
+            ['category', 'email', 'message', 'createdAt'])
+        && request.resource.data.category in ['bug', 'model', 'request', 'other']
+        && isString(request.resource.data.get('name', ''), 0, 50)
+        && isString(request.resource.data.email, 3, 254)
+        && request.resource.data.email.matches('^[^\\s@]+@[^\\s@]+[.][^\\s@]+$')
+        && isString(request.resource.data.message, 1, 3000)
+        && isString(request.resource.data.get('page', ''), 0, 200)
+        && isString(request.resource.data.get('appVersion', ''), 0, 20)
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /surveys/{surveyId} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['usefulness', 'difficulty', 'realism', 'role', 'comment',
+             'sim', 'scenarioId', 'mode', 'rhythmCorrect', 'rhythmTotal',
+             'thresholdA', 'thresholdV', 'appVersion', 'createdAt'])
+        && request.resource.data.keys().hasAll(['sim', 'scenarioId', 'mode', 'createdAt'])
+        && isScaleOrNull(request.resource.data.get('usefulness', null))
+        && isScaleOrNull(request.resource.data.get('difficulty', null))
+        && isScaleOrNull(request.resource.data.get('realism', null))
+        && (request.resource.data.get('role', null) == null
+            || request.resource.data.role in
+              ['student', 'ce_under_1', 'ce_1_4', 'ce_5_9', 'ce_10_plus', 'other'])
+        && isString(request.resource.data.get('comment', ''), 0, 1000)
+        && request.resource.data.sim == 'pacemaker'
+        && isString(request.resource.data.scenarioId, 1, 40)
+        && request.resource.data.mode in ['random', 'pick']
+        && request.resource.data.get('rhythmCorrect', 0) is int
+        && request.resource.data.get('rhythmTotal', 0) is int
+        && (request.resource.data.get('thresholdA', null) == null
+            || isString(request.resource.data.thresholdA, 1, 20))
+        && isString(request.resource.data.get('thresholdV', ''), 0, 20)
+        && isString(request.resource.data.get('appVersion', ''), 0, 20)
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

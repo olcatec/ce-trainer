@@ -24,7 +24,7 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     <DisclaimerBanner />
 
     {POLICY_SECTIONS.map(section => (
-      <section class="mt-8">
+      <section class="mt-8" id={section.title === '個人情報の取り扱い' ? 'privacy' : undefined}>
         <h2 class="mb-3 text-lg font-bold">{t(section.title)}</h2>
         <ul class="list-disc space-y-1.5 pl-6 text-sm">
           {section.items.map(item => (
@@ -45,9 +45,10 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     </p>
     <p class="mt-1 text-sm">
       {t('お問い合わせ')}:
-      <a href={`mailto:${OPERATOR.email}`} class="text-teal-700 underline">
-        {OPERATOR.email}
+      <a href="/contact/" class="text-teal-700 underline">
+        {t('お問い合わせのフォーム')}
       </a>
+      ({OPERATOR.email})
     </p>
     <p class="mt-1 text-sm">
       {t('不具合やモデルの誤りのご指摘は、GitHub の issue でも受け付けています。')}

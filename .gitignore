@@ -19,3 +19,5 @@ ui-debug.log
 .idea/
 # シナリオの JSON(scripts/build-scenarios.mjs で作る)
 apps/web/public/scenarios/
+# 関数のビルドの出力
+apps/functions/lib/
