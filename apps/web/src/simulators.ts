@@ -1,4 +1,4 @@
-import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@quasar/extras/mdi-v7'
+import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 
 export type SimulatorId = 'pacemaker' | 'ventilator' | 'angio'
@@ -25,7 +25,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
       '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。',
     status: 'open',
     icon: mdiHeartPulse,
-    route: '/pacemaker'
+    route: '/pacemaker/'
   },
   {
     id: 'ventilator',

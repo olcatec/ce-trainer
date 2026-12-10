@@ -6,30 +6,28 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "quasar dev",
-    "build": "quasar build",
+    "dev": "astro dev --port 9000",
+    "build": "astro build",
+    "preview": "astro preview --port 9000",
     "lint": "eslint -c ./eslint.config.js \"./src/**/*.{ts,js,mjs,vue}\"",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
-    "postinstall": "quasar prepare"
+    "typecheck": "astro check && vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@quasar/extras": "^2.1.0",
-    "pinia": "^4.1.0",
+    "@astrojs/sitemap": "^3.7.7",
+    "@astrojs/vue": "^7.1.7",
+    "@mdi/js": "^7.4.47",
+    "astro": "^7.5.0",
     "pixi.js": "^8.23.0",
-    "quasar": "^2.36.0",
-    "vue": "^3.5.47",
-    "vue-i18n": "^11.4.28",
-    "vue-router": "^5.6.1"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@eslint/js": "^10.0.1",
-    "@quasar/app-vite": "^3.10.4",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
-    "autoprefixer": "^10.7.1",
     "eslint": "^10.16.0",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",

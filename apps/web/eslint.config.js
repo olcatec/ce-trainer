@@ -1,5 +1,4 @@
 import js from '@eslint/js'
-import pluginQuasar from '@quasar/app-vite/eslint'
 import prettierSkipFormatting from '@vue/eslint-config-prettier/skip-formatting'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 import pluginVue from 'eslint-plugin-vue'
@@ -8,8 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfigWithVueTs(
   // wasm-pack が作るファイル(生成物)は検査しない
-  { ignores: ['src/wasm/**'] },
-  pluginQuasar.configs.recommended(),
+  { ignores: ['src/wasm/**', 'dist/**', '.astro/**'] },
   js.configs.recommended,
   pluginVue.configs['flat/essential'],
   {
@@ -30,7 +28,7 @@ export default defineConfigWithVueTs(
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, process: 'readonly' }
+      globals: { ...globals.browser, ...globals.node }
     },
     rules: {
       'prefer-promise-reject-errors': 'off',

@@ -5,7 +5,7 @@
 > **教育用です。医療機器ではありません。** 診療の判断には使わないでください。
 > 特定のメーカー・製品の画面や動作を模したものではありません。
 
-_Learning simulators for clinical engineers (Japan): a pacemaker programmer, a mechanical ventilator and coronary angiography with IVUS/OCT. Simulation cores are written in Rust and compiled to WebAssembly; the UI is Quasar (Vue 3). For education only — not a medical device. UI and scenarios are in Japanese for now._
+_Learning simulators for clinical engineers (Japan): a pacemaker programmer, a mechanical ventilator and coronary angiography with IVUS/OCT. Simulation cores are written in Rust and compiled to WebAssembly; the site is Astro with Vue 3 islands. For education only — not a medical device. UI and scenarios are in Japanese for now._
 
 ## シミュレータ
 
@@ -19,7 +19,7 @@ _Learning simulators for clinical engineers (Japan): a pacemaker programmer, a m
 
 ```
 crates/      シミュレーションのコア(Rust → WebAssembly)
-apps/web/    画面(Quasar・Vue 3・TypeScript)
+apps/web/    画面(Astro・Vue 3・TypeScript・Tailwind)
 scenarios/   シナリオ(YAML)
 docs/        設計・モデルの式と出典・仕様
 ```
@@ -42,7 +42,7 @@ npm test
 
 ## リリース
 
-テスト系へは `main` への push で、本番(https://apps.clinicalengineer.jp)へは `v*` タグで配ります。手順は [docs/operations/release.md](docs/operations/release.md)、変更は [CHANGELOG.md](CHANGELOG.md) にあります。
+テスト系と本番(https://apps.clinicalengineer.jp)へは Cloud Build で配ります(構成はこれから)。手順は [docs/operations/release.md](docs/operations/release.md)、変更は [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ## 貢献
 

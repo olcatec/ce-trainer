@@ -1,0 +1,17 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+---
+
+<BaseLayout title={t('ページが見つかりません')} noindex>
+  <section class="mx-auto flex max-w-xl flex-col items-center px-4 py-24 text-center">
+    <p class="text-5xl font-bold text-slate-300">404</p>
+    <h1 class="mt-4 text-xl font-bold">{t('ページが見つかりません')}</h1>
+    <a
+      href="/"
+      class="mt-8 rounded-lg bg-teal-700 px-5 py-2.5 font-medium text-white hover:bg-teal-800"
+    >
+      {t('ホームへ戻る')}
+    </a>
+  </section>
+</BaseLayout>

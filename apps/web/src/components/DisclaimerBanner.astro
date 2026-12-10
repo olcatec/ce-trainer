@@ -1,0 +1,28 @@
+---
+import { mdiSchoolOutline } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+
+interface Props {
+  class?: string
+}
+const { class: className } = Astro.props
+---
+
+<div
+  class:list={[
+    'flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-slate-800',
+    className
+  ]}
+  data-testid="disclaimer"
+>
+  <SvgIcon path={mdiSchoolOutline} size={26} class="mt-0.5 text-amber-600" />
+  <div>
+    <p class="font-medium">
+      {t('教育用です。医療機器ではありません。診療の判断には使わないでください。')}
+    </p>
+    <p class="text-xs text-slate-600">
+      {t('特定のメーカー・製品の画面や動作を模したものではありません。')}
+    </p>
+  </div>
+</div>

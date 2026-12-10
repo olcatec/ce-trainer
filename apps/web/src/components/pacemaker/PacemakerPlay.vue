@@ -2,7 +2,8 @@
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import { useT } from '@/i18n'
-import { loadScenarioIndex, loadScenarioJson } from '@/scenarios/scenarioIndex'
+import { track } from '@/scripts/analytics'
+import { loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { formatVolts } from '@/sim/pacemaker/format'
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
@@ -11,22 +12,22 @@ import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import { modeLabel, type Command, type Metrics, type View } from '@/sim/pacemaker/types'
-import { useQuasar } from 'quasar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import ErrorToast from '@/components/ui/ErrorToast.vue'
 
-const props = defineProps<{ scenarioId: string }>()
+/** 症例(一覧の項目)と、一覧の中の順番(1 から。症例の内容が分からない呼び名に使う) */
+const props = defineProps<{ entry: ScenarioEntry; caseNumber: number }>()
 
 const t = useT()
-const $q = useQuasar()
+const toast = ref<{ show: (text: string) => void } | null>(null)
 
-type Phase = 'loading' | 'intro' | 'playing' | 'result' | 'missing' | 'failed'
+type Phase = 'loading' | 'intro' | 'playing' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
 const doc = shallowRef<ScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
-/** 一覧の中の順番(1 から)。症例の内容が分からない呼び名に使う */
-const caseNumber = ref(0)
+let _startedAt = 0
 const canvas = ref<HTMLCanvasElement | null>(null)
 
 let _scenarioJson = ''
@@ -54,7 +55,7 @@ async function _send(command: Command): Promise<boolean> {
     await _session.send(command)
     return true
   } catch (error) {
-    $q.notify({ type: 'negative', message: error instanceof Error ? error.message : String(error) })
+    toast.value?.show(error instanceof Error ? error.message : String(error))
     return false
   }
 }
@@ -104,7 +105,7 @@ function _cleanup(): void {
 function _fail(message: string): void {
   _cleanup()
   phase.value = 'failed'
-  $q.notify({ type: 'negative', message })
+  toast.value?.show(message)
 }
 
 async function _onReady(initial: View, channels: number): Promise<void> {
@@ -126,6 +127,8 @@ async function start(): Promise<void> {
   metrics.value = null
   paused.value = false
   phase.value = 'playing'
+  _startedAt = performance.now()
+  track('sim_start', { sim: 'pacemaker', scenario_id: props.entry.id })
   await nextTick()
   const seed = crypto.getRandomValues(new BigUint64Array(1))[0]?.toString() ?? '1'
   _session = new PacemakerSession(_scenarioJson, seed, {
@@ -149,21 +152,18 @@ async function _finish(): Promise<void> {
   if (!_session) return
   const result = await _session.finish()
   metrics.value = result.metrics
+  track('sim_finish', {
+    sim: 'pacemaker',
+    scenario_id: props.entry.id,
+    duration_s: Math.round((performance.now() - _startedAt) / 1000)
+  })
   _cleanup()
   phase.value = 'result'
 }
 
 onMounted(async () => {
   try {
-    const entries = await loadScenarioIndex('pacemaker')
-    const index = entries.findIndex(item => item.id === props.scenarioId)
-    const entry = entries[index]
-    if (!entry) {
-      phase.value = 'missing'
-      return
-    }
-    caseNumber.value = index + 1
-    _scenarioJson = await loadScenarioJson(entry)
+    _scenarioJson = await loadScenarioJson(props.entry)
     doc.value = parseScenarioDoc(_scenarioJson)
     phase.value = 'intro'
   } catch {
@@ -175,63 +175,63 @@ onBeforeUnmount(_cleanup)
 </script>
 
 <template>
-  <q-page padding class="tw:mx-auto tw:max-w-7xl">
-    <q-linear-progress v-if="phase === 'loading'" indeterminate color="teal-8" />
-    <q-banner v-else-if="phase === 'missing'" rounded class="bg-red-1 text-red-10">
-      {{ t('シナリオが見つかりません。') }}
-    </q-banner>
-    <q-banner
+  <div>
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
+      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+    </div>
+    <p
       v-else-if="phase === 'failed'"
-      rounded
-      class="bg-red-1 text-red-10"
+      class="rounded-xl bg-red-50 px-4 py-3 text-red-800"
       data-testid="pm-failed"
     >
       {{ t('シミュレータを始められませんでした。') }}
-    </q-banner>
+    </p>
 
-    <template v-if="doc && (phase === 'intro' || phase === 'playing' || phase === 'result')">
-      <h1 class="text-h6 text-weight-bold q-mt-sm q-mb-xs" data-testid="pm-title">
-        {{ t('症例 {number}', { number: caseNumber }) }}
-      </h1>
-    </template>
+    <h1
+      v-if="doc && phase !== 'failed'"
+      class="mt-2 mb-3 px-2 text-xl font-bold"
+      data-testid="pm-title"
+    >
+      {{ t('症例 {number}', { number: caseNumber }) }}
+    </h1>
 
-    <q-card v-if="doc && phase === 'intro'" flat bordered class="tw:max-w-2xl">
-      <q-card-section>
-        <p class="text-body2 q-mb-md">
-          {{
-            t(
-              'ペースメーカーを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
-            )
-          }}
-        </p>
-        <div class="text-subtitle2 text-weight-bold">{{ t('目標') }}</div>
-        <ul class="q-my-sm q-pl-lg">
-          <li>{{ t('調律と機器・リードの問題を見分ける') }}</li>
-          <li>{{ t('閾値を測って保存する') }}</li>
-          <li>{{ t('テスト中の心停止を短くする') }}</li>
-          <li>{{ t('安全域をとった出力に設定する') }}</li>
-        </ul>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn
-          unelevated
-          no-caps
-          color="teal-8"
-          :label="t('始める')"
+    <section
+      v-if="doc && phase === 'intro'"
+      class="mx-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
+    >
+      <p class="text-sm leading-relaxed">
+        {{
+          t(
+            'ペースメーカーを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
+          )
+        }}
+      </p>
+      <h2 class="mt-4 text-sm font-bold">{{ t('目標') }}</h2>
+      <ul class="mt-2 list-disc space-y-1 pl-6 text-sm">
+        <li>{{ t('調律と機器・リードの問題を見分ける') }}</li>
+        <li>{{ t('閾値を測って保存する') }}</li>
+        <li>{{ t('テスト中の心停止を短くする') }}</li>
+        <li>{{ t('安全域をとった出力に設定する') }}</li>
+      </ul>
+      <div class="mt-6 flex justify-end">
+        <button
+          type="button"
+          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
           data-testid="pm-start"
           @click="start"
-        />
-      </q-card-actions>
-    </q-card>
+        >
+          {{ t('始める') }}
+        </button>
+      </div>
+    </section>
 
     <div v-if="phase === 'playing'">
       <canvas
         ref="canvas"
-        class="tw:block tw:w-full tw:rounded-lg tw:touch-none"
-        style="aspect-ratio: 1280 / 760"
+        class="block aspect-[1280/760] w-full touch-none rounded-lg"
         data-testid="pm-canvas"
       />
-      <p class="tw:sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
+      <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
       <PacemakerDomControls
         :screen="() => _screen"
         :actions="actions"
@@ -242,11 +242,13 @@ onBeforeUnmount(_cleanup)
 
     <PacemakerResult
       v-if="doc && metrics && phase === 'result'"
-      class="tw:max-w-2xl"
+      class="mx-2 max-w-2xl"
       :metrics="metrics"
       :rubric="doc.rubric"
       :debrief="doc.debrief"
       @retry="start"
     />
-  </q-page>
+
+    <ErrorToast ref="toast" />
+  </div>
 </template>

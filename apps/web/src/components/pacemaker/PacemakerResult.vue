@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import {
-  mdiAlertCircleOutline,
-  mdiCheckCircleOutline,
-  mdiMinusCircleOutline
-} from '@quasar/extras/mdi-v7'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiMinusCircleOutline } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { formatMillivolts, formatSeconds, formatVolts } from '@/sim/pacemaker/format'
 import { judge, type ChamberJudgment, type Rubric } from '@/sim/pacemaker/judge'
@@ -152,68 +149,74 @@ const lostPaces = computed(
 </script>
 
 <template>
-  <q-card flat bordered data-testid="pm-result">
-    <q-card-section>
-      <h2 class="text-h6 text-weight-bold q-my-none">{{ t('結果') }}</h2>
-    </q-card-section>
-    <q-list separator>
-      <q-item v-for="row in rows" :key="row.id" :data-testid="`pm-result-${row.id}`">
-        <q-item-section avatar>
-          <q-icon
-            :name="
+  <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
+    <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+    <ul class="mt-3 divide-y divide-slate-100">
+      <li
+        v-for="row in rows"
+        :key="row.id"
+        class="flex gap-4 px-6 py-3"
+        :data-testid="`pm-result-${row.id}`"
+      >
+        <span
+          :class="row.neutral ? 'text-slate-400' : row.ok ? 'text-teal-600' : 'text-orange-600'"
+          :data-ok="row.neutral ? 'neutral' : String(row.ok)"
+        >
+          <SvgIcon
+            :path="
               row.neutral
                 ? mdiMinusCircleOutline
                 : row.ok
                   ? mdiCheckCircleOutline
                   : mdiAlertCircleOutline
             "
-            :color="row.neutral ? 'grey-6' : row.ok ? 'teal-7' : 'orange-9'"
-            size="28px"
-            :data-ok="row.neutral ? 'neutral' : String(row.ok)"
+            :size="28"
           />
-        </q-item-section>
-        <q-item-section>
-          <q-item-label class="text-weight-medium">{{ row.title }}</q-item-label>
-          <q-item-label caption>{{ row.detail }}</q-item-label>
-        </q-item-section>
-      </q-item>
-      <q-item>
-        <q-item-section avatar />
-        <q-item-section>
-          <q-item-label caption data-testid="pm-result-extra">
-            {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・
-            {{ t('捕捉しなかった刺激') }}
-            {{ t('{count} 回', { count: lostPaces }) }}
-          </q-item-label>
-        </q-item-section>
-      </q-item>
-    </q-list>
-    <q-separator />
-    <q-card-section data-testid="pm-result-debrief">
-      <div class="text-caption text-grey-7">{{ t('この症例') }}</div>
-      <div class="text-subtitle1 text-weight-bold">{{ debrief.diagnosis }}</div>
-      <p class="text-body2 q-mt-xs q-mb-none">{{ debrief.explanation }}</p>
+        </span>
+        <div>
+          <p class="font-medium">{{ row.title }}</p>
+          <p class="text-sm text-slate-600">{{ row.detail }}</p>
+        </div>
+      </li>
+      <li class="px-6 py-3 pl-[4.5rem] text-sm text-slate-600" data-testid="pm-result-extra">
+        {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・
+        {{ t('捕捉しなかった刺激') }}
+        {{ t('{count} 回', { count: lostPaces }) }}
+      </li>
+    </ul>
+    <div class="border-t border-slate-200 px-6 py-5" data-testid="pm-result-debrief">
+      <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
+      <p class="mt-1 text-lg font-bold">{{ debrief.diagnosis }}</p>
+      <p class="mt-2 text-sm leading-relaxed">{{ debrief.explanation }}</p>
       <template v-if="debrief.references?.length">
-        <div class="text-caption text-grey-7 q-mt-md">{{ t('参考にした文献・資料') }}</div>
-        <ul class="q-my-xs q-pl-md text-caption" data-testid="pm-result-references">
+        <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
+        <ul class="mt-1 list-disc space-y-1 pl-5 text-xs" data-testid="pm-result-references">
           <li v-for="reference in debrief.references" :key="reference.url">
-            <a :href="reference.url" target="_blank" rel="noopener noreferrer">{{
-              reference.title
-            }}</a>
+            <a
+              :href="reference.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-teal-700 underline"
+              >{{ reference.title }}</a
+            >
           </li>
         </ul>
       </template>
-    </q-card-section>
-    <q-card-actions align="right">
-      <q-btn flat no-caps color="teal-8" to="/pacemaker" :label="t('シナリオの一覧へ')" />
-      <q-btn
-        unelevated
-        no-caps
-        color="teal-8"
-        :label="t('もう一度')"
+    </div>
+    <div class="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+      <a
+        href="/pacemaker/"
+        class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+        >{{ t('シナリオの一覧へ') }}</a
+      >
+      <button
+        type="button"
+        class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
         data-testid="pm-retry"
         @click="emit('retry')"
-      />
-    </q-card-actions>
-  </q-card>
+      >
+        {{ t('もう一度') }}
+      </button>
+    </div>
+  </section>
 </template>

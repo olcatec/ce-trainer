@@ -1,0 +1,141 @@
+---
+/**
+ * ペースメーカープログラマの説明と症例の一覧。一覧は番号だけで、症例の内容(診断・課題)は出さない。
+ */
+import { mdiCheckDecagramOutline, mdiPlayCircleOutline } from '@mdi/js'
+import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t, type MessageKey } from '@/i18n'
+import { readScenarioIndex } from '@/scenarios/buildIndex'
+import { breadcrumbLd, SITE_NAME } from '@/seo'
+
+const site = Astro.site!
+const scenarios = readScenarioIndex('pacemaker')
+const title = t('ペースメーカープログラマ')
+const description = t(
+  'ペースメーカーチェックの練習用シミュレータ。インテロゲート・心内心電図の読み取り・刺激閾値と波高のテスト・設定の変更を、未知の症例で練習できます。無料・登録不要。'
+)
+
+const PRACTICE: readonly MessageKey[] = [
+  'インテロゲートして、電池・リードの測定値の推移・イベントを確かめる',
+  '心電図・心内心電図・マーカーから、調律と機器・リードの問題を見分ける',
+  '心房・心室の刺激閾値テストと、P 波・R 波の波高テスト',
+  'フリーズとキャリパーで、間隔を測る',
+  'モード・出力・感度・AV/PV ディレイ・PVARP・レート応答・モードスイッチ・心室ペーシング抑制を設定する'
+]
+const SCORING: readonly MessageKey[] = [
+  '所見(調律・房室伝導・自己の心室の興奮・問題点)',
+  '保存した閾値と、最終の出力の安全域',
+  '感度と測った波高の余裕',
+  'テスト中のいちばん長い心停止'
+]
+
+const appLd = {
+  '@type': 'WebApplication',
+  name: `${title}(${SITE_NAME})`,
+  url: new URL('/pacemaker/', site).href,
+  description,
+  applicationCategory: 'EducationalApplication',
+  operatingSystem: 'Web ブラウザ',
+  inLanguage: 'ja',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
+  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
+  publisher: { '@id': new URL('/#organization', site).href }
+}
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/pacemaker/' }])]}
+>
+  <section class="bg-gradient-to-b from-ink-900 to-ink-800 text-white">
+    <div class="mx-auto max-w-5xl px-4 py-12">
+      <p class="text-sm font-medium text-teal-300">{t('ペースメーカーチェックを行う技士向け')}</p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
+      <p class="mt-4 max-w-3xl leading-relaxed text-slate-200">
+        {t(
+          '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。'
+        )}
+      </p>
+    </div>
+  </section>
+
+  <div class="mx-auto max-w-5xl px-4 py-10">
+    <DisclaimerBanner />
+
+    <section class="mt-10" aria-labelledby="cases">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="cases" class="text-xl font-bold">
+          {t('症例を選ぶ')}
+        </h2>
+        <p class="text-sm text-slate-500">{t('症例の内容は、終了するまで表示しません。')}</p>
+      </div>
+      {scenarios.length === 0 ? (
+        <p class="mt-4 text-slate-500">{t('シナリオはまだありません。')}</p>
+      ) : (
+        <ol
+          class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5"
+          data-testid="scenario-list"
+        >
+          {scenarios.map((scenario, index) => (
+            <li>
+              <a
+                href={`/pacemaker/${scenario.id}/`}
+                class="group flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 transition hover:border-teal-500 hover:bg-teal-50"
+                data-testid={`scenario-${scenario.id}`}
+                data-track="case_list"
+              >
+                <span class="font-medium">{t('症例 {number}', { number: index + 1 })}</span>
+                <SvgIcon
+                  path={mdiPlayCircleOutline}
+                  size={22}
+                  class="text-slate-400 group-hover:text-teal-600"
+                />
+              </a>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+
+    <div class="mt-12 grid gap-8 md:grid-cols-2">
+      <section>
+        <h2 class="text-xl font-bold">{t('練習できること')}</h2>
+        <ul class="mt-4 space-y-2 text-sm leading-relaxed">
+          {PRACTICE.map(item => (
+            <li class="flex gap-2">
+              <SvgIcon path={mdiCheckDecagramOutline} size={18} class="mt-0.5 text-teal-600" />
+              {t(item)}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h2 class="text-xl font-bold">{t('採点すること')}</h2>
+        <ul class="mt-4 space-y-2 text-sm leading-relaxed">
+          {SCORING.map(item => (
+            <li class="flex gap-2">
+              <SvgIcon path={mdiCheckDecagramOutline} size={18} class="mt-0.5 text-teal-600" />
+              {t(item)}
+            </li>
+          ))}
+        </ul>
+        <p class="mt-4 text-sm leading-relaxed text-slate-600">
+          {t('終了すると、症例の診断・解説と、参考にした症例報告などの出典を表示します。')}
+        </p>
+      </section>
+    </div>
+
+    <section class="mt-12 rounded-xl bg-slate-50 p-5 text-sm leading-relaxed text-slate-700">
+      <h2 class="font-bold text-slate-900">{t('使える環境')}</h2>
+      <p class="mt-2">
+        {t(
+          'パソコンかタブレットの新しいブラウザ(Chrome・Edge・Safari・Firefox)で動きます。機器の画面が大きいので、幅の広い画面をおすすめします。'
+        )}
+      </p>
+    </section>
+  </div>
+</BaseLayout>

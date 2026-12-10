@@ -1,7 +1,7 @@
 node_modules
 dist
 target
-.quasar
+.astro
 LICENSE
 LICENSE-CONTENT
 package-lock.json

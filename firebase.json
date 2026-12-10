@@ -1,9 +1,9 @@
 {
   "hosting": {
-    "public": "apps/web/dist/spa",
+    "public": "apps/web/dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "cleanUrls": false,
-    "rewrites": [{ "source": "**", "destination": "/index.html" }],
+    "cleanUrls": true,
+    "trailingSlash": true,
     "headers": [
       {
         "source": "**",
@@ -13,7 +13,7 @@
           { "key": "X-Frame-Options", "value": "DENY" },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
           },
           {
             "key": "Permissions-Policy",
@@ -23,7 +23,11 @@
         ]
       },
       {
-        "source": "/assets/**",
+        "regex": "^/(.*/)?$",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/_astro/**",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
       },
       {
@@ -32,10 +36,6 @@
       },
       {
         "source": "/scenarios/index.json",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-      },
-      {
-        "source": "/index.html",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
     ]

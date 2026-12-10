@@ -1,0 +1,152 @@
+---
+/**
+ * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
+ * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
+ */
+import { mdiGithub, mdiHeartPulse } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd } from '@/seo'
+import { CE_SITE_URL, OPERATOR, REPOSITORY_URL } from '@/site'
+import '@/styles/global.css'
+
+interface Props {
+  /** ページの題。トップは省いてサイト名だけにする */
+  title?: string
+  description?: string
+  /** 検索エンジンに載せない(症例を遊ぶページ・404) */
+  noindex?: boolean
+  /** 構造化データ(@graph に入れる) */
+  jsonLd?: JsonLd[]
+  /** 本文の幅を広くする(シミュレータ) */
+  wide?: boolean
+}
+
+const {
+  title,
+  description = SITE_DESCRIPTION,
+  noindex = false,
+  jsonLd = [],
+  wide = false
+} = Astro.props
+const fullTitle = title ? `${title}|${SITE_NAME}` : SITE_NAME
+const site = Astro.site ?? new URL('https://apps.clinicalengineer.jp')
+const canonical = new URL(Astro.url.pathname, site).href
+const indexable = import.meta.env.PUBLIC_DEPLOY_ENV === 'production' && !noindex
+const graph = jsonLd.length
+  ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
+  : ''
+const path = Astro.url.pathname
+const nav = [
+  { href: '/pacemaker/', label: t('ペースメーカー') },
+  { href: '/about/', label: t('このサイトについて') }
+]
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {indexable ? (
+      <link rel="canonical" href={canonical} />
+    ) : (
+      <meta name="robots" content="noindex, nofollow" />
+    )}
+    <meta property="og:type" content={path === '/' ? 'website' : 'article'} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(OG_IMAGE, site).href} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#111a2e" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    {graph && <script type="application/ld+json" set:html={graph} />}
+  </head>
+  <body class="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
+    <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
+      <div class="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+        <a
+          href="/"
+          class="flex items-center gap-2 font-bold tracking-tight"
+          data-testid="home-link"
+        >
+          <span class="grid size-8 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
+            <SvgIcon path={mdiHeartPulse} size={20} />
+          </span>
+          <span class="whitespace-nowrap sm:hidden">{t('学習シミュレータ')}</span>
+          <span class="hidden whitespace-nowrap sm:inline">{SITE_NAME}</span>
+        </a>
+        <nav class="ml-auto flex items-center gap-1 text-sm" aria-label={t('メニュー')}>
+          {nav.map(item => (
+            <a
+              href={item.href}
+              class:list={[
+                'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10',
+                item.href === '/about/' && 'hidden sm:inline-block',
+                path.startsWith(item.href) ? 'text-teal-300' : 'text-slate-200'
+              ]}
+              aria-current={path.startsWith(item.href) ? 'page' : undefined}
+              data-testid={item.href === '/about/' ? 'about-link' : undefined}
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </header>
+
+    <main class:list={['mx-auto w-full flex-1', wide ? 'max-w-7xl px-2 py-4 sm:px-4' : '']}>
+      <slot />
+    </main>
+
+    <footer class="border-t border-slate-200 bg-slate-50 text-sm text-slate-600">
+      <div class="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:grid-cols-[1fr_auto]">
+        <div>
+          <p class="font-medium text-slate-800">{SITE_NAME}</p>
+          <p class="mt-1 text-xs">
+            {t('教育用です。医療機器ではありません。診療の判断には使わないでください。')}
+          </p>
+          <p class="mt-3 text-xs">© {OPERATOR.nameEn}</p>
+        </div>
+        <ul class="flex flex-wrap items-start gap-x-5 gap-y-2">
+          <li>
+            <a href="/about/" class="hover:text-teal-700">
+              {t('このサイトについて')}
+            </a>
+          </li>
+          <li>
+            <a href={CE_SITE_URL} class="hover:text-teal-700" data-track="footer_ce">
+              {t('臨床工学技士.com')}
+            </a>
+          </li>
+          <li>
+            <a
+              href={REPOSITORY_URL}
+              class="inline-flex items-center gap-1 hover:text-teal-700"
+              target="_blank"
+              rel="noopener"
+              data-track="footer_github"
+            >
+              <SvgIcon path={mdiGithub} size={16} />
+              {t('ソースコード')}
+            </a>
+          </li>
+        </ul>
+      </div>
+    </footer>
+
+    <script>
+      import { startAnalytics } from '@/scripts/analytics'
+      startAnalytics()
+    </script>
+  </body>
+</html>
