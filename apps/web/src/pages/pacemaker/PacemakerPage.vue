@@ -25,7 +25,11 @@ onMounted(async () => {
   <q-page padding class="tw:mx-auto tw:max-w-3xl">
     <h1 class="text-h5 text-weight-bold q-mt-md q-mb-sm">{{ t('ペースメーカープログラマ') }}</h1>
     <p class="text-body2 text-grey-8">
-      {{ t('心臓のモデルに各種のモードと設定で刺激し、刺激閾値のチェックを練習します。') }}
+      {{
+        t(
+          '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。'
+        )
+      }}
     </p>
     <DisclaimerBanner class="q-mb-lg" />
 

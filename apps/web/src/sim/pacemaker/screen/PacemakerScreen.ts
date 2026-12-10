@@ -4,6 +4,8 @@
  * 構成の考え方は docs/research/pacemaker-programmer-ui.md。
  */
 import { Application } from 'pixi.js'
+// eval を使わない描画に替える(本番の CSP は 'unsafe-eval' を許さない。firebase.json)
+import 'pixi.js/unsafe-eval'
 import type { FrameMessage } from '../protocol'
 import type { DeviceHistory } from '../scenarioDoc'
 import type { Chamber, SensingParams, TestParams, View } from '../types'

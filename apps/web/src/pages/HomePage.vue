@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import DisclaimerBanner from '@/components/DisclaimerBanner.vue'
-import { useT } from '@/i18n'
-import { SIMULATORS } from '@/simulators'
+import { type MessageKey, useT } from '@/i18n'
+import { SIMULATORS, type SimulatorStatus } from '@/simulators'
 
 const t = useT()
+
+const _STATUS_LABEL = { open: '公開中', dev: '開発中', planned: '予定' } as const satisfies Record<
+  SimulatorStatus,
+  MessageKey
+>
 </script>
 
 <template>
@@ -27,11 +32,11 @@ const t = useT()
             <q-chip
               dense
               square
-              :color="sim.status === 'dev' ? 'teal-1' : 'grey-3'"
-              :text-color="sim.status === 'dev' ? 'teal-10' : 'grey-8'"
+              :color="sim.status === 'planned' ? 'grey-3' : 'teal-1'"
+              :text-color="sim.status === 'planned' ? 'grey-8' : 'teal-10'"
               class="q-ml-none"
             >
-              {{ sim.status === 'dev' ? t('開発中') : t('予定') }}
+              {{ t(_STATUS_LABEL[sim.status]) }}
             </q-chip>
             <div class="text-caption text-grey-7 q-mt-sm">{{ t(sim.audience) }}</div>
             <p class="text-body2 q-mt-sm q-mb-none">{{ t(sim.summary) }}</p>
