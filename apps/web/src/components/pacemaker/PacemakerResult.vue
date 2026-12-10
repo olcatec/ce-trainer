@@ -9,8 +9,14 @@ import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
 
-const props = defineProps<{ metrics: Metrics; rubric: Rubric; debrief: Debrief }>()
-const emit = defineEmits<{ retry: [] }>()
+const props = defineProps<{
+  metrics: Metrics
+  rubric: Rubric
+  debrief: Debrief
+  /** ランダムに出題した回(「次の症例」を出す) */
+  random?: boolean
+}>()
+const emit = defineEmits<{ retry: []; next: [] }>()
 
 const t = useT()
 
@@ -203,19 +209,32 @@ const lostPaces = computed(
         </ul>
       </template>
     </div>
-    <div class="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+    <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
       <a
-        href="/pacemaker/"
+        :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
         class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-        >{{ t('シナリオの一覧へ') }}</a
+        >{{ random ? t('ペースメーカーのトップへ') : t('症例の一覧へ') }}</a
       >
       <button
         type="button"
-        class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+        :class="
+          random
+            ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
+            : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+        "
         data-testid="pm-retry"
         @click="emit('retry')"
       >
         {{ t('もう一度') }}
+      </button>
+      <button
+        v-if="random"
+        type="button"
+        class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+        data-testid="pm-next"
+        @click="emit('next')"
+      >
+        {{ t('次の症例(ランダム)') }}
       </button>
     </div>
   </section>

@@ -37,10 +37,22 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 1. **Cloud Build**: テスト系は `main` への push、本番は `v*` タグで動くトリガーを作る。
    配布するサービス アカウントには Hosting へ配る権限(Firebase Hosting 管理者)だけを付ける。
-2. **独自ドメイン**: Firebase コンソールの Hosting(`ce-trainer-prod` サイト)で `apps.clinicalengineer.jp` を足し、
-   表示された DNS のレコードを clinicalengineer.jp の DNS に入れる。証明書が出るまで数時間かかる。
+2. **独自ドメイン**(2026-12-11 に設定済み。下の「DNS」)。
 3. **Search Console**: `apps.clinicalengineer.jp` を登録し、`https://apps.clinicalengineer.jp/sitemap-index.xml` を送る。
 4. **CLA Assistant** を入れる(外部の PR を取り込む前に)。
+
+## DNS
+
+`apps.clinicalengineer.jp` は親から切り離した別のゾーンにし、このプロジェクトの中で管理します(2026-12-11 オーナー決定)。
+
+| ゾーン                                                 | 場所                              | 中身                                                                     |
+| ------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------ |
+| `clinicalengineer.jp`(`clinicalengineer-jp`)           | Cloud DNS・`me-spotapp`(まなメド) | `apps` の NS だけ(委任。`ns-cloud-c1`〜`c4.googledomains.com`)           |
+| `apps.clinicalengineer.jp`(`apps-clinicalengineer-jp`) | Cloud DNS・`ce-trainer-prod`      | A `199.36.158.100`・TXT `hosting-site=ce-trainer-prod`(Firebase Hosting) |
+
+- ゾーンの頂点なので CNAME は置けません。Firebase Hosting には A と TXT(所有の確かめ)でつなぎます。
+- 親のゾーンは DNSSEC を使っていないので、DS レコードは要りません。親で DNSSEC を始めるときは、子のゾーンでも有効にして DS を親に入れます。
+- `apps` は学会サイトのサブドメインに使えないよう、まなメドの `RESERVED_CONFERENCE_SLUGS` に入れておきます。
 
 ## 毎回の手順
 

@@ -21,8 +21,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     id: 'pacemaker',
     title: 'ペースメーカープログラマ',
     audience: 'ペースメーカーチェックを行う技士向け',
-    summary:
-      '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。症例は開くまで分かりません。',
+    summary: '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。',
     status: 'open',
     icon: mdiHeartPulse,
     route: '/pacemaker/'

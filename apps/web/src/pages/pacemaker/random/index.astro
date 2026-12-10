@@ -1,0 +1,10 @@
+---
+/** ランダムに出題するページ。どの症例かは URL にも画面にも出さない(終わった後の結果でだけ出す) */
+import PacemakerPlay from '@/components/pacemaker/PacemakerPlay.vue'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+---
+
+<BaseLayout title={t('ランダムに出題')} noindex wide>
+  <PacemakerPlay client:only="vue" />
+</BaseLayout>

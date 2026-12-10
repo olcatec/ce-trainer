@@ -1,7 +1,7 @@
 ---
 /**
- * 症例を 1 つ遊ぶページ。症例の内容が分かる言葉(診断・課題)は出さない(題は「症例 N」だけ)。
- * 検索エンジンには載せない。機器の画面は Vue の部品(ブラウザだけで描く)。
+ * 一覧から選んだ症例を遊ぶページ。検索エンジンには載せない。
+ * 題(「症例 N」・診断)は出さない(2026-12-11 オーナー指示)。機器の画面は Vue の部品(ブラウザだけで描く)。
  */
 import PacemakerPlay from '@/components/pacemaker/PacemakerPlay.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
@@ -9,19 +9,15 @@ import { t } from '@/i18n'
 import { readScenarioIndex } from '@/scenarios/buildIndex'
 
 export function getStaticPaths() {
-  return readScenarioIndex('pacemaker').map((entry, index) => ({
+  return readScenarioIndex('pacemaker').map(entry => ({
     params: { id: entry.id },
-    props: { entry, caseNumber: index + 1 }
+    props: { entry }
   }))
 }
 
-const { entry, caseNumber } = Astro.props
+const { entry } = Astro.props
 ---
 
-<BaseLayout
-  title={`${t('症例 {number}', { number: caseNumber })}・${t('ペースメーカープログラマ')}`}
-  noindex
-  wide
->
-  <PacemakerPlay client:only="vue" entry={entry} caseNumber={caseNumber} />
+<BaseLayout title={t('ペースメーカープログラマ')} noindex wide>
+  <PacemakerPlay client:only="vue" entry={entry} />
 </BaseLayout>

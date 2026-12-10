@@ -3,20 +3,24 @@ import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vu
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import { useT } from '@/i18n'
 import { track } from '@/scripts/analytics'
-import { loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
+import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { formatVolts } from '@/sim/pacemaker/format'
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
-import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
+import { EMERGENCY, SCREEN } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import { modeLabel, type Command, type Metrics, type View } from '@/sim/pacemaker/types'
+import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
+import { pickRandomEntry } from './randomCase'
+import { useImmersive } from './useImmersive'
 
-/** 症例(一覧の項目)と、一覧の中の順番(1 から。症例の内容が分からない呼び名に使う) */
-const props = defineProps<{ entry: ScenarioEntry; caseNumber: number }>()
+/** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
+const props = defineProps<{ entry?: ScenarioEntry }>()
 
 const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
@@ -29,6 +33,24 @@ const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 let _startedAt = 0
 const canvas = ref<HTMLCanvasElement | null>(null)
+const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
+const random = props.entry === undefined
+const immersive = useImmersive(_fit)
+const _EXIT_BAR = 28
+
+/** 全画面のときのキャンバスの大きさ。回しているときは、縦横を入れ替えた枠に収める */
+const canvasStyle = computed(() => {
+  if (!immersive.active.value) return undefined
+  const { width, height } = immersive.viewport.value
+  const [boxWidth, boxHeight] = immersive.rotated.value ? [height, width] : [width, height]
+  // 上に「全画面を終える」の分(_EXIT_BAR px)を空ける
+  const usable = boxHeight - _EXIT_BAR
+  const cssWidth = Math.floor(Math.min(boxWidth, (usable * SCREEN.width) / SCREEN.height))
+  return {
+    width: `${cssWidth}px`,
+    height: `${Math.floor((cssWidth * SCREEN.height) / SCREEN.width)}px`
+  }
+})
 
 let _scenarioJson = ''
 let _session: PacemakerSession | null = null
@@ -121,14 +143,21 @@ async function _onReady(initial: View, channels: number): Promise<void> {
   )
   for (const frame of _queued) _screen.pushFrame(frame)
   _queued = []
+  _fit()
 }
 
 async function start(): Promise<void> {
+  // スマホなど縦長の画面では、横向きの全画面にする(操作の中で呼ぶ必要があるので、最初に)
+  if (immersive.shouldAutoEnter()) void immersive.enter()
   metrics.value = null
   paused.value = false
   phase.value = 'playing'
   _startedAt = performance.now()
-  track('sim_start', { sim: 'pacemaker', scenario_id: props.entry.id })
+  track('sim_start', {
+    sim: 'pacemaker',
+    scenario_id: _entryId(),
+    mode: random ? 'random' : 'pick'
+  })
   await nextTick()
   const seed = crypto.getRandomValues(new BigUint64Array(1))[0]?.toString() ?? '1'
   _session = new PacemakerSession(_scenarioJson, seed, {
@@ -154,22 +183,46 @@ async function _finish(): Promise<void> {
   metrics.value = result.metrics
   track('sim_finish', {
     sim: 'pacemaker',
-    scenario_id: props.entry.id,
+    scenario_id: _entryId(),
+    mode: random ? 'random' : 'pick',
     duration_s: Math.round((performance.now() - _startedAt) / 1000)
   })
   _cleanup()
+  void immersive.exit()
   phase.value = 'result'
 }
 
-onMounted(async () => {
+function _entryId(): string {
+  return current.value?.id ?? ''
+}
+
+/** 表示の幅に合わせて描く細かさを変える(全画面の出入り・窓の大きさが変わったとき) */
+function _fit(): void {
+  // 全画面の出入りは、クラスが変わって配置が決まった後に測る
+  void nextTick(() =>
+    requestAnimationFrame(() => {
+      if (canvas.value) _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
+    })
+  )
+}
+
+/** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
+async function _load(): Promise<void> {
+  phase.value = 'loading'
+  doc.value = null
+  metrics.value = null
   try {
-    _scenarioJson = await loadScenarioJson(props.entry)
+    if (random) current.value = pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId())
+    if (!current.value) throw new Error('no scenario')
+    _scenarioJson = await loadScenarioJson(current.value)
     doc.value = parseScenarioDoc(_scenarioJson)
     phase.value = 'intro'
   } catch {
     phase.value = 'failed'
   }
-})
+}
+
+onMounted(() => void _load())
 
 onBeforeUnmount(_cleanup)
 </script>
@@ -187,17 +240,9 @@ onBeforeUnmount(_cleanup)
       {{ t('シミュレータを始められませんでした。') }}
     </p>
 
-    <h1
-      v-if="doc && phase !== 'failed'"
-      class="mt-2 mb-3 px-2 text-xl font-bold"
-      data-testid="pm-title"
-    >
-      {{ t('症例 {number}', { number: caseNumber }) }}
-    </h1>
-
     <section
       v-if="doc && phase === 'intro'"
-      class="mx-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
+      class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
     >
       <p class="text-sm leading-relaxed">
         {{
@@ -225,12 +270,50 @@ onBeforeUnmount(_cleanup)
       </div>
     </section>
 
-    <div v-if="phase === 'playing'">
-      <canvas
-        ref="canvas"
-        class="block aspect-[1280/760] w-full touch-none rounded-lg"
-        data-testid="pm-canvas"
-      />
+    <div
+      v-if="phase === 'playing'"
+      :class="
+        immersive.active.value
+          ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
+          : ''
+      "
+      data-testid="pm-stage"
+    >
+      <div v-if="!immersive.active.value" class="mb-2 flex justify-end">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          data-testid="pm-fullscreen"
+          @click="immersive.enter()"
+        >
+          <SvgIcon :path="mdiFullscreen" :size="20" />
+          {{ t('全画面で表示') }}
+        </button>
+      </div>
+      <!-- 全画面では「全画面を終える」とキャンバスを 1 つの箱にし、縦長の画面では箱ごと回す -->
+      <div
+        :class="['flex shrink-0 flex-col items-end', immersive.rotated.value ? 'rotate-90' : '']"
+      >
+        <button
+          v-if="immersive.active.value"
+          type="button"
+          class="mb-1 inline-flex h-6 items-center gap-1 rounded-md bg-white/10 px-2 text-xs text-slate-200 hover:bg-white/20"
+          data-testid="pm-fullscreen-exit"
+          @click="immersive.exit()"
+        >
+          <SvgIcon :path="mdiFullscreenExit" :size="16" />
+          {{ t('全画面を終える') }}
+        </button>
+        <canvas
+          ref="canvas"
+          :class="[
+            'block touch-none rounded-lg',
+            immersive.active.value ? '' : 'aspect-[1280/760] w-full'
+          ]"
+          :style="canvasStyle"
+          data-testid="pm-canvas"
+        />
+      </div>
       <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
       <PacemakerDomControls
         :screen="() => _screen"
@@ -246,7 +329,9 @@ onBeforeUnmount(_cleanup)
       :metrics="metrics"
       :rubric="doc.rubric"
       :debrief="doc.debrief"
+      :random="random"
       @retry="start"
+      @next="_load"
     />
 
     <ErrorToast ref="toast" />
