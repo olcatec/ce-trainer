@@ -1,66 +1,79 @@
-# ログイン(まなメド ID)
+# ログイン(MANAMED ID)と練習の記録
 
-状態: 案・**未検証**(テスト用の環境で通ることを確かめてから実装する)
+状態: 実装済み・**MANAMED のアプリの登録待ち**(client_id が空の間は、ログインのボタンを出さない)
 
-遊ぶだけならログインは要りません。記録の保存とランキングへの参加にだけ、まなメド ID でのログインを使います。
+遊ぶだけならログインは要りません。ログインすると、終えた練習の結果の概要を記録し、「記録」のページで見られます(2026-12-11 オーナー決定)。
 
 ## 受け取る情報
 
-アプリごとに別の番号(ID)だけです。scope は `openid` だけを求めます。
-氏名・メールアドレス・職種は受け取りません。表示名は、アプリの中で決めるニックネームです。
+このサイト用の番号(ID・pairwise の `sub`)だけです。scope は `openid` だけを求めます。
+氏名・メールアドレス・職種は受け取りません。
 
 ## 流れ
 
-まなメド ID は OpenID Connect のプロバイダです。このアプリは、秘密を持たないクライアント(認可コード + PKCE)としてつなぎます。
+MANAMED ID は OpenID Connect のプロバイダです。このサイトは、秘密を持たないクライアント(認可コード + PKCE・認証方式 `none`)としてつなぎます
+(`apps/web/src/auth/oidc.ts`)。
 
 ```
-1. アプリ   code_verifier・state・nonce を作り、sessionStorage に置く
-2. アプリ → まなメド   /auth/authorize?response_type=code&client_id=…&redirect_uri=…/auth/callback
-                        &scope=openid&state=…&nonce=…&code_challenge=…&code_challenge_method=S256
-3. まなメド  ログインと同意の画面
-4. まなメド → アプリ   /auth/callback?code=…&state=…&iss=…
-5. アプリ   state と iss を確かめる
-6. アプリ → まなメド   POST /oauth/token(code・code_verifier・client_id・redirect_uri)→ id_token
-7. アプリ → Firebase   signInWithCredential(OAuthProvider('oidc.manamed').credential({ idToken }))
-8. アプリ → まなメド   POST /oauth/revoke(受け取った token を捨てる)
+1. サイト   code_verifier・state・nonce を作り、戻り先と一緒に sessionStorage に置く
+2. サイト → MANAMED   /auth/authorize?response_type=code&client_id=…&redirect_uri=…/auth/callback/
+                       &scope=openid&state=…&nonce=…&code_challenge=…&code_challenge_method=S256
+3. MANAMED  ログインと同意の画面
+4. MANAMED → サイト   /auth/callback/?code=…&state=…(&iss=…)
+5. サイト   state と iss を確かめる
+6. サイト → MANAMED   POST /oauth/token(code・code_verifier・client_id・redirect_uri)→ id_token
+7. サイト → MANAMED   POST /oauth/revoke(refresh token をすぐ撤回する)
+8. サイト → Firebase   signInWithCredential(OAuthProvider('oidc.manamed').credential({ idToken, rawNonce }))
+9. サイト   戻り先(同じサイトのパスだけ)へ移る
 ```
 
-以後のセッションは Firebase Authentication が持ちます。まなメドの token はアプリに残しません。
+以後のログインの状態は Firebase Authentication(Identity Platform)が IndexedDB に持ちます。MANAMED の token はサイトに残しません。
+ページを開くたびに Auth の SDK を読まないよう、ログイン中かを `localStorage` の `cet:signed-in` でも持ちます(ヘッダーの表示だけに使う)。
 
 ## 設定
 
-| 項目                     | 値                                                                                             |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| issuer                   | 環境変数 `QCLI_MANAMED_ISSUER`                                                                 |
-| client_id                | 環境変数 `QCLI_MANAMED_CLIENT_ID`                                                              |
-| redirect URI             | `https://apps.clinicalengineer.jp/auth/callback`(開発は `http://localhost:9000/auth/callback`) |
-| Firebase のプロバイダ ID | `oidc.manamed`(issuer と client_id を登録する)                                                 |
+| 項目                     | テスト系                                                                                      | 本番                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Firebase のプロジェクト  | `ce-trainer-dev-6e2b8`(Identity Platform)                                                     | `ce-trainer-prod`(Identity Platform)              |
+| issuer                   | `https://manamed-test-user.web.app`                                                           | `https://manamed.jp`                              |
+| client_id                | `apps/web/src/auth/config.ts`(登録後に入れる)                                                 | 同じ                                              |
+| redirect URI             | `https://ce-trainer-dev-6e2b8.web.app/auth/callback/`・`http://localhost:9000/auth/callback/` | `https://apps.clinicalengineer.jp/auth/callback/` |
+| allowedOrigins(CORS)     | `https://ce-trainer-dev-6e2b8.web.app`・`http://localhost:9000`                               | `https://apps.clinicalengineer.jp`                |
+| Firebase のプロバイダ ID | `oidc.manamed`(issuer と client_id を登録)                                                    | 同じ                                              |
 
-Service Worker は `/auth/callback` と `/__/auth/` を横取りしないようにします。
+テスト系の画面(ce-trainer-dev-6e2b8・手元)は MANAMED のテスト系に、本番の画面は本番の MANAMED ID につなぎます。
+Identity Platform への引き上げと、承認済みドメイン(本番に `apps.clinicalengineer.jp`・テスト系に `localhost`)は 2026-12-11 に済ませた。
 
-## Firebase のプロジェクト
+### MANAMED の開発者コンソールで登録するもの(テスト系と本番で 1 つずつ)
 
-| 環境     | プロジェクト      | `.firebaserc` の別名 | まなメド ID の issuer               |
-| -------- | ----------------- | -------------------- | ----------------------------------- |
-| テスト系 | `ce-trainer`      | `dev`                | `https://manamed-test-user.web.app` |
-| 本番     | `ce-trainer-prod` | `prod`               | `https://manamed.jp`                |
+- 名前: 臨床工学技士の学習シミュレータ
+- 認証方式: `none`(SPA)
+- scope: `openid` だけ(利用目的: 練習の記録を本人と結びつけるため)
+- redirect URI・allowedOrigins: 上の表
+- プライバシーポリシー: `https://apps.clinicalengineer.jp/about/#privacy`
+- 全会員に公開するには、本番のアプリで運営の審査を受ける
 
-ログインを確かめる前に、プロジェクトごとに次の準備が要ります。
+### 登録の後にすること
 
-1. Authentication を Identity Platform に上げる(OIDC のプロバイダに必要)。
-2. Web アプリを登録する(アプリの設定の値を得る)。
-3. まなメドの開発者コンソールでアプリを登録する(秘密なし・redirect URI・許可するオリジン・scope は `openid` だけ)。
-4. Authentication に OIDC のプロバイダ `oidc.manamed` を足す(上の issuer と、3 の client_id)。
+1. `apps/web/src/auth/config.ts` に client_id を入れる。
+2. Firebase(Identity Platform)に OIDC プロバイダ `oidc.manamed` を登録する(issuer・client_id。id_token を使う)。
+3. テスト系で確かめる:
+   - [ ] ログインできる(Firebase が MANAMED の id_token を受け入れる。nonce を含めて)
+   - [ ] ログアウトして入り直すと、同じ利用者(同じ uid)になる
+   - [ ] 同意を断ると、エラーの画面から元のページへ戻れる
+   - [ ] state が違う・code を使い回したときに断る
+   - [ ] 練習を終えると記録され、「記録」のページで見て、すべて消せる
 
-## 確かめること
+8 が通らない場合は、サーバーの関数が code を受けてカスタムトークンを出す形に変えます。
 
-- [ ] 上の 7 が通る(Firebase が、まなメドの発行した id_token を受け入れる)。
-- [ ] ログアウトして入り直すと、同じ利用者になる。
-- [ ] 同意を断ると、エラーの画面ではなく元の画面へ戻る。
-- [ ] state が違う・code を使い回した、のときに断る。
+## 練習の記録
 
-7 が通らない場合は、サーバーの関数が code を受けてカスタムトークンを出す形に変えます。
+| 場所                        | 中身                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `users/{uid}/attempts/{id}` | 症例の番号・ランダムか・良かった行の数と判定した行の数・所見の正解の数・閾値の判定・心停止・かかった秒数・版・時刻 |
 
-## 記録を消す
-
-受け取るのは ID だけなので、まなメドを退会してもアプリの記録は残ります。アプリの中に「記録を消す」を用意します。
+- 結果の画面を開いたとき、ログインしていれば 1 回だけ書く(`apps/web/src/components/pacemaker/useSaveAttempt.ts`)。
+- 本人だけが読む・作る・消す。変えるのは不可(`firestore.rules`。検査は `npm run test:rules`)。
+- 「記録」のページ(`/records/`)で症例ごとの成績と履歴を見て、すべて消せる。
+- 受け取るのは ID だけなので、MANAMED を退会しても記録は残る。消すのは「記録」のページから。
+- 診断・操作の記録(リプレイ)は残さない。リプレイの保存は [replay.md](replay.md) の後の段階。
