@@ -13,7 +13,7 @@ import { EMERGENCY, SCREEN } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import { modeLabel, type Command, type Metrics, type View } from '@/sim/pacemaker/types'
 import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { pickRandomEntry } from './randomCase'
@@ -36,6 +36,17 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
 const immersive = useImmersive(_fit)
+const enterButton = ref<HTMLButtonElement | null>(null)
+const exitButton = ref<HTMLButtonElement | null>(null)
+
+// 遊んでいる間だけ全画面にする(終了・失敗・読み込み直しのときは必ず抜ける)
+watch(phase, next => {
+  if (next !== 'playing') void immersive.exit()
+})
+// 全画面の出入りで消えるボタンから、フォーカスを入れ替わったボタンへ移す
+watch(immersive.active, active => {
+  void nextTick(() => (active ? exitButton.value : enterButton.value)?.focus())
+})
 const _EXIT_BAR = 28
 
 /** 全画面のときのキャンバスの大きさ。回しているときは、縦横を入れ替えた枠に収める */
@@ -188,7 +199,6 @@ async function _finish(): Promise<void> {
     duration_s: Math.round((performance.now() - _startedAt) / 1000)
   })
   _cleanup()
-  void immersive.exit()
   phase.value = 'result'
 }
 
@@ -283,6 +293,7 @@ onBeforeUnmount(_cleanup)
         <button
           type="button"
           class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          ref="enterButton"
           data-testid="pm-fullscreen"
           @click="immersive.enter()"
         >
@@ -298,6 +309,7 @@ onBeforeUnmount(_cleanup)
           v-if="immersive.active.value"
           type="button"
           class="mb-1 inline-flex h-6 items-center gap-1 rounded-md bg-white/10 px-2 text-xs text-slate-200 hover:bg-white/20"
+          ref="exitButton"
           data-testid="pm-fullscreen-exit"
           @click="immersive.exit()"
         >
@@ -315,7 +327,13 @@ onBeforeUnmount(_cleanup)
         />
       </div>
       <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
+      <!-- 全画面では、キーボードで入ったときに見えるよう左下に重ねる -->
       <PacemakerDomControls
+        :class="
+          immersive.active.value
+            ? 'absolute bottom-2 left-2 z-10 max-w-[90vw] bg-white p-2 text-sm'
+            : ''
+        "
         :screen="() => _screen"
         :actions="actions"
         :view="view"
