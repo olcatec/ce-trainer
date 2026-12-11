@@ -13,6 +13,15 @@ service cloud.firestore {
       return value == null || (value is int && value >= 1 && value <= 5);
     }
 
+    // シミュレータと、1 回で取れる点の上限(apps/web/src/gamification/registry.ts。シミュレータを足すときはここにも)
+    function maxPoints() {
+      return {'pacemaker': 145};
+    }
+
+    function isOptionalInt(data, key, min, max) {
+      return !(key in data) || (data[key] is int && data[key] >= min && data[key] <= max);
+    }
+
     match /inquiries/{inquiryId} {
       allow create: if request.resource.data.keys().hasOnly(
             ['category', 'name', 'email', 'message', 'page', 'appVersion', 'createdAt'])
@@ -59,9 +68,15 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(
             ['sim', 'scenarioId', 'mode', 'ok', 'total', 'rhythmCorrect', 'rhythmTotal',
-             'thresholdA', 'thresholdV', 'pauseOk', 'durationS', 'appVersion', 'createdAt'])
+             'thresholdA', 'thresholdV', 'pauseOk', 'durationS',
+             'points', 'stars', 'items', 'scoringVersion', 'appVersion', 'createdAt'])
         && request.resource.data.keys().hasAll(['sim', 'scenarioId', 'mode', 'ok', 'total', 'createdAt'])
-        && request.resource.data.sim == 'pacemaker'
+        && request.resource.data.sim in maxPoints()
+        && isOptionalInt(request.resource.data, 'points', 0, maxPoints()[request.resource.data.sim])
+        && isOptionalInt(request.resource.data, 'stars', 0, 3)
+        && isOptionalInt(request.resource.data, 'scoringVersion', 1, 99)
+        && (!('items' in request.resource.data)
+            || (request.resource.data.items is map && request.resource.data.items.size() <= 30))
         && isString(request.resource.data.scenarioId, 1, 40)
         && request.resource.data.mode in ['random', 'pick']
         && request.resource.data.ok is int && request.resource.data.ok >= 0

@@ -17,6 +17,11 @@ export interface AttemptSummary {
   thresholdV: string
   pauseOk: boolean
   durationS: number
+  /** 項目ごとの点の合計・星(0〜3)・項目ごとの ○/×(対象外は残さない)・採点の版。この版より古い記録には無い */
+  points?: number
+  stars?: number
+  items?: Record<string, boolean>
+  scoringVersion?: number
 }
 
 export interface Attempt extends AttemptSummary {

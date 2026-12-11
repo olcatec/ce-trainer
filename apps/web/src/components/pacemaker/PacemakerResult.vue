@@ -4,9 +4,12 @@ import ChamberResult from './result/ChamberResult.vue'
 import FindingsReview from './result/FindingsReview.vue'
 import GaugeBar from './result/GaugeBar.vue'
 import ResultItem from './result/ResultItem.vue'
-import ResultSummary from './result/ResultSummary.vue'
 import DebriefFigures, { type StripRecording } from './debrief/DebriefFigures.vue'
 import LoginPrompt from './LoginPrompt.vue'
+import ScoreCard from '@/components/gamification/ScoreCard.vue'
+import ShareResult from '@/components/gamification/ShareResult.vue'
+import { itemOutcomes } from '@/gamification/types'
+import { pacemakerGamification } from '@/sim/pacemaker/gamification'
 import type { SurveyContext } from '@/feedback/validate'
 import { useT, type MessageKey } from '@/i18n'
 import {
@@ -45,6 +48,10 @@ const emit = defineEmits<{ retry: []; next: [] }>()
 const t = useT()
 
 const judgment = computed(() => judge(props.metrics, props.rubric))
+/** 項目ごとの点と星 */
+const score = computed(() =>
+  pacemakerGamification.score({ metrics: props.metrics, rubric: props.rubric })
+)
 
 /** アンケートに一緒に残す概要(診断は入れない) */
 const surveyContext = computed<SurveyContext>(() => ({
@@ -203,7 +210,11 @@ const attemptSummary = (): AttemptSummary => {
     thresholdA: judgment.value.a?.threshold ?? null,
     thresholdV: judgment.value.v.threshold,
     pauseOk: judgment.value.pauseOk,
-    durationS: props.durationS
+    durationS: props.durationS,
+    points: score.value.points,
+    stars: score.value.stars,
+    items: itemOutcomes(score.value.items),
+    scoringVersion: pacemakerGamification.scoringVersion
   }
 }
 
@@ -221,16 +232,19 @@ const lostPaces = computed(
   <div class="space-y-4">
     <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
       <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+      <div class="px-6 pt-4">
+        <ScoreCard :result="score" :star-labels="pacemakerGamification.starLabels">
+          <template #actions>
+            <ShareResult
+              :gamification="pacemakerGamification"
+              :case-id="scenarioId"
+              :result="score"
+            />
+          </template>
+        </ScoreCard>
+      </div>
       <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
       <div class="space-y-5 px-6 pt-4 pb-5">
-        <ResultSummary
-          :rows="rows"
-          :findings="
-            metrics.reported_rhythm
-              ? { correct: judgment.rhythm.correct, total: RHYTHM_QUESTIONS.length }
-              : null
-          "
-        />
         <section>
           <h3 class="mb-2 text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
           <div

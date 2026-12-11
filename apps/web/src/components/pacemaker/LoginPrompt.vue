@@ -3,7 +3,7 @@
  * 結果の画面で、ログインしていない人にログインを促す(2026-12-11 オーナー依頼)。
  * 押すと、この結果を預けてから MANAMED ID のログインへ。戻ったら記録に残し、練習の記録のページを開く
  */
-import { mdiChartLine, mdiHistory, mdiShieldAccountOutline } from '@mdi/js'
+import { mdiChartLine, mdiHistory } from '@mdi/js'
 import { ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
@@ -33,8 +33,7 @@ async function login(): Promise<void> {
 
 const BENEFITS = [
   { icon: mdiHistory, text: 'この結果と、これからの練習の記録が残る' },
-  { icon: mdiChartLine, text: '症例ごとの成績で、苦手な症例が分かる' },
-  { icon: mdiShieldAccountOutline, text: '無料。受け取るのは ID だけ(氏名・メールは受け取らない)' }
+  { icon: mdiChartLine, text: '症例ごとの成績で、苦手な症例が分かる' }
 ] as const
 </script>
 
@@ -54,8 +53,7 @@ const BENEFITS = [
     class="mx-6 mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5"
     data-testid="pm-login-prompt"
   >
-    <p class="text-base font-bold text-teal-900">{{ t('この結果を記録に残しませんか?') }}</p>
-    <ul class="mt-3 space-y-1.5">
+    <ul class="space-y-1.5">
       <li
         v-for="item in BENEFITS"
         :key="item.text"
