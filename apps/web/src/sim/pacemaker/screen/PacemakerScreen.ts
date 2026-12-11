@@ -2,18 +2,16 @@
  * 機器の画面の全体。ボタンや設定のカードも含めて PixiJS でキャンバスに描く。
  * 上に波形(常に出ている)、その上に帯。下は作業の流れに沿って切り替わる(stages.ts)。構成は docs/research/pacemaker-programmer-ui.md
  */
-import { Application } from 'pixi.js'
-// eval を使わない描画に替える(本番の CSP は 'unsafe-eval' を許さない。firebase.json)
-import 'pixi.js/unsafe-eval'
+import type { Application } from 'pixi.js'
 import type { FrameMessage } from '../protocol'
 import type { DeviceHistory } from '../scenarioDoc'
 import type { Chamber, SensingParams, TestParams, View } from '../types'
 import type { ScreenActions, Translate } from './actions'
 import { Header, intervalChamber } from './header'
 import { StageViews, type Navigation, type Stage } from './stages'
-import { fitResolution, installRotatedPointer } from './viewportFit'
+import { createPixiApp, fitResolution, installRotatedPointer } from './viewportFit'
 import { StripView } from './StripView'
-import { LAYOUT, SCREEN, THEME } from './theme'
+import { LAYOUT, THEME } from './theme'
 
 export type { Stage } from './stages'
 
@@ -80,16 +78,7 @@ export class PacemakerScreen implements Navigation {
     actions: ScreenActions,
     history: DeviceHistory | null
   ): Promise<PacemakerScreen> {
-    const app = new Application()
-    await app.init({
-      canvas,
-      width: SCREEN.width,
-      height: SCREEN.height,
-      background: THEME.bg,
-      antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
-      autoDensity: false
-    })
+    const app = await createPixiApp(canvas)
     const screen = new PacemakerScreen(app, view, channels, t, actions, history)
     installRotatedPointer(app, () => screen._rotated)
     return screen
@@ -98,9 +87,11 @@ export class PacemakerScreen implements Navigation {
   private _show(stage: Stage): void {
     this._stage = stage
     this._stages.show(stage)
-    // 設定の画面では、波形を 1 つにして下を広く使う
-    const compact = stage === 'params'
-    this._strips.setCompact(compact, LAYOUT.compact.stripHeight)
+    // 設定とエピソードの画面は波形を 1 つに、ホームは 3 つのまま少し低くして、下を広く使う
+    const compact = stage === 'params' || stage === 'episodes'
+    if (compact) this._strips.setSize(1, LAYOUT.compact.stripHeight)
+    else if (stage === 'home') this._strips.setSize(this._strips.laneCount, LAYOUT.home.stripHeight)
+    else this._strips.setSize(this._strips.laneCount, this._strips.fullHeight)
     if (compact) this._header.setFrozen(false)
     this.setView(this._view)
   }
@@ -138,6 +129,13 @@ export class PacemakerScreen implements Navigation {
     if (this._stage === 'home') this._show('params')
   }
 
+  /** ホームのエピソードから、一覧と保存波形の画面へ(index 番目を選ぶ) */
+  openEpisodes(index: number): void {
+    if (this._stage !== 'home') return
+    this._stages.episodes.select(index)
+    this._show('episodes')
+  }
+
   /** ホームへ戻る(テストの最中は戻れない) */
   goHome(): void {
     const inner = this._stage !== 'before' && this._stage !== 'reading' && this._stage !== 'home'
@@ -147,7 +145,7 @@ export class PacemakerScreen implements Navigation {
 
   /** フリーズする・解く。シミュレーションは止めない */
   toggleFreeze(): void {
-    if (this._stage === 'params') return
+    if (this._stage === 'params' || this._stage === 'episodes') return
     const frozen = !this._strips.frozen
     this._strips.setFrozen(frozen)
     this._header.setFrozen(frozen)

@@ -1,6 +1,9 @@
 /** 画面の側から Worker を使うための口 */
+import type { RecordingRequest } from './episodes'
 import type { FinishedMessage, FrameMessage, FromWorker, ToWorker } from './protocol'
 import type { Command, View } from './types'
+
+export type Recording = Extract<FromWorker, { type: 'recording' }>
 
 export interface SessionHandlers {
   onReady(view: View, channels: number): void
@@ -15,6 +18,7 @@ export class PacemakerSession {
   private readonly _pending = new Map<number, (error?: string) => void>()
   private _nextId = 1
   private _finished: ((result: FinishedMessage) => void) | null = null
+  private readonly _recordings = new Map<number, (result: Recording | Error) => void>()
 
   constructor(scenarioJson: string, seed: string, handlers: SessionHandlers) {
     this._worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -37,6 +41,14 @@ export class PacemakerSession {
           break
         case 'failed':
           handlers.onError(message.error)
+          break
+        case 'recording':
+          this._recordings.get(message.id)?.(message)
+          this._recordings.delete(message.id)
+          break
+        case 'recording_failed':
+          this._recordings.get(message.id)?.(new Error(message.error))
+          this._recordings.delete(message.id)
           break
       }
     }
@@ -67,6 +79,17 @@ export class PacemakerSession {
     return new Promise(resolve => {
       this._finished = resolve
       this._post({ type: 'finish' })
+    })
+  }
+
+  /** エピソードの保存波形を作る(いまの練習は止めない) */
+  record(scenarioJson: string, request: RecordingRequest): Promise<Recording> {
+    const id = this._nextId++
+    return new Promise((resolve, reject) => {
+      this._recordings.set(id, result =>
+        result instanceof Error ? reject(result) : resolve(result)
+      )
+      this._post({ type: 'record', id, scenarioJson, ...request })
     })
   }
 

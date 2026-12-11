@@ -8,17 +8,19 @@
     {
       'diagnosis': 'ペースメーカー起因性頻拍(PMT)',
       'problem': 'pmt',
-      'explanation': '心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275 ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。マグネットで止められます。医師の指示で PVARP を室房伝導より長く(例: 400 ms)すると止まりますが、TARP(PV + PVARP)が延び、2:1 になる心拍数が下がります。房室伝導があるので、AV ディレイを延ばして心室の刺激を減らすのも根本的な対策です。もとの調律は洞徐脈(約 55 /分)です。',
+      'explanation': '心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275
+        ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。マグネットで止められます。医師の指示で
+        PVARP を室房伝導より長く(例: 400 ms)すると止まりますが、TARP(PV + PVARP)が延び、2:1
+        になる心拍数が下がります。房室伝導があるので、AV ディレイを延ばして心室の刺激を減らすのも根本的な対策です。もとの調律は洞徐脈(約 55
+        /分)です。',
       'references':
         [
           {
             'title': 'CRT-D でペースメーカ起因性頻拍の経験(Therapeutic Research 45(6), 2024)',
             'url': 'https://square.umin.ac.jp/saspe/archive/62/62nd_01.pdf'
           },
-          {
-            'title': 'Algorithm-Facilitated PMT Mimicking Refractory Septic Shock(JACC Case Reports, 2026)',
-            'url': 'https://doi.org/10.1016/j.jaccas.2026.110616'
-          }
+          { 'title': 'Algorithm-Facilitated PMT Mimicking Refractory Septic Shock(JACC Case
+              Reports, 2026)', 'url': 'https://doi.org/10.1016/j.jaccas.2026.110616' }
         ]
     },
   'history':
@@ -33,7 +35,21 @@
         },
       'counters': { 'as_vs': 10, 'as_vp': 60, 'ap_vs': 20, 'ap_vp': 10 },
       'episodes':
-        [{ 'days_ago': 6, 'kind': 'ventricular_high_rate', 'rate_bpm': 120, 'duration_s': 240 }],
+        [
+          {
+            'days_ago': 6,
+            'kind': 'ventricular_high_rate',
+            'rate_bpm': 120,
+            'duration_s': 240,
+            recording:
+              {
+                onset_s: 8,
+                length_s: 20,
+                before: { va_conduction_ms: 5000 },
+                during: { va_conduction_ms: 350 }
+              }
+          }
+        ],
       'leads':
         {
           'a':

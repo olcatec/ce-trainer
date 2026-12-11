@@ -430,7 +430,29 @@ export const MESSAGE_KEYS = [
   '移動しています…',
   'MANAMED ID の確認を受け取っています',
   'このサイトにログインしています',
-  '元のページへ戻ります'
+  '元のページへ戻ります',
+  'エピソード一覧',
+  '{days} 日前・持続 {duration}',
+  '最大 {rate} /分',
+  '記録されたエピソードはありません',
+  '検出',
+  '前のエピソード',
+  '次のエピソード',
+  '検出へ',
+  '{days} 日前・持続 {duration}・記録の最大 {rate} /分',
+  '保存波形を読み込んでいます…',
+  '保存波形を読み込めませんでした。',
+  '検出の後の平均: 心房 {a}・心室 {v}  ・  モードスイッチ: {ms}',
+  '電池',
+  '寿命(EOL)',
+  'ERI までの推定',
+  '到達',
+  '植込みから',
+  '{minutes} 分 {seconds} 秒',
+  '{hours} 時間 {minutes} 分',
+  'イベント(前回のチェックから)',
+  'エピソード({count} 件)',
+  '{days} 日前  {kind}  {rate} /分  {duration}'
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

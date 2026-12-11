@@ -7,7 +7,9 @@
   'debrief':
     {
       'diagnosis': '心房頻拍とモードスイッチ(正常な動作)',
-      'explanation': '心房が約 180 /分で興奮していますが、モードスイッチで DDI に切り替わり、心室を上限レートで刺激し続けることを防いでいます。機器は正しく動いています。心房頻拍が 24 時間以上続いているので、抗凝固療法の検討のため医師へ報告します。'
+      'explanation': '心房が約 180 /分で興奮していますが、モードスイッチで DDI
+        に切り替わり、心室を上限レートで刺激し続けることを防いでいます。機器は正しく動いています。心房頻拍が 24
+        時間以上続いているので、抗凝固療法の検討のため医師へ報告します。'
     },
   'history':
     {
@@ -22,8 +24,32 @@
       'counters': { 'as_vs': 0, 'as_vp': 62, 'ap_vs': 0, 'ap_vp': 38 },
       'episodes':
         [
-          { 'days_ago': 0, 'kind': 'atrial_high_rate', 'rate_bpm': 182, 'duration_s': 86400 },
-          { 'days_ago': 5, 'kind': 'atrial_high_rate', 'rate_bpm': 176, 'duration_s': 7200 }
+          {
+            'days_ago': 0,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 182,
+            'duration_s': 86400,
+            recording:
+              {
+                onset_s: 8,
+                length_s: 20,
+                before: { sinus_cycle_ms: 850 },
+                during: { sinus_cycle_ms: 330 }
+              }
+          },
+          {
+            'days_ago': 5,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 176,
+            'duration_s': 7200,
+            recording:
+              {
+                onset_s: 8,
+                length_s: 20,
+                before: { sinus_cycle_ms: 850 },
+                during: { sinus_cycle_ms: 340 }
+              }
+          }
         ],
       'leads':
         {

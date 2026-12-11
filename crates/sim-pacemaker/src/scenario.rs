@@ -1,6 +1,6 @@
 //! シナリオ(JSON)の形。単位は名前の末尾に書く(`_ms`・`_cv`・`_us`・`_uv`・`_ohm`)。
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::SimError;
 
@@ -101,7 +101,7 @@ fn default_wenckebach_increment() -> u32 {
     60
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AtrialRhythm {
     #[default]
@@ -127,6 +127,31 @@ pub struct Leads {
     #[serde(default)]
     pub a: Option<Lead>,
     pub v: Lead,
+}
+
+/// 走らせている間に、心臓の設定の一部を変える(エピソードの保存波形を作るときに、発作の始まりを再現する)。
+/// 書いた項目だけが変わる
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeartPatch {
+    /// 心房の調律(洞調律・心房細動)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atrial_rhythm: Option<AtrialRhythm>,
+    /// 洞結節の周期(ms)。心房頻拍は短くする
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinus_cycle_ms: Option<u32>,
+    /// 心室の補充調律の周期(ms)。短くすると心室頻拍のように速くなる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escape_cycle_ms: Option<u32>,
+    /// 房室結節の不応期(ms)。心房細動のときの心室のレートを決める
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_node_erp_ms: Option<u32>,
+    /// 心房細動の f 波の間隔の範囲 [短い方, 長い方](ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub af_cycle_ms: Option<[u32; 2]>,
+    /// 室房伝導の時間(ms)。長くすると逆行性の興奮が届かない(PMT の前の記録に使う)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub va_conduction_ms: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -7,7 +7,9 @@
   'debrief':
     {
       'diagnosis': '洞不全症候群(洞停止)',
-      'explanation': '洞結節が数拍ごとに数秒止まり、その間を心房の刺激が補っています。房室伝導は保たれているので、心房を刺激すると自己の QRS が続きます(AP–VS)。心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くします。'
+      'explanation':
+        '洞結節が数拍ごとに数秒止まり、その間を心房の刺激が補っています。房室伝導は保たれているので、心房を刺激すると自己の QRS
+        が続きます(AP–VS)。心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くします。'
     },
   'history':
     {
@@ -21,7 +23,20 @@
         },
       'counters': { 'as_vs': 80, 'as_vp': 1, 'ap_vs': 17, 'ap_vp': 2 },
       'episodes':
-        [{ 'days_ago': 12, 'kind': 'atrial_high_rate', 'rate_bpm': 166, 'duration_s': 380 }],
+        [
+          {
+            'days_ago': 12,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 166,
+            'duration_s': 380,
+            recording:
+              {
+                onset_s: 8,
+                length_s: 20,
+                during: { atrial_rhythm: af, af_cycle_ms: [310, 410], av_node_erp_ms: 330 }
+              }
+          }
+        ],
       'leads':
         {
           'a':

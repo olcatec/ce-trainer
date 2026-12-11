@@ -51,6 +51,8 @@ export type Command =
   | ({ type: 'report_rhythm' } & Rhythm)
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   | { type: 'set_activity'; level: number }
+  /** 心臓の設定の一部を変える(エピソードの保存波形を作るときだけ使う) */
+  | ({ type: 'patch_heart' } & HeartPatch)
 
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
@@ -157,6 +159,16 @@ export interface SensingTest {
   started_tick: number
   /** ここまでに測った自己の拍の数 */
   beats: number
+}
+
+/** 心臓の設定の一部(書いた項目だけ変える) */
+export interface HeartPatch {
+  atrial_rhythm?: 'sinus' | 'af'
+  sinus_cycle_ms?: number
+  escape_cycle_ms?: number
+  av_node_erp_ms?: number
+  af_cycle_ms?: [number, number]
+  va_conduction_ms?: number
 }
 
 /** 画面に出す状態(正解は含まない) */

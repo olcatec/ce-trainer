@@ -30,7 +30,10 @@ const _VISIBLE = _WINDOW - _GAP
 
 export class StripView extends Container {
   private readonly _width: number
-  private readonly _fullHeight: number
+  /** 作ったときの高さ(テストの画面などで使う、いちばん高い形) */
+  readonly fullHeight: number
+  /** 波形の数(心房リードが無ければ 2) */
+  readonly laneCount: number
   private readonly _channels: StripChannel[]
   private readonly _buffers: Float32Array[]
   /** 地・目盛り・名前(レーンの数で描き直す) */
@@ -60,7 +63,8 @@ export class StripView extends Container {
   ) {
     super()
     this._width = width
-    this._fullHeight = height
+    this.fullHeight = height
+    this.laneCount = channels.length
     this._height = height
     this._channels = channels
     this._lanes = channels.length
@@ -103,14 +107,17 @@ export class StripView extends Container {
     this._marks.y = this._lanes * this._laneHeight
   }
 
-  /** 波形を 1 つ(体表心電図)だけにして、高さを `height` にする。false で元に戻す */
-  setCompact(compact: boolean, height: number): void {
-    const lanes = compact ? 1 : this._channels.length
-    const nextHeight = compact ? height : this._fullHeight
-    if (lanes === this._lanes && nextHeight === this._height) return
-    if (compact) this.setFrozen(false)
-    this._lanes = lanes
-    this._height = nextHeight
+  /**
+   * レーンの数(上から)と高さを変える。ホームは 3 つのまま少し低く、設定とエピソードの画面は体表心電図だけ。
+   * レーンを減らすときはフリーズを解く
+   */
+  setSize(lanes: number, height: number): void {
+    const next = Math.max(1, Math.min(lanes, this._channels.length))
+    if (next === this._lanes && height === this._height) return
+    if (next < this._channels.length) this.setFrozen(false)
+    this._lanes = next
+    this._height = height
+    this._calipers.setHeight(height)
     this._layout()
     this.redraw()
   }

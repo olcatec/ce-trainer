@@ -1,58 +1,12 @@
-/** ホームの中のカード: 電池(状態・電圧・推定の寿命・マグネットレート)と、前回のチェックからのイベント */
-import { Container, Graphics } from 'pixi.js'
-import { formatVolts } from '../format'
+/**
+ * ホームのイベントのカード: 前回のチェックからの刺激と感知の割合と、エピソード(押すと一覧と保存波形へ)。
+ * 電池は別のカード(homeBattery.ts)
+ */
+import { Container, Graphics, Rectangle } from 'pixi.js'
 import type { DeviceHistory, EpisodeKind } from '../scenarioDoc'
 import type { Translate } from './actions'
 import { THEME } from './theme'
-import { makeCard, makeLabel } from './widgets'
-
-/** 年と月(例: 4 年 4 か月) */
-function _yearsMonths(months: number, t: Translate): string {
-  return t('{years} 年 {months} か月', { years: Math.floor(months / 12), months: months % 12 })
-}
-
-/** 電池の 4 つの値を、横に並べたタイルで出す */
-function _battery(
-  card: Container,
-  width: number,
-  battery: DeviceHistory['battery'],
-  t: Translate
-): void {
-  const status = {
-    ok: { text: t('良好'), color: THEME.accentText },
-    eri: { text: t('交換の目安(ERI)'), color: THEME.warn },
-    eos: { text: t('寿命(EOS)'), color: THEME.danger }
-  }[battery.status]
-  const tiles: [string, string, number][] = [
-    [t('電池の状態'), status.text, status.color],
-    [t('電池の電圧'), formatVolts(battery.voltage_cv), THEME.text],
-    [
-      t('推定の寿命'),
-      t('約 {value}', { value: _yearsMonths(battery.remaining_months, t) }),
-      THEME.text
-    ],
-    [t('マグネットレート'), t('{value} /分', { value: battery.magnet_rate_bpm }), THEME.text]
-  ]
-  const tile = (width - 40 - 18) / tiles.length
-  const plates = new Graphics()
-  tiles.forEach(([label, value, color], index) => {
-    const x = 20 + index * (tile + 6)
-    plates.roundRect(x, 46, tile, 52, 10).fill(THEME.cardRaised)
-    const name = makeLabel(label, 11, THEME.dim)
-    name.position.set(x + 10, 52)
-    const text = makeLabel(value, 14, color, true)
-    text.position.set(x + 10, 70)
-    card.addChild(name, text)
-  })
-  card.addChildAt(plates, 1)
-  const implanted = makeLabel(
-    t('植込みから {value}', { value: _yearsMonths(battery.implanted_months_ago, t) }),
-    12,
-    THEME.dim
-  )
-  implanted.position.set(20, 104)
-  card.addChild(implanted)
-}
+import { Button, makeCard, makeLabel } from './widgets'
 
 const _COUNTERS = [
   ['as_vs', 'AS–VS'],
@@ -63,30 +17,66 @@ const _COUNTERS = [
   ['vp', 'VP']
 ] as const
 
-/** 刺激と感知の割合・エピソード・電池 */
+/** エピソードの種類の名前(一覧と保存波形でも使う) */
+export function episodeKindName(kind: EpisodeKind, t: Translate): string {
+  return kind === 'atrial_high_rate' ? t('心房の高いレート') : t('心室の高いレート')
+}
+
+/** 持続時間(秒)を読みやすく(例: 46 秒・6 分 20 秒・24 時間 0 分) */
+export function formatDuration(seconds: number, t: Translate): string {
+  if (seconds < 60) return t('{value} 秒', { value: seconds })
+  if (seconds < 3600) {
+    return t('{minutes} 分 {seconds} 秒', {
+      minutes: Math.floor(seconds / 60),
+      seconds: seconds % 60
+    })
+  }
+  return t('{hours} 時間 {minutes} 分', {
+    hours: Math.floor(seconds / 3600),
+    minutes: Math.floor((seconds % 3600) / 60)
+  })
+}
+
+/** 押せるエピソードの行 */
+function _episodeRow(width: number, text: string, onTap: () => void): Container {
+  const row = new Container()
+  const plate = new Graphics().roundRect(0, 0, width, 24, 8).fill(THEME.cardRaised)
+  const label = makeLabel(text, 13, THEME.text)
+  label.position.set(10, 4)
+  const more = makeLabel('›', 16, THEME.accentText, true)
+  more.anchor.set(1, 0)
+  more.position.set(width - 10, 1)
+  row.addChild(plate, label, more)
+  row.eventMode = 'static'
+  row.cursor = 'pointer'
+  row.hitArea = new Rectangle(0, 0, width, 24)
+  row.on('pointertap', onTap)
+  return row
+}
+
 export function buildEventsCard(
   width: number,
   height: number,
   history: DeviceHistory | null,
-  t: Translate
+  t: Translate,
+  openEpisodes: (index: number) => void
 ): Container {
   const card = new Container()
-  const title = makeLabel(t('電池とイベント(前回のチェックから)'), 15, THEME.text, true)
-  title.position.set(20, 16)
+  const title = makeLabel(t('イベント(前回のチェックから)'), 15, THEME.text, true)
+  title.position.set(20, 14)
   card.addChild(makeCard(width, height), title)
   if (!history) {
     const none = makeLabel(t('記録がありません'), 14, THEME.faint)
-    none.position.set(20, 56)
+    none.position.set(20, 50)
     card.addChild(none)
     return card
   }
 
-  _battery(card, width, history.battery, t)
   const bars = new Graphics()
   const shown = _COUNTERS.filter(([key]) => history.counters[key] !== undefined)
   shown.forEach(([key, label], index) => {
     const percent = history.counters[key] ?? 0
-    const y = 130 + index * 22
+    const y = 46 + index * 22
     const name = makeLabel(label, 13, THEME.dim, true)
     name.position.set(20, y)
     const value = makeLabel(`${percent} %`, 13, THEME.text, true)
@@ -102,27 +92,37 @@ export function buildEventsCard(
   })
   card.addChild(bars)
 
-  const top = 130 + shown.length * 22 + 8
-  const episodes = makeLabel(t('エピソード'), 13, THEME.dim)
-  episodes.position.set(20, top)
-  card.addChild(episodes)
-  const names: Record<EpisodeKind, string> = {
-    atrial_high_rate: t('心房の高いレート'),
-    ventricular_high_rate: t('心室の高いレート')
+  const top = 46 + shown.length * 22 + 12
+  const count = history.episodes.length
+  const heading = makeLabel(t('エピソード({count} 件)', { count }), 13, THEME.dim)
+  heading.position.set(20, top)
+  card.addChild(heading)
+  if (count === 0) {
+    const none = makeLabel(t('なし'), 13, THEME.faint)
+    none.position.set(20, top + 24)
+    card.addChild(none)
+    return card
   }
-  const lines = history.episodes.map(episode =>
-    t('{days} 日前  {kind}  {rate} /分  {seconds} 秒', {
+  // 1 行ずつ押せる(押すと、一覧と保存波形の画面でそのエピソードを開く)
+  history.episodes.forEach((episode, index) => {
+    const text = t('{days} 日前  {kind}  {rate} /分  {duration}', {
       days: episode.days_ago,
-      kind: names[episode.kind],
+      kind: episodeKindName(episode.kind, t),
       rate: episode.rate_bpm,
-      seconds: episode.duration_s
+      duration: formatDuration(episode.duration_s, t)
     })
-  )
-  ;(lines.length > 0 ? lines : [t('なし')]).forEach((text, index) => {
-    const line = makeLabel(text, 13, lines.length > 0 ? THEME.text : THEME.faint)
-    line.position.set(20, top + 20 + index * 20)
-    card.addChild(line)
+    const row = _episodeRow(width - 24, text, () => openEpisodes(index))
+    row.position.set(12, top + 22 + index * 28)
+    card.addChild(row)
   })
-
+  const list = new Button({
+    width: 140,
+    height: 28,
+    text: t('エピソード一覧'),
+    fontSize: 13,
+    onRelease: () => openEpisodes(0)
+  })
+  list.position.set(width - 152, top - 6)
+  card.addChild(list)
   return card
 }

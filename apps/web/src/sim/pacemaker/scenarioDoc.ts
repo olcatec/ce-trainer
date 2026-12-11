@@ -1,6 +1,6 @@
 /** シナリオのうち、画面が使う部分(採点基準・機器の記録・終了した後の解説)。ビルドで検査済みの JSON を読む。 */
 import type { Rubric } from './judge'
-import type { Chamber } from './types'
+import type { Chamber, HeartPatch } from './types'
 
 /** 終了した後の結果でだけ見せる。プレイ中の画面には出さない */
 export interface Debrief {
@@ -19,11 +19,26 @@ export interface LeadTrend {
 
 export type EpisodeKind = 'atrial_high_rate' | 'ventricular_high_rate'
 
+/**
+ * エピソードの保存波形の作り方。同じコアをこの症例の設定で早回しして作る(sim/pacemaker/episodes.ts)。
+ * onset_s 秒目に during を当てる(発作の始まり)。onset_s が無ければ、記録の中で検出したところを始まりにする
+ */
+export interface EpisodeRecording {
+  onset_s?: number
+  length_s?: number
+  end_s?: number
+  activity?: number
+  before?: HeartPatch
+  during?: HeartPatch
+  after?: HeartPatch
+}
+
 export interface Episode {
   days_ago: number
   kind: EpisodeKind
   rate_bpm: number
   duration_s: number
+  recording?: EpisodeRecording
 }
 
 /** 機器が覚えている記録。インテロゲートの後のホームの画面に出す */

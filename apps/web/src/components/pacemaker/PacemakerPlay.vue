@@ -12,6 +12,7 @@ import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
+import { recordTrace } from '@/sim/pacemaker/episodes'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import type { Command, Metrics, Rhythm, View } from '@/sim/pacemaker/types'
 import { mdiFlagCheckered, mdiFullscreen } from '@mdi/js'
@@ -100,6 +101,12 @@ const actions: ScreenActions = {
     _session?.setSpeed(speed)
   },
   openPatient: () => (patientOpen.value = true),
+  recordEpisode: index =>
+    recordTrace(
+      request => _session?.record(_scenarioJson, request) ?? Promise.reject(new Error('session')),
+      doc.value?.history?.episodes[index],
+      index
+    ),
   finish: () => _toFindings()
 }
 

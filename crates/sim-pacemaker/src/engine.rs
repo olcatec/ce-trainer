@@ -13,7 +13,7 @@ use crate::hash::Fnv;
 use crate::heart::{AOrigin, Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
-use crate::scenario::{Lead, Mode, Scenario};
+use crate::scenario::{HeartPatch, Lead, Mode, Scenario};
 use crate::wave::{Shape, WaveSynth};
 
 mod sensing;
@@ -45,6 +45,8 @@ pub enum Command {
     SetActivity {
         level: u32,
     },
+    /// 心臓の設定の一部を変える(利用者の操作ではなく、エピソードの保存波形を作るときに使う)
+    PatchHeart(HeartPatch),
 }
 
 /// コアが出す出来事。`Pace` の `outcome` は正解なので、プレイ中の画面には出さない。
@@ -639,6 +641,26 @@ impl Sim {
             Command::SetActivity { level } => {
                 check_range("level", *level, 0, crate::adaptive::MAX_ACTIVITY)?;
                 self.device.activity = *level;
+                Ok(())
+            }
+            Command::PatchHeart(patch) => {
+                if let Some(cycle) = patch.sinus_cycle_ms {
+                    check_range("sinus_cycle_ms", cycle, 200, 3000)?;
+                }
+                if let Some(cycle) = patch.escape_cycle_ms {
+                    check_range("escape_cycle_ms", cycle, 200, 5000)?;
+                }
+                if let Some(erp) = patch.av_node_erp_ms {
+                    check_range("av_node_erp_ms", erp, 0, 1000)?;
+                }
+                if let Some([low, high]) = patch.af_cycle_ms {
+                    check_range("af_cycle_ms", low, 80, 1000)?;
+                    check_range("af_cycle_ms", high, low, 1000)?;
+                }
+                if let Some(va) = patch.va_conduction_ms {
+                    check_range("va_conduction_ms", va, 50, 5000)?;
+                }
+                self.heart.patch(self.tick, patch);
                 Ok(())
             }
         }

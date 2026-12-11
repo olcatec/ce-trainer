@@ -6,9 +6,9 @@ sim: pacemaker
 debrief:
   diagnosis: 洞不全症候群(洞徐脈 40 回/分)・房室伝導あり
   explanation: >-
-    心房を刺激すると、約 180 ms 後に幅の狭い QRS が続きます(AP–VS)。房室伝導は保たれています。
-    心房の閾値は、捕捉が切れると刺激の後の QRS が無くなることで分かります。
-    心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くしないと心室を刺激しません。VVI で測ることもできます。
+    心房を刺激すると、約 180 ms 後に幅の狭い QRS が続きます(AP–VS)。房室伝導は保たれています。 心房の閾値は、捕捉が切れると刺激の後の
+    QRS が無くなることで分かります。 心室の閾値を DDD のまま測るときは、房室遅延を伝導時間より短くしないと心室を刺激しません。VVI
+    で測ることもできます。
 
 # 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
 history:
@@ -22,7 +22,18 @@ history:
     }
   counters: { as_vs: 9, as_vp: 0, ap_vs: 89, ap_vp: 2 }
   episodes:
-    - { days_ago: 41, kind: atrial_high_rate, rate_bpm: 188, duration_s: 46 }
+    - {
+        days_ago: 41,
+        kind: atrial_high_rate,
+        rate_bpm: 188,
+        duration_s: 46,
+        recording:
+          {
+            onset_s: 8,
+            length_s: 24,
+            during: { atrial_rhythm: af, af_cycle_ms: [270, 370], av_node_erp_ms: 300 }
+          }
+      }
   leads:
     a:
       threshold_cv: [75, 88, 75, 88, 88, 100, 88, 88]

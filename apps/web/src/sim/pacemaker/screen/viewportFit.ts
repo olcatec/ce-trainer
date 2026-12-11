@@ -3,8 +3,25 @@
  * - 描く細かさ: 全画面で広げてもぼやけないように、表示の幅に合わせて resolution を変える
  * - 向き: 縦長の画面で CSS で 90 度(時計回り)回したときに、指・マウスの位置を画面の座標に戻す
  */
-import type { Application } from 'pixi.js'
-import { SCREEN } from './theme'
+import { Application } from 'pixi.js'
+// eval を使わない描画に替える(本番の CSP は 'unsafe-eval' を許さない。astro.config.mts)
+import 'pixi.js/unsafe-eval'
+import { SCREEN, THEME } from './theme'
+
+/** 機器の画面の PixiJS のアプリを作る(論理の大きさは SCREEN。表示の大きさは CSS で決める) */
+export async function createPixiApp(canvas: HTMLCanvasElement): Promise<Application> {
+  const app = new Application()
+  await app.init({
+    canvas,
+    width: SCREEN.width,
+    height: SCREEN.height,
+    background: THEME.bg,
+    antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    autoDensity: false
+  })
+  return app
+}
 
 /** 表示の幅(CSS の px)に合わせて描く細かさを変える。変えたら true */
 export function fitResolution(app: Application, cssWidth: number): boolean {

@@ -162,6 +162,46 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 86400
+              },
+              "recording": {
+                "description": "エピソードの保存波形の作り方。同じコアをこの症例の設定で早回しして作る。onset_s 秒目に during を当て(発作の始まり)、end_s 秒目に after を当てる",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "onset_s": {
+                    "description": "検出(発作の始まり)の秒。この前が検出前の記録",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30
+                  },
+                  "length_s": {
+                    "description": "記録の長さ(秒)",
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 40
+                  },
+                  "end_s": {
+                    "description": "after を当てる秒(発作の終わり)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 40
+                  },
+                  "activity": {
+                    "description": "記録の間の患者の活動(0: 安静・1: 歩行・2: 速歩)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "before": {
+                    "$ref": "#/definitions/heartPatch"
+                  },
+                  "during": {
+                    "$ref": "#/definitions/heartPatch"
+                  },
+                  "after": {
+                    "$ref": "#/definitions/heartPatch"
+                  }
+                }
               }
             }
           }
@@ -596,6 +636,46 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 90
+        }
+      }
+    },
+    "heartPatch": {
+      "description": "心臓の設定の一部(書いた項目だけ変える)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "atrial_rhythm": {
+          "enum": ["sinus", "af"]
+        },
+        "sinus_cycle_ms": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 3000
+        },
+        "escape_cycle_ms": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 5000
+        },
+        "av_node_erp_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "af_cycle_ms": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 80,
+            "maximum": 1000
+          }
+        },
+        "va_conduction_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000
         }
       }
     }

@@ -45,6 +45,8 @@ export const LAYOUT = {
   strip: { x: 12, y: 64, width: 1256, height: 340 },
   /** 恒久の設定の画面: 波形を 1 つにして、下を広く使う */
   compact: { stripHeight: 150, y: 226, height: 522 },
+  /** ホーム: 波形は 3 つのまま少し低くし、下のカードを広く使う */
+  home: { stripHeight: 250, y: 326, height: 422 },
   /** 下の 3 枚のカード */
   cards: { y: 416, height: 332, left: 300, right: 288 },
   radius: 14,
