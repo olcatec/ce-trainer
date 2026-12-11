@@ -1,0 +1,70 @@
+/**
+ * X 線レンダラーの調整できる数値(docs/models/cath.md に式と根拠を書く予定。いまは測定用の仮の値)。
+ * 厚みは mm、減弱は 1/mm。C アームの幾何は実機の目安(線源–アイソセンター 780 mm・線源–検出器 1150 mm)
+ */
+export interface XrayParams {
+  /** 画像の 1 辺(画素) */
+  size: number
+  /** 線源からアイソセンターまで(mm) */
+  sourceToIso: number
+  /** 線源から検出器まで(mm) */
+  sourceToDetector: number
+  /** 検出器の視野の 1 辺(mm) */
+  fieldOfView: number
+  /** 減弱(1/mm): 造影剤で満ちた血管・骨・軟部・カテーテル */
+  muIodine: number
+  muBone: number
+  muSoft: number
+  muCatheter: number
+  /** 散乱のかすみの割合(一次線に対して) */
+  scatterRatio: number
+  /** 量子ノイズの強さ(大きいほど粒が粗い)と、読み出しノイズ */
+  quantumNoise: number
+  readNoise: number
+  /** 検出器のぼけ(画素) */
+  blurSigma: number
+  /** コマの残像(0: なし〜1) */
+  lag: number
+  /** 輪郭の強調の強さ */
+  sharpen: number
+  /** 表示の階調: 明るさの基準(対数の中心)とコントラスト */
+  windowCenter: number
+  windowContrast: number
+  /** コリメータの開き(画像の半分に対する割合)と、ふちのぼけ */
+  collimator: number
+  collimatorSoftness: number
+  /** 周辺の減光 */
+  vignette: number
+}
+
+export const DEFAULT_PARAMS: XrayParams = {
+  size: 512,
+  sourceToIso: 780,
+  sourceToDetector: 1150,
+  fieldOfView: 180,
+  muIodine: 0.28,
+  muBone: 0.045,
+  muSoft: 0.011,
+  muCatheter: 0.35,
+  scatterRatio: 0.35,
+  quantumNoise: 0.02,
+  readNoise: 0.002,
+  blurSigma: 0.8,
+  lag: 0.25,
+  sharpen: 0.6,
+  windowCenter: 0.06,
+  windowContrast: 1.8,
+  collimator: 0.94,
+  collimatorSoftness: 0.02,
+  vignette: 0.25
+}
+
+/** 厚みの描画先のチャンネル(R: 造影剤 × 通る長さ・G: 骨・B: 軟部・A: カテーテル) */
+export const CHANNEL = {
+  iodine: [1, 0, 0, 0],
+  bone: [0, 1, 0, 0],
+  soft: [0, 0, 1, 0],
+  catheter: [0, 0, 0, 1]
+} as const satisfies Record<string, readonly [number, number, number, number]>
+
+export type ChannelName = keyof typeof CHANNEL

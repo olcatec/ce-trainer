@@ -1,0 +1,95 @@
+---
+/**
+ * 心カテマスターの X 線レンダラーを、実機で測るための一時的なページ(計画の手順 1)。
+ * どこからもリンクせず、検索にも載せない。スマホでその場で描けるか(fps・対応の状況)を見る。
+ * 描いているのは測定用の仮の形で、本物の解剖ではない。文言は一時的なので i18n の一覧に入れていない
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+---
+
+<BaseLayout title="X 線レンダラーの測定" noindex>
+  <section class="mx-auto max-w-3xl px-4 py-8">
+    <h1 class="text-xl font-bold">X 線レンダラーの測定(心カテマスター)</h1>
+    <p class="mt-2 text-sm text-slate-600">
+      スマホでその場で描けるかを測ります。最初の 20 秒は制限なし、その後は 15 fps で最長 5
+      分描きます。形は測定用の仮のもので、本物の解剖ではありません。終わったら「結果をコピー」で結果を送ってください。
+    </p>
+    <div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,512px)_1fr]">
+      <canvas
+        data-spike-canvas
+        width="512"
+        height="512"
+        class="aspect-square w-full max-w-[512px] rounded-lg bg-black"
+      ></canvas>
+      <div class="text-sm">
+        <p class="font-bold" data-spike-phase>
+          準備しています…
+        </p>
+        <p class="font-num mt-1 text-slate-600" data-spike-view></p>
+        <pre
+          class="font-num mt-3 overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs leading-relaxed whitespace-pre-wrap"
+          data-spike-report
+          data-testid="spike-report"
+        ></pre>
+        <div class="mt-3 flex gap-2">
+          <button
+            type="button"
+            data-spike-copy
+            class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800"
+          >
+            結果をコピー
+          </button>
+          <button
+            type="button"
+            data-spike-stop
+            class="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
+          >
+            止める
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { runSpike, type SpikeReport } from '@/sim/cath/spike/runSpike'
+
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-spike-canvas]')!
+  const phase = document.querySelector<HTMLElement>('[data-spike-phase]')!
+  const view = document.querySelector<HTMLElement>('[data-spike-view]')!
+  const output = document.querySelector<HTMLElement>('[data-spike-report]')!
+
+  function text(report: SpikeReport): string {
+    const c = report.capabilities
+    const stats = (label: string, s: SpikeReport['free']) =>
+      s
+        ? `${label}: ${s.fps} fps(${s.frames} コマ・${s.seconds} 秒)\n  間隔の 95 % ${s.p95Ms} ms・最長 ${s.worstMs} ms・遅れ ${s.late} コマ\n  描く時間 ${s.renderMs} ms・10 秒ごとの最低 ${s.minWindowFps} fps`
+        : `${label}: —`
+    return [
+      `その場で描ける: ${c.ok ? 'はい' : `いいえ(${c.reason})`}`,
+      `WebGL2 ${c.webgl2 ? '○' : '×'}・半精度の描画先 ${c.halfFloatTarget ? '○' : '×'}・足し合わせ ${c.halfFloatBlend ? '○' : '×'}・float blend ${c.floatBlend ? '○' : '×'}`,
+      `GPU: ${c.gpu || '(取れない)'}`,
+      `三角形: 血管 ${report.triangles.vessels}・背景 ${report.triangles.background}`,
+      stats('制限なし', report.free),
+      stats('15 fps', report.capped),
+      report.contextLost ? 'コンテキストを失った: はい' : '',
+      report.userAgent
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
+
+  const handle = runSpike(canvas, (report, phaseText, viewText) => {
+    phase.textContent = phaseText
+    view.textContent = viewText
+    output.textContent = text(report)
+    output.dataset.json = JSON.stringify(report)
+  })
+  document.querySelector('[data-spike-stop]')!.addEventListener('click', () => handle.stop())
+  document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
+    void navigator.clipboard.writeText(text(handle.report())).then(() => {
+      ;(event.target as HTMLElement).textContent = 'コピーしました'
+    })
+  })
+</script>
