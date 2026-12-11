@@ -2,7 +2,7 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-012',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
@@ -41,6 +41,11 @@
                   {
                     'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
                     'text': 'AP のすぐ後の VS は、その前の自己の P 波が伝導したもの(AP は不応期で捕捉しない)'
+                  },
+                  {
+                    'anchor':
+                      { 'type': 'pace', 'chamber': 'v', 'outcome': 'pseudofusion', 'nth': 1 },
+                    'text': 'AP の直後の窓で VS したので、AP から 110 ms で VP(心室の安全ペーシング)'
                   }
                 ]
             }
