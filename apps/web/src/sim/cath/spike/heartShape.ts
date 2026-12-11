@@ -1,76 +1,59 @@
 /**
- * 測定用の仮の心臓の形(卵形の 1 枚の閉じた面)。本物の解剖ではない。向きと大きさは冠動脈の木に合わせる
- * (コアが房室間溝の点から決める。CoronaryTree.heart)。BodyParts3D の心臓ができたら消す。
- * 心尖(h = 0)から房室弁輪(h = 1)までが心室、その上(h = 1〜roof)が心房。軸のまわりの角度 psi は、
- * 0° が左室の自由壁・180° が右室の自由壁・+90° が前の室間溝・−90°(270°)が後ろの室間溝。
- * 拍動は、この形の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てて出す
+ * 測定用の仮の心臓の影(1 枚の閉じた面)。本物の解剖ではない。向きと大きさは冠動脈の木に合わせ(コアが房室間溝の点から
+ * 決める。CoronaryTree.heart)、形は心膜の包み(pericardium.ts)で、冠動脈と大動脈の基部を必ず中に入れる。
+ * BodyParts3D の心臓ができたら見直す。拍動は、この形の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てて出す
  */
 import { BufferAttribute, BufferGeometry } from 'three'
 import type { HeartFrame } from '../core'
-
-type Vec = [number, number, number]
-const _sub = (a: readonly number[], b: readonly number[]): Vec => [
-  a[0]! - b[0]!,
-  a[1]! - b[1]!,
-  a[2]! - b[2]!
-]
-const _dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const _scale = (a: Vec, k: number): Vec => [a[0] * k, a[1] * k, a[2] * k]
-const _unit = (a: Vec): Vec => _scale(a, 1 / Math.hypot(...a))
-const _cross = (a: Vec, b: Vec): Vec => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0]
-]
-const _RAD = Math.PI / 180
+import { createHeartBasis, type HeartBasis, type Vec } from './heartBasis'
+import {
+  buildEnvelope,
+  envelopeRadius,
+  flattenFloor,
+  type Envelope,
+  type Sphere
+} from './pericardium'
 
 export interface HeartShape {
   frame: HeartFrame
-  /** 心臓の表面の点(offset は表面から外への距離 mm) */
+  basis: HeartBasis
+  envelope: Envelope
+  /** 心臓の影の表面の点(offset は表面から外への距離 mm。横隔膜面の押しつぶしは入れない) */
   point(h: number, psiDeg: number, offset?: number): Vec
   /** 閉じた面のメッシュ。base は拡張末期の頂点(コアで動かすもと) */
-  buildGeometry(rings?: number, sectors?: number): { geometry: BufferGeometry; base: Float32Array }
+  buildGeometry(): { geometry: BufferGeometry; base: Float32Array }
+  /** 中心 center・半径 radius の球が、心臓の影の中にあるか */
+  contains(center: readonly number[], radius: number): boolean
 }
 
-/** girthMm は、房室弁輪の高さでの軸から表面までの平均の距離 */
-export function createHeartShape(frame: HeartFrame, girthMm: number): HeartShape {
-  const along = _sub(frame.base, frame.apex)
-  const length = Math.hypot(...along)
-  const axis = _unit(along)
-  // コアと同じく、left を軸に直交させる
-  const rawLeft: Vec = [...frame.left]
-  const left = _unit(_sub(rawLeft, _scale(axis, _dot(rawLeft, axis))))
-  const third = _cross(axis, left)
-  /** +90° を前(−Y)の室間溝にそろえる */
-  const flip = third[1] < 0 ? 1 : -1
-  /** 房室弁輪の高さでの、軸からの距離(mm)。右室の側が広い */
+/** girthMm は、房室弁輪の高さでの軸から表面までの平均の距離。contain は中に入れる球(血管の点・大動脈の基部) */
+export function createHeartShape(
+  frame: HeartFrame,
+  girthMm: number,
+  contain: readonly Sphere[] = []
+): HeartShape {
+  const basis = createHeartBasis(frame)
+  /** 房室弁輪の高さでの、軸からの距離(mm)。右室の側が広い。卵形はこれより少し小さく作り、球でふくらませる */
   const girth = (psiDeg: number) => {
-    const psi = psiDeg * _RAD
-    return girthMm * (1 - 0.12 * Math.cos(psi) + 0.024 * Math.cos(2 * psi))
+    const psi = (psiDeg * Math.PI) / 180
+    return girthMm * 0.92 * (1 - 0.12 * Math.cos(psi) + 0.024 * Math.cos(2 * psi))
   }
-  /** 高さ h の断面の、房室弁輪に対する大きさ(心室は半分の楕円体、心房はその上の低い半分の楕円体) */
-  const profile = (h: number) => {
-    const x = h <= 1 ? 1 - h : (h - 1) / (frame.roof - 1)
-    return Math.sqrt(Math.max(0, 1 - x * x))
-  }
-  const point = (h: number, psiDeg: number, offset = 0): Vec => {
-    const psi = psiDeg * _RAD * flip
-    const r = girth(psiDeg) * profile(h) + offset
-    return [0, 1, 2].map(
-      i =>
-        frame.apex[i]! +
-        axis[i]! * h * length +
-        left[i]! * r * Math.cos(psi) +
-        third[i]! * r * Math.sin(psi)
-    ) as Vec
-  }
-  const buildGeometry = (rings = 56, sectors = 72) => {
-    const positions: number[] = [...point(0, 0)]
-    for (let i = 1; i < rings; i++) {
-      const h = (frame.roof * i) / rings
-      for (let j = 0; j < sectors; j++) positions.push(...point(h, (360 * j) / sectors))
+  const envelope = buildEnvelope(basis, frame.roof, girth, contain)
+  const { rings, sectors, hMin, hMax } = envelope
+  const point = (h: number, psiDeg: number, offset = 0): Vec =>
+    basis.toWorld(h, psiDeg, envelopeRadius(envelope, h, psiDeg) + offset)
+  const buildGeometry = () => {
+    const vertex = (h: number, psi: number) => {
+      const p = point(h, psi)
+      flattenFloor(p, envelope.floorZ)
+      return p
     }
-    positions.push(...point(frame.roof, 0))
+    const positions: number[] = [...vertex(hMin, 0)]
+    for (let i = 1; i < rings; i++) {
+      const h = hMin + ((hMax - hMin) * i) / rings
+      for (let j = 0; j < sectors; j++) positions.push(...vertex(h, (360 * j) / sectors))
+    }
+    positions.push(...vertex(hMax, 0))
     const top = positions.length / 3 - 1
     const at = (i: number, j: number) => 1 + (i - 1) * sectors + (j % sectors)
     const index: number[] = []
@@ -88,5 +71,10 @@ export function createHeartShape(frame: HeartFrame, girthMm: number): HeartShape
     geometry.setIndex(index)
     return { geometry, base }
   }
-  return { frame, point, buildGeometry }
+  const contains = (center: readonly number[], radius: number) => {
+    const { h, psi, distance } = basis.toLocal(center)
+    if (h < hMin || h > hMax || center[2]! - radius < envelope.floorZ) return false
+    return distance + radius <= envelopeRadius(envelope, h, psi) + 1e-3
+  }
+  return { frame, basis, envelope, point, buildGeometry, contains }
 }

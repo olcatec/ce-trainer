@@ -21,7 +21,7 @@ import type { CarmAngles } from '../xray/carmCamera'
 import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
-import { DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
+import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
 import { addTestBackground } from './testBackground'
 import { INLET_STEP_MS, LOOP_SECONDS } from './testTree'
 
@@ -53,12 +53,20 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   const reference = xray.params.sourceToIso
   const aorta = new AortaModel(TEST_AORTA)
   const ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
+  const aortaRoot = aortaRootSpheres(TEST_AORTA)
   const background =
     addTestBackground(xray.scene, reference) +
     addBone(xray.scene, spine, reference, spineInfo.bone.cancellous)
 
   let heartRate = 70
-  let coronary = createCoronaryLayer(xray.scene, aorta, DEFAULT_TREE, reference, heartRate)
+  let coronary = createCoronaryLayer(
+    xray.scene,
+    aorta,
+    aortaRoot,
+    DEFAULT_TREE,
+    reference,
+    heartRate
+  )
   let engaged = createEngagement(xray.scene, aorta, DEFAULT_CATHETER, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
   let injection = new InjectionModel(injectionSpec, heartRate)
@@ -138,7 +146,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     },
     setAnatomy(spec) {
       coronary.dispose()
-      coronary = createCoronaryLayer(xray.scene, aorta, spec, reference, heartRate)
+      coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, heartRate)
     }
   }
 }

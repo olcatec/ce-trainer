@@ -9,6 +9,7 @@ import { HeartMotion, type HeartFrame } from '../core'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { createHeartShape } from './heartShape'
+import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from './testBackground'
 import { fillContrast, narrowSegment, treeFromCore, type TestTree } from './testTree'
 
@@ -48,9 +49,21 @@ function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
   }))
 }
 
+/** 木の点を、心膜の中に入れる球にする */
+export function vesselSpheres(tree: TestTree): Sphere[] {
+  const spheres: Sphere[] = []
+  for (let i = 0; i < tree.points; i++) {
+    const at = i * POINT_STRIDE
+    spheres.push({ center: [...tree.base.subarray(at, at + 3)], radius: tree.base[at + 3]! })
+  }
+  return spheres
+}
+
+/** aortaRoot は、心膜の中に入れる大動脈の基部(aortaRootSpheres) */
 export function createCoronaryLayer(
   scene: Scene,
   aorta: AortaModel,
+  aortaRoot: readonly Sphere[],
   spec: TreeSpec,
   reference: number,
   heartRate: number
@@ -59,7 +72,8 @@ export function createCoronaryLayer(
   const tree = treeFromCore(coronary)
   narrowSegment(tree, _DEMO_STENOSIS.segment, _DEMO_STENOSIS.percent)
   const frame = coronary.heart.frame
-  const heart = createHeartShape(frame, coronary.heart.girthMm).buildGeometry()
+  const contain = [...vesselSpheres(tree), ...aortaRoot]
+  const heart = createHeartShape(frame, coronary.heart.girthMm, contain).buildGeometry()
   const heartMesh: Mesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
   const vessels = new VesselLayer(tree.branches, 'iodine')
   scene.add(heartMesh, vessels.mesh)

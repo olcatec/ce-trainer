@@ -4,6 +4,7 @@
  * 大動脈の値は、コアのテスト(crates/sim-cath/tests/fixtures/aorta.json)と同じ(テストで確かめる)
  */
 import type { AortaSpec, CatheterSpec, RefluxSpec, VesselName } from '../aortaCore'
+import type { Sphere } from './pericardium'
 
 export const TEST_AORTA: AortaSpec = {
   annulus: [-14, -2, 14],
@@ -77,4 +78,32 @@ export function defaultInjection(vessel: VesselName): RefluxSpec {
     residual_per_beat: 0.33,
     plume: 0.5
   }
+}
+
+/**
+ * 大動脈の基部を、心膜の中に入れる球の並びにする(弁輪から ST 接合部、その上の上行大動脈の下の方まで)。
+ * 心膜は上行大動脈の基部を包み、腕頭動脈の起始の少し下で折り返す。どこまで包むかは目安(reach: ST 接合部から上行大動脈の始まりの点までの割合)
+ */
+export function aortaRootSpheres(spec: AortaSpec, reach = 0.5): Sphere[] {
+  const length = Math.hypot(...spec.axis)
+  const axis = spec.axis.map(v => v / length)
+  const stj = spec.annulus.map((v, k) => v + axis[k]! * spec.sinus_height_mm)
+  const ascending = spec.centerline[0]!
+  const spheres: Sphere[] = []
+  for (let t = 0; t <= 1.0001; t += 0.1) {
+    // 弁輪から ST 接合部まで(洞のふくらみ)
+    spheres.push({
+      center: spec.annulus.map((v, k) => v + (stj[k]! - v) * t),
+      radius:
+        spec.annulus_radius_mm +
+        (spec.sinus_radius_mm - spec.annulus_radius_mm) * Math.sin(Math.PI * t)
+    })
+  }
+  for (let t = 0.1; t <= reach + 1e-4; t += 0.1) {
+    spheres.push({
+      center: stj.map((v, k) => v + (ascending[k]! - v) * t),
+      radius: spec.stj_radius_mm + (spec.ascending_radius_mm - spec.stj_radius_mm) * t
+    })
+  }
+  return spheres
 }
