@@ -80,6 +80,7 @@ Firebase(Identity Platform)には、両プロジェクトに OIDC プロバイ�
 | `users/{uid}/attempts/{id}` | 症例の番号・ランダムか・良かった行の数と判定した行の数・所見の正解の数・閾値の判定・心停止・かかった秒数・版・時刻 |
 
 - 結果の画面を開いたとき、ログインしていれば 1 回だけ書く(`apps/web/src/components/pacemaker/useSaveAttempt.ts`)。
+- ログインしていなければ、結果の画面でログインを促す(2026-12-11 オーナー依頼。`components/pacemaker/LoginPrompt.vue`)。押すと、その結果の概要を `sessionStorage` の `cet:pending-attempt` に預けてから MANAMED のログインへ進む(戻り先は `/records/?saved=1`)。戻ったログインのページ(`pages/auth/callback.astro`)が、ログインした人の記録に書いてから戻る。預けるのは同じタブで 30 分まで(`records/pendingAttempt.ts`)。書けなければ `saved=0` で戻り、記録のページが知らせる。
 - 本人だけが読む・作る・消す。変えるのは不可(`firestore.rules`。検査は `npm run test:rules`)。
 - 「記録」のページ(`/records/`)で症例ごとの成績と履歴を見て、すべて消せる。
 - 受け取るのは ID だけなので、MANAMED を退会しても記録は残る。消すのは「記録」のページから。

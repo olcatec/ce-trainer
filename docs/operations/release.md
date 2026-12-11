@@ -78,12 +78,15 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## GA4 のイベント
 
-| イベント     | いつ                                | パラメータ                                  |
-| ------------ | ----------------------------------- | ------------------------------------------- |
-| `page_view`  | ページを開いた(gtag の既定)         |                                             |
-| `sim_start`  | 症例の「始める」・「もう一度」      | `sim`・`scenario_id`(`pm-001` など番号だけ) |
-| `sim_finish` | 「終了して結果を見る」              | `sim`・`scenario_id`・`duration_s`          |
-| `cta_click`  | `data-track` を付けたリンク・ボタン | `placement`・`link_url`                     |
+| イベント             | いつ                                 | パラメータ                                  |
+| -------------------- | ------------------------------------ | ------------------------------------------- |
+| `page_view`          | ページを開いた(gtag の既定)          |                                             |
+| `sim_start`          | 症例の「始める」・「もう一度」       | `sim`・`scenario_id`(`pm-001` など番号だけ) |
+| `sim_finish`         | 「終了して結果を見る」               | `sim`・`scenario_id`・`duration_s`          |
+| `cta_click`          | `data-track` を付けたリンク・ボタン  | `placement`・`link_url`                     |
+| `login`              | MANAMED ID でログインした            | `method`                                    |
+| `login_prompt_click` | 結果の画面の「ログインして記録する」 | `placement`(`result_top`・`result_bottom`)  |
+| `login_prompt_saved` | 預けた結果をログインの後に記録した   | `sim`                                       |
 
 診断・所見・点は送りません。確かめるときは `localStorage.setItem('cet:analytics-debug', '1')` で送る内容がコンソールに出ます。
 

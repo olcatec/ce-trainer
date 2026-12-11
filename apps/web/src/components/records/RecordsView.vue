@@ -15,6 +15,8 @@ const cases = shallowRef<Record<string, { diagnosis: string; mode: string }>>({}
 const uid = ref('')
 const deleting = ref(false)
 const canLogin = loginAvailable()
+/** 結果の画面からログインして来たとき(callback が預けた結果を記録した: 1・記録できなかった: 0) */
+const savedFromResult = new URLSearchParams(location.search).get('saved')
 
 const byCase = computed(() => summarizeByCase(attempts.value))
 const label = (id: string) => cases.value[id]?.diagnosis ?? id
@@ -92,6 +94,21 @@ onMounted(load)
       {{ t('記録を読み込めませんでした。') }}
     </p>
     <template v-else>
+      <p
+        v-if="savedFromResult === '1'"
+        class="mb-4 rounded-xl bg-teal-50 px-4 py-3 font-medium text-teal-900"
+        role="status"
+        data-testid="records-saved-from-result"
+      >
+        {{ t('ログインしました。さきほどの結果を記録しました。') }}
+      </p>
+      <p
+        v-else-if="savedFromResult === '0'"
+        class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-900"
+        role="status"
+      >
+        {{ t('ログインしました。さきほどの結果は記録できませんでした。') }}
+      </p>
       <p v-if="attempts.length === 0" class="text-slate-600" data-testid="records-empty">
         {{ t('まだ記録がありません。ログインしたまま症例を終えると、ここに残ります。') }}
       </p>
