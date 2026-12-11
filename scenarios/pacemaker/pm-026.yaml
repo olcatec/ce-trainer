@@ -1,0 +1,154 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-026',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'AAI で房室ブロックが出てきた洞不全症候群(Wenckebach 型の 2 度房室ブロック)',
+      'problem': 'none',
+      'explanation': '心房の刺激はすべて捕捉して P 波が出ています。AP から QRS までが 240 → 300 → 360 ms と延び、4 つ目の AP の後に QRS が出ません(Wenckebach 型の 2 度房室ブロック)。AAI は心室を感知も刺激もしないので、伝わらない拍の分だけ心室が抜け、約 1.9 秒の休止になります。捕捉不全や感知不全ではなく、植込みのときに保たれていた房室伝導が悪くなり、モードが合わなくなったものです。医師へ報告します。この機種は心室リードがあるので、医師の指示で DDD に変えれば、AV ディレイ 200 ms で心室を刺激して休止が無くなります。変えたら心室の閾値と感知も確かめます。',
+      'references':
+        [
+          {
+            'title': 'Long-term follow up of single-chamber atrial pacing—system upgrade and Wenckebach block point behavior: potential implications for leadless AAI pacing?(Journal of Interventional Cardiac Electrophysiology, 2025)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12476441'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'sa_node',
+                    'kind': 'info',
+                    'text': '洞結節が 40 /分と遅い(洞不全症候群)。AAI 60 /分で心房を刺激する'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '伝導が 240 → 300 → 360 ms と延び、4 つ目の心房の興奮で途切れる(Wenckebach 型)'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': 'AAI は心室を見ないので、伝わらない拍は心室が抜ける。DDD なら心室を刺激して補う'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4.5,
+              'length_s': 8,
+              'commands': [{ 'at_s': 9.3, 'command': { 'type': 'program', 'mode': 'DDD' } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'conducted', 'nth': 1 },
+                    'text': 'AP から 240 ms で自己の QRS(心房は捕捉している)'
+                  },
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'conducted', 'nth': 3 },
+                    'text': 'AP から QRS までが 300 → 360 ms と拍ごとに延びる'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'a', 'nth': 4 },
+                    'text': '4 つ目の AP は伝わらず QRS が出ない。AAI は補わないので約 1.9 秒の休止'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': 'DDD に変えると、AP から 200 ms(AV ディレイ)で VP が入り、心室が抜けない'
+                  }
+                ]
+            }
+        }
+    },
+  'history': {
+      'battery':
+        {
+          'voltage_cv': 277,
+          'remaining_months': 66,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 62
+        },
+      # AAI では心室を感知しないので、AS–VS などの割合は出さない(心房だけの記録)
+      'counters': {},
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 75, 62, 62, 62],
+              'sensing_uv': [2600, 2500, 2600, 2500, 2500, 2500],
+              'impedance_ohm': [500, 495, 490, 486, 482, 480]
+            },
+          'v': {
+              # AAI では心室の閾値と波高を自動では測らない(抵抗だけ測る)
+              'threshold_cv': [],
+              'sensing_uv': [],
+              'impedance_ohm': [640, 630, 620, 612, 606, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1500,
+      'av_block': 'wenckebach',
+      'block_every': 4,
+      'av_conduction_ms': 240,
+      'wenckebach_increment_ms': 60,
+      'escape_cycle_ms': 2400
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'AAI',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 180,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}
