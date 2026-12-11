@@ -561,7 +561,10 @@ impl Device {
             Chamber::A => {
                 self.priority_atrium(t, self.permanent.av_delay_ms);
                 self.last_a_event = t;
-                self.a_blank_until = t + u64::from(self.permanent.a_blank_ms);
+                // PVAB の中の心房の刺激でも、PVAB を短くしない
+                self.a_blank_until = self
+                    .a_blank_until
+                    .max(t + u64::from(self.permanent.a_blank_ms));
                 // 心房の刺激を心室が拾わないように、心室もブランキングする
                 self.v_blank_until = self
                     .v_blank_until
