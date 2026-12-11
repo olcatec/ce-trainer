@@ -90,10 +90,16 @@ void main() {
 }
 `
 
-/** 表示: 対数 → 輪郭の強調 → 階調(血管は暗く)→ コリメータと周辺の減光 → 左右の反転 */
+/** 表示: 対数 → 輪郭の強調 → 階調(血管は暗く)→ 黒と白の明るさ → 表示の段の粒 → コリメータと周辺の減光 → 左右の反転 */
 export const DISPLAY_FRAGMENT = /* glsl */ `
 precision highp float;
+precision highp int;
 out vec4 fragColor;
+uniform float uBlack;
+uniform float uWhite;
+uniform float uDisplayNoise;
+uniform uint uFrame;
+uniform uint uSeed;
 uniform sampler2D uMap;
 uniform vec2 uTexel;
 uniform float uSharpen;
@@ -106,6 +112,29 @@ in vec2 vUv;
 
 float logSignal(vec2 uv) { return log(max(texture(uMap, uv).r, 1e-4)); }
 
+uint hash2(uvec2 p) {
+  uvec3 v = uvec3(p, uFrame * 7919u + uSeed) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v.x;
+}
+
+// およそ正規分布(分散 1)の値(4 つの一様な値の和)
+float gaussAt(ivec2 p) {
+  uint h = hash2(uvec2(p));
+  float sum = float(h & 255u) + float((h >> 8u) & 255u) + float((h >> 16u) & 255u) + float(h >> 24u);
+  return (sum / 255.0 - 2.0) * 1.7320508;
+}
+
+// 隣とゆるく相関する粒(十字の重み 2・1・1・1・1。隣の画素との相関は約 0.4)
+float grain() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float n = 2.0 * gaussAt(p) + gaussAt(p + ivec2(1, 0)) + gaussAt(p - ivec2(1, 0))
+    + gaussAt(p + ivec2(0, 1)) + gaussAt(p - ivec2(0, 1));
+  return n / 2.828427;
+}
+
 void main() {
   vec2 uv = vec2(1.0 - vUv.x, vUv.y);
   float center = logSignal(uv);
@@ -114,6 +143,7 @@ void main() {
   float value = center + uSharpen * (center - around);
   // 対数の値を、基準の明るさを中心に S 字の階調へ
   float gray = 1.0 / (1.0 + exp(-uContrast * (value - log(uCenter))));
+  gray = mix(uBlack, uWhite, gray) + uDisplayNoise * grain();
   vec2 p = abs(vUv - 0.5) * 2.0;
   gray *= 1.0 - uVignette * dot(p, p) * 0.5;
   float edge = max(p.x, p.y);

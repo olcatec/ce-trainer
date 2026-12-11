@@ -35,7 +35,8 @@ export const PARAM_GROUPS: ParamGroup[] = [
     controls: [
       { key: 'scatterRatio', label: '散乱のかすみ', min: 0, max: 1.5, step: 0.01 },
       { key: 'quantumNoise', label: '量子ノイズ', min: 0, max: 0.08, step: 0.001 },
-      { key: 'readNoise', label: '読み出しノイズ', min: 0, max: 0.02, step: 0.0005 }
+      { key: 'readNoise', label: '読み出しノイズ', min: 0, max: 0.02, step: 0.0005 },
+      { key: 'displayNoise', label: '表示の粒', min: 0, max: 0.04, step: 0.001 }
     ]
   },
   {
@@ -50,7 +51,9 @@ export const PARAM_GROUPS: ParamGroup[] = [
     title: '階調',
     controls: [
       { key: 'windowCenter', label: '明るさの基準(透過)', min: 0.005, max: 0.8, step: 0.005 },
-      { key: 'windowContrast', label: 'コントラスト', min: 0.5, max: 6, step: 0.05 }
+      { key: 'windowContrast', label: 'コントラスト', min: 0.5, max: 6, step: 0.05 },
+      { key: 'blackLevel', label: '黒の明るさ', min: 0, max: 0.5, step: 0.01 },
+      { key: 'whiteLevel', label: '白の明るさ', min: 0.5, max: 1, step: 0.01 }
     ]
   },
   {

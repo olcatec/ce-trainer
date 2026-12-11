@@ -50,7 +50,12 @@ export function createPipelineMaterials(): PipelineMaterials {
       uContrast: { value: 1 },
       uCollimator: { value: 1 },
       uSoftness: { value: 0.02 },
-      uVignette: { value: 0 }
+      uVignette: { value: 0 },
+      uBlack: { value: 0 },
+      uWhite: { value: 1 },
+      uDisplayNoise: { value: 0 },
+      uFrame: { value: 0 },
+      uSeed: { value: 1 }
     })
   }
 }

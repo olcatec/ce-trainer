@@ -106,7 +106,12 @@ export class XrayRenderer {
       uContrast: params.windowContrast,
       uCollimator: params.collimator,
       uSoftness: params.collimatorSoftness,
-      uVignette: params.vignette
+      uVignette: params.vignette,
+      uBlack: params.blackLevel,
+      uWhite: params.whiteLevel,
+      uDisplayNoise: params.displayNoise,
+      uFrame: frame >>> 0,
+      uSeed: (seed ^ 0x5bd1e995) >>> 0
     })
     this._passes.run(renderer, this._m.display, null)
   }
