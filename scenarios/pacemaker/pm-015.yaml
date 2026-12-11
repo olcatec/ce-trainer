@@ -13,7 +13,47 @@
         PVAB がありません)。医師の指示で心房の感度を 0.75〜1.0 mV にすると、P 波(2.5 mV)は感知したまま遠隔 R
         波を拾わなくなります。感度を鈍くしすぎると心房細動を検出できなくなるので注意します。',
       'references': [{ 'title': 'AVOID-FFS: far-field R-wave sensing and inappropriate mode
-              switching(PLoS One, 2012)', 'url': 'https://doi.org/10.1371/journal.pone.0038277' }]
+              switching(PLoS One, 2012)', 'url': 'https://doi.org/10.1371/journal.pone.0038277' }],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'oversense',
+                    'text': '心房のリードが心室の興奮(遠隔 R 波 0.6 mV)を感度 0.3 mV で拾う'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': '心房のレートが速く数えられ、モードスイッチ(DDI)に入ったり戻ったりする'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 0.2,
+              'length_s': 5,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 1 },
+                    'text': 'VP の 30 ms 後の AR は遠隔 R 波(P 波ではない)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': false, 'nth': 5 },
+                    'text': 'AR も数えて心房のレートが速いと判定し、ここでモードスイッチ(DDI)に入る'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 6 },
+                    'text': 'DDI の間は P 波に追従せず、VP が P 波から離れる'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

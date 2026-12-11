@@ -43,6 +43,12 @@ const KIND_LABEL: Record<SchematicKind, MessageKey | ''> = {
 }
 
 const _at = (mark: SchematicMark) => SITE[mark.site]
+/** 番号の位置。同じ場所の印が重なるときは、2 つ目から右へずらす */
+const _badge = (index: number) => {
+  const mark = props.marks[index]!
+  const before = props.marks.slice(0, index).filter(other => other.site === mark.site).length
+  return { x: _at(mark).x + 14 + before * 22, y: _at(mark).y - 14 }
+}
 </script>
 
 <template>
@@ -158,7 +164,7 @@ const _at = (mark: SchematicMark) => SITE[mark.site]
           stroke-width="3"
           class="stroke-orange-600"
         />
-        <g :transform="`translate(${_at(mark).x + 14} ${_at(mark).y - 14})`">
+        <g :transform="`translate(${_badge(index).x} ${_badge(index).y})`">
           <circle r="9" class="fill-orange-600" />
           <text y="3.5" text-anchor="middle" class="fill-white text-[10px] font-bold">
             {{ index + 1 }}

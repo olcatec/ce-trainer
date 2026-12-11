@@ -9,7 +9,46 @@
       'diagnosis': '心房頻拍とモードスイッチ(正常な動作)',
       'explanation': '心房が約 180 /分で興奮していますが、モードスイッチで DDI
         に切り替わり、心室を上限レートで刺激し続けることを防いでいます。機器は正しく動いています。心房頻拍が 24
-        時間以上続いているので、抗凝固療法の検討のため医師へ報告します。'
+        時間以上続いているので、抗凝固療法の検討のため医師へ報告します。',
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'atria',
+                    'kind': 'info',
+                    'text': '心房頻拍(約 180 /分)が 24 時間以上続いている'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': 'モードスイッチで DDI に切り替え、速い心房に追従しない(正常な動作)'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 1,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': '切り替わる前は、2 つに 1 つの P 波に追従して VP(約 90 /分)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': false, 'nth': 3 },
+                    'text': '心房のレートが速いと判定し、ここでモードスイッチ(DDI)に入る'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 4 },
+                    'text': 'DDI では P 波に追従せず、モードスイッチ中の下限レートで VP'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

@@ -15,7 +15,31 @@
             'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_lead',
+                    'kind': 'insulation',
+                    'text': 'リード抵抗が 600 Ω から 180 Ω へ低下(電流が漏れる)'
+                  },
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'info',
+                    'text': '閾値が約 2.6 V へ上昇。出力 3.5 V では安全域が足りない'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'battery',
+                    'text': '電流が漏れるので、電池の残りの見込み(14 か月)は楽観的'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

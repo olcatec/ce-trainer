@@ -14,7 +14,42 @@
             'title': 'Pseudofusion in a dual chamber pacemaker(Journal of Arrhythmia, 2016)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4823583'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'av_node',
+                    'kind': 'info',
+                    'text': '自己の伝導(220 ms)が AV ディレイ(200 ms)に近い'
+                  },
+                  {
+                    'site': 'ventricles',
+                    'kind': 'info',
+                    'text': 'VP と自己の QRS が重なるフュージョン。捕捉不全ではない'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 1.3,
+              'length_s': 3,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'a', 'nth': 1 },
+                    'text': 'AP の後、自己の伝導は 220 ms かかる'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'fusion', 'nth': 1 },
+                    'text': 'AV ディレイ 200 ms の VP と、伝わってきた自己の QRS が重なる(フュージョン)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

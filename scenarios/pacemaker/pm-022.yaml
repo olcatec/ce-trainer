@@ -14,7 +14,48 @@
             'title': 'Hitting the Wall: 2:1 Block in Pacemaker Patients(PACE, 2025)',
             'url': 'https://doi.org/10.1111/pace.70006'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'sa_node',
+                    'kind': 'info',
+                    'text': '速歩で洞結節が約 140 /分に上がり、上限レート(120 /分)を超える'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロック。心室は P 波に追従した刺激で動く'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 20,
+              'length_s': 4,
+              'commands': [{ 'at_s': 1, 'command': { 'type': 'set_activity', 'level': 2 } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': '上限レート(VP の間隔 500 ms)まで待つので、PV が 230 ms に延びる'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 1 },
+                    'text': '次の P 波は PVARP(250 ms)に入って追従しない(AR)。心室が 1 拍抜ける'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 3 },
+                    'text': '抜けた後は PV 150 ms に戻り、同じ動作を繰り返す'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

@@ -9,6 +9,66 @@ debrief:
     洞結節は 75 回/分で、心房を感知して心室を刺激しています(AS–VP)。房室伝導も補充調律もありません。
     心室の捕捉が切れると心室は止まったままになるので、心室の閾値テストは捕捉が切れた拍ですぐに離します。 心房の閾値は DDD
     のまま測れば、心室の刺激が続きます。AAI で測ると心室が止まります。 心室の閾値は高め(1.0 V)です。
+  figures:
+    {
+      'schematic':
+        {
+          'marks':
+            [
+              {
+                'site': 'av_node',
+                'kind': 'block',
+                'text': '房室伝導が無く、補充調律も無い(ペースメーカー依存)'
+              },
+              { 'site': 'rv_tip', 'kind': 'info', 'text': '心室の閾値は約 1.0 V(0.4 ms)と高め' }
+            ]
+        },
+      'strip':
+        {
+          'start_s': 4.8,
+          'length_s': 3.5,
+          'commands':
+            [
+              {
+                'at_s': 2,
+                'command':
+                  {
+                    'type': 'start_threshold_test',
+                    'chamber': 'v',
+                    'mode': 'VVI',
+                    'rate_bpm': 80,
+                    'av_delay_ms': 180,
+                    'start_amplitude_cv': 150,
+                    'pulse_width_us': 400,
+                    'step_cv': 25,
+                    'beats_per_step': 2
+                  }
+              },
+              { 'at_s': 6.7, 'command': { 'type': 'stop_threshold_test' } }
+            ],
+          'notes':
+            [
+              {
+                'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                'text': '心室の閾値テスト: 1.0 V までは捕捉する'
+              },
+              {
+                'anchor':
+                  {
+                    'type': 'pace',
+                    'chamber': 'v',
+                    'outcome': 'no_capture_subthreshold',
+                    'nth': 1
+                  },
+                'text': '0.75 V で捕捉が切れると、自己の QRS も補充調律も出ない'
+              },
+              {
+                'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 3 },
+                'text': '捕捉が切れた拍ですぐにテストを止めると、もとの出力で捕捉が戻る'
+              }
+            ]
+        }
+    }
 
 # 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
 history:

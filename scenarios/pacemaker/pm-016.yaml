@@ -21,7 +21,43 @@
           },
           { 'title': 'Algorithm-Facilitated PMT Mimicking Refractory Septic Shock(JACC Case
               Reports, 2026)', 'url': 'https://doi.org/10.1016/j.jaccas.2026.110616' }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ventricles',
+                    'kind': 'retrograde',
+                    'text': '心室の刺激が心房へ逆行性に伝わる(室房伝導 350 ms)'
+                  },
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'info',
+                    'text': '逆行性の P 波を PVARP(275 ms)の外で感知し、また心室を刺激する'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 0.5,
+              'length_s': 3,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'nth': 2 },
+                    'text': 'VP の 350 ms 後の逆行性の P 波を、PVARP(275 ms)の外で AS と感知'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': 'その AS に続けて VP。これを繰り返し、上限レート(120 /分)の頻拍になる'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

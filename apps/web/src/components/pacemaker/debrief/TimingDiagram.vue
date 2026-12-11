@@ -67,7 +67,7 @@ const _height = computed(() => 56 + _bars.value.length * ROW + 34)
           {{ ms }}
         </text>
       </g>
-      <text :x="W - 12" :y="_height - 10" text-anchor="end" class="fill-slate-400 text-[10px]">
+      <text :x="LEFT - 14" :y="_height - 10" text-anchor="end" class="fill-slate-400 text-[10px]">
         ms
       </text>
       <!-- 心房・心室の拍 -->
