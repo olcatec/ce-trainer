@@ -11,7 +11,8 @@ import {
 } from '../aortaCore'
 import { loadCathCoreSync } from '../core'
 import { DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from '../spike/testAorta'
-import { buildTestTree, fillContrast, INLET_STEP_MS, LOOP_SECONDS } from '../spike/testTree'
+import { DEFAULT_TREE } from '../coronaryCore'
+import { fillContrast, INLET_STEP_MS, LOOP_SECONDS, treeFromCore } from '../spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
 const _file = (path: string) => fileURLToPath(new URL(path, import.meta.url))
@@ -28,6 +29,7 @@ const _distance = (a: ArrayLike<number>, b: ArrayLike<number>, at = 0) =>
 const _dot = (a: readonly number[], b: readonly number[]) =>
   a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 const _ostia = () => ({ lca: aorta.ostium('lca'), rca: aorta.ostium('rca') })
+const _tree = () => treeFromCore(aorta.coronaryTree(DEFAULT_TREE))
 const _inlet = (vessel: VesselName) => {
   const injection = new InjectionModel(defaultInjection(vessel), 70)
   const curve = injection.inletCurve(INLET_STEP_MS, (LOOP_SECONDS * 1000) / INLET_STEP_MS)
@@ -93,10 +95,10 @@ describe('カテーテルの道筋', () => {
   })
 })
 
-describe('測定用の仮の木', () => {
-  it('点の数は本番の見込み(約 1,200 点)に近く、値はすべて有限。左右の本幹は入口部から始まる', () => {
+describe('冠動脈の木(コア)を描く形にしたもの', () => {
+  it('点の数は見込み(約 1,200 点)に近く、値はすべて有限。左右の本幹は入口部から始まり、なめらかにつながる', () => {
     const ostia = _ostia()
-    const tree = buildTestTree(ostia)
+    const tree = _tree()
     expect(tree.points).toBeGreaterThan(700)
     expect(tree.points).toBeLessThan(1600)
     expect(tree.branches.reduce((sum, branch) => sum + branch.count, 0)).toBe(tree.points)
@@ -110,7 +112,7 @@ describe('測定用の仮の木', () => {
     ).toBeLessThan(1e-4)
     // つなぎ目で折れない(隣り合う点の間は 2 mm 以内)
     for (const branch of [tree.branches[0]!, tree.branches[2]!]) {
-      for (let i = branch.first + 1; i < branch.first + 40; i++) {
+      for (let i = branch.first + 1; i < branch.first + branch.count; i++) {
         const here = tree.base.subarray(i * POINT_STRIDE, i * POINT_STRIDE + 3)
         expect(_distance(tree.base, here, (i - 1) * POINT_STRIDE)).toBeLessThan(2)
       }
@@ -118,7 +120,7 @@ describe('測定用の仮の木', () => {
   })
 
   it('造影剤は入口部から先へ進む(同じ時刻に、近位が先に染まる)', () => {
-    const tree = buildTestTree(_ostia())
+    const tree = _tree()
     const out = tree.base.slice()
     const lad = tree.branches[0]!
     const at = (index: number) => out[index * POINT_STRIDE + 4]!
@@ -129,7 +131,7 @@ describe('測定用の仮の木', () => {
   })
 
   it('造影されるのは、カテーテルをかけた側の冠動脈だけ', () => {
-    const tree = buildTestTree(_ostia())
+    const tree = _tree()
     const out = tree.base.slice()
     const total = (side: number) => {
       let sum = 0

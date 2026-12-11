@@ -6,11 +6,13 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { CatheterSpec, RefluxSpec } from '@/sim/cath/aortaCore'
+import { DEFAULT_TREE, type TreeSpec } from '@/sim/cath/coronaryCore'
 import { DISPLAY_MODES, PARAM_GROUPS, parseParams, VIEW_PRESETS } from '@/sim/cath/lab/labControls'
 import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '@/sim/cath/spike/testAorta'
 import { angleLabel } from '@/sim/cath/xray/carmCamera'
 import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/cath/xray/params'
+import AnatomyPanel from './AnatomyPanel.vue'
 import CatheterPanel from './CatheterPanel.vue'
 import LabSlider from './LabSlider.vue'
 
@@ -24,6 +26,9 @@ const heartRate = ref(70)
 const catheter = ref<CatheterSpec>({ ...DEFAULT_CATHETER })
 const injection = ref<RefluxSpec>(defaultInjection(DEFAULT_CATHETER.vessel))
 const engagementNote = ref('')
+const anatomy = ref<TreeSpec>({ ...DEFAULT_TREE })
+const showSegments = ref(false)
+const marks = ref<{ label: string; x: number; y: number }[]>([])
 const playing = ref(true)
 const frame = ref(0)
 const autoExposure = ref(true)
@@ -57,6 +62,7 @@ function _draw(): void {
   }
   current.xray.debugChannel = display.value === 'normal' ? null : display.value
   current.renderAt(seconds.value, view, frame.value)
+  marks.value = showSegments.value ? current.segmentMarks() : []
   _dirty = false
 }
 
@@ -102,6 +108,12 @@ watch(catheter, (spec, before) => {
   _describeEngagement()
   _dirty = true
 })
+watch(anatomy, spec => {
+  scene.value?.setAnatomy(spec)
+  _needsCalibration = true
+  _dirty = true
+})
+watch(showSegments, () => (_dirty = true))
 watch(injection, spec => {
   scene.value?.setInjection(spec)
   _dirty = true
@@ -131,7 +143,8 @@ async function copyParams(): Promise<void> {
       view: { ...view },
       heartRate: heartRate.value,
       catheter: catheter.value,
-      injection: injection.value
+      injection: injection.value,
+      anatomy: anatomy.value
     },
     null,
     2
@@ -179,13 +192,23 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
 <template>
   <div class="grid gap-4 lg:grid-cols-[minmax(0,512px)_1fr]" data-testid="cath-lab">
     <div>
-      <canvas
-        ref="canvas"
-        width="512"
-        height="512"
-        class="aspect-square w-full max-w-[512px] rounded-lg bg-black"
-        data-testid="cath-lab-canvas"
-      ></canvas>
+      <div class="relative w-full max-w-[512px]">
+        <canvas
+          ref="canvas"
+          width="512"
+          height="512"
+          class="aspect-square w-full rounded-lg bg-black"
+          data-testid="cath-lab-canvas"
+        ></canvas>
+        <span
+          v-for="mark in marks"
+          :key="mark.label"
+          class="font-num pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-amber-300/85 px-1 text-[11px] leading-4 font-bold text-slate-900"
+          :style="{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }"
+          data-testid="cath-lab-segment"
+          >{{ mark.label }}</span
+        >
+      </div>
       <p class="font-num mt-2 text-sm font-bold" data-testid="cath-lab-angle">
         {{ angleLabel(view) }}
         <span class="ml-2 font-normal text-slate-500"
@@ -252,6 +275,8 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           />
         </div>
       </section>
+
+      <AnatomyPanel v-model:spec="anatomy" v-model:show-segments="showSegments" />
 
       <CatheterPanel
         v-model:catheter="catheter"

@@ -20,6 +20,8 @@ const _FOLLOW_NONE_MM = 130
 const _PLUME_LENGTH_MM = 45
 const _PLUME_RADIUS_MM: [number, number] = [3, 8]
 const _PLUME_DENSITY = 0.12
+/** カスプに溜まった造影剤は血液と混ざって薄い(溜まった量 1 のときの、造影剤の濃さ) */
+const _POOL_DENSITY = 0.35
 
 const _smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
@@ -101,7 +103,7 @@ export function createEngagement(
         )
       poolMesh.matrixWorldNeedsUpdate = true
       const uniforms = (poolMesh.material as ShaderMaterial).uniforms
-      uniforms.uChannel!.value = [state.pool, 0, 0, 0]
+      uniforms.uChannel!.value = [state.pool * _POOL_DENSITY, 0, 0, 0]
       for (let i = 0; i < plumeCount; i++) {
         const t = i / (plumeCount - 1)
         for (let k = 0; k < 3; k++) {

@@ -2,6 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
+use crate::anatomy::{CoronaryTree, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
 use crate::geom::Vec3;
@@ -129,6 +130,19 @@ impl AortaRoot {
         flat(&self.inner.plume_line(vessel(right), length_mm))
     }
 
+    /// 冠動脈の木を作る(入口部はこの大動脈のもの)。`spec_json` は木の指定(TreeSpec)
+    pub fn tree(&self, spec_json: &str) -> Result<CoronaryShape, JsError> {
+        let spec: TreeSpec =
+            serde_json::from_str(spec_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let ostia = [
+            self.inner.ostium(Vessel::Lca).position,
+            self.inner.ostium(Vessel::Rca).position,
+        ];
+        Ok(CoronaryShape {
+            inner: CoronaryTree::build(&spec, ostia),
+        })
+    }
+
     /// カテーテルの道筋を作る。`spec_json` はカテーテルの指定(CatheterSpec)
     pub fn catheter(&self, spec_json: &str) -> Result<CatheterShape, JsError> {
         let spec: CatheterSpec =
@@ -215,5 +229,83 @@ impl Injection {
             state.plume as f32,
             state.reflux_ul_s as f32,
         ]
+    }
+}
+
+/// 冠動脈の木(描く側へ数値の配列で渡す)
+#[wasm_bindgen]
+pub struct CoronaryShape {
+    inner: CoronaryTree,
+}
+
+#[wasm_bindgen]
+impl CoronaryShape {
+    /// 点ごとに [x, y, z, 半径, 入口部からの距離](mm)。枝の順に並ぶ
+    pub fn points(&self) -> Vec<f32> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter())
+            .flat_map(|p| {
+                [
+                    p.position[0] as f32,
+                    p.position[1] as f32,
+                    p.position[2] as f32,
+                    p.radius_mm as f32,
+                    p.from_ostium_mm as f32,
+                ]
+            })
+            .collect()
+    }
+
+    /// 枝ごとに [最初の点の番号, 点の数]
+    pub fn branches(&self) -> Vec<u32> {
+        let mut first = 0u32;
+        let mut out = vec![];
+        for branch in &self.inner.branches {
+            let count = branch.points.len() as u32;
+            out.extend([first, count]);
+            first += count;
+        }
+        out
+    }
+
+    /// 枝の名前(論文の記号。LM・LAD・LCx・RCA・S1・D1 など)をカンマでつないだもの
+    pub fn names(&self) -> String {
+        let names: Vec<&str> = self.inner.branches.iter().map(|b| b.name).collect();
+        names.join(",")
+    }
+
+    /// 点ごとの冠動脈(0: 左・1: 右)
+    pub fn sides(&self) -> Vec<u8> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| {
+                b.points
+                    .iter()
+                    .map(move |_| u8::from(b.vessel == Vessel::Rca))
+            })
+            .collect()
+    }
+
+    /// 点ごとの AHA の区域(Segment::code。番号の無い枝は 0)
+    pub fn segments(&self) -> Vec<u8> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter())
+            .map(|p| p.segment.map_or(0, |s| s.code() as u8))
+            .collect()
+    }
+
+    /// 木に合わせた心臓 [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ, 房室間溝の半径 mm]
+    pub fn heart(&self) -> Vec<f64> {
+        let fit = self.inner.heart;
+        let mut out = fit.frame.apex.to_vec();
+        out.extend(fit.frame.base);
+        out.extend(fit.frame.left);
+        out.extend([fit.frame.roof, fit.girth_mm]);
+        out
     }
 }

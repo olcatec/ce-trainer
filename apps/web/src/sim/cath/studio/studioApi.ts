@@ -5,6 +5,7 @@
  */
 import type { CatheterSpec, RefluxSpec } from '../aortaCore'
 import spineInfo from '../assets/spine.json'
+import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { cathCoreVersion } from '../core'
 import { createSpikeScene } from '../spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '../spike/testAorta'
@@ -17,6 +18,8 @@ export interface StudioJob {
   heartRate?: number
   /** カテーテル(省いた項目は既定: 大腿からの JL 4 で左)。かけた側の冠動脈だけが造影される */
   catheter?: Partial<CatheterSpec>
+  /** 冠動脈の木の指定(省いた項目は既定: 右優位・蛇行 35・ばらつき 0・種 1) */
+  anatomy?: Partial<TreeSpec>
   /** 注入と逆流の値の上書き(省いた項目は、その冠動脈の既定) */
   injection?: Partial<RefluxSpec>
   /** レンダラーの数値の上書き(調整の画面で書き出した設定) */
@@ -76,6 +79,7 @@ export async function createStudio(canvas: HTMLCanvasElement): Promise<Studio> {
       // 画像の大きさは、開いているレンダラーと変えられない
       xray.params = { ...defaults, ...job.params, size }
       scene.setHeartRate(job.heartRate ?? 70)
+      scene.setAnatomy({ ...DEFAULT_TREE, ...job.anatomy })
       scene.setCatheter({ ...DEFAULT_CATHETER, ...job.catheter })
       scene.setInjection({ ...defaultInjection(scene.engagement().vessel), ...job.injection })
       if (job.autoExposure !== false) scene.calibrate(view)

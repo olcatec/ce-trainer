@@ -26,6 +26,19 @@
       "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 }
     },
     {
+      "name": "sample-left-dominant-lao45-cau30",
+      "view": { "lao": 45, "cranial": -30 },
+      "heartRate": 70,
+      "anatomy": { "dominance": "left", "seed": 3, "variation_pct": 60 }
+    },
+    {
+      "name": "sample-left-dominant-rca-lao50",
+      "view": { "lao": 50, "cranial": 0 },
+      "heartRate": 70,
+      "anatomy": { "dominance": "left", "seed": 3, "variation_pct": 60 },
+      "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 }
+    },
+    {
       "name": "sample-jr-right-rao30-reflux",
       "view": { "lao": -30, "cranial": 0 },
       "heartRate": 70,

@@ -3,6 +3,7 @@
  * 指定の項目名は、コアの型(AortaSpec・CatheterSpec・RefluxSpec)と同じ(JSON でそのまま渡す)
  */
 import { AortaRoot, Injection } from '@/wasm/sim-cath/sim_cath'
+import { readCoronaryTree, type CoronaryTree, type TreeSpec } from './coronaryCore'
 
 type Vec3 = [number, number, number]
 
@@ -140,6 +141,11 @@ export class AortaModel {
     } finally {
       shape.free()
     }
+  }
+
+  /** 冠動脈の木(入口部はこの大動脈のもの) */
+  coronaryTree(spec: TreeSpec): CoronaryTree {
+    return readCoronaryTree(this._root.tree(JSON.stringify(spec)))
   }
 
   dispose(): void {
