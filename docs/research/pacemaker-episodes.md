@@ -14,6 +14,9 @@
 - Abbott の Assurity MRI の説明(保存 EGM の長さ・トリガー・ERI から EOL)
   - https://www.cardiovascular.abbott/us/en/hcp/products/cardiac-rhythm-management/pacemakers/assurity-pacemaker/about/how-it-works.html
   - https://manuals.plus/m/14897d2ff3f42fe7baf0fd2af3a6c7b7720bdf3a4b5c5a6b37d9afcc9a4e2095
+- Abbott(旧 St. Jude Medical)の電池のゲージの説明(Technical Insight TI11-005「The Longevity Gauge - Explained」)。
+  緑のバーが左から伸び、右端が満タン(5 年以上・3.2 V など)、ERI の印は左端の近く。電池が減るとバーが短くなる
+  - https://www.cardiovascular.abbott/content/dam/cv/cardiovascular/pdf/guides/TI-The-Longevity-Gauge-Rev-D-Jul-2016-PDF.pdf
 - 保存 EGM の検出前の記録(onset)とマーカーの診断の価値(Europace 2003)・症例報告(トリガー 150 /分・連続 5 拍など)
   - https://pubmed.ncbi.nlm.nih.gov/16008796
   - https://www.hmpgloballearningnetwork.com/site/eplab/articles/Near-Fatal-Episode-Polymorphic-Ventricular-Tachycardia-Captured-Intracardiac-Electrogram-Si
@@ -36,12 +39,13 @@
 
 **電池**
 
-- 電池の残りを、BOL(植込み)から交換の時期へ向かうゲージで出し、ERI(RRT・Explant)・EOL(EOS・Battery Capacity Depleted)を示す。
+- 電池の残りをゲージで出し、ERI(RRT・Explant)・EOL(EOS・Battery Capacity Depleted)を示す。
+  ゲージは残りの量で、左が空(ERI・EOL)・右が満タン。減るとバーが左へ縮む(Abbott の説明の図)。
 - ERI の後、EOL までは約 3 か月(機種により 1〜6 か月)。マグネットレートは電池の状態で下がる(例: 100 → 90 → 85 /分)。
 
 ## このシミュレータでの作り(2026-12-11)
 
-- **ホーム**: 電池とイベントのカードを分けた。電池は BOL → ERI → EOL のバーといまの位置、電圧・ERI までの推定・マグネットレート・植込みから。
+- **ホーム**: 電池とイベントのカードを分けた。電池は残りのバー(左端 EOL・左寄りに ERI・右端 BOL。残りの分だけ左から伸びる)といまの位置、電圧・ERI までの推定・マグネットレート・植込みから。
   ERI から EOL は 3 か月とした。
 - **イベントのカード**: 刺激と感知の割合と、エピソードの行(押すと一覧と保存波形へ)。
 - **エピソードの画面**: 左に一覧(種類・日・持続・最大レート)、右に要約(検出の後の平均の心房・心室のレート・モードスイッチ)と保存 EGM
