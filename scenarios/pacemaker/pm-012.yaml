@@ -16,8 +16,7 @@
       'references': [{ 'title': 'Pacemaker lead malposition in the left atrial roof(Journal of
               Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)', 'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1' }]
     },
-  'history':
-    {
+  'history': {
       'battery':
         {
           'voltage_cv': 280,
@@ -27,21 +26,8 @@
           'implanted_months_ago': 36
         },
       'counters': { 'as_vs': 12, 'as_vp': 1, 'ap_vs': 80, 'ap_vp': 7 },
-      'episodes':
-        [
-          {
-            'days_ago': 3,
-            'kind': 'atrial_high_rate',
-            'rate_bpm': 182,
-            'duration_s': 22,
-            recording:
-              {
-                onset_s: 8,
-                length_s: 20,
-                during: { atrial_rhythm: af, af_cycle_ms: [280, 380], av_node_erp_ms: 300 }
-              }
-          }
-        ],
+      # 心房の波高が感度に届かないので、心房細動があっても機器は数えられない(エピソードは残らない)
+      'episodes': [],
       'leads':
         {
           'a':
