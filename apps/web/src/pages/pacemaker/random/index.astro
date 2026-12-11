@@ -3,9 +3,10 @@
 import PacemakerPlay from '@/components/pacemaker/PacemakerPlay.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
+import { PACEMAKER_OG_IMAGE } from '@/seo'
 ---
 
-<BaseLayout title={t('ランダムに出題')} noindex wide>
+<BaseLayout title={t('ランダムに出題')} noindex wide ogImage={PACEMAKER_OG_IMAGE}>
   <h1 class="sr-only">
     {t('ペースメーカーマスター')}・{t('ランダムに出題')}
   </h1>

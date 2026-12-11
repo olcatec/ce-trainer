@@ -7,6 +7,18 @@ export const SITE_DESCRIPTION =
 /** 1200×630 の画像(public/og.png) */
 export const OG_IMAGE = '/og.png'
 
+/** SNS で共有したときの画像(1200×630)と、その代替テキスト */
+export interface OgImage {
+  path: string
+  alt: string
+}
+
+/** ペースメーカーマスターのページの画像(題と機器の画面。public/images/pacemaker/og-pacemaker.png) */
+export const PACEMAKER_OG_IMAGE: OgImage = {
+  path: '/images/pacemaker/og-pacemaker.png',
+  alt: 'ペースメーカーマスター: 心内心電図・マーカー、リードの測定値、電池、イベントを出す練習用のプログラマの画面'
+}
+
 export type JsonLd = Record<string, unknown>
 
 export function organizationLd(site: URL): JsonLd {

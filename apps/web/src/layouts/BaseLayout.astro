@@ -6,7 +6,7 @@
 import { mdiGithub, mdiHeartPulse } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import { t } from '@/i18n'
-import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd } from '@/seo'
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd, type OgImage } from '@/seo'
 import { CE_SITE_URL, OPERATOR, REPOSITORY_URL } from '@/site'
 import '@/styles/global.css'
 
@@ -20,6 +20,8 @@ interface Props {
   jsonLd?: JsonLd[]
   /** 本文の幅を広くする(シミュレータ) */
   wide?: boolean
+  /** SNS で共有したときの画像(1200×630)。省くとサイト共通の画像 */
+  ogImage?: OgImage
 }
 
 const {
@@ -27,7 +29,8 @@ const {
   description = SITE_DESCRIPTION,
   noindex = false,
   jsonLd = [],
-  wide = false
+  wide = false,
+  ogImage
 } = Astro.props
 const fullTitle = title ? `${title}|${SITE_NAME}` : SITE_NAME
 const site = Astro.site ?? new URL('https://apps.clinicalengineer.jp')
@@ -60,11 +63,15 @@ const nav = [
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL(OG_IMAGE, site).href} />
+    <meta property="og:image" content={new URL(ogImage?.path ?? OG_IMAGE, site).href} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    {ogImage && <meta property="og:image:alt" content={ogImage.alt} />}
     <meta property="og:locale" content="ja_JP" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image:alt" content={ogImage.alt} />}
     <meta name="theme-color" content="#111a2e" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
