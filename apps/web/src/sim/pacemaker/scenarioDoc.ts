@@ -1,4 +1,5 @@
 /** シナリオのうち、画面が使う部分(採点基準・機器の記録・終了した後の解説)。ビルドで検査済みの JSON を読む。 */
+import type { DebriefFigures } from './figures'
 import type { Rubric } from './judge'
 import type { Chamber } from './types'
 
@@ -18,6 +19,19 @@ export interface Debrief {
   explanation: string
   /** 症例のもとにした文献・資料 */
   references?: { title: string; url: string }[]
+  /** 解説の図(模式図・タイミングの図・注釈つきの波形。figures.ts) */
+  figures?: DebriefFigures
+}
+
+/** 植込みの設定のうち、解説のタイミングの図が使う項目 */
+export interface DeviceTiming {
+  mode: string
+  lower_rate_bpm: number
+  upper_rate_bpm?: number
+  av_delay_ms?: number
+  pv_delay_ms?: number
+  pvarp_ms?: number
+  vrp_ms?: number
 }
 
 /** 自動測定の推移(古い順)。空なら、その測定は無い */
@@ -74,10 +88,11 @@ export interface ScenarioDoc {
   rubric: Rubric
   /** 記録の無いシナリオでは null */
   history: DeviceHistory | null
+  device: DeviceTiming
 }
 
 export function parseScenarioDoc(json: string): ScenarioDoc {
-  const { debrief, rubric, history } = JSON.parse(json) as Partial<ScenarioDoc>
+  const { debrief, rubric, history, device } = JSON.parse(json) as Partial<ScenarioDoc>
   if (
     !debrief ||
     typeof debrief.diagnosis !== 'string' ||
@@ -88,5 +103,7 @@ export function parseScenarioDoc(json: string): ScenarioDoc {
   if (!rubric || !Array.isArray(rubric.safety_margin_percent)) {
     throw new Error('シナリオに採点基準がありません')
   }
-  return { debrief, rubric, history: history ?? null }
+  if (!device || typeof device.mode !== 'string')
+    throw new Error('シナリオに植込みの設定がありません')
+  return { debrief, rubric, history: history ?? null, device }
 }

@@ -65,6 +65,9 @@
               }
             }
           }
+        },
+        "figures": {
+          "$ref": "#/definitions/debriefFigures"
         }
       }
     },
@@ -676,6 +679,171 @@
           "type": "integer",
           "minimum": 50,
           "maximum": 5000
+        }
+      }
+    },
+    "debriefFigures": {
+      "description": "結果の解説の図(模式図・タイミングの図・注釈つきの決め手の波形)。apps/web/src/sim/pacemaker/figures.ts",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schematic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["marks"],
+          "properties": {
+            "marks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["site", "kind", "text"],
+                "properties": {
+                  "site": {
+                    "enum": [
+                      "sa_node",
+                      "av_node",
+                      "atria",
+                      "ventricles",
+                      "ra_tip",
+                      "rv_tip",
+                      "ra_lead",
+                      "rv_lead",
+                      "generator"
+                    ]
+                  },
+                  "kind": {
+                    "enum": [
+                      "block",
+                      "stop",
+                      "fibrillation",
+                      "no_capture",
+                      "fracture",
+                      "insulation",
+                      "undersense",
+                      "oversense",
+                      "battery",
+                      "retrograde",
+                      "info"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "timing": {
+          "description": "タイミングの図を出す(二腔のモードだけ。設定から作る)",
+          "type": "boolean"
+        },
+        "strip": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start_s", "length_s", "notes"],
+          "properties": {
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 120
+            },
+            "length_s": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 8
+            },
+            "commands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at_s", "command"],
+                "properties": {
+                  "at_s": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "command": {
+                    "type": "object",
+                    "required": ["type"],
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "program",
+                          "start_threshold_test",
+                          "stop_threshold_test",
+                          "set_activity",
+                          "patch_heart",
+                          "start_sensing_test",
+                          "stop_sensing_test"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "notes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text"],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "at_s": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "anchor": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type"],
+                    "properties": {
+                      "type": {
+                        "enum": ["pace", "sense", "beat"]
+                      },
+                      "chamber": {
+                        "enum": ["a", "v"]
+                      },
+                      "outcome": {
+                        "enum": [
+                          "capture",
+                          "fusion",
+                          "pseudofusion",
+                          "no_capture_refractory",
+                          "no_capture_subthreshold"
+                        ]
+                      },
+                      "refractory": {
+                        "type": "boolean"
+                      },
+                      "origin": {
+                        "enum": ["conducted", "escape", "paced", "fusion"]
+                      },
+                      "nth": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

@@ -62,6 +62,9 @@ watch(immersive.active, active => {
 
 let _scenarioJson = ''
 let _session: PacemakerSession | null = null
+/** 同じコアをこの症例で回して記録する(エピソードの保存波形・解説の決め手の波形) */
+const _record = (request: Parameters<PacemakerSession['record']>[1]) =>
+  _session?.record(_scenarioJson, request) ?? Promise.reject(new Error('session'))
 let _screen: PacemakerScreen | null = null
 let _queued: FrameMessage[] = []
 let _testStart: Promise<boolean> | null = null
@@ -101,12 +104,7 @@ const actions: ScreenActions = {
     _session?.setSpeed(speed)
   },
   openPatient: () => (patientOpen.value = true),
-  recordEpisode: index =>
-    recordTrace(
-      request => _session?.record(_scenarioJson, request) ?? Promise.reject(new Error('session')),
-      doc.value?.history?.episodes[index],
-      index
-    ),
+  recordEpisode: index => recordTrace(_record, doc.value?.history?.episodes[index], index),
   finish: () => _toFindings()
 }
 
@@ -119,11 +117,12 @@ async function _emergency(): Promise<void> {
   await _send({ type: 'program', ...EMERGENCY })
 }
 
-function _cleanup(): void {
+/** keepWorker: 終えた後の結果のページで、解説の決め手の波形を作るために Worker を残す(次に始めるときに捨てる) */
+function _cleanup(keepWorker = false): void {
   _screen?.destroy()
   _screen = null
-  _session?.dispose()
-  _session = null
+  if (!keepWorker) _session?.dispose()
+  if (!keepWorker) _session = null
   _queued = []
   _testStart = null
 }
@@ -165,6 +164,7 @@ async function start(): Promise<void> {
     mode: random ? 'random' : 'pick'
   })
   await nextTick()
+  _session?.dispose()
   const seed = crypto.getRandomValues(new BigUint64Array(1))[0]?.toString() ?? '1'
   _session = new PacemakerSession(_scenarioJson, seed, {
     onReady: (initial, channels) => {
@@ -214,7 +214,7 @@ async function _finish(): Promise<void> {
     mode: random ? 'random' : 'pick',
     duration_s: (durationS.value = Math.round((performance.now() - _startedAt) / 1000))
   })
-  _cleanup()
+  _cleanup(true)
   phase.value = 'result'
 }
 
@@ -385,7 +385,8 @@ onBeforeUnmount(_cleanup)
       class="mx-2 max-w-2xl"
       :metrics="metrics"
       :rubric="doc.rubric"
-      :debrief="doc.debrief"
+      :doc="doc"
+      :record-strip="_record"
       :random="random"
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"

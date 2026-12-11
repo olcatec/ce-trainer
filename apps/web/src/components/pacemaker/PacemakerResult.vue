@@ -2,6 +2,7 @@
 import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiMinusCircleOutline } from '@mdi/js'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import DebriefFigures, { type StripRecording } from './debrief/DebriefFigures.vue'
 import type { SurveyContext } from '@/feedback/validate'
 import { useT, type MessageKey } from '@/i18n'
 import {
@@ -12,7 +13,8 @@ import {
 } from '@/sim/pacemaker/format'
 import { judge, type ChamberJudgment, type Rubric } from '@/sim/pacemaker/judge'
 import { RHYTHM_QUESTIONS, rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
-import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
+import type { RecordingRequest } from '@/sim/pacemaker/episodes'
+import type { ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
 import { useSaveAttempt } from './useSaveAttempt'
@@ -20,7 +22,10 @@ import { useSaveAttempt } from './useSaveAttempt'
 const props = defineProps<{
   metrics: Metrics
   rubric: Rubric
-  debrief: Debrief
+  /** 症例の解説・記録・設定(解説の図に使う) */
+  doc: ScenarioDoc
+  /** 解説の注釈つきの波形を作る(同じコアをこの症例で回す) */
+  recordStrip: (request: RecordingRequest) => Promise<StripRecording>
   /** ランダムに出題した回(「次の症例」を出す) */
   random?: boolean
   /** 症例の番号(アンケートに一緒に残す) */
@@ -252,12 +257,13 @@ const lostPaces = computed(
       </ul>
       <div class="border-t border-slate-200 px-6 py-5" data-testid="pm-result-debrief">
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
-        <p class="mt-1 text-lg font-bold">{{ debrief.diagnosis }}</p>
-        <p class="mt-2 text-sm leading-relaxed">{{ debrief.explanation }}</p>
-        <template v-if="debrief.references?.length">
+        <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
+        <p class="mt-2 text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
+        <DebriefFigures :doc="doc" :scenario-id="scenarioId" :record="recordStrip" />
+        <template v-if="doc.debrief.references?.length">
           <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-xs" data-testid="pm-result-references">
-            <li v-for="reference in debrief.references" :key="reference.url">
+            <li v-for="reference in doc.debrief.references" :key="reference.url">
               <a
                 :href="reference.url"
                 target="_blank"
