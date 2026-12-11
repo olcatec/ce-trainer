@@ -21,9 +21,12 @@ export class FrameStats {
   private _last = -1
   private _start = -1
   private _late = 0
+  private _frames = 0
   private _windowStart = -1
   private _windowFrames = 0
   private _minWindowFps = Infinity
+  private _skipped = 0
+  private _end = -1
 
   constructor(private readonly _limitMs: number) {}
 
@@ -39,8 +42,10 @@ export class FrameStats {
       if (interval > this._limitMs) this._late++
     }
     this._last = now
+    this._end = now
     this._render += renderMs
     this._windowFrames++
+    this._frames++
     if (now - this._windowStart >= 10_000) {
       this._minWindowFps = Math.min(
         this._minWindowFps,
@@ -51,15 +56,25 @@ export class FrameStats {
     }
   }
 
+  /** 画面を離れていた時間(ms)を、測定から除く。次のコマの間隔も数えない */
+  skip(ms: number): void {
+    this._last = -1
+    if (this._start >= 0) {
+      this._start += ms
+      this._windowStart += ms
+    }
+    this._skipped += ms
+  }
+
   summary(): StatsSummary {
     const sorted = [...this._intervals].sort((a, b) => a - b)
-    const frames = sorted.length + (this._last >= 0 ? 1 : 0)
-    const seconds = this._last >= 0 ? (this._last - this._start) / 1000 : 0
+    const frames = this._frames
+    const seconds = this._end >= 0 ? (this._end - this._start) / 1000 : 0
     const round = (value: number) => Math.round(value * 10) / 10
     return {
       frames,
       seconds: round(seconds),
-      fps: seconds > 0 ? round(sorted.length / seconds) : 0,
+      fps: seconds > 0 ? round((frames - 1) / seconds) : 0,
       p95Ms: round(sorted[Math.floor(sorted.length * 0.95)] ?? 0),
       worstMs: round(sorted[sorted.length - 1] ?? 0),
       late: this._late,

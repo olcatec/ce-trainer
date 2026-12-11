@@ -43,6 +43,24 @@ describe('C アームの幾何', () => {
     expect(project(0, 0, 30).y).toBeGreaterThan(0)
   })
 
+  it('コアと同じ投影(crates/sim-cath/src/carm.rs の matches_the_renderer_fixture と同じ数)', () => {
+    const camera = createCarmCamera(DEFAULT_PARAMS)
+    const pixel = (angles: { lao: number; cranial: number }, x: number, y: number, z: number) => {
+      aimCarmCamera(camera, angles, DEFAULT_PARAMS)
+      camera.updateProjectionMatrix()
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
+      const ndc = sourcePosition(angles, DEFAULT_PARAMS).set(x, y, z).project(camera)
+      // 表示は左右を反転し(検出器の側から見る)、画素は左上が原点
+      return [(1 - (ndc.x + 1) / 2) * 512, (1 - (ndc.y + 1) / 2) * 512]
+    }
+    const p = pixel({ lao: 50, cranial: 30 }, 10, -20, 30)
+    const q = pixel({ lao: -30, cranial: -25 }, -15, 25, -40)
+    expect(p[0]).toBeCloseTo(220.2087, 2)
+    expect(p[1]).toBeCloseTo(192.7217, 2)
+    expect(q[0]).toBeCloseTo(149.6564, 2)
+    expect(q[1]).toBeCloseTo(432.1907, 2)
+  })
+
   it('角度の表示', () => {
     expect(angleLabel({ lao: -30, cranial: -25 })).toBe('RAO 30 / CAU 25')
     expect(angleLabel({ lao: 50, cranial: 30 })).toBe('LAO 50 / CRA 30')
@@ -64,6 +82,22 @@ describe('画像の流れの部品', () => {
     expect(summary.late).toBe(1)
     expect(summary.renderMs).toBe(2)
     expect(summary.fps).toBeGreaterThan(18)
+  })
+})
+
+describe('コマの統計と中断', () => {
+  it('画面を離れていた時間は、遅れにも時間にも数えない', () => {
+    const stats = new FrameStats(100)
+    for (let i = 0; i < 15; i++) stats.add(i * 66, 1)
+    // 25 秒離れて戻る
+    stats.skip(25_000)
+    for (let i = 0; i < 15; i++) stats.add(15 * 66 + 25_000 + i * 66, 1)
+    const summary = stats.summary()
+    expect(summary.frames).toBe(30)
+    expect(summary.late).toBe(0)
+    expect(summary.worstMs).toBeLessThan(70)
+    expect(summary.seconds).toBeLessThan(2.1)
+    expect(summary.fps).toBeGreaterThan(14)
   })
 })
 

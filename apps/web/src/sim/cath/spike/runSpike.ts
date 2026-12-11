@@ -26,6 +26,9 @@ export interface SpikeReport {
   free: StatsSummary | null
   capped: StatsSummary | null
   contextLost: boolean
+  /** 画面を離れて描画が止まった回数と、その合計の時間(秒)。測定からは除いている */
+  pauses: number
+  pausedSeconds: number
 }
 
 export interface SpikeHandle {
@@ -55,6 +58,25 @@ export function runSpike(
   let started = -1
   let lastDraw = -Infinity
   let frame = 0
+  let pauses = 0
+  let pausedMs = 0
+  let hiddenAt = -1
+
+  // 画面を離れる(別のアプリ・画面の消灯)と、ブラウザが描画を止める。その時間は遅れとして数えない
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenAt = performance.now()
+    } else if (hiddenAt >= 0) {
+      const gap = performance.now() - hiddenAt
+      hiddenAt = -1
+      pauses++
+      pausedMs += gap
+      if (started >= 0) started += gap
+      lastDraw = -Infinity
+      free.skip(gap)
+      capped.skip(gap)
+    }
+  })
 
   const report = (): SpikeReport => ({
     userAgent: navigator.userAgent,
@@ -62,7 +84,9 @@ export function runSpike(
     triangles: { vessels: (vessels.segments + catheter.segments) * 12, background },
     free: started < 0 ? null : free.summary(),
     capped: started < 0 ? null : capped.summary(),
-    contextLost
+    contextLost,
+    pauses,
+    pausedSeconds: Math.round(pausedMs / 100) / 10
   })
 
   canvas.addEventListener('webglcontextlost', event => {
