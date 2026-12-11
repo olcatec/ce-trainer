@@ -3,6 +3,7 @@ import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiMinusCircleOutline } f
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import DebriefFigures, { type StripRecording } from './debrief/DebriefFigures.vue'
+import LoginPrompt from './LoginPrompt.vue'
 import type { SurveyContext } from '@/feedback/validate'
 import { useT, type MessageKey } from '@/i18n'
 import {
@@ -17,6 +18,9 @@ import type { RecordingRequest } from '@/sim/pacemaker/episodes'
 import type { ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
+import { loginAvailable } from '@/auth/oidc'
+import { maybeSignedIn } from '@/auth/session'
+import type { AttemptSummary } from '@/records/attempts'
 import { useSaveAttempt } from './useSaveAttempt'
 
 const props = defineProps<{
@@ -182,8 +186,8 @@ const rows = computed<Row[]>(() => [
   }
 ])
 
-// ログインしていれば、結果の概要を記録に残す
-const saved = useSaveAttempt(() => {
+/** 記録に残す結果の概要 */
+const attemptSummary = (): AttemptSummary => {
   const judged = rows.value.filter(row => !row.neutral)
   return {
     sim: 'pacemaker',
@@ -198,7 +202,12 @@ const saved = useSaveAttempt(() => {
     pauseOk: judgment.value.pauseOk,
     durationS: props.durationS
   }
-})
+}
+
+// ログインしていれば、結果の概要を記録に残す
+const saved = useSaveAttempt(attemptSummary)
+/** ログインしていなければ、この結果を記録に残せるとログインを促す(2026-12-11 オーナー依頼) */
+const promptLogin = loginAvailable() && !maybeSignedIn()
 
 const lostPaces = computed(
   () => props.metrics.v.loss_of_capture_paces + (props.metrics.a?.loss_of_capture_paces ?? 0)
@@ -209,6 +218,7 @@ const lostPaces = computed(
   <div class="space-y-4">
     <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
       <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+      <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
       <ul class="mt-3 divide-y divide-slate-100">
         <li
           v-for="row in rows"
@@ -276,6 +286,7 @@ const lostPaces = computed(
         </template>
       </div>
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
+        <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
           class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
