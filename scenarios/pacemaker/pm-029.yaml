@@ -1,0 +1,139 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-029',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'クロストーク(心房の刺激を心室が感知: 心室のセーフティペーシング)',
+      'problem': 'oversensing',
+      'explanation': '洞結節が 46 /分と遅いので、下限レート 60 /分で心房を刺激しています。心房を刺激するたびに、AV ディレイ(180 ms)ではなく AP から 110 ms で VP が入っています。その前、AP の 30 ms 後(心室のブランキングの直後)に心室の感知(VS)があります。心室のリードが心房の刺激(5.0 V)を拾うクロストークで、機器のセーフティペーシングが AP から 110 ms で心室を刺激しています。この働きが無ければ心室の刺激が止まり、補充調律の無いこの患者では心停止になります。心房の閾値は 0.75 V と低く、5.0 V は要りません。医師の指示で心房の出力を 2.5 V ほどへ下げるか、心室の感度を 2.0 mV ほどへ鈍くします(数値を上げる)。機種によっては、心室のブランキングを延ばす方法もあります(セーフティペーシングの無い ICD では、クロストークで心室の刺激が止まった報告があります)。直したら、AP から 180 ms で VP になり、VS が消えることを確かめます。',
+      'references':
+        [
+          {
+            'title': 'Atrioventricular Cross-Talk Leading to Ventricular Pacing Inhibition in a Dual-Chamber ICD(Case Reports in Cardiology, 2011)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4007786'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_lead',
+                    'kind': 'oversense',
+                    'text': '心室のリードが心房の刺激(5.0 V)を拾う。心室の感度も 1.0 mV と敏感'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロックで補充調律なし(ペースメーカー依存)'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': 'AP の後 110 ms の中で感知したので、AP から 110 ms で VP(セーフティペーシング)'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 1.5,
+              'length_s': 6,
+              'commands': [{ 'at_s': 5, 'command': { 'type': 'program', 'a_amplitude_cv': 250 } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'AP の 30 ms 後(ブランキングの直後)に VS: 心房の刺激を拾っている'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': 'AV ディレイ 180 ms を待たず、AP から 110 ms で VP(セーフティペーシング)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 5 },
+                    'text': '心房の出力を 2.5 V に下げると VS が消え、AP から 180 ms で VP'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 300,
+          'remaining_months': 136,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 3
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 3, 'ap_vs': 0, 'ap_vp': 97 },
+      'episodes': [],
+      'leads': { 'a': {
+              # 植込みの直後は高く、心房の出力を 5.0 V にした。その後は下がっている
+              'threshold_cv': [150, 125, 88, 75],
+              'sensing_uv': [2600, 2500, 2500, 2500],
+              'impedance_ohm': [540, 510, 492, 480]
+            }, 'v': { 'threshold_cv': [75, 62, 62, 62], 'sensing_uv': [], 'impedance_ohm': [680, 640, 615, 600] } } # 自己の心室の興奮が無く、測れていない
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1300,
+      'av_block': 'complete'
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 892857,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 8000,
+          'impedance_ohm': 600,
+          'crosstalk_uv': 1800
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 180,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 500,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 1000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

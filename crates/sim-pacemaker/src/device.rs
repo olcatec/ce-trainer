@@ -215,11 +215,11 @@ pub struct Device {
     vrp_until: u64,
     /// DDD: 房室遅延が終わって心室を刺激する刻み
     av_due: Option<u64>,
-    /// 二腔: いまの周期の心房の刺激の刻み(心室の安全ペーシングの窓の起点)。心室の出来事で消す
+    /// 二腔: いまの周期の心房の刺激の刻み(心室のセーフティペーシングの窓の起点)。心室の出来事で消す
     last_ap: Option<u64>,
 }
 
-/// 心房の刺激の後、この時間の中で心室に何かを感知したら、心室の刺激をやめずにこの時間で刺激する(心室の安全ペーシング)。
+/// 心房の刺激の後、この時間の中で心室に何かを感知したら、心室の刺激をやめずにこの時間で刺激する(心室のセーフティペーシング)。
 /// クロストーク(心房の刺激を心室が拾う)で心室の刺激が止まり、心室が止まるのを防ぐ。実機はおおむね 100〜110 ms
 pub const SAFETY_PACE_MS: u32 = 110;
 
@@ -498,11 +498,20 @@ impl Device {
         if t < self.vrp_until {
             return SenseResult::Refractory;
         }
-        // 心房の刺激の直後の窓で感知したら、心室の刺激をやめずに安全ペーシングにする
+        // 心房の刺激の直後の窓で感知したら、心室の刺激をやめずにセーフティペーシングにする
         if let (Some(ap), Some(due)) = (self.last_ap, self.av_due)
             && t < ap + u64::from(SAFETY_PACE_MS)
         {
             self.av_due = Some(due.min(ap + u64::from(SAFETY_PACE_MS)));
+            return SenseResult::Sensed;
+        }
+        // 心房優先(ADI)でも、心房の刺激の直後の窓の感知は伝導と数えない(クロストークを伝導と見て、補充の刺激と
+        // DDD への切り替えを止めないため。補充の心室の刺激の予定があれば、上でセーフティペーシングにする)
+        if mode == Mode::Adi
+            && self
+                .last_ap
+                .is_some_and(|ap| t < ap + u64::from(SAFETY_PACE_MS))
+        {
             return SenseResult::Sensed;
         }
         self.on_v_event(t, mode, false);
@@ -555,6 +564,9 @@ impl Device {
                     self.last_ap = Some(t);
                 } else {
                     self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
+                    if output.mode == Mode::Adi {
+                        self.last_ap = Some(t);
+                    }
                 }
             }
             Chamber::V => {

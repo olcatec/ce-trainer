@@ -1,6 +1,6 @@
 {
   "name": "@ce-trainer/functions",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "description": "臨床工学技士の学習シミュレータ(関数): お問い合わせの知らせ",
   "license": "AGPL-3.0-only",

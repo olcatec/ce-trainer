@@ -1,5 +1,5 @@
 // シナリオ(YAML)を検査し、画面が読む JSON と一覧を作る。
-// 出力: apps/web/public/scenarios/{sim}/{id}@{version}.json と index.json
+// 出力: apps/web/public/scenarios/{sim}/{id}@{version}.{中身のハッシュの先頭 12 字}.json と index.json
 import Ajv from 'ajv'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -44,7 +44,9 @@ async function _buildSim(sim, ajv) {
     }
     const json = canonicalJson(scenario)
     const sha256 = createHash('sha256').update(json).digest('hex')
-    const path = `${sim}/${scenario.id}@${scenario.version}.json`
+    // ファイル名に中身のハッシュを入れる(1 年キャッシュして immutable で配るので、中身が変われば URL も変える。
+    // 版を上げずに中身を直したとき、古いブラウザのキャッシュが新しいコアに読まれて止まった。2026-12-11)
+    const path = `${sim}/${scenario.id}@${scenario.version}.${sha256.slice(0, 12)}.json`
     await mkdir(join(OUT, sim), { recursive: true })
     await writeFile(join(OUT, path), json)
     // 一覧には症例の内容(診断・解説)を入れない

@@ -1,0 +1,173 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-028',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'モードスイッチが切れたままの心房細動(f 波への追従)',
+      'problem': 'none',
+      'explanation': '心房細動の f 波(約 300 /分)を感知し、オートモードスイッチがオフなので DDD のまま追従しています。心室は上限レート(130 /分)近くの速く不規則な VP で動き、動悸などの症状の原因になります。リードや感知の異常ではなく、設定の問題です。機器の記録でも、心房の高いレートが 24 時間以上続いています。医師へ報告し、指示でオートモードスイッチを入れる(DDI に切り替わり、心室はモードスイッチ中の下限レートになる)か、DDI に変えます。心房細動が長く続いているので、抗凝固療法の検討も医師に伝えます。',
+      'references':
+        [
+          {
+            'title': 'Automatic mode switching in atrial fibrillation(Indian Pacing and Electrophysiology Journal, 2005)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC1431592'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'atria',
+                    'kind': 'fibrillation',
+                    'text': '心房細動(f 波 約 300 /分)が 24 時間以上続いている'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロック。ふだん心室は機器の刺激で動く(補充調律は約 33 /分)'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': 'オートモードスイッチがオフで、f 波に追従して上限レート近くで VP'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 2,
+              'length_s': 8,
+              'commands': [{ 'at_s': 5, 'command': { 'type': 'program', 'mode_switch': true } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': 'f 波に追従し、上限レート(130 /分)近くの速く不規則な VP'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 1 },
+                    'text': '不応期(PV ディレイ・PVARP)の中の f 波(AR)には追従しない'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 12 },
+                    'text': 'オートモードスイッチを入れると DDI に切り替わり、VP は 70 /分(約 860 ms ごと)に下がる'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 284,
+          'remaining_months': 92,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 30
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 81, 'ap_vs': 0, 'ap_vp': 19 },
+      'episodes':
+        [
+          {
+            'days_ago': 0,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 300,
+            'duration_s': 86400,
+            'recording':
+              {
+                'onset_s': 8,
+                'length_s': 20,
+                'before': { 'atrial_rhythm': 'sinus', 'sinus_cycle_ms': 900 },
+                'during': { 'atrial_rhythm': 'af' }
+              }
+          },
+          {
+            'days_ago': 12,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 290,
+            'duration_s': 2400,
+            'recording':
+              {
+                'onset_s': 8,
+                'length_s': 20,
+                'before': { 'atrial_rhythm': 'sinus', 'sinus_cycle_ms': 900 },
+                'during': { 'atrial_rhythm': 'af' }
+              }
+          }
+        ],
+      'leads': { 'a': {
+              # 最後の値は心房細動の f 波
+              'threshold_cv': [75, 75, 75, 75],
+              'sensing_uv': [2400, 2500, 2400, 1200],
+              'impedance_ohm': [510, 505, 500, 498]
+            }, 'v': { 'threshold_cv': [62, 62, 62, 62], 'sensing_uv': [], 'impedance_ohm': [620, 612, 605, 600] } }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 900,
+      'atrial_rhythm': 'af',
+      'af_cycle_ms': [150, 250],
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 857142,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 1200,
+          'impedance_ohm': 500
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 180,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130,
+      'mode_switch': false,
+      'ams_detect_rate_bpm': 170,
+      'ams_base_rate_bpm': 70
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300],
+      'score_threshold': false
+    }
+}

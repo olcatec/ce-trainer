@@ -1,0 +1,148 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-027',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': 'Mobitz II 型の 2 度房室ブロック',
+      'problem': 'none',
+      'explanation': 'AS から VS までは 180 ms で一定のまま、5 つ目の P 波が突然伝わらず、PV ディレイ(250 ms)の後に VP が入ります。抜ける前も後も伝導時間が変わらないのが Mobitz II 型です。拍ごとに延びてから抜ける Wenckebach 型や、2 つに 1 つが抜けて型を区別できない 2:1 と見分けます。抜けた拍は VP で補われるので、心拍数だけを見ると見落とします。Mobitz II 型は His–Purkinje 系(His 束以下)の障害で、完全房室ブロックへ進みやすいので医師へ報告します。心室ペーシングに頼る割合が増えるので、心室の閾値と出力の安全域も確かめます。',
+      'references':
+        [
+          {
+            'title': 'Mobitz type II second-degree atrioventricular block: a commonly overdiagnosed and misinterpreted arrhythmia(Frontiers in Cardiovascular Medicine, 2024)',
+            'url': 'https://www.frontiersin.org/journals/cardiovascular-medicine/articles/10.3389/fcvm.2024.1450705/full'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '伝導は 180 ms で一定のまま、5 拍に 1 拍が突然伝わらない(Mobitz II 型)'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': '伝わらない拍は PV ディレイ 250 ms の後に VP で補う(心拍数は保たれる)'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 0.5,
+              'length_s': 5,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'AS から 180 ms で伝わる(VS)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 3 },
+                    'text': '伝導は 180 ms のまま延びない'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': '突然 P 波が伝わらず、PV ディレイ 250 ms で VP(見落としやすい)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 5 },
+                    'text': '抜けた後も 180 ms(前後で伝導時間が同じ = Mobitz II 型)'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 290,
+          'remaining_months': 108,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 20
+        },
+      'counters': { 'as_vs': 77, 'as_vp': 21, 'ap_vs': 1, 'ap_vp': 1 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62, 62],
+              'sensing_uv': [2500, 2600, 2500, 2500],
+              'impedance_ohm': [500, 492, 486, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 75, 62],
+              'sensing_uv': [9200, 9000, 9100, 9000],
+              'impedance_ohm': [630, 618, 608, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 800,
+      'av_block': 'mobitz2',
+      'block_every': 5,
+      'av_conduction_ms': 180,
+      'escape_cycle_ms': 2000
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 50,
+      'av_delay_ms': 280,
+      'pv_delay_ms': 250,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}
