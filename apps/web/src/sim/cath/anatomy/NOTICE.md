@@ -1,7 +1,8 @@
 # 心カテマスターの解剖の素材の出典
 
-`apps/web/src/sim/cath/assets/` の骨の素材(`*.glb`)は、BodyParts3D のポリゴンデータから `tools/cath-anatomy` で作ったものです
-(座標の平行移動・頂点の溶接・皮質の内側の面の追加。形そのものは変えていません)。
+`apps/web/src/sim/cath/assets/` の素材(胸椎・肋骨・胸骨・鎖骨・肩甲骨の `*.glb`、気管の `airway.glb`、胸腔の高さの表 `cavity.json`)は、
+BodyParts3D のポリゴンデータから `tools/cath-anatomy` で作ったものです(座標の平行移動・頂点の溶接・面の簡略化・皮質の内側の面の追加。
+胸腔の表は、肋骨・肋軟骨・胸骨・椎骨の点と横隔膜の上面から計算したもの)。
 
 > BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
 

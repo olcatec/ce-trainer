@@ -1,7 +1,4 @@
-/**
- * コア(WebAssembly)の、大動脈の基部・カテーテルの道筋・造影剤の注入と逆流の薄い包み。
- * 指定の項目名は、コアの型(AortaSpec・CatheterSpec・RefluxSpec)と同じ(JSON でそのまま渡す)
- */
+/** コア(WebAssembly)の、大動脈の基部・カテーテル・注入と逆流の薄い包み。項目名はコアの型と同じ(JSON で渡す) */
 import { AortaRoot, Injection } from '@/wasm/sim-cath/sim_cath'
 import { readCoronaryTree, type CoronaryTree, type TreeSpec } from './coronaryCore'
 
@@ -188,6 +185,11 @@ export class InjectionModel {
   /** 冠動脈に入る濃さを、step ms ごとに count 個(血管の中の造影剤の流れに使う) */
   inletCurve(stepMs: number, count: number): Float32Array {
     return this._injection.inlet_curve(stepMs, count)
+  }
+
+  /** 冠動脈の流れで進む時間(ms)を step ms ごとに count 個。点に届くまでの時間は、この時間で数える */
+  flowTimeCurve(stepMs: number, count: number): Float32Array {
+    return this._injection.flow_time_curve(stepMs, count)
   }
 
   dispose(): void {

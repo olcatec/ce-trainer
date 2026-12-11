@@ -1,0 +1,202 @@
+//! 病変と、造影剤が届くまでの時間のテスト
+
+use sim_cath::anatomy::flow::LAD_TRANSIT_MS;
+use sim_cath::anatomy::lesion::flow_fraction;
+use sim_cath::anatomy::{CoronaryTree, TreeBranch, TreeSpec};
+use sim_cath::case::{Calcification, Cto, Lesion, LesionKind, Stump, VesselSizes};
+use sim_cath::geom::{Vec3, distance};
+use sim_cath::segment::{Dominance, Segment};
+
+const OSTIA: [Vec3; 2] = [[-6.08, 1.63, 34.38], [-24.47, -19.41, 25.48]];
+
+fn stenosis(segment: Segment, severity_pct: u32) -> Lesion {
+    Lesion {
+        segment,
+        kind: if severity_pct == 100 {
+            LesionKind::AcuteOcclusion
+        } else {
+            LesionKind::Stenosis
+        },
+        position_pct: 50,
+        severity_pct,
+        length_dmm: 80,
+        eccentricity_pct: 0,
+        cto: None,
+    }
+}
+
+fn build(lesions: Vec<Lesion>) -> CoronaryTree {
+    let spec = TreeSpec {
+        dominance: Dominance::Right,
+        size_pct: VesselSizes {
+            lad: 100,
+            lcx: 100,
+            rca: 100,
+        },
+        tortuosity_pct: 30,
+        variation_pct: 0,
+        seed: 4,
+        lesions,
+    };
+    CoronaryTree::build(&spec, OSTIA)
+}
+
+fn branch<'a>(tree: &'a CoronaryTree, name: &str) -> &'a TreeBranch {
+    tree.branches.iter().find(|b| b.name == name).expect("枝")
+}
+
+fn end_arrival(tree: &CoronaryTree, name: &str) -> f64 {
+    branch(tree, name).points.last().unwrap().arrival_ms
+}
+
+#[test]
+fn without_lesions_contrast_reaches_the_end_of_the_lad_in_0_7_seconds() {
+    let tree = build(vec![]);
+    assert!((end_arrival(&tree, "LAD") - LAD_TRANSIT_MS).abs() < 1e-6);
+    // 右冠動脈は同じくらいの時間で終わりまで届く。右優位の回旋枝は短い(約 6 cm)ので早い
+    let rca = end_arrival(&tree, "RCA");
+    assert!((350.0..1200.0).contains(&rca), "RCA {rca}");
+    let lcx = end_arrival(&tree, "LCx");
+    assert!((150.0..900.0).contains(&lcx), "LCx {lcx}");
+    // 入口部から先へ行くほど遅く、濃さはどこも 1
+    for b in &tree.branches {
+        for pair in b.points.windows(2) {
+            assert!(pair[1].arrival_ms >= pair[0].arrival_ms, "{}", b.name);
+        }
+        assert!(b.points.iter().all(|p| (p.density - 1.0).abs() < 1e-9));
+    }
+    // 側枝は、親のつながる点の時間から始まる
+    let d1 = branch(&tree, "D1");
+    let (p, i) = d1.parent.expect("親");
+    assert!(d1.points[0].arrival_ms >= tree.branches[p].points[i].arrival_ms);
+}
+
+#[test]
+fn the_flow_through_a_stenosis_follows_its_severity() {
+    assert_eq!(flow_fraction(50), 1.0);
+    assert!(flow_fraction(75) > 0.9);
+    assert!((0.6..0.9).contains(&flow_fraction(90)));
+    assert!((0.1..0.4).contains(&flow_fraction(99)));
+    assert_eq!(flow_fraction(100), 0.0);
+}
+
+#[test]
+fn a_lesion_narrows_the_lumen_by_its_severity() {
+    let normal = build(vec![]);
+    let tree = build(vec![stenosis(Segment::S7, 90)]);
+    let lad = branch(&tree, "LAD");
+    let narrowest = lad
+        .points
+        .iter()
+        .filter(|p| p.segment == Some(Segment::S7))
+        .map(|p| p.radius_mm / p.normal_radius_mm)
+        .fold(f64::MAX, f64::min);
+    assert!((narrowest - 0.1).abs() < 0.02, "{narrowest}");
+    // 病変の外(#6・#8 の遠く)は細くならない
+    let before = lad
+        .points
+        .iter()
+        .find(|p| p.segment == Some(Segment::S6))
+        .unwrap();
+    assert!((before.radius_mm - before.normal_radius_mm).abs() < 1e-9);
+    // 位置は変わらない(同心)。ほかの枝はそのまま
+    assert_eq!(
+        branch(&normal, "RCA").points.len(),
+        branch(&tree, "RCA").points.len()
+    );
+    for (a, b) in branch(&normal, "LAD").points.iter().zip(&lad.points) {
+        assert!(distance(a.position, b.position) < 1e-9);
+    }
+}
+
+#[test]
+fn an_eccentric_lesion_shifts_the_lumen_to_one_side() {
+    let normal = build(vec![]);
+    let mut lesion = stenosis(Segment::S2, 75);
+    lesion.eccentricity_pct = 100;
+    let tree = build(vec![lesion]);
+    let moved = branch(&normal, "RCA")
+        .points
+        .iter()
+        .zip(&branch(&tree, "RCA").points)
+        .map(|(a, b)| distance(a.position, b.position))
+        .fold(0.0, f64::max);
+    // 75 % の偏心: 内腔の中心は (r − 0.25 r) だけ片側へ。右冠動脈の #2 の半径は約 1.7 mm
+    assert!((0.8..1.6).contains(&moved), "{moved}");
+}
+
+#[test]
+fn severe_stenosis_delays_and_dilutes_the_distal_vessel_but_not_proximal_branches() {
+    let normal = build(vec![]);
+    let mild = build(vec![stenosis(Segment::S7, 75)]);
+    let severe = build(vec![stenosis(Segment::S7, 99)]);
+    // 75 % では、ほとんど遅れない。99 % では、前下行枝の終わりが大きく遅れ、薄い
+    assert!(end_arrival(&mild, "LAD") < LAD_TRANSIT_MS * 1.05);
+    assert!(end_arrival(&severe, "LAD") > LAD_TRANSIT_MS * 1.8);
+    assert!(branch(&severe, "LAD").points.last().unwrap().density < 0.9);
+    // 病変より近位から出る枝は変わらず、先から出る枝は遅れる(どちらかは、つながる点で決まる)
+    let lad = branch(&severe, "LAD");
+    let center = lad
+        .points
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.radius_mm < p.normal_radius_mm * 0.05)
+        .map(|(i, _)| i)
+        .next()
+        .expect("病変の点");
+    let mut delayed = 0;
+    for b in severe
+        .branches
+        .iter()
+        .filter(|b| b.parent.map(|p| p.0) == Some(0))
+    {
+        let (a, s) = (end_arrival(&normal, b.name), end_arrival(&severe, b.name));
+        if b.parent.unwrap().1 < center {
+            assert!((a - s).abs() < 1e-6, "{}: {a} → {s}", b.name);
+        } else {
+            assert!(s > a * 1.5, "{}: {a} → {s}", b.name);
+            delayed += 1;
+        }
+    }
+    assert!(delayed >= 1);
+    assert!((end_arrival(&normal, "LCx") - end_arrival(&severe, "LCx")).abs() < 1e-6);
+}
+
+#[test]
+fn an_occlusion_stops_antegrade_filling() {
+    let mut cto = stenosis(Segment::S2, 100);
+    cto.kind = LesionKind::Cto;
+    cto.cto = Some(Cto {
+        stump: Stump::Tapered,
+        calcification: Calcification::Mild,
+        bend_gt45: false,
+        bridging: 0,
+        collaterals: vec![],
+    });
+    let tree = build(vec![cto]);
+    let rca = branch(&tree, "RCA");
+    assert!(rca.points.iter().any(|p| p.radius_mm == 0.0));
+    assert!(rca.points.last().unwrap().arrival_ms.is_infinite());
+    assert!(rca.points[0].arrival_ms.is_finite());
+    // 先の枝(後下行枝)にも届かない
+    assert!(end_arrival(&tree, "RD").is_infinite());
+    // 左冠動脈は変わらない
+    assert!((end_arrival(&tree, "LAD") - LAD_TRANSIT_MS).abs() < 1e-6);
+}
+
+#[test]
+fn a_lesion_in_a_branch_segment_goes_into_that_branch() {
+    let tree = build(vec![stenosis(Segment::S9, 90)]);
+    let d1 = branch(&tree, "D1");
+    assert!(
+        d1.points
+            .iter()
+            .any(|p| p.radius_mm < p.normal_radius_mm * 0.5)
+    );
+    assert!(
+        branch(&tree, "LAD")
+            .points
+            .iter()
+            .all(|p| p.radius_mm == p.normal_radius_mm)
+    );
+}

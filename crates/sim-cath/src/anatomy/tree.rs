@@ -11,7 +11,8 @@ use serde::Deserialize;
 use sim_common::rng::Rng;
 
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
-use crate::case::VesselSizes;
+use super::{flow, lesion};
+use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
     Curve, Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, sub,
     unit_or,
@@ -30,6 +31,9 @@ pub struct TreeSpec {
     /// 論文の平均の形からの、人ごとのばらつきの強さ(0: 平均のまま〜100)
     pub variation_pct: u32,
     pub seed: u64,
+    /// 病変(症例の形と同じ)
+    #[serde(default)]
+    pub lesions: Vec<Lesion>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +44,12 @@ pub struct TreePoint {
     pub from_ostium_mm: f64,
     /// AHA の区域(中隔枝など、番号の無い枝は None)
     pub segment: Option<Segment>,
+    /// 病変を入れる前の半径(流れの速さに使う)
+    pub normal_radius_mm: f64,
+    /// 入口部から造影剤が届くまでの時間(ms。流れの量で進む時間。届かなければ無限大)
+    pub arrival_ms: f64,
+    /// 届く造影剤の濃さ(0〜1。遅い流れでは薄い)
+    pub density: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +58,8 @@ pub struct TreeBranch {
     pub name: &'static str,
     pub vessel: Vessel,
     pub points: Vec<TreePoint>,
+    /// 親の枝と、親の中でつながる点の番号(入口部から始まる枝は None)
+    pub parent: Option<(usize, usize)>,
 }
 
 /// 心臓の影と拍動に使う、木に合わせた心臓の向きと大きさ
@@ -310,11 +322,15 @@ fn trace(
                     b * amount * ramp,
                 );
             }
+            let radius_mm = (diameter * 0.5 * size).max(MIN_RADIUS_MM);
             TreePoint {
                 position,
-                radius_mm: (diameter * 0.5 * size).max(MIN_RADIUS_MM),
+                radius_mm,
                 from_ostium_mm: start_mm + s,
                 segment,
+                normal_radius_mm: radius_mm,
+                arrival_ms: 0.0,
+                density: 1.0,
             }
         })
         .collect();
@@ -322,6 +338,7 @@ fn trace(
         name,
         vessel,
         points,
+        parent: None,
     }
 }
 
@@ -387,6 +404,7 @@ fn main_branch(
 fn side_branch(
     context: &mut Context,
     branch: &SideBranch,
+    parent_index: usize,
     parent: &TreeBranch,
 ) -> Option<TreeBranch> {
     let row = |point: &str| {
@@ -399,10 +417,9 @@ fn side_branch(
     let (o, p, m) = (row("o")?, row("p")?, row("m")?);
     let (o_at, p_at, m_at) = (context.place(&o)?, context.place(&p)?, context.place(&m)?);
     // 親の中心線の、起始にいちばん近い点につなぐ
-    let attach = parent
-        .points
-        .iter()
-        .min_by(|a, b| distance(a.position, o_at).total_cmp(&distance(b.position, o_at)))?;
+    let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
+        distance(a.position, o_at).total_cmp(&distance(b.position, o_at))
+    })?;
     let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM];
     let d_o = diameter(&o)
         .unwrap_or(1.2)
@@ -441,14 +458,16 @@ fn side_branch(
             segment: branch.segment,
         },
     ];
-    Some(trace(
+    let mut traced = trace(
         context,
         branch.name,
         parent.vessel,
         &controls,
         attach.from_ostium_mm + inset,
         true,
-    ))
+    );
+    traced.parent = Some((parent_index, attach_index));
+    Some(traced)
 }
 
 /// 房室間溝の点から心臓の向きと大きさを決める(心臓の影と拍動に使う)
@@ -553,6 +572,7 @@ impl CoronaryTree {
             true,
         );
         // 左主幹部と前下行枝は 1 本の血管として描く(分岐で継ぎ目を作らない)
+        let fork_index = lm.points.len() - 1;
         let mut joined = lm.points;
         joined.extend(lad.points.drain(1..));
         lad.points = joined;
@@ -590,14 +610,21 @@ impl CoronaryTree {
             &rca_parts,
             true,
         );
+        let mut lcx = lcx;
+        lcx.parent = Some((0, fork_index));
         branches.extend([lad, lcx, rca]);
         for side in SIDE_BRANCHES.iter().filter(|b| (b.present)(dominance)) {
-            let parent = branches.iter().find(|b| b.name == side.parent).cloned();
-            if let Some(branch) = parent.and_then(|parent| side_branch(&mut context, side, &parent))
-            {
+            let found = branches.iter().position(|b| b.name == side.parent);
+            let made = found.and_then(|p| {
+                let parent = branches[p].clone();
+                side_branch(&mut context, side, p, &parent)
+            });
+            if let Some(branch) = made {
                 branches.push(branch);
             }
         }
+        let marks = lesion::apply(&mut branches, &spec.lesions, spec.seed);
+        flow::compute(&mut branches, &marks);
         CoronaryTree {
             heart: fit_heart(&context),
             branches,

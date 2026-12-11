@@ -12,9 +12,7 @@ import {
   type VesselName
 } from '../aortaCore'
 import { Vector3 } from 'three'
-import { addBone, loadBoneAsset } from '../anatomy/boneLayer'
-import spineUrl from '../assets/spine.glb?url'
-import spineInfo from '../assets/spine.json'
+import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { loadCathCore } from '../core'
 import type { CarmAngles } from '../xray/carmCamera'
@@ -22,7 +20,6 @@ import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
 import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
-import { addTestBackground } from './testBackground'
 import { INLET_STEP_MS, LOOP_SECONDS } from './testTree'
 
 export interface SpikeScene {
@@ -49,14 +46,12 @@ export interface SpikeScene {
 
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
   const xray = new XrayRenderer(canvas)
-  const [spine] = await Promise.all([loadBoneAsset(spineUrl), loadCathCore()])
   const reference = xray.params.sourceToIso
+  const [thorax] = await Promise.all([addThorax(xray.scene, reference), loadCathCore()])
+  const background = thorax.triangles
   const aorta = new AortaModel(TEST_AORTA)
   const ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
   const aortaRoot = aortaRootSpheres(TEST_AORTA)
-  const background =
-    addTestBackground(xray.scene, reference) +
-    addBone(xray.scene, spine, reference, spineInfo.bone.cancellous)
 
   let heartRate = 70
   let coronary = createCoronaryLayer(
@@ -67,14 +62,18 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     reference,
     heartRate
   )
+  thorax.rebuildLungs(coronary.heartVertices)
   let engaged = createEngagement(xray.scene, aorta, DEFAULT_CATHETER, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
   let injection = new InjectionModel(injectionSpec, heartRate)
   let inlet: Float32Array = new Float32Array(0)
+  let flowTime: Float32Array = new Float32Array(0)
   const refreshInjection = () => {
     injection.dispose()
     injection = new InjectionModel(injectionSpec, heartRate)
-    inlet = injection.inletCurve(INLET_STEP_MS, Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS))
+    const count = Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS)
+    inlet = injection.inletCurve(INLET_STEP_MS, count)
+    flowTime = injection.flowTimeCurve(INLET_STEP_MS, count)
   }
   refreshInjection()
 
@@ -83,7 +82,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     const ms = seconds * 1000
     const vessel = engaged.shape.vessel
     // 心臓の影と冠動脈を、同じ式で動かす
-    coronary.update(ms, seconds, vessel, inlet)
+    coronary.update(ms, seconds, vessel, inlet, flowTime)
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
     engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
@@ -98,13 +97,13 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     loopSeconds: LOOP_SECONDS,
     renderAt(seconds, view, frame) {
       update(seconds)
-      xray.setView(view)
+      xray.setView(view, coronary.center(engaged.shape.vessel === 'rca' ? 1 : 0))
       xray.render(frame)
     },
     calibrate(view) {
       // 造影前(時刻 0)の場面で測る
       update(0)
-      xray.setView(view)
+      xray.setView(view, coronary.center(engaged.shape.vessel === 'rca' ? 1 : 0))
       return xray.calibrateExposure()
     },
     setHeartRate(bpm) {
@@ -147,6 +146,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     setAnatomy(spec) {
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, heartRate)
+      thorax.rebuildLungs(coronary.heartVertices)
     }
   }
 }

@@ -1,0 +1,173 @@
+{
+  "source": {
+    "name": "BodyParts3D 4.0(PART-OF・ポリゴン 99% 削減)",
+    "archive": "partof_BP3D_4.0_obj_99.zip",
+    "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+    "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11",
+    "license": "CC BY 4.0",
+    "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
+  },
+  "registration": {
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ平行移動する。上行大動脈の根元(BodyParts3D の約 (11, -122, 1240))を、仮の大動脈の弁輪 (-14, -2, 14) に重ねる",
+    "translate": [
+      -25,
+      120,
+      -1226
+    ]
+  },
+  "kind": "bone",
+  "bone": {
+    "cortexMm": 1.3,
+    "maxInsetFraction": 0.4,
+    "cancellous": 0.22
+  },
+  "triangles": 19044,
+  "bytes": 345172,
+  "sha256": "2dcedfd5e088bb4976a4b781c118dd9fca5b0a2e8c22cd43fba29bb16b306b38",
+  "parts": [
+    {
+      "concept": "FMA7987",
+      "name": "左第 1 肋骨",
+      "file": "FJ3228",
+      "sha256": "2f2e46734db8d5d69ced21142fc642db6ea35fbf0863b4d26e8c35afd86f31a3"
+    },
+    {
+      "concept": "FMA8012",
+      "name": "左第 2 肋骨",
+      "file": "FJ3229",
+      "sha256": "ab914c46138154a596b0363089306e7eb29f842bac464c3994709cbf9a8d6ba5"
+    },
+    {
+      "concept": "FMA8039",
+      "name": "左第 3 肋骨",
+      "file": "FJ3230",
+      "sha256": "37e19f407d2c5b044540cc09906ed0bcfa4cfa1ceedbb50db38427f7837b743b"
+    },
+    {
+      "concept": "FMA8148",
+      "name": "左第 4 肋骨",
+      "file": "FJ3231",
+      "sha256": "90889f3c8057798fb8c8c2d3c2c9ccbcf3cba43c9c53ef5bc0dac59a952891ab"
+    },
+    {
+      "concept": "FMA8093",
+      "name": "左第 5 肋骨",
+      "file": "FJ3232",
+      "sha256": "57116f2ab200ac4fe9b9da16580c270b68fcffc327f58383b2aa406c4fa4f3af"
+    },
+    {
+      "concept": "FMA8202",
+      "name": "左第 6 肋骨",
+      "file": "FJ3233",
+      "sha256": "ab755f5ae0d689decda94882edf8e72482581dc0bbc807f79592a09d10e5a194"
+    },
+    {
+      "concept": "FMA8256",
+      "name": "左第 7 肋骨",
+      "file": "FJ3234",
+      "sha256": "56cdfcc42c1318dbfb409c0ee7f641a638c4bfa0f441cacb46864a8ed88f2458"
+    },
+    {
+      "concept": "FMA8310",
+      "name": "左第 8 肋骨",
+      "file": "FJ3235",
+      "sha256": "bc37985bc753a00c93271599778ebe63810da0df98c64cf9a0e3f2aa7b79b46a"
+    },
+    {
+      "concept": "FMA8391",
+      "name": "左第 9 肋骨",
+      "file": "FJ3236",
+      "sha256": "36615ef706f95b94c43076359ea5270249bdbf2a78f15280c62e7d0ccdaf527d"
+    },
+    {
+      "concept": "FMA8472",
+      "name": "左第 10 肋骨",
+      "file": "FJ3225",
+      "sha256": "90ac7d65615a4433620c35d3c52c135f9711bdc3a9aa8449d9725045ab14e661"
+    },
+    {
+      "concept": "FMA8532",
+      "name": "左第 11 肋骨",
+      "file": "FJ3226",
+      "sha256": "fd6e53e7148164bca476c36ade535d9e889804e7fbb84372847ab02e332c0150"
+    },
+    {
+      "concept": "FMA8534",
+      "name": "左第 12 肋骨",
+      "file": "FJ3227",
+      "sha256": "952f1268ea7eb884668657371438ee27a45fc91fb87cdbe8fb05cc62ec9fee72"
+    },
+    {
+      "concept": "FMA7857",
+      "name": "右第 1 肋骨",
+      "file": "FJ3334",
+      "sha256": "143d5238af6eafa3b4bf276c11f7b407b3bd7852815773f8f488a949546ea4b3"
+    },
+    {
+      "concept": "FMA7882",
+      "name": "右第 2 肋骨",
+      "file": "FJ3336",
+      "sha256": "ac7bc22bbb378c68fad3f89f02f5e069b44a40d480682d9fa4442be22474c878"
+    },
+    {
+      "concept": "FMA7909",
+      "name": "右第 3 肋骨",
+      "file": "FJ3338",
+      "sha256": "f9d7b45f953e87f13cb2243387a4ad33a04794d829b66f2f07f35d21ac586ecb"
+    },
+    {
+      "concept": "FMA7957",
+      "name": "右第 4 肋骨",
+      "file": "FJ3340",
+      "sha256": "6c1d0f1983955b6bcf84949c729d55be4f591f74901c921e5cdb72fba579eded"
+    },
+    {
+      "concept": "FMA8066",
+      "name": "右第 5 肋骨",
+      "file": "FJ3342",
+      "sha256": "4c0d91d213a4dfb51c2af505d25daf731ad79f90073891d66fe47524b1eea716"
+    },
+    {
+      "concept": "FMA8175",
+      "name": "右第 6 肋骨",
+      "file": "FJ3344",
+      "sha256": "c269e4ae8a166dc8e986df41773e13094e879d8161e9a2c2b8c73b219f24c13b"
+    },
+    {
+      "concept": "FMA8229",
+      "name": "右第 7 肋骨",
+      "file": "FJ3346",
+      "sha256": "392d2b09e9d4599f743d183f6678b485382e34fcd02aacaa6d970022fa0b9bb4"
+    },
+    {
+      "concept": "FMA8283",
+      "name": "右第 8 肋骨",
+      "file": "FJ3347",
+      "sha256": "d5ddd665e74931ab9907e5756ef6cd0684cb7848e04404eb4097417e8b811dee"
+    },
+    {
+      "concept": "FMA8364",
+      "name": "右第 9 肋骨",
+      "file": "FJ3348",
+      "sha256": "ad9d5a8b6b79b5236ab6a26906eb9a6d5148de2c5a1627c963b912065e2e04dd"
+    },
+    {
+      "concept": "FMA8445",
+      "name": "右第 10 肋骨",
+      "file": "FJ3330",
+      "sha256": "fce950a158bd0b7fb20da094f3f82b93d4cf3ea09b69b0d5eb906f8d6454837f"
+    },
+    {
+      "concept": "FMA8531",
+      "name": "右第 11 肋骨",
+      "file": "FJ3331",
+      "sha256": "c7c72552d93b992f4c2043013ca09c429e921cf364e0e70e9e2868078f1d4c1b"
+    },
+    {
+      "concept": "FMA8533",
+      "name": "右第 12 肋骨",
+      "file": "FJ3332",
+      "sha256": "0c0d94b5b0b7a5710bf483fa0fbd97d7e462517df23d6b140dd538f76b48e53d"
+    }
+  ]
+}

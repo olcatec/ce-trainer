@@ -76,6 +76,27 @@ impl RefluxSpec {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
+    /// 冠動脈の流れで進む時間(ms): 時刻 0 から `t_ms` までの、流れの重み(1 拍の平均で 1)の積分。
+    /// 造影剤は流れの多い拡張期に速く進み、収縮期にはほとんど止まって見える
+    pub fn flow_time(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        const STEP: f64 = 2.0;
+        let mut mean = 0.0;
+        let mut s = 0.0;
+        while s < cycle.length_ms {
+            mean += self.coronary_flow(cycle, s);
+            s += STEP;
+        }
+        let mean = (mean / (cycle.length_ms / STEP)).max(1.0);
+        let mut total = 0.0;
+        let mut s = 0.0;
+        while s < t_ms {
+            let step = STEP.min(t_ms - s);
+            total += self.coronary_flow(cycle, s) / mean * step;
+            s += STEP;
+        }
+        total
+    }
+
     /// 動画の始まりから時刻 `t_ms` までを少しずつ進めて、その時刻の状態を出す
     pub fn at(&self, cycle: &Cycle, t_ms: f64) -> RefluxState {
         let volume = self.pool_volume_ul.max(1.0);

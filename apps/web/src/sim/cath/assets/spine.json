@@ -15,14 +15,15 @@
       -1226
     ]
   },
+  "kind": "bone",
   "bone": {
     "cortexMm": 1.3,
     "maxInsetFraction": 0.4,
     "cancellous": 0.22
   },
-  "triangles": 28090,
-  "bytes": 506848,
-  "sha256": "7992a640140f50332430014714578b35b8e52f2dc72d2d2ac770bbaebf32c8d2",
+  "triangles": 11274,
+  "bytes": 204152,
+  "sha256": "5be3627d856728dc57ebbb4fe6a4251a052f32b8671457a6eaf757f67b0486bb",
   "parts": [
     {
       "concept": "FMA9165",

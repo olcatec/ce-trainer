@@ -1,0 +1,30 @@
+{
+  "source": {
+    "name": "BodyParts3D 4.0(PART-OF・ポリゴン 99% 削減)",
+    "archive": "partof_BP3D_4.0_obj_99.zip",
+    "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+    "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11",
+    "license": "CC BY 4.0",
+    "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
+  },
+  "registration": {
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ平行移動する。上行大動脈の根元(BodyParts3D の約 (11, -122, 1240))を、仮の大動脈の弁輪 (-14, -2, 14) に重ねる",
+    "translate": [
+      -25,
+      120,
+      -1226
+    ]
+  },
+  "kind": "air",
+  "triangles": 600,
+  "bytes": 8072,
+  "sha256": "51698fd012995ada7ddec601b8058b3b969dca20d635ab004ee18da3d02e26d0",
+  "parts": [
+    {
+      "concept": "FMA7394",
+      "name": "気管",
+      "file": "FJ2541",
+      "sha256": "52c8835575fd24c8edf2f5730b4feeb227d90b6e408b6787bfe1577e8de59b60"
+    }
+  ]
+}

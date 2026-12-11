@@ -16,9 +16,22 @@
     "maxInsetFraction": 0.4,
     "cancellous": 0.22
   },
+  "cavity": {
+    "out": "apps/web/src/sim/cath/assets/cavity.json",
+    "stepMm": 4,
+    "sliceMm": 4,
+    "insetMm": 4,
+    "apexAboveMm": 6,
+    "ribs": "ribs",
+    "walls": ["ribs", "sternum", "cartilage", "spine"],
+    "diaphragm": "diaphragm"
+  },
   "assets": [
     {
+      "id": "spine",
+      "kind": "bone",
       "out": "apps/web/src/sim/cath/assets/spine.glb",
+      "simplifyMm": 2,
       "parts": [
         { "concept": "FMA9165", "name": "第 1 胸椎", "file": "FJ3158" },
         { "concept": "FMA9187", "name": "第 2 胸椎", "file": "FJ3160" },
@@ -33,6 +46,85 @@
         { "concept": "FMA10059", "name": "第 11 胸椎", "file": "FJ3155" },
         { "concept": "FMA10081", "name": "第 12 胸椎", "file": "FJ3156" }
       ]
+    },
+    {
+      "id": "ribs",
+      "kind": "bone",
+      "out": "apps/web/src/sim/cath/assets/ribs.glb",
+      "simplifyMm": 3,
+      "parts": [
+        { "concept": "FMA7987", "name": "左第 1 肋骨", "file": "FJ3228" },
+        { "concept": "FMA8012", "name": "左第 2 肋骨", "file": "FJ3229" },
+        { "concept": "FMA8039", "name": "左第 3 肋骨", "file": "FJ3230" },
+        { "concept": "FMA8148", "name": "左第 4 肋骨", "file": "FJ3231" },
+        { "concept": "FMA8093", "name": "左第 5 肋骨", "file": "FJ3232" },
+        { "concept": "FMA8202", "name": "左第 6 肋骨", "file": "FJ3233" },
+        { "concept": "FMA8256", "name": "左第 7 肋骨", "file": "FJ3234" },
+        { "concept": "FMA8310", "name": "左第 8 肋骨", "file": "FJ3235" },
+        { "concept": "FMA8391", "name": "左第 9 肋骨", "file": "FJ3236" },
+        { "concept": "FMA8472", "name": "左第 10 肋骨", "file": "FJ3225" },
+        { "concept": "FMA8532", "name": "左第 11 肋骨", "file": "FJ3226" },
+        { "concept": "FMA8534", "name": "左第 12 肋骨", "file": "FJ3227" },
+        { "concept": "FMA7857", "name": "右第 1 肋骨", "file": "FJ3334" },
+        { "concept": "FMA7882", "name": "右第 2 肋骨", "file": "FJ3336" },
+        { "concept": "FMA7909", "name": "右第 3 肋骨", "file": "FJ3338" },
+        { "concept": "FMA7957", "name": "右第 4 肋骨", "file": "FJ3340" },
+        { "concept": "FMA8066", "name": "右第 5 肋骨", "file": "FJ3342" },
+        { "concept": "FMA8175", "name": "右第 6 肋骨", "file": "FJ3344" },
+        { "concept": "FMA8229", "name": "右第 7 肋骨", "file": "FJ3346" },
+        { "concept": "FMA8283", "name": "右第 8 肋骨", "file": "FJ3347" },
+        { "concept": "FMA8364", "name": "右第 9 肋骨", "file": "FJ3348" },
+        { "concept": "FMA8445", "name": "右第 10 肋骨", "file": "FJ3330" },
+        { "concept": "FMA8531", "name": "右第 11 肋骨", "file": "FJ3331" },
+        { "concept": "FMA8533", "name": "右第 12 肋骨", "file": "FJ3332" }
+      ]
+    },
+    {
+      "id": "sternum",
+      "kind": "bone",
+      "out": "apps/web/src/sim/cath/assets/shoulder.glb",
+      "simplifyMm": 3,
+      "parts": [
+        { "concept": "FMA7486", "name": "胸骨柄", "file": "FJ3290" },
+        { "concept": "FMA7487", "name": "胸骨体", "file": "FJ3178" },
+        { "concept": "FMA7488", "name": "剣状突起", "file": "FJ3153" },
+        { "concept": "FMA13323", "name": "左鎖骨", "file": "FJ3237" },
+        { "concept": "FMA13322", "name": "右鎖骨", "file": "FJ3362" },
+        { "concept": "FMA13396", "name": "左肩甲骨", "file": "FJ3279", "simplifyMm": 4 },
+        { "concept": "FMA13395", "name": "右肩甲骨", "file": "FJ3384", "simplifyMm": 4 }
+      ]
+    },
+    {
+      "id": "airway",
+      "kind": "air",
+      "out": "apps/web/src/sim/cath/assets/airway.glb",
+      "simplifyMm": 3,
+      "parts": [{ "concept": "FMA7394", "name": "気管", "file": "FJ2541" }]
+    },
+    {
+      "id": "cartilage",
+      "kind": "points",
+      "parts": [
+        { "concept": "FMA8005", "name": "左第 1 肋軟骨", "file": "FJ3239" },
+        { "concept": "FMA8031", "name": "左第 2 肋軟骨", "file": "FJ3242" },
+        { "concept": "FMA8058", "name": "左第 3 肋軟骨", "file": "FJ3245" },
+        { "concept": "FMA8167", "name": "左第 4 肋軟骨", "file": "FJ3248" },
+        { "concept": "FMA8112", "name": "左第 5 肋軟骨", "file": "FJ3251" },
+        { "concept": "FMA8221", "name": "左第 6 肋軟骨", "file": "FJ3254" },
+        { "concept": "FMA8275", "name": "左第 7 肋軟骨", "file": "FJ3255" },
+        { "concept": "FMA7875", "name": "右第 1 肋軟骨", "file": "FJ3333" },
+        { "concept": "FMA7886", "name": "右第 2 肋軟骨", "file": "FJ3335" },
+        { "concept": "FMA7913", "name": "右第 3 肋軟骨", "file": "FJ3337" },
+        { "concept": "FMA7976", "name": "右第 4 肋軟骨", "file": "FJ3339" },
+        { "concept": "FMA8070", "name": "右第 5 肋軟骨", "file": "FJ3341" },
+        { "concept": "FMA8194", "name": "右第 6 肋軟骨", "file": "FJ3343" },
+        { "concept": "FMA8248", "name": "右第 7 肋軟骨", "file": "FJ3345" }
+      ]
+    },
+    {
+      "id": "diaphragm",
+      "kind": "points",
+      "parts": [{ "concept": "FMA13295", "name": "横隔膜", "file": "FJ3131" }]
     }
   ]
 }

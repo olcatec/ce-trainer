@@ -219,6 +219,23 @@ impl Injection {
             .collect()
     }
 
+    /// 冠動脈の流れで進む時間(ms)を、時刻 0 から `step_ms` ごとに `count` 個(増え続ける)。
+    /// 点に届くまでの時間(CoronaryShape の点の 5 番目)は、この時間で数える
+    pub fn flow_time_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
+        let mut out = Vec::with_capacity(count);
+        let mut total = 0.0;
+        let mut previous = 0.0;
+        for i in 0..count {
+            let t = step_ms * i as f64;
+            // 区間ごとに足す(毎回はじめから積分しない)
+            total +=
+                self.spec.flow_time(&self.cycle, t) - self.spec.flow_time(&self.cycle, previous);
+            previous = t;
+            out.push(total as f32);
+        }
+        out
+    }
+
     /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒]
     pub fn state(&self, t_ms: f64) -> Vec<f32> {
         let state = self.spec.at(&self.cycle, t_ms);
@@ -240,7 +257,7 @@ pub struct CoronaryShape {
 
 #[wasm_bindgen]
 impl CoronaryShape {
-    /// 点ごとに [x, y, z, 半径, 入口部からの距離](mm)。枝の順に並ぶ
+    /// 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)]。枝の順に並ぶ
     pub fn points(&self) -> Vec<f32> {
         self.inner
             .branches
@@ -252,9 +269,22 @@ impl CoronaryShape {
                     p.position[1] as f32,
                     p.position[2] as f32,
                     p.radius_mm as f32,
-                    p.from_ostium_mm as f32,
+                    if p.arrival_ms.is_finite() {
+                        p.arrival_ms as f32
+                    } else {
+                        1e9
+                    },
                 ]
             })
+            .collect()
+    }
+
+    /// 点ごとの、届く造影剤の濃さ(0〜1。病変の先の遅い流れでは薄い)
+    pub fn densities(&self) -> Vec<f32> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter().map(|p| p.density as f32))
             .collect()
     }
 

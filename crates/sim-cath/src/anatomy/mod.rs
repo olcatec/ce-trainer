@@ -1,5 +1,7 @@
 //! 冠動脈の形(論文の計測値から作る)。
 
+pub mod flow;
+pub mod lesion;
 pub mod tables;
 pub mod tree;
 

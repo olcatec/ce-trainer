@@ -7,6 +7,21 @@ import type { HeartFrame } from './core'
 
 export type Dominance = 'right' | 'balanced' | 'left'
 
+/** 病変。コア(症例の形)の Lesion と同じ */
+export interface LesionSpec {
+  /** AHA の区域("1"〜"15"・"4AV"・"4PD") */
+  segment: string
+  kind: 'stenosis' | 'cto' | 'acute_occlusion'
+  /** 区域の中の位置(0〜100) */
+  position_pct: number
+  /** 狭窄度(25・50・75・90・99・100) */
+  severity_pct: number
+  /** 長さ(0.1 mm) */
+  length_dmm: number
+  /** 偏心(0〜100) */
+  eccentricity_pct: number
+}
+
 /** 木の指定。コアの TreeSpec と同じ */
 export interface TreeSpec {
   dominance: Dominance
@@ -17,6 +32,7 @@ export interface TreeSpec {
   /** 論文の平均の形からの、人ごとのばらつき(0〜100) */
   variation_pct: number
   seed: number
+  lesions: LesionSpec[]
 }
 
 /** AHA の区域の書き方。番号はコアの Segment::code(0 は番号の無い枝) */
@@ -41,8 +57,10 @@ export const SEGMENT_LABELS = [
 ] as const
 
 export interface CoronaryTree {
-  /** 点ごとに [x, y, z, 半径, 入口部からの距離](mm) */
+  /** 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)] */
   points: Float32Array
+  /** 点ごとの、届く造影剤の濃さ(0〜1) */
+  density: Float32Array
   /** 枝ごとの、最初の点の番号と点の数 */
   branches: { first: number; count: number }[]
   /** 枝の名前(論文の記号) */
@@ -64,6 +82,7 @@ export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
     const h = shape.heart()
     return {
       points: shape.points(),
+      density: shape.densities(),
       branches,
       names: shape.names().split(','),
       side: shape.sides(),
@@ -88,5 +107,16 @@ export const DEFAULT_TREE: TreeSpec = {
   size_pct: { lad: 100, lcx: 100, rca: 100 },
   tortuosity_pct: 35,
   variation_pct: 0,
-  seed: 1
+  seed: 1,
+  // 見え方の確かめのための、#7 の 75 % 狭窄
+  lesions: [
+    {
+      segment: '7',
+      kind: 'stenosis',
+      position_pct: 50,
+      severity_pct: 75,
+      length_dmm: 80,
+      eccentricity_pct: 30
+    }
+  ]
 }

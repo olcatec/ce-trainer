@@ -10,21 +10,28 @@ import { createThicknessMesh } from '../xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { createHeartShape } from './heartShape'
 import type { Sphere } from './pericardium'
-import { AIR_FRACTION } from './testBackground'
-import { fillContrast, narrowSegment, treeFromCore, type TestTree } from './testTree'
-
-/** 見え方の確かめのための仮の狭窄: #7 の 75 % */
-const _DEMO_STENOSIS = { segment: 8, percent: 75 }
+import { AIR_FRACTION } from '../anatomy/thorax'
+import { fillContrast, treeFromCore, type TestTree } from './testTree'
 
 export interface CoronaryLayer {
   tree: TestTree
   frame: HeartFrame
+  /** 心臓の影の頂点(拡張末期)。肺を心臓に合わせて作るのに使う */
+  heartVertices: Float32Array
   triangles: { vessels: number; heart: number }
-  /** 時刻 ms の位置と、入口の濃さ inlet から造影剤を入れる */
-  update(ms: number, seconds: number, vessel: VesselName, inlet: Float32Array): void
+  /** 時刻 ms の位置と、入口の濃さ inlet・流れで進む時間 flowTime から造影剤を入れる */
+  update(
+    ms: number,
+    seconds: number,
+    vessel: VesselName,
+    inlet: Float32Array,
+    flowTime: Float32Array
+  ): void
   /** 時刻 ms の、点 position の拍動による動き(mm) */
   shiftAt(position: readonly number[], ms: number): number[]
   setHeartRate(bpm: number): void
+  /** 冠動脈(0: 左・1: 右)の点の中心(拡張末期)。寝台の位置にあたる、視野の中ほどに置く点 */
+  center(side: number): [number, number, number]
   /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
   segmentMarks(): { label: string; position: number[] }[]
   dispose(): void
@@ -70,7 +77,6 @@ export function createCoronaryLayer(
 ): CoronaryLayer {
   const coronary = aorta.coronaryTree(spec)
   const tree = treeFromCore(coronary)
-  narrowSegment(tree, _DEMO_STENOSIS.segment, _DEMO_STENOSIS.percent)
   const frame = coronary.heart.frame
   const contain = [...vesselSpheres(tree), ...aortaRoot]
   const heart = createHeartShape(frame, coronary.heart.girthMm, contain).buildGeometry()
@@ -86,12 +92,13 @@ export function createCoronaryLayer(
   return {
     tree,
     frame,
+    heartVertices: heart.base,
     triangles: { vessels: vessels.segments * 12, heart: heart.geometry.index!.count / 3 },
-    update(ms, seconds, vessel, inlet) {
+    update(ms, seconds, vessel, inlet, flowTime) {
       motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
       heartPositions.needsUpdate = true
       motion.displace(tree.base, POINT_STRIDE, ms, points)
-      fillContrast(tree, vessel, inlet, seconds, points)
+      fillContrast(tree, vessel, inlet, flowTime, seconds, points)
       vessels.update(points)
     },
     shiftAt(position, ms) {
@@ -102,6 +109,16 @@ export function createCoronaryLayer(
     setHeartRate(bpm) {
       motion.dispose()
       motion = new HeartMotion(frame, bpm)
+    },
+    center(side) {
+      const sum = [0, 0, 0]
+      let count = 0
+      for (let i = 0; i < tree.points; i++) {
+        if (tree.side[i] !== side) continue
+        for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
+        count++
+      }
+      return sum.map(v => v / Math.max(1, count)) as [number, number, number]
     },
     segmentMarks() {
       return middles.map(({ label, index }) => ({

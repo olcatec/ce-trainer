@@ -1,0 +1,73 @@
+{
+  "source": {
+    "name": "BodyParts3D 4.0(PART-OF・ポリゴン 99% 削減)",
+    "archive": "partof_BP3D_4.0_obj_99.zip",
+    "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+    "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11",
+    "license": "CC BY 4.0",
+    "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
+  },
+  "registration": {
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ平行移動する。上行大動脈の根元(BodyParts3D の約 (11, -122, 1240))を、仮の大動脈の弁輪 (-14, -2, 14) に重ねる",
+    "translate": [
+      -25,
+      120,
+      -1226
+    ]
+  },
+  "kind": "bone",
+  "bone": {
+    "cortexMm": 1.3,
+    "maxInsetFraction": 0.4,
+    "cancellous": 0.22
+  },
+  "triangles": 5948,
+  "bytes": 108664,
+  "sha256": "1dedda7cd94aeeb5520e81b55aca15e95e2f39e4b686a73afbe6138bc2dd6352",
+  "parts": [
+    {
+      "concept": "FMA7486",
+      "name": "胸骨柄",
+      "file": "FJ3290",
+      "sha256": "59951a6a2e02cc0b21dc65aa7843bb9507e750cc356c0dac9cd027235fdf56fe"
+    },
+    {
+      "concept": "FMA7487",
+      "name": "胸骨体",
+      "file": "FJ3178",
+      "sha256": "9754935679f185655106dfcf43f9387f4953eb72dd98ad29ebc37ab582c4bad2"
+    },
+    {
+      "concept": "FMA7488",
+      "name": "剣状突起",
+      "file": "FJ3153",
+      "sha256": "b3c7d0c4453745b6840bd1103498827cb7c25d84b680bd3b0e6fe6f9541ae739"
+    },
+    {
+      "concept": "FMA13323",
+      "name": "左鎖骨",
+      "file": "FJ3237",
+      "sha256": "8e4ced0888a6873e9d8ed326185e8bc77be58a5f7f5360e4f76595b4a5fdd092"
+    },
+    {
+      "concept": "FMA13322",
+      "name": "右鎖骨",
+      "file": "FJ3362",
+      "sha256": "844067f7c8496aae8f4856eea73d60f0d6583019b0119f6cecdcec0ff0ab2e08"
+    },
+    {
+      "concept": "FMA13396",
+      "name": "左肩甲骨",
+      "file": "FJ3279",
+      "simplifyMm": 4,
+      "sha256": "2800c4d7461825608f3bf3c46c5d5d622b73c4f8ea3ed57f6d8ab396ec557cf2"
+    },
+    {
+      "concept": "FMA13395",
+      "name": "右肩甲骨",
+      "file": "FJ3384",
+      "simplifyMm": 4,
+      "sha256": "6477f0fe5325e938c9f9cbf2c82403099c3ca4063fe662b3bb5efaf23128f7f3"
+    }
+  ]
+}
