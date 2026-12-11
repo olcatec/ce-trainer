@@ -16,6 +16,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
 import { breadcrumbLd, PACEMAKER_OG_IMAGE, SITE_NAME } from '@/seo'
 import { readScenarioIndex } from '@/scenarios/buildIndex'
+import { CE_SITE_URL } from '@/site'
 
 /** 今日の症例はブラウザで日本時間の日付から決める(全員同じ)。症例の番号だけを渡す */
 const caseIds = readScenarioIndex('pacemaker').map(entry => entry.id)
@@ -89,6 +90,24 @@ const appLd = {
       <!-- 上部: 題と説明、アプリの画面(パソコンは横に並べ、スマホは縦に) -->
       <div class="grid items-center gap-8 lg:grid-cols-[2fr_3fr]">
         <div>
+          <!-- 臨床工学技士.com のロゴとリンク(2026-12-11 オーナー依頼) -->
+          <a
+            href={CE_SITE_URL}
+            target="_blank"
+            rel="noopener"
+            class="mb-5 inline-flex items-center gap-2 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            data-track="ce_logo"
+            data-testid="ce-logo-link"
+          >
+            <img
+              src="/images/brand/cecom-white.webp"
+              width="640"
+              height="116"
+              alt={t('臨床工学技士.com')}
+              class="h-7 w-auto"
+              decoding="async"
+            />
+          </a>
           <p class="text-sm font-medium text-teal-300">
             {t('ペースメーカーチェックを行う技士向け')}
           </p>

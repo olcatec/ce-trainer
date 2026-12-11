@@ -52,3 +52,4 @@ npm test
 
 - コード: [GNU AGPL-3.0](LICENSE)
 - シナリオ・教材・文書(`scenarios/`・`docs/`): [CC BY-SA 4.0](LICENSE-CONTENT)
+- 臨床工学技士.com のロゴ(`apps/web/public/images/brand/`)は株式会社オルカテックが運営するサイトのロゴで、上のライセンスの対象外です。このサイトから臨床工学技士.com へのリンクのためだけに置いています。

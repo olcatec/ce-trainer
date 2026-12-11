@@ -48,6 +48,7 @@ function _imageBlob(): Promise<Blob> {
       met: props.result.starsMet[index] ?? false
     })),
     picture: props.gamification.shareImage,
+    logo: '/images/brand/cecom-white.webp',
     host: location.host
   })
   return _image

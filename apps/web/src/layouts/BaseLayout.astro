@@ -125,13 +125,13 @@ const nav = [
               ></span>
               <span data-label>{t('ログイン')}</span>
             </button>
-            <!-- テスト系だけ: MANAMED ID を使わない匿名ログイン(auth/testLogin.ts) -->
+            <!-- テスト系だけ: MANAMED ID を使わない匿名ログイン(auth/testLogin.ts)。スマホの幅では出さない(ヘッダーからはみ出す。結果の画面にもある) -->
             <button
               type="button"
               data-when="out"
               data-test-login
               hidden
-              class="rounded-md border border-dashed border-amber-400/60 px-2.5 py-1 text-xs whitespace-nowrap text-amber-200 hover:bg-white/10"
+              class="rounded-md border border-dashed border-amber-400/60 px-2.5 py-1 text-xs whitespace-nowrap text-amber-200 hover:bg-white/10 max-sm:!hidden"
               data-testid="test-login-button"
             >
               {t('テスト用ログイン')}
