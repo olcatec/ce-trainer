@@ -64,7 +64,10 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## 公開の前の確かめ(0.1.0)
 
-- [ ] **臨床の監修**: 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
+2026-12-11 に、オーナーがレビュー完了と判断し、0.4.3 から検索エンジンに載せた(`PUBLIC_DEPLOY_ENV=production` でビルドして配布)。
+**これからの本番のビルドは、必ず `PUBLIC_DEPLOY_ENV=production` を付ける。** 付け忘れると、全ページが noindex に戻る。
+
+- [x] **臨床の監修**(2026-12-11 レビュー完了): 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
       直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。
 - [ ] 利用条件・個人情報の取り扱い(「このサイトについて」)の文を確かめた。
