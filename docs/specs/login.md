@@ -24,6 +24,7 @@ MANAMED ID は OpenID Connect のプロバイダです。このサイトは、�
 6. サイト → MANAMED   POST /oauth/token(code・code_verifier・client_id・redirect_uri)→ id_token
 7. サイト → MANAMED   POST /oauth/revoke(refresh token をすぐ撤回する)
 8. サイト → Firebase   signInWithCredential(OAuthProvider('oidc.manamed').credential({ idToken, rawNonce }))
+               (2 で送る nonce は SHA-256(rawNonce) の 16 進。Firebase は id_token の nonce がそのハッシュかを確かめる)
 9. サイト   戻り先(同じサイトのパスだけ)へ移る
 ```
 

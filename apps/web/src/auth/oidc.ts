@@ -5,7 +5,7 @@
  *    (以後のログインの状態は Firebase が持つ。MANAMED からは ID 以外を受け取らない)
  */
 import { oidcEnv, redirectUri } from './config'
-import { codeChallenge, randomToken } from './pkce'
+import { codeChallenge, randomToken, sha256Hex } from './pkce'
 
 const _PENDING = 'cet:login'
 
@@ -47,7 +47,8 @@ export async function startLogin(returnTo: string): Promise<void> {
     redirect_uri: redirectUri(location.origin),
     scope: 'openid',
     state: pending.state,
-    nonce: pending.nonce,
+    // MANAMED にはハッシュを送り、Firebase には元の値を渡す(Firebase は id_token の nonce = SHA-256(元の値)を確かめる)
+    nonce: await sha256Hex(pending.nonce),
     code_challenge: await codeChallenge(pending.verifier),
     code_challenge_method: 'S256'
   }).toString()
