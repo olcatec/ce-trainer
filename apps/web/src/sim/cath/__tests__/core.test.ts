@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { AortaModel } from '../aortaCore'
 import { cathCoreVersion, HeartMotion, loadCathCoreSync } from '../core'
 import { buildHeartGeometry, HEART_FRAME, heartPoint } from '../spike/heartShape'
+import { TEST_AORTA } from '../spike/testAorta'
 import { buildTestTree } from '../spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
@@ -51,7 +53,9 @@ describe('コア(WebAssembly)の拍動', () => {
   it('心臓の影の頂点と冠動脈の点が、同じ式で一緒に動く(血管が表面から離れない)', () => {
     const motion = new HeartMotion(HEART_FRAME, 70)
     const heart = buildHeartGeometry()
-    const tree = buildTestTree()
+    const aorta = new AortaModel(TEST_AORTA)
+    const tree = buildTestTree({ lca: aorta.ostium('lca'), rca: aorta.ostium('rca') })
+    aorta.dispose()
     const points = new Float32Array(tree.base.length)
     const surface = new Float32Array(heart.base.length)
     const lad = tree.branches[0]!

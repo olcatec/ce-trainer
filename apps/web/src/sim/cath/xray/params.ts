@@ -43,7 +43,7 @@ export const DEFAULT_PARAMS: XrayParams = {
   sourceToDetector: 1150,
   fieldOfView: 180,
   muIodine: 0.28,
-  muBone: 0.045,
+  muBone: 0.03,
   muSoft: 0.011,
   muCatheter: 0.35,
   scatterRatio: 0.35,

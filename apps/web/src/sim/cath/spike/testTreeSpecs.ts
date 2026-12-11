@@ -4,6 +4,10 @@
  * psi: 0 = 左室の自由壁・90 = 前の室間溝・180 = 右室の自由壁・270 = 後ろの室間溝。h: 0 = 心尖・1 = 房室弁輪
  */
 export interface BranchSpec {
+  /** どちらの冠動脈の枝か(造影されるのは、カテーテルをかけた側だけ) */
+  vessel: 'lca' | 'rca'
+  /** 大動脈の入口部から始まる枝(入口部から最初の点までを、なめらかにつなぐ) */
+  fromOstium?: boolean
   path: [number, number][]
   /** 始まりと終わりの半径(mm) */
   radius: [number, number]
@@ -14,9 +18,11 @@ export interface BranchSpec {
 export const SPECS: BranchSpec[] = [
   // 0 左主幹部〜前下行枝(前の室間溝を心尖へ)
   {
+    vessel: 'lca',
+    fromOstium: true,
     path: [
-      [112, 1.08],
-      [98, 1.0],
+      [88, 1.06],
+      [91, 0.93],
       [91, 0.8],
       [90, 0.5],
       [88, 0.22],
@@ -26,20 +32,23 @@ export const SPECS: BranchSpec[] = [
   },
   // 1 回旋枝(左の房室間溝を後ろへ)
   {
+    vessel: 'lca',
     path: [
-      [98, 1.0],
+      [86, 1.02],
       [60, 1.0],
       [10, 1.0],
       [-45, 1.0]
     ],
     radius: [1.7, 0.8],
-    parent: [0, 0.08]
+    parent: [0, 0.16]
   },
   // 2 右冠動脈(右の房室間溝を回って、後ろの室間溝を後下行枝として下る)
   {
+    vessel: 'rca',
+    fromOstium: true,
     path: [
-      [128, 1.05],
-      [160, 1.0],
+      [152, 1.02],
+      [168, 1.0],
       [200, 1.0],
       [245, 1.0],
       [268, 0.97],
@@ -50,6 +59,7 @@ export const SPECS: BranchSpec[] = [
   },
   // 3〜4 対角枝(前下行枝から左室の前側壁へ)
   {
+    vessel: 'lca',
     path: [
       [90, 0.76],
       [62, 0.56],
@@ -59,6 +69,7 @@ export const SPECS: BranchSpec[] = [
     parent: [0, 0.3]
   },
   {
+    vessel: 'lca',
     path: [
       [90, 0.52],
       [66, 0.34],
@@ -69,6 +80,7 @@ export const SPECS: BranchSpec[] = [
   },
   // 5〜6 鈍縁枝・後側壁枝(回旋枝から左室の側壁へ)
   {
+    vessel: 'lca',
     path: [
       [30, 1.0],
       [20, 0.62],
@@ -78,6 +90,7 @@ export const SPECS: BranchSpec[] = [
     parent: [1, 0.45]
   },
   {
+    vessel: 'lca',
     path: [
       [-35, 1.0],
       [-42, 0.62],
@@ -88,6 +101,7 @@ export const SPECS: BranchSpec[] = [
   },
   // 7〜8 右室枝・鋭縁枝(右冠動脈から右室の自由壁へ)
   {
+    vessel: 'rca',
     path: [
       [165, 1.0],
       [150, 0.7],
@@ -97,6 +111,7 @@ export const SPECS: BranchSpec[] = [
     parent: [2, 0.2]
   },
   {
+    vessel: 'rca',
     path: [
       [200, 1.0],
       [195, 0.6],
@@ -107,6 +122,7 @@ export const SPECS: BranchSpec[] = [
   },
   // 9 房室枝(後ろの室間溝を越えて後側壁へ)
   {
+    vessel: 'rca',
     path: [
       [268, 1.0],
       [300, 0.95],

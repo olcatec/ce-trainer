@@ -1,0 +1,38 @@
+{
+  "source": {
+    "name": "BodyParts3D 4.0(PART-OF・ポリゴン 99% 削減)",
+    "archive": "partof_BP3D_4.0_obj_99.zip",
+    "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+    "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11",
+    "license": "CC BY 4.0",
+    "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
+  },
+  "registration": {
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ平行移動する。上行大動脈の根元(BodyParts3D の約 (11, -122, 1240))を、仮の大動脈の弁輪 (-14, -2, 14) に重ねる",
+    "translate": [-25, 120, -1226]
+  },
+  "bone": {
+    "cortexMm": 1.3,
+    "maxInsetFraction": 0.4,
+    "cancellous": 0.22
+  },
+  "assets": [
+    {
+      "out": "apps/web/src/sim/cath/assets/spine.glb",
+      "parts": [
+        { "concept": "FMA9165", "name": "第 1 胸椎", "file": "FJ3158" },
+        { "concept": "FMA9187", "name": "第 2 胸椎", "file": "FJ3160" },
+        { "concept": "FMA9209", "name": "第 3 胸椎", "file": "FJ3163" },
+        { "concept": "FMA9248", "name": "第 4 胸椎", "file": "FJ3166" },
+        { "concept": "FMA9922", "name": "第 5 胸椎", "file": "FJ3169" },
+        { "concept": "FMA9945", "name": "第 6 胸椎", "file": "FJ3171" },
+        { "concept": "FMA9968", "name": "第 7 胸椎", "file": "FJ3173" },
+        { "concept": "FMA9991", "name": "第 8 胸椎", "file": "FJ3174" },
+        { "concept": "FMA10014", "name": "第 9 胸椎", "file": "FJ3175" },
+        { "concept": "FMA10037", "name": "第 10 胸椎", "file": "FJ3154" },
+        { "concept": "FMA10059", "name": "第 11 胸椎", "file": "FJ3155" },
+        { "concept": "FMA10081", "name": "第 12 胸椎", "file": "FJ3156" }
+      ]
+    }
+  ]
+}

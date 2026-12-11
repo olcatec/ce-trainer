@@ -1,21 +1,30 @@
 /**
- * 測定用の仮の場面(心臓の影・冠動脈・カテーテル・背景)を組み立てて、時刻ごとに描く。
- * 測定(runSpike.ts)と見本の動画の書き出し(stepSpike.ts)が同じものを使う。
- * 拍動は、心臓の影の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てる
+ * 測定用の仮の場面(心臓の影・冠動脈・大動脈にかかったカテーテル・背景)を組み立てて、時刻ごとに描く。
+ * 測定(runSpike.ts)・調整の画面・見本の動画の書き出しが同じものを使う。
+ * 拍動は、心臓の影の頂点・冠動脈の点・大動脈の基部(入口部)に、コアの同じ式(HeartMotion)を当てる。
+ * 造影されるのは、カテーテルをかけた側の冠動脈だけ(左右が同時に造影されることは、基本ない)
  */
 import type { BufferAttribute } from 'three'
+import {
+  AortaModel,
+  InjectionModel,
+  type CatheterSpec,
+  type RefluxSpec,
+  type VesselName
+} from '../aortaCore'
+import { addBone, loadBoneAsset } from '../anatomy/boneLayer'
+import spineUrl from '../assets/spine.glb?url'
+import spineInfo from '../assets/spine.json'
 import { HeartMotion, loadCathCore } from '../core'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import type { CarmAngles } from '../xray/carmCamera'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { XrayRenderer } from '../xray/XrayRenderer'
+import { createEngagement } from './engagement'
 import { buildHeartGeometry, HEART_FRAME } from './heartShape'
+import { DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
 import { addTestBackground, AIR_FRACTION } from './testBackground'
-import { buildTestTree, fillContrast, LOOP_SECONDS } from './testTree'
-
-const _HEART_RATE = 70
-/** カテーテルの先から何点を、入口部の動きに合わせて動かすか */
-const _CATHETER_FOLLOW = 24
+import { buildTestTree, fillContrast, INLET_STEP_MS, LOOP_SECONDS } from './testTree'
 
 export interface SpikeScene {
   xray: XrayRenderer
@@ -27,53 +36,66 @@ export interface SpikeScene {
   /** 明るさの基準を、角度 view の造影前の画面に合わせる(自動露出にあたる)。測った透過の平均を返す */
   calibrate(view: CarmAngles): number
   setHeartRate(bpm: number): void
+  /** カテーテルを替える(かけられない組み合わせは例外)。注入は、その冠動脈の既定の値に戻る */
+  setCatheter(spec: CatheterSpec): void
+  /** 注入と逆流の値を替える */
+  setInjection(spec: RefluxSpec): void
+  /** いまのカテーテルの、かかっている冠動脈と、腕と対側の壁の角度(度。JR には無い) */
+  engagement(): { vessel: VesselName; contactAngleDeg: number | null }
 }
 
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
   const xray = new XrayRenderer(canvas)
-  await loadCathCore()
-  let motion = new HeartMotion(HEART_FRAME, _HEART_RATE)
-  const tree = buildTestTree()
+  const [spine] = await Promise.all([loadBoneAsset(spineUrl), loadCathCore()])
+  const reference = xray.params.sourceToIso
+  const aorta = new AortaModel(TEST_AORTA)
+  const ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
+  const tree = buildTestTree(ostia)
   const vessels = new VesselLayer(tree.branches, 'iodine')
-  const catheterCount = tree.catheter.length / POINT_STRIDE
-  const catheter = new VesselLayer([{ first: 0, count: catheterCount }], 'catheter')
   const heart = buildHeartGeometry()
-  const heartMesh = createThicknessMesh(
-    heart.geometry,
-    'soft',
-    xray.params.sourceToIso,
-    AIR_FRACTION
-  )
-  const background = addTestBackground(xray.scene, xray.params.sourceToIso)
-  xray.scene.add(heartMesh, vessels.mesh, catheter.mesh)
+  const heartMesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
+  const background =
+    addTestBackground(xray.scene, reference) +
+    addBone(xray.scene, spine, reference, spineInfo.bone.cancellous)
+  xray.scene.add(heartMesh, vessels.mesh)
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(tree.base.length)
-  const catheterPoints = tree.catheter.slice()
+
+  let heartRate = 70
+  let motion = new HeartMotion(HEART_FRAME, heartRate)
+  let engaged = createEngagement(xray.scene, aorta, DEFAULT_CATHETER, reference)
+  let injectionSpec = defaultInjection(engaged.shape.vessel)
+  let injection = new InjectionModel(injectionSpec, heartRate)
+  let inlet: Float32Array = new Float32Array(0)
+  const refreshInjection = () => {
+    injection.dispose()
+    injection = new InjectionModel(injectionSpec, heartRate)
+    inlet = injection.inletCurve(INLET_STEP_MS, Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS))
+  }
+  refreshInjection()
+  const ostiumBase = new Float32Array(3)
+  const ostiumNow = new Float32Array(3)
+
   /** 時刻(秒)の位置と濃さを、層に入れる */
   const update = (seconds: number) => {
     const ms = seconds * 1000
+    const vessel = engaged.shape.vessel
     // 心臓の影と冠動脈を、同じ式で動かす
     motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
     heartPositions.needsUpdate = true
     motion.displace(tree.base, POINT_STRIDE, ms, points)
-    fillContrast(tree, seconds, points)
+    fillContrast(tree, vessel, inlet, seconds, points)
     vessels.update(points)
-    // カテーテルの先は、入口部(木の最初の点)の動きについていく
-    const shift = [0, 1, 2].map(k => points[k]! - tree.base[k]!)
-    for (let i = 0; i < catheterCount; i++) {
-      const weight =
-        Math.max(0, (i - (catheterCount - 1 - _CATHETER_FOLLOW)) / _CATHETER_FOLLOW) ** 2
-      for (let k = 0; k < 3; k++) {
-        catheterPoints[i * POINT_STRIDE + k] =
-          tree.catheter[i * POINT_STRIDE + k]! + shift[k]! * weight
-      }
-    }
-    catheter.update(catheterPoints)
+    // カテーテルの先とカスプは、入口部の動きについていく
+    ostiumBase.set(ostia[vessel].position)
+    motion.displace(ostiumBase, 3, ms, ostiumNow)
+    const shift = [0, 1, 2].map(k => ostiumNow[k]! - ostiumBase[k]!)
+    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
   }
   return {
     xray,
     triangles: {
-      vessels: (vessels.segments + catheter.segments) * 12,
+      vessels: (vessels.segments + engaged.segments) * 12,
       heart: heart.geometry.index!.count / 3,
       background
     },
@@ -90,8 +112,28 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       return xray.calibrateExposure()
     },
     setHeartRate(bpm) {
+      heartRate = bpm
       motion.dispose()
       motion = new HeartMotion(HEART_FRAME, bpm)
+      refreshInjection()
+    },
+    setCatheter(spec) {
+      // 先に作ってみる(かけられない組み合わせなら、いまの形を残したまま例外になる)
+      const next = createEngagement(xray.scene, aorta, spec, reference)
+      const changedVessel = next.shape.vessel !== engaged.shape.vessel
+      engaged.dispose()
+      engaged = next
+      if (changedVessel) {
+        injectionSpec = defaultInjection(next.shape.vessel)
+        refreshInjection()
+      }
+    },
+    setInjection(spec) {
+      injectionSpec = { ...spec }
+      refreshInjection()
+    },
+    engagement() {
+      return { vessel: engaged.shape.vessel, contactAngleDeg: engaged.shape.contactAngleDeg }
     }
   }
 }

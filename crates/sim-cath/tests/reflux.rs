@@ -1,0 +1,140 @@
+//! 造影剤の注入と、カスプへの逆流のテスト
+
+use sim_cath::motion::Cycle;
+use sim_cath::reflux::RefluxSpec;
+
+/// 左冠動脈の手押しの目安(2.1 mL/秒)。流れは収縮期 1.5・拡張期 2.8 mL/秒
+fn left() -> RefluxSpec {
+    RefluxSpec {
+        start_ms: 800.0,
+        duration_ms: 3400.0,
+        rate_ul_s: 2100.0,
+        flow_systole_ul_s: 1500.0,
+        flow_diastole_ul_s: 2800.0,
+        pool_volume_ul: 2600.0,
+        residual_per_beat: 0.33,
+        plume: 0.5,
+    }
+}
+
+/// 右冠動脈の手押しの目安(1.7 mL/秒)。流れは収縮期 0.9・拡張期 1.4 mL/秒
+fn right() -> RefluxSpec {
+    RefluxSpec {
+        rate_ul_s: 1700.0,
+        flow_systole_ul_s: 900.0,
+        flow_diastole_ul_s: 1400.0,
+        ..left()
+    }
+}
+
+/// 注入した量のうち、洞へあふれた割合
+fn refluxed_fraction(spec: &RefluxSpec, cycle: &Cycle) -> f64 {
+    let (mut injected, mut refluxed) = (0.0, 0.0);
+    let mut t = 0.0;
+    while t < 7000.0 {
+        let rate = spec.injection_rate(t);
+        injected += rate;
+        refluxed += (rate - spec.coronary_flow(cycle, t)).max(0.0);
+        t += 2.0;
+    }
+    refluxed / injected
+}
+
+#[test]
+fn nothing_happens_before_the_injection() {
+    let state = left().at(&Cycle::new(70), 500.0);
+    assert_eq!(state.pool, 0.0);
+    assert_eq!(state.inlet, 0.0);
+    assert_eq!(state.reflux_ul_s, 0.0);
+    assert_eq!(state.catheter, 0.0);
+}
+
+#[test]
+fn left_coronary_refluxes_in_systole_and_dilutes_in_diastole() {
+    let cycle = Cycle::new(70);
+    let spec = left();
+    // 3 拍目の収縮期の中ほど(R 波 + 200 ms)と、拡張期の中ほど(R 波 + 650 ms)
+    let beat = 2.0 * cycle.length_ms;
+    let systole = spec.at(&cycle, beat + 200.0);
+    let diastole = spec.at(&cycle, beat + 650.0);
+    assert!(systole.reflux_ul_s > 500.0);
+    assert_eq!(systole.inlet, 1.0);
+    assert_eq!(diastole.reflux_ul_s, 0.0);
+    assert!((diastole.inlet - 0.75).abs() < 0.01);
+    // カテーテルの内腔は、注入を始めると満ちる
+    assert_eq!(systole.catheter, 1.0);
+}
+
+#[test]
+fn the_cusp_fills_during_injection_and_clears_within_a_few_beats() {
+    let cycle = Cycle::new(70);
+    let spec = left();
+    let mut peak = 0.0_f64;
+    let mut t = 0.0;
+    while t < 4200.0 {
+        peak = peak.max(spec.at(&cycle, t).pool);
+        t += 20.0;
+    }
+    assert!(peak > 0.03 && peak <= 1.0, "洞の濃さの山 {peak}");
+    // 注入を止めて 3 拍の後には、ほとんど残らない
+    let after = spec.at(&cycle, 4200.0 + 3.0 * cycle.length_ms).pool;
+    assert!(after < peak * 0.1, "3 拍後 {after}(山 {peak})");
+    // カテーテルの内腔の造影剤は残る
+    assert_eq!(spec.at(&cycle, 6500.0).catheter, 1.0);
+}
+
+#[test]
+fn faster_injection_and_slower_flow_give_more_reflux() {
+    let cycle = Cycle::new(70);
+    let normal = refluxed_fraction(&left(), &cycle);
+    let hard = refluxed_fraction(
+        &RefluxSpec {
+            rate_ul_s: 4000.0,
+            ..left()
+        },
+        &cycle,
+    );
+    let slow_flow = refluxed_fraction(
+        &RefluxSpec {
+            flow_systole_ul_s: 500.0,
+            flow_diastole_ul_s: 900.0,
+            ..left()
+        },
+        &cycle,
+    );
+    // 調査の見積もり: 左で注入量の約 10 %(2.1 mL/秒)〜 40 %(4 mL/秒)
+    assert!((0.05..0.22).contains(&normal), "左・手押し {normal}");
+    assert!((0.3..0.55).contains(&hard), "左・4 mL/秒 {hard}");
+    assert!(slow_flow > normal * 2.0);
+}
+
+#[test]
+fn right_coronary_refluxes_more_than_left() {
+    let cycle = Cycle::new(70);
+    let left_fraction = refluxed_fraction(&left(), &cycle);
+    let right_fraction = refluxed_fraction(&right(), &cycle);
+    // 調査の見積もり: 右は 30〜60 %
+    assert!(right_fraction > left_fraction);
+    assert!((0.2..0.6).contains(&right_fraction), "右 {right_fraction}");
+    // 右は拡張期にもあふれる
+    let diastole = right().at(&cycle, 2.0 * cycle.length_ms + 650.0);
+    assert!(diastole.reflux_ul_s > 0.0);
+}
+
+#[test]
+fn values_stay_in_range() {
+    let cycle = Cycle::new(95);
+    let spec = RefluxSpec {
+        rate_ul_s: 6000.0,
+        pool_volume_ul: 1500.0,
+        ..right()
+    };
+    let mut t = 0.0;
+    while t < 7000.0 {
+        let s = spec.at(&cycle, t);
+        for value in [s.catheter, s.inlet, s.pool, s.plume] {
+            assert!((0.0..=1.0).contains(&value), "範囲の外 {value}(t = {t})");
+        }
+        t += 35.0;
+    }
+}

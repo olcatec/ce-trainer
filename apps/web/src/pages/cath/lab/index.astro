@@ -4,6 +4,7 @@
  * 描いている形と背景は測定用の仮のもので、本物の解剖ではない。文言は i18n の一覧に入れていない
  */
 import CathLab from '@/components/cath/lab/CathLab.vue'
+import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 ---
 
@@ -11,9 +12,10 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
   <section class="px-2 py-4">
     <h1 class="text-xl font-bold">X 線レンダラーの調整(心カテマスター)</h1>
     <p class="mt-1 mb-4 text-sm text-slate-600">
-      角度・心拍・レンダラーの数値を動かしながら、見え方を確かめます。形と背景は仮のもので、本物の解剖ではありません。
-      よい設定ができたら「設定をコピー」で書き出してください。
+      角度・心拍・レンダラーの数値を動かしながら、見え方を確かめます。冠動脈・心臓・肋骨は仮のもので、本物の解剖ではありません(胸椎は
+      BodyParts3D)。 よい設定ができたら「設定をコピー」で書き出してください。
     </p>
     <CathLab client:only="vue" />
+    <AnatomyCredit />
   </section>
 </BaseLayout>

@@ -5,10 +5,13 @@
  * 描いている形と背景は測定用の仮のもの(sim/cath/spike/)で、本物の解剖ではない
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import type { CatheterSpec, RefluxSpec } from '@/sim/cath/aortaCore'
 import { DISPLAY_MODES, PARAM_GROUPS, parseParams, VIEW_PRESETS } from '@/sim/cath/lab/labControls'
 import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
+import { DEFAULT_CATHETER, defaultInjection } from '@/sim/cath/spike/testAorta'
 import { angleLabel } from '@/sim/cath/xray/carmCamera'
 import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/cath/xray/params'
+import CatheterPanel from './CatheterPanel.vue'
 import LabSlider from './LabSlider.vue'
 
 const FPS = 15
@@ -18,6 +21,9 @@ const status = ref('準備しています…')
 const params = reactive<XrayParams>({ ...DEFAULT_PARAMS })
 const view = reactive({ lao: -30, cranial: -25 })
 const heartRate = ref(70)
+const catheter = ref<CatheterSpec>({ ...DEFAULT_CATHETER })
+const injection = ref<RefluxSpec>(defaultInjection(DEFAULT_CATHETER.vessel))
+const engagementNote = ref('')
 const playing = ref(true)
 const frame = ref(0)
 const autoExposure = ref(true)
@@ -79,6 +85,27 @@ watch(_calibrationInputs, () => {
   _dirty = true
 })
 watch(heartRate, bpm => scene.value?.setHeartRate(bpm))
+
+function _describeEngagement(): void {
+  const engaged = scene.value?.engagement()
+  if (!engaged) return
+  const side = engaged.vessel === 'lca' ? '左冠動脈' : '右冠動脈'
+  engagementNote.value =
+    engaged.contactAngleDeg === null
+      ? `${side}にかかっています(対側の壁の支えなし)。造影されるのは${side}だけ`
+      : `${side}にかかっています(腕と対側の壁の角度 ${engaged.contactAngleDeg.toFixed(0)}°)。造影されるのは${side}だけ`
+}
+watch(catheter, (spec, before) => {
+  scene.value?.setCatheter(spec)
+  // かける冠動脈が変わったら、注入はその冠動脈の既定の値に戻す
+  if (spec.vessel !== before.vessel) injection.value = defaultInjection(spec.vessel)
+  _describeEngagement()
+  _dirty = true
+})
+watch(injection, spec => {
+  scene.value?.setInjection(spec)
+  _dirty = true
+})
 watch([params, noNoise, display, frame, autoExposure], () => (_dirty = true), { deep: true })
 
 function step(delta: number): void {
@@ -98,7 +125,17 @@ function reset(): void {
 }
 
 async function copyParams(): Promise<void> {
-  const text = JSON.stringify({ ...params, view: { ...view }, heartRate: heartRate.value }, null, 2)
+  const text = JSON.stringify(
+    {
+      ...params,
+      view: { ...view },
+      heartRate: heartRate.value,
+      catheter: catheter.value,
+      injection: injection.value
+    },
+    null,
+    2
+  )
   try {
     await navigator.clipboard.writeText(text)
     message.value = '設定をコピーしました'
@@ -127,6 +164,7 @@ onMounted(async () => {
       return
     }
     scene.value = created
+    _describeEngagement()
     status.value = `GPU: ${created.xray.capabilities.gpu || '(取れない)'}`
     _raf = requestAnimationFrame(_tick)
   } catch (error) {
@@ -214,6 +252,12 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           />
         </div>
       </section>
+
+      <CatheterPanel
+        v-model:catheter="catheter"
+        v-model:injection="injection"
+        :note="engagementNote"
+      />
 
       <section>
         <h2 class="text-sm font-bold">表示</h2>
