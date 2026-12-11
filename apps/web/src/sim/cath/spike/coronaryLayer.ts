@@ -1,0 +1,106 @@
+/**
+ * 冠動脈の木と、木に合わせた心臓の影の層。木の指定(優位の型・種など)を変えたら、作り直す。
+ * 拍動は、心臓の影の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てる
+ */
+import type { BufferAttribute, Mesh, Scene, ShaderMaterial } from 'three'
+import type { AortaModel, VesselName } from '../aortaCore'
+import { SEGMENT_LABELS, type TreeSpec } from '../coronaryCore'
+import { HeartMotion, type HeartFrame } from '../core'
+import { createThicknessMesh } from '../xray/backgroundLayer'
+import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
+import { createHeartShape } from './heartShape'
+import { AIR_FRACTION } from './testBackground'
+import { fillContrast, narrowSegment, treeFromCore, type TestTree } from './testTree'
+
+/** 見え方の確かめのための仮の狭窄: #7 の 75 % */
+const _DEMO_STENOSIS = { segment: 8, percent: 75 }
+
+export interface CoronaryLayer {
+  tree: TestTree
+  frame: HeartFrame
+  triangles: { vessels: number; heart: number }
+  /** 時刻 ms の位置と、入口の濃さ inlet から造影剤を入れる */
+  update(ms: number, seconds: number, vessel: VesselName, inlet: Float32Array): void
+  /** 時刻 ms の、点 position の拍動による動き(mm) */
+  shiftAt(position: readonly number[], ms: number): number[]
+  setHeartRate(bpm: number): void
+  /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
+  segmentMarks(): { label: string; position: number[] }[]
+  dispose(): void
+}
+
+/** 区域ごとに、最初に見つかる枝の中ほどの点の番号 */
+function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
+  const found = new Map<number, number[]>()
+  for (const branch of tree.branches) {
+    for (let i = branch.first; i < branch.first + branch.count; i++) {
+      const code = tree.segments[i]!
+      if (!code) continue
+      const list = found.get(code)
+      // 区域の点は、最初に見つかった枝のものだけを使う
+      if (!list) found.set(code, [i])
+      else if (list[list.length - 1] === i - 1) list.push(i)
+    }
+  }
+  return [...found].map(([code, list]) => ({
+    label: SEGMENT_LABELS[code]!,
+    index: list[Math.floor(list.length / 2)]!
+  }))
+}
+
+export function createCoronaryLayer(
+  scene: Scene,
+  aorta: AortaModel,
+  spec: TreeSpec,
+  reference: number,
+  heartRate: number
+): CoronaryLayer {
+  const coronary = aorta.coronaryTree(spec)
+  const tree = treeFromCore(coronary)
+  narrowSegment(tree, _DEMO_STENOSIS.segment, _DEMO_STENOSIS.percent)
+  const frame = coronary.heart.frame
+  const heart = createHeartShape(frame, coronary.heart.girthMm).buildGeometry()
+  const heartMesh: Mesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
+  const vessels = new VesselLayer(tree.branches, 'iodine')
+  scene.add(heartMesh, vessels.mesh)
+  const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
+  const points = new Float32Array(tree.base.length)
+  let motion = new HeartMotion(frame, heartRate)
+  const middles = _segmentMiddles(tree)
+  const from = new Float32Array(3)
+  const to = new Float32Array(3)
+  return {
+    tree,
+    frame,
+    triangles: { vessels: vessels.segments * 12, heart: heart.geometry.index!.count / 3 },
+    update(ms, seconds, vessel, inlet) {
+      motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
+      heartPositions.needsUpdate = true
+      motion.displace(tree.base, POINT_STRIDE, ms, points)
+      fillContrast(tree, vessel, inlet, seconds, points)
+      vessels.update(points)
+    },
+    shiftAt(position, ms) {
+      from.set(position.slice(0, 3))
+      motion.displace(from, 3, ms, to)
+      return [0, 1, 2].map(k => to[k]! - from[k]!)
+    },
+    setHeartRate(bpm) {
+      motion.dispose()
+      motion = new HeartMotion(frame, bpm)
+    },
+    segmentMarks() {
+      return middles.map(({ label, index }) => ({
+        label,
+        position: [...points.subarray(index * POINT_STRIDE, index * POINT_STRIDE + 3)]
+      }))
+    },
+    dispose() {
+      scene.remove(heartMesh, vessels.mesh)
+      motion.dispose()
+      vessels.dispose()
+      heart.geometry.dispose()
+      ;(heartMesh.material as ShaderMaterial).dispose()
+    }
+  }
+}

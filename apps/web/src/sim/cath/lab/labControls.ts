@@ -2,6 +2,7 @@
  * 調整の画面(/cath/lab/)に並べる、レンダラーの数値と角度の候補。
  * 開発と監修のための画面なので、文言は i18n の一覧に入れていない
  */
+import type { Approach, CatheterKind, RefluxSpec, VesselName } from '../aortaCore'
 import type { CarmAngles } from '../xray/carmCamera'
 import type { ChannelName, XrayParams } from '../xray/params'
 
@@ -78,6 +79,45 @@ export const VIEW_PRESETS: ViewPreset[] = [
   { label: 'AP / CRA 35', angles: { lao: 0, cranial: 35 } },
   { label: 'LAO 50', angles: { lao: 50, cranial: 0 } },
   { label: 'RAO 30', angles: { lao: -30, cranial: 0 } }
+]
+
+/** カテーテルの種類(基本の 3 つ)。vessels は、かけられる冠動脈 */
+export const CATHETER_KINDS: { value: CatheterKind; label: string; vessels: VesselName[] }[] = [
+  { value: 'jl', label: 'JL(Judkins Left)', vessels: ['lca'] },
+  { value: 'jr', label: 'JR(Judkins Right)', vessels: ['rca'] },
+  { value: 'il', label: 'IL(Ikari Left)', vessels: ['lca', 'rca'] }
+]
+
+export const APPROACHES: { value: Approach; label: string }[] = [
+  { value: 'femoral', label: '大腿動脈から' },
+  { value: 'right_arm', label: '右腕(橈骨・上腕)から' },
+  { value: 'left_arm', label: '左腕から' }
+]
+
+export const VESSELS: { value: VesselName; label: string }[] = [
+  { value: 'lca', label: '左冠動脈' },
+  { value: 'rca', label: '右冠動脈' }
+]
+
+export const CATHETER_SIZES = [3.5, 4, 4.5, 5]
+
+export interface RefluxControl {
+  key: keyof RefluxSpec
+  label: string
+  min: number
+  max: number
+  step: number
+}
+
+/** 注入と、カスプへの逆流の値(µL/秒 = 0.001 mL/秒) */
+export const REFLUX_CONTROLS: RefluxControl[] = [
+  { key: 'rate_ul_s', label: '注入の速さ(µL/秒)', min: 500, max: 6000, step: 50 },
+  { key: 'duration_ms', label: '注入の長さ(ms)', min: 500, max: 5000, step: 100 },
+  { key: 'flow_systole_ul_s', label: '冠血流・収縮期(µL/秒)', min: 200, max: 4000, step: 50 },
+  { key: 'flow_diastole_ul_s', label: '冠血流・拡張期(µL/秒)', min: 200, max: 6000, step: 50 },
+  { key: 'pool_volume_ul', label: 'カスプの容量(µL)', min: 500, max: 6000, step: 100 },
+  { key: 'residual_per_beat', label: '1 拍の後に残る割合', min: 0.05, max: 0.9, step: 0.01 },
+  { key: 'plume', label: '上行大動脈へ流れる強さ', min: 0, max: 1, step: 0.01 }
 ]
 
 /** 表示の切り替え(確認用: 厚みの層をそのまま見る) */

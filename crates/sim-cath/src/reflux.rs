@@ -1,0 +1,114 @@
+//! 造影剤の注入と、カスプ(バルサルバ洞)への逆流。
+//!
+//! 考え方(docs/research/cath-catheters.md「逆流」。**量・時相・残る時間は実測が見つからず、調査からの推定**。
+//! どの値も呼び出す側が変えられる):
+//! - 冠動脈に入るのは、その瞬間の冠動脈の流れまで。注入がそれを上回る分が、入口部から洞へあふれる(逆流)
+//! - 冠動脈の流れは拡張期に多く収縮期に少ないので、逆流は主に収縮期に出る
+//! - あふれた造影剤は、同じ洞の入口部より下(壁と弁尖の間)に溜まり、収縮期の駆出で洗い流される
+//! - 注入が流れより少ない間は、冠動脈に入る血液は造影剤で薄まる(入口の濃さが 1 より小さい)
+
+use libm::{exp, log};
+use serde::Deserialize;
+
+use crate::motion::Cycle;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefluxSpec {
+    /// 注入の始まりと長さ(ms)
+    pub start_ms: f64,
+    pub duration_ms: f64,
+    /// 注入の速さ(µL/秒)。手押しの実測の目安は左 2,100・右 1,700
+    pub rate_ul_s: f64,
+    /// 冠動脈の流れ(µL/秒): 収縮期と拡張期
+    pub flow_systole_ul_s: f64,
+    pub flow_diastole_ul_s: f64,
+    /// 洞の、造影剤が溜まる所の容量(µL)
+    pub pool_volume_ul: f64,
+    /// 1 回の収縮の後に、洞に残る割合(0〜1)
+    pub residual_per_beat: f64,
+    /// 収縮期に、あふれた造影剤が上行大動脈へ流れていく強さ(0〜1)
+    pub plume: f64,
+}
+
+/// ある時刻の状態(どれも 0〜1 の濃さ。reflux_ul_s だけ流量)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RefluxState {
+    /// カテーテルの内腔の濃さ(注入を始めると満ち、その後も残る)
+    pub catheter: f64,
+    /// 冠動脈に入る血液の濃さ
+    pub inlet: f64,
+    /// 洞に溜まった造影剤の濃さ
+    pub pool: f64,
+    /// 上行大動脈へ流れていく造影剤の濃さ
+    pub plume: f64,
+    /// その瞬間に洞へあふれている量(µL/秒)
+    pub reflux_ul_s: f64,
+}
+
+/// 注入の立ち上がり・立ち下がりの時間(ms)
+const RAMP_MS: f64 = 150.0;
+/// 拡張期の洗い流しは、収縮期のこの割合
+const DIASTOLIC_WASHOUT: f64 = 0.1;
+const STEP_MS: f64 = 2.0;
+
+fn ramp(x: f64) -> f64 {
+    x.clamp(0.0, 1.0)
+}
+
+impl RefluxSpec {
+    /// 時刻 `t_ms` の注入の速さ(µL/秒)
+    pub fn injection_rate(&self, t_ms: f64) -> f64 {
+        let since = t_ms - self.start_ms;
+        let rise = ramp(since / RAMP_MS);
+        let fall = ramp((self.start_ms + self.duration_ms - t_ms) / RAMP_MS);
+        self.rate_ul_s * rise.min(fall)
+    }
+
+    /// 時刻 `t_ms` の冠動脈の流れ(µL/秒)
+    pub fn coronary_flow(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        let systole = cycle.systole_weight(t_ms);
+        self.flow_diastole_ul_s + (self.flow_systole_ul_s - self.flow_diastole_ul_s) * systole
+    }
+
+    /// 時刻 `t_ms` に冠動脈へ入る血液の濃さ(0〜1)。注入が流れより少ない間は薄まる
+    pub fn inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
+    }
+
+    /// 動画の始まりから時刻 `t_ms` までを少しずつ進めて、その時刻の状態を出す
+    pub fn at(&self, cycle: &Cycle, t_ms: f64) -> RefluxState {
+        let volume = self.pool_volume_ul.max(1.0);
+        let residual = self.residual_per_beat.clamp(0.01, 0.99);
+        // 駆出の間に、溜まった量が residual 倍になる速さ
+        let washout = -log(residual) / cycle.ejection_ms;
+        let mut pooled = 0.0;
+        let mut t = 0.0;
+        loop {
+            let injection = self.injection_rate(t);
+            let flow = self.coronary_flow(cycle, t).max(1.0);
+            let reflux = (injection - flow).max(0.0);
+            let ejecting = cycle.ejection_weight(t);
+            let systole = cycle.systole_weight(t);
+            // 収縮期は、あふれた分の一部がそのまま上行大動脈へ流れる
+            let into_pool = reflux * (1.0 - self.plume.clamp(0.0, 1.0) * 0.6 * ejecting);
+            let rate = washout * (DIASTOLIC_WASHOUT + (1.0 - DIASTOLIC_WASHOUT) * ejecting);
+            if t >= t_ms {
+                let pool = (pooled / volume).min(1.0);
+                return RefluxState {
+                    catheter: ramp((t - self.start_ms + 60.0) / 120.0),
+                    inlet: self.inlet(cycle, t),
+                    pool,
+                    plume: (self.plume.clamp(0.0, 1.0) * (reflux / 1000.0) * systole
+                        + 0.3 * pool * ejecting)
+                        .min(1.0),
+                    reflux_ul_s: reflux,
+                };
+            }
+            pooled = (pooled + into_pool * STEP_MS / 1000.0) * exp(-rate * STEP_MS);
+            // 溜まる所からあふれた分は、上行大動脈へ流れる
+            pooled = pooled.min(volume * 1.2);
+            t += STEP_MS;
+        }
+    }
+}

@@ -7,3 +7,5 @@ LICENSE-CONTENT
 package-lock.json
 apps/web/public/scenarios
 apps/web/src/wasm
+# tools/cath-anatomy が書く素材の記録
+apps/web/src/sim/cath/assets

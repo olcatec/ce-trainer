@@ -1,15 +1,31 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { AortaModel } from '../aortaCore'
 import { cathCoreVersion, HeartMotion, loadCathCoreSync } from '../core'
-import { buildHeartGeometry, HEART_FRAME, heartPoint } from '../spike/heartShape'
-import { buildTestTree } from '../spike/testTree'
+import { DEFAULT_TREE } from '../coronaryCore'
+import { createHeartShape } from '../spike/heartShape'
+import { TEST_AORTA } from '../spike/testAorta'
+import { treeFromCore } from '../spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
 beforeAll(() => {
   const wasm = fileURLToPath(new URL('../../../wasm/sim-cath/sim_cath_bg.wasm', import.meta.url))
   loadCathCoreSync(readFileSync(wasm))
 })
+
+/** 仮の大動脈の入口部から作った冠動脈の木と、木に合わせた心臓の形 */
+function _anatomy() {
+  const aorta = new AortaModel(TEST_AORTA)
+  const coronary = aorta.coronaryTree(DEFAULT_TREE)
+  aorta.dispose()
+  const frame = coronary.heart.frame
+  return {
+    tree: treeFromCore(coronary),
+    frame,
+    shape: createHeartShape(frame, coronary.heart.girthMm)
+  }
+}
 
 const _distance = (a: ArrayLike<number>, b: ArrayLike<number>, at = 0) =>
   Math.hypot(a[at]! - b[at]!, a[at + 1]! - b[at + 1]!, a[at + 2]! - b[at + 2]!)
@@ -20,8 +36,13 @@ describe('コア(WebAssembly)の拍動', () => {
   })
 
   it('拡張末期は動かず、収縮末期に房室弁輪が心尖の側へ下がる(右室の側が大きい)', () => {
-    const motion = new HeartMotion(HEART_FRAME, 70)
-    const base = new Float32Array([...heartPoint(1, 180), ...heartPoint(1, 0), ...heartPoint(0, 0)])
+    const { frame, shape } = _anatomy()
+    const motion = new HeartMotion(frame, 70)
+    const base = new Float32Array([
+      ...shape.point(1, 180),
+      ...shape.point(1, 0),
+      ...shape.point(0, 0)
+    ])
     const out = new Float32Array(base.length)
     motion.displace(base, 3, 0, out)
     expect(_distance(base, out, 0)).toBeLessThan(1e-3)
@@ -38,7 +59,7 @@ describe('コア(WebAssembly)の拍動', () => {
   })
 
   it('心房は、心室の収縮の直前に縮む(心室とは時相が違う)', () => {
-    const motion = new HeartMotion(HEART_FRAME, 70)
+    const motion = new HeartMotion(_anatomy().frame, 70)
     const endSystole = motion.phases(344)
     expect(endSystole[0]).toBeCloseTo(1, 3)
     expect(endSystole[1]).toBe(0)
@@ -48,14 +69,15 @@ describe('コア(WebAssembly)の拍動', () => {
     motion.dispose()
   })
 
-  it('心臓の影の頂点と冠動脈の点が、同じ式で一緒に動く(血管が表面から離れない)', () => {
-    const motion = new HeartMotion(HEART_FRAME, 70)
-    const heart = buildHeartGeometry()
-    const tree = buildTestTree()
+  it('心臓の影の頂点と冠動脈の点が、同じ式で一緒に動く(拍動で血管が影から離れない)', () => {
+    const { tree, frame, shape } = _anatomy()
+    const motion = new HeartMotion(frame, 70)
+    const heart = shape.buildGeometry()
     const points = new Float32Array(tree.base.length)
     const surface = new Float32Array(heart.base.length)
     const lad = tree.branches[0]!
     const p = (lad.first + Math.floor(lad.count / 2)) * POINT_STRIDE
+    let atRest = 0
     for (const ms of [0, 200, 344, 500, 780]) {
       motion.displace(tree.base, POINT_STRIDE, ms, points)
       motion.displace(heart.base, 3, ms, surface)
@@ -69,8 +91,10 @@ describe('コア(WebAssembly)の拍動', () => {
         )
         nearest = Math.min(nearest, d)
       }
-      // 血管は表面から 1.5 mm 浮かせてある。メッシュの目の粗さを足しても 4 mm 以内
-      expect(nearest).toBeLessThan(4)
+      // 心臓の影は木に合わせた卵形なので、血管は表面にぴったりは乗らない。拍動の間に離れ方が変わらないことを見る
+      if (ms === 0) atRest = nearest
+      expect(Math.abs(nearest - atRest)).toBeLessThan(3)
+      expect(nearest).toBeLessThan(15)
       // 半径と、入口部からの距離は、そのまま写る
       expect(points[p + 3]).toBe(tree.base[p + 3])
       expect(points[p + 4]).toBe(tree.base[p + 4])

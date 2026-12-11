@@ -125,6 +125,8 @@ try {
       size: info.size,
       engine: info.engine,
       gpu: info.gpu,
+      // 動画に写っている素材の出典(配るときに表示する)
+      credits: info.credits,
       ffmpeg,
       encoder,
       framesSha256: frameHash.digest('hex'),

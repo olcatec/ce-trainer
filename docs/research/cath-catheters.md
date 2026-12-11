@@ -107,6 +107,18 @@ IL の特徴は「パワーポジション」である。かかった IL を回�
 
 【推定】右腕からの IL は、腕頭動脈を降りて最も手元側の角で上行大動脈に入り、内腔を斜めに渡って対側(右・外側)の壁に長い区間で沿い、そこから Judkins に似た先端のかぎが左主幹部へ戻る、と描ける。同じ経路の JL と比べて壁に接する区間が長く、先端はより水平で同軸に近い。IL と Ikari Right の区間の長さと角度は取れなかった(Ikari 2005 の本文と Terumo の資料が開けなかった)【未確認】。IL は日本では主にガイディング(6 Fr)として売られており、診断用(4〜5 Fr)の IL が日本で日常的に使われているかは確かめられなかった【未確認】。
 
+### IL のかかった形(図から読んだこと。2026-12-11 追記)
+
+オーナーの依頼で、IL の形を図で探した。かかった状態では大動脈の壁で形が大きく変わるので、包装の中の形より、かかった形を見た。
+画像そのものはリポジトリに入れていない(出典の図を見て、形の特徴だけを文にした)。
+
+- **JL からの 3 つの変更**: 考案者のサイトの図では、JL の「先の手前の区間を長く」「先の区間(第 1 と第 2 の角の間)を短く」し、シャフトに腕頭動脈に合う「角」を足している([ikaricurve.com、IKARI L](https://ikaricurve.com/en/about/about03.html))。EuroIntervention の論文の数値は、先端側から 0.8 cm・1.1 cm(IL 3.5。IL 4 は 1.3 cm、IL 4.5 は 1.5 cm)・1.1 cm・5.9 cm で、シャフトに曲がりが 1 つ多い([Youssef 2008](https://eurointervention.pcronline.com/article/a-single-transradial-guiding-catheter-for-right-and-left-coronary-angiography-and-intervention))。
+- **左にかかった形**: 右腕からの模型の図では、JL は腕が立って先が浮き、外れやすい。IL は対側の壁に長く沿い、入口部の高さで壁から離れて、ほぼ水平に左主幹部へ入る([ikaricurve.com、IKARI L](https://ikaricurve.com/en/about/about03.html))。模型の写真で測った「腕と対側の壁の角度」は **JL・右腕 θr ≈ 37°、JL・大腿 θf ≈ 63°、IL・右腕 θi ≈ 78°** だった(写真の上で線を当てて読んだ値【推定】。[ikaricurve.com、Physics of Backup Force](https://ikaricurve.com/en/about/about04.html))。バックアップ力の棒は JL 右腕 < JL 大腿 < IL 右腕。
+- **パワーポジション**: 押すと腕と壁の角度が約 90° になる。左では先は深く入らない([ikaricurve.com、Power position](https://ikaricurve.com/en/about/about05.html))。
+- **右にかかった形**: 0.035 インチのワイヤーを中に入れると JR に似た形になり、時計回りに回してワイヤーを抜くと右の入口部に入る([Youssef 2008](https://eurointervention.pcronline.com/article/a-single-transradial-guiding-catheter-for-right-and-left-coronary-angiography-and-intervention))。かかった透視像(LAO)では、シャフトは上から下り、大きくなめらかな 1 つの曲がりで右冠動脈へ入る。模型の写真では、IL は対側(左後ろ)の壁にもたれ、弁には触れない。押すと先は深く入る([ikaricurve.com、IKARI L for right coronary artery](https://ikaricurve.com/en/about/about07.html))。バックアップ力は JR 4 < IR 1.5 < AL 1 < IL 3.5。
+- 左右の両方に 1 本で使え、621 例でかかった割合は 98.1 %(左右とも)だった([Youssef 2008](https://eurointervention.pcronline.com/article/a-single-transradial-guiding-catheter-for-right-and-left-coronary-angiography-and-intervention))。
+- メーカーの日本語のページ(ボストン・サイエンティフィック)は本文を読めたが、図の取得は断られた。取りに行き直していない。
+
 ### 左橈骨: 大腿と同じ形でよいが、弓部の内回りを通る
 
 左橈骨は腕頭動脈を通らず、操作は大腿に近く、大腿用の形がそのまま使える([ClinicalTrials.gov NCT03292367](https://clinicaltrials.gov/study/NCT03292367))。右橈骨では JL 3.5、左橈骨では JL 4.0 が標準とされる([WikiDoc](https://wikidoc.org/index.php/PCI_equipment:_guiding_catheter_selection))。ただし走行は同じではない。LAO 35° の透視の比較で、大腿のカテーテルは弓部の大弯に沿い、左橈骨のカテーテルは**小弯(内回り)に張り付く**と報告されている。1 例の比較に基づく仮説で、著者は手技への影響は大きくないだろうとしている([Sohal 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9984880/))。左橈骨ではワイヤーが下行大動脈へ入りやすく、深吸気と反時計回りで上行大動脈へ向け直す([CI Today 2013](https://citoday.com/articles/2013-july-aug/guide-catheter-selection-for-transradial-pci))。

@@ -70,6 +70,22 @@ impl Cycle {
         }
     }
 
+    /// 収縮期(R 波から等容弛緩の終わりまで)なら 1、拡張期なら 0。境目は 30 ms でなめらかに変わる。
+    /// 冠動脈の流れ(収縮期に少ない)に使う
+    pub fn systole_weight(&self, t_ms: f64) -> f64 {
+        let t = t_ms.rem_euclid(self.length_ms);
+        let end = self.end_systole_ms() + ISOVOLUMIC_RELAXATION_MS;
+        (t / 30.0).min((end - t) / 30.0).clamp(0.0, 1.0)
+    }
+
+    /// 駆出の間(大動脈弁が開いている間)なら 1。洞の洗い流しに使う
+    pub fn ejection_weight(&self, t_ms: f64) -> f64 {
+        let t = t_ms.rem_euclid(self.length_ms);
+        ((t - ISOVOLUMIC_CONTRACTION_MS) / 25.0)
+            .min((self.end_systole_ms() - t) / 25.0)
+            .clamp(0.0, 1.0)
+    }
+
     fn ventricle(&self, t: f64) -> f64 {
         let ejection_start = ISOVOLUMIC_CONTRACTION_MS;
         let ejection_end = self.end_systole_ms();

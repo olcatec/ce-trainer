@@ -6,6 +6,44 @@
     { "name": "sample-rao30-cra30", "view": { "lao": -30, "cranial": 30 }, "heartRate": 70 },
     { "name": "sample-lao50-cra30", "view": { "lao": 50, "cranial": 30 }, "heartRate": 70 },
     { "name": "sample-lao45-cau30", "view": { "lao": 45, "cranial": -30 }, "heartRate": 70 },
-    { "name": "sample-ap-hr95", "view": { "lao": 0, "cranial": 0 }, "heartRate": 95 }
+    { "name": "sample-ap-hr95", "view": { "lao": 0, "cranial": 0 }, "heartRate": 95 },
+    {
+      "name": "sample-il-left-ap-cra35",
+      "view": { "lao": 0, "cranial": 35 },
+      "heartRate": 70,
+      "catheter": { "kind": "il", "approach": "right_arm", "vessel": "lca", "size": 3.5 }
+    },
+    {
+      "name": "sample-il-right-lao50",
+      "view": { "lao": 50, "cranial": 0 },
+      "heartRate": 70,
+      "catheter": { "kind": "il", "approach": "right_arm", "vessel": "rca", "size": 3.5 }
+    },
+    {
+      "name": "sample-jr-right-lao50",
+      "view": { "lao": 50, "cranial": 0 },
+      "heartRate": 70,
+      "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 }
+    },
+    {
+      "name": "sample-left-dominant-lao45-cau30",
+      "view": { "lao": 45, "cranial": -30 },
+      "heartRate": 70,
+      "anatomy": { "dominance": "left", "seed": 3, "variation_pct": 60 }
+    },
+    {
+      "name": "sample-left-dominant-rca-lao50",
+      "view": { "lao": 50, "cranial": 0 },
+      "heartRate": 70,
+      "anatomy": { "dominance": "left", "seed": 3, "variation_pct": 60 },
+      "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 }
+    },
+    {
+      "name": "sample-jr-right-rao30-reflux",
+      "view": { "lao": -30, "cranial": 0 },
+      "heartRate": 70,
+      "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 },
+      "injection": { "rate_ul_s": 3000 }
+    }
   ]
 }

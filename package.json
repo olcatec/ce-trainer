@@ -21,6 +21,7 @@
     "test": "npm run prepare_sim && npm test -w @ce-trainer/web && npm test -w @ce-trainer/functions",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "cath:anatomy": "node tools/cath-anatomy/build.mjs",
     "build:wasm": "npm run build:wasm:pacemaker && npm run build:wasm:cath",
     "build:wasm:pacemaker": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
     "build:wasm:cath": "wasm-pack build crates/sim-cath --target web --release --out-dir ../../apps/web/src/wasm/sim-cath --out-name sim_cath",

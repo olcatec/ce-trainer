@@ -1,0 +1,235 @@
+//! 冠動脈の木(論文の計測値から作る)のテスト
+
+use std::collections::BTreeSet;
+
+use sim_cath::anatomy::tables::{main_rows, polar_to_patient};
+use sim_cath::anatomy::{CoronaryTree, TreeSpec};
+use sim_cath::case::VesselSizes;
+use sim_cath::geom::{Vec3, add, distance, dot, sub};
+use sim_cath::segment::{Dominance, Segment, Vessel};
+
+/// 仮の場面の入口部(コアのテストの大動脈と同じ値)
+const OSTIA: [Vec3; 2] = [[-6.08, 1.63, 34.38], [-24.47, -19.41, 25.48]];
+
+fn spec(dominance: Dominance) -> TreeSpec {
+    TreeSpec {
+        dominance,
+        size_pct: VesselSizes {
+            lad: 100,
+            lcx: 100,
+            rca: 100,
+        },
+        tortuosity_pct: 0,
+        variation_pct: 0,
+        seed: 1,
+    }
+}
+
+fn build(dominance: Dominance) -> CoronaryTree {
+    CoronaryTree::build(&spec(dominance), OSTIA)
+}
+
+const DOMINANCES: [Dominance; 3] = [Dominance::Right, Dominance::Balanced, Dominance::Left];
+
+#[test]
+fn the_segments_present_follow_the_dominance() {
+    for dominance in DOMINANCES {
+        let found: BTreeSet<Segment> = build(dominance)
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter().filter_map(|p| p.segment))
+            .collect();
+        let expected: BTreeSet<Segment> = Segment::ALL
+            .into_iter()
+            .filter(|s| s.present_in(dominance))
+            .collect();
+        assert_eq!(found, expected, "{dominance:?}");
+        // 区域の冠動脈と、枝の冠動脈がそろう
+        for branch in &build(dominance).branches {
+            for point in &branch.points {
+                if let Some(segment) = point.segment {
+                    assert_eq!(
+                        segment.vessel(),
+                        branch.vessel,
+                        "{} {segment:?}",
+                        branch.name
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn branches_start_at_the_ostia_or_on_their_parent() {
+    let tree = build(Dominance::Right);
+    for branch in &tree.branches {
+        let first = branch.points[0].position;
+        let on_ostium = OSTIA.iter().any(|&o| distance(o, first) < 1e-6);
+        // 側枝は、親の中心線から親の半径より内側で始まる
+        let on_parent = tree.branches.iter().any(|other| {
+            other.name != branch.name
+                && other
+                    .points
+                    .iter()
+                    .any(|p| distance(p.position, first) < p.radius_mm)
+        });
+        assert!(on_ostium || on_parent, "{} が浮いている", branch.name);
+        // 入口部からの距離は、中心線に沿って増える
+        for pair in branch.points.windows(2) {
+            assert!(pair[1].from_ostium_mm > pair[0].from_ostium_mm);
+        }
+        assert!(
+            branch
+                .points
+                .iter()
+                .flat_map(|p| p.position)
+                .all(f64::is_finite)
+        );
+    }
+    let names: Vec<&str> = tree.branches.iter().map(|b| b.name).collect();
+    for name in ["LAD", "LCx", "RCA", "S1", "D1", "D2", "M1", "RD", "RP"] {
+        assert!(names.contains(&name), "{name} が無い");
+    }
+    assert!(!names.contains(&"CD"));
+    assert!(
+        build(Dominance::Left)
+            .branches
+            .iter()
+            .any(|b| b.name == "CD")
+    );
+}
+
+#[test]
+fn the_main_arteries_pass_through_the_published_points() {
+    let tree = build(Dominance::Right);
+    let rows = main_rows();
+    for row in rows.iter().filter(|r| r.position.is_some()) {
+        let origin = if row.origin == Vessel::Rca {
+            OSTIA[1]
+        } else {
+            OSTIA[0]
+        };
+        let target = add(origin, row.position.unwrap());
+        let nearest = tree
+            .branches
+            .iter()
+            .filter(|b| ["LAD", "LCx", "RCA"].contains(&b.name))
+            .flat_map(|b| b.points.iter())
+            .map(|p| distance(p.position, target))
+            .fold(f64::MAX, f64::min);
+        // C4 は右優位には無い
+        if row.segment == "C4" {
+            continue;
+        }
+        assert!(
+            nearest < 0.8,
+            "{}{} から {nearest:.2} mm",
+            row.segment,
+            row.point
+        );
+    }
+}
+
+#[test]
+fn diameters_come_from_the_dominance_column_and_taper() {
+    let radius = |dominance, name: &str, at: f64| {
+        let tree = build(dominance);
+        let branch = tree.branches.iter().find(|b| b.name == name).expect("枝");
+        branch.points[((branch.points.len() - 1) as f64 * at) as usize].radius_mm
+    };
+    // 左主幹部(前下行枝の枝の始まり。#5)は 4.5 mm(右優位)
+    let tree = build(Dominance::Right);
+    let lm: Vec<f64> = tree.branches[0]
+        .points
+        .iter()
+        .filter(|p| p.segment == Some(Segment::S5))
+        .map(|p| p.radius_mm)
+        .collect();
+    assert!((lm[lm.len() / 2] * 2.0 - 4.5).abs() < 0.15, "{lm:?}");
+    // 右冠動脈は、右優位で太く、左優位で細い。回旋枝は逆
+    assert!(radius(Dominance::Right, "RCA", 0.5) > radius(Dominance::Left, "RCA", 0.5) + 0.3);
+    assert!(radius(Dominance::Left, "LCx", 0.6) > radius(Dominance::Right, "LCx", 0.6) + 0.3);
+    for name in ["LAD", "LCx", "RCA", "D1", "M1"] {
+        assert!(
+            radius(Dominance::Right, name, 0.0) > radius(Dominance::Right, name, 1.0),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_shape_is_anatomical() {
+    let tree = build(Dominance::Right);
+    let branch = |name: &str| tree.branches.iter().find(|b| b.name == name).expect("枝");
+    let last = |name: &str| branch(name).points.last().unwrap().position;
+    // 前下行枝は前を通って心尖へ(左・前・下)。回旋枝は後ろへ回る。右冠動脈は右を回って後ろ・下へ
+    let lad_middle = branch("LAD").points[branch("LAD").points.len() / 2].position;
+    assert!(lad_middle[1] < OSTIA[0][1] - 20.0);
+    assert!(last("LAD")[2] < OSTIA[0][2] - 60.0);
+    assert!(last("LCx")[1] > OSTIA[0][1]);
+    let rca = &branch("RCA").points;
+    let rightmost = rca.iter().map(|p| p.position[0]).fold(f64::MAX, f64::min);
+    assert!(rightmost < OSTIA[1][0] - 15.0);
+    assert!(last("RCA")[2] < OSTIA[1][2] - 40.0);
+    // 長さの目安(mm): 前下行枝 100〜200・右冠動脈 90〜200
+    let length = |name: &str| {
+        let points = &branch(name).points;
+        points.last().unwrap().from_ostium_mm - points[0].from_ostium_mm
+    };
+    assert!(
+        (100.0..200.0).contains(&length("LAD")),
+        "LAD {}",
+        length("LAD")
+    );
+    assert!(
+        (90.0..200.0).contains(&length("RCA")),
+        "RCA {}",
+        length("RCA")
+    );
+    // 心臓の向き: 心尖は房室間溝の中心から左・前・下。房室間溝の半径は 30〜60 mm
+    let heart = tree.heart;
+    let axis = sub(heart.frame.apex, heart.frame.base);
+    assert!(axis[0] > 0.0 && axis[1] < 0.0 && axis[2] < 0.0);
+    assert!((30.0..60.0).contains(&heart.girth_mm), "{}", heart.girth_mm);
+    assert!(dot(heart.frame.left, axis).abs() < 1e-6);
+}
+
+#[test]
+fn the_seed_varies_the_shape_but_the_same_seed_repeats() {
+    let with = |seed, variation_pct, tortuosity_pct| {
+        let spec = TreeSpec {
+            seed,
+            variation_pct,
+            tortuosity_pct,
+            ..spec(Dominance::Right)
+        };
+        CoronaryTree::build(&spec, OSTIA)
+    };
+    let tip = |tree: &CoronaryTree| tree.branches[1].points.last().unwrap().position;
+    let a = with(7, 100, 60);
+    assert_eq!(tip(&a), tip(&with(7, 100, 60)));
+    let moved = distance(tip(&a), tip(&with(8, 100, 60)));
+    assert!(moved > 1.0 && moved < 40.0, "{moved}");
+    // ばらつき 0・蛇行 0 なら、種によらず平均の形
+    assert_eq!(tip(&with(1, 0, 0)), tip(&with(99, 0, 0)));
+    // 蛇行は、隣の点との間を大きく乱さない(1 mm ごとの点が 2 mm 以上離れない)
+    for branch in &a.branches {
+        for pair in branch.points.windows(2) {
+            assert!(
+                distance(pair[0].position, pair[1].position) < 2.0,
+                "{}",
+                branch.name
+            );
+        }
+    }
+}
+
+#[test]
+fn the_polar_conversion_follows_equation_3_of_the_paper() {
+    // r 10・θ 90°(左)・Φ 0 → 左へ 10 mm。θ 0 → 前(−Y)。Φ 90° → 頭側
+    let close = |a: Vec3, b: Vec3| distance(a, b) < 1e-9;
+    assert!(close(polar_to_patient(10.0, 90.0, 0.0), [10.0, 0.0, 0.0]));
+    assert!(close(polar_to_patient(10.0, 0.0, 0.0), [0.0, -10.0, 0.0]));
+    assert!(close(polar_to_patient(10.0, 0.0, 90.0), [0.0, 0.0, 10.0]));
+}
