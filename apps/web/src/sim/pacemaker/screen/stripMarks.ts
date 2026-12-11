@@ -9,7 +9,12 @@ interface Mark {
   text: Text
   /** マーカーの位置に短い線を引くか */
   line: boolean
+  /** 刻みの位置から右へずらす幅(px) */
+  dx: number
 }
+
+/** 心房から心室までの間隔を出す上限(ms)。これより長ければ、心房に続く心室の拍とみなさない */
+const _MAX_AV_MS = 450
 
 export class StripMarks extends Container {
   private readonly _ticks = new Graphics()
@@ -22,6 +27,8 @@ export class StripMarks extends Container {
   private readonly _lastInterval: Record<Chamber, number | null> = { a: null, v: null }
   /** 間隔(ms)を出す部屋。心室を刺激しないモードでは心房、ほかは心室 */
   private _intervalChamber: Chamber = 'v'
+  /** いちばん新しい心房のマーカー(不応期の感知を除く)。心室の拍が来たら AV・PV の間隔を出す */
+  private _lastAtrial: { tick: number; paced: boolean; width: number } | null = null
 
   constructor(width: number, dual: boolean) {
     super()
@@ -39,11 +46,25 @@ export class StripMarks extends Container {
     this._intervalChamber = chamber
   }
 
-  private _add(tick: number, text: Text, y: number, line: boolean): void {
+  private _add(tick: number, text: Text, y: number, line: boolean, dx = 0): void {
     text.anchor.set(0.5, 0)
     text.y = y
     this.addChild(text)
-    this._marks.push({ tick, text, line })
+    this._marks.push({ tick, text, line, dx })
+  }
+
+  /**
+   * 心房の拍から心室の拍までの間隔(ms)を、心房のマーカーのすぐ右に出す。
+   * 心房ペースの後は AV、心房センスの後は PV(設定の名前と同じ)
+   */
+  private _addAvDelay(vTick: number): void {
+    const atrial = this._lastAtrial
+    this._lastAtrial = null
+    if (atrial === null) return
+    const delay = vTick - atrial.tick
+    if (delay < 0 || delay > _MAX_AV_MS) return
+    const label = makeLabel(`${atrial.paced ? 'AV' : 'PV'} ${delay}`, 11, THEME.accentText, true)
+    this._add(atrial.tick, label, 10, false, atrial.width / 2 + 4 + label.width / 2)
   }
 
   /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は出さない */
@@ -66,8 +87,14 @@ export class StripMarks extends Container {
     // 心房のレーンがあれば、心房のマーカーを上の段、心室を下の段に分ける
     const y = !this._dual ? 12 : event.chamber === 'a' ? 6 : 27
     const line = event.chamber === 'v' || !this._dual
-    this._add(event.tick, makeLabel(`${chamber}${kind}`, 15, color, true), y, line)
+    const marker = makeLabel(`${chamber}${kind}`, 15, color, true)
+    this._add(event.tick, marker, y, line)
     if (refractory) return
+    if (this._dual && event.chamber === 'a') {
+      this._lastAtrial = { tick: event.tick, paced: event.type === 'pace', width: marker.width }
+    } else if (this._dual) {
+      this._addAvDelay(event.tick)
+    }
     // 拍の間隔(ms)を、2 つのマーカーの間に出す
     const last = this._lastTick[event.chamber]
     if (last !== null) {
@@ -101,7 +128,7 @@ export class StripMarks extends Container {
       const at = x(mark.tick)
       const half = mark.text.width / 2
       // 文字が左右の端で切れないようにする
-      mark.text.x = Math.max(half + 6, Math.min(this._width - half - 6, at))
+      mark.text.x = Math.max(half + 6, Math.min(this._width - half - 6, at + mark.dx))
       if (mark.line) g.moveTo(at, 0).lineTo(at, 9).stroke({ width: 1.5, color: THEME.dim })
     }
   }
