@@ -8,7 +8,7 @@ import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { readCaseSummaries } from '@/scenarios/buildIndex'
-import { breadcrumbLd } from '@/seo'
+import { breadcrumbLd, PACEMAKER_OG_IMAGE } from '@/seo'
 import { rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Problem } from '@/sim/pacemaker/types'
 
@@ -23,6 +23,7 @@ const problemLabel = (problem: string) => {
 
 <BaseLayout
   title={title}
+  ogImage={PACEMAKER_OG_IMAGE}
   description={t(
     'ペースメーカーチェックの練習用の症例の一覧。洞不全・房室ブロック・心房細動・捕捉不全・センシングの異常・PMT・電池の消耗などの症例を選んで練習できます。'
   )}

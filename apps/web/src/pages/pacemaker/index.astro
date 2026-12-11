@@ -8,7 +8,7 @@ import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
-import { breadcrumbLd, SITE_NAME } from '@/seo'
+import { breadcrumbLd, PACEMAKER_OG_IMAGE, SITE_NAME } from '@/seo'
 
 const site = Astro.site!
 /** 練習の入り口。ボタンだけを目立たせ、説明は 1 行にする(2026-12-11 オーナー指示) */
@@ -45,6 +45,12 @@ const description = t(
   'ペースメーカーチェックの練習用シミュレータ。インテロゲート・心内心電図の読み取り・刺激閾値と波高のテスト・設定の変更を、未知の症例で練習できます。無料・登録不要。'
 )
 
+/** 上部に置くアプリの画面(インテロゲートした後のホーム。public/images/pacemaker/programmer.jpg・1232×725) */
+const SCREEN = { src: '/images/pacemaker/programmer.jpg', width: 1232, height: 725 }
+const screenAlt = t(
+  'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+)
+
 const appLd = {
   '@type': 'WebApplication',
   name: `${title}(${SITE_NAME})`,
@@ -56,6 +62,8 @@ const appLd = {
   isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
   audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
+  image: new URL(PACEMAKER_OG_IMAGE.path, site).href,
+  screenshot: new URL(SCREEN.src, site).href,
   publisher: { '@id': new URL('/#organization', site).href }
 }
 ---
@@ -64,14 +72,32 @@ const appLd = {
   title={title}
   description={description}
   jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/pacemaker/' }])]}
+  ogImage={PACEMAKER_OG_IMAGE}
 >
   <section class="bg-gradient-to-b from-ink-900 to-ink-800 text-white">
     <div class="mx-auto max-w-5xl px-4 py-12">
-      <p class="text-sm font-medium text-teal-300">{t('ペースメーカーチェックを行う技士向け')}</p>
-      <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
-      <p class="mt-4 max-w-3xl leading-relaxed text-slate-200">
-        {t('心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。')}
-      </p>
+      <!-- 上部: 題と説明、アプリの画面(パソコンは横に並べ、スマホは縦に) -->
+      <div class="grid items-center gap-8 lg:grid-cols-[2fr_3fr]">
+        <div>
+          <p class="text-sm font-medium text-teal-300">
+            {t('ペースメーカーチェックを行う技士向け')}
+          </p>
+          <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
+          <p class="mt-4 leading-relaxed text-slate-200">
+            {t('心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。')}
+          </p>
+        </div>
+        <img
+          src={SCREEN.src}
+          width={SCREEN.width}
+          height={SCREEN.height}
+          alt={screenAlt}
+          class="w-full rounded-xl shadow-2xl ring-1 ring-white/10"
+          fetchpriority="high"
+          decoding="async"
+          data-testid="pacemaker-screen"
+        />
+      </div>
       <nav class="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t('練習を始める')}>
         {CHOICES.map(choice => (
           <a
