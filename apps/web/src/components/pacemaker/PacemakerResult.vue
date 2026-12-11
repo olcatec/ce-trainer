@@ -8,6 +8,7 @@ import DebriefFigures, { type StripRecording } from './debrief/DebriefFigures.vu
 import LoginPrompt from './LoginPrompt.vue'
 import ScoreCard from '@/components/gamification/ScoreCard.vue'
 import ShareResult from '@/components/gamification/ShareResult.vue'
+import RewardPanel from '@/components/gamification/RewardPanel.vue'
 import { itemOutcomes } from '@/gamification/types'
 import { pacemakerGamification } from '@/sim/pacemaker/gamification'
 import type { SurveyContext } from '@/feedback/validate'
@@ -219,7 +220,7 @@ const attemptSummary = (): AttemptSummary => {
 }
 
 // ログインしていれば、結果の概要を記録に残す
-const saved = useSaveAttempt(attemptSummary)
+const { state: saved, outcome } = useSaveAttempt(attemptSummary)
 /** ログインしていなければ、この結果を記録に残せるとログインを促す(2026-12-11 オーナー依頼) */
 const promptLogin = loginAvailable() && !maybeSignedIn()
 
@@ -242,6 +243,7 @@ const lostPaces = computed(
             />
           </template>
         </ScoreCard>
+        <RewardPanel v-if="outcome" :outcome="outcome" class="mt-3" />
       </div>
       <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
       <div class="space-y-5 px-6 pt-4 pb-5">

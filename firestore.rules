@@ -22,6 +22,20 @@ service cloud.firestore {
       return !(key in data) || (data[key] is int && data[key] >= min && data[key] <= max);
     }
 
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // XP は増えるだけで、1 回で 400 まで(apps/web/src/gamification/xp.ts の XP_RULES.maxPerPlay)
+    function isXpStep(after) {
+      return after is int && after >= (resource == null ? 0 : resource.data.xp)
+        && after <= (resource == null ? 0 : resource.data.xp) + 400;
+    }
+
+    function isDay(value) {
+      return value is string && value.size() <= 10;
+    }
+
     match /inquiries/{inquiryId} {
       allow create: if request.resource.data.keys().hasOnly(
             ['category', 'name', 'email', 'message', 'page', 'appVersion', 'createdAt'])
@@ -69,12 +83,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(
             ['sim', 'scenarioId', 'mode', 'ok', 'total', 'rhythmCorrect', 'rhythmTotal',
              'thresholdA', 'thresholdV', 'pauseOk', 'durationS',
-             'points', 'stars', 'items', 'scoringVersion', 'appVersion', 'createdAt'])
+             'points', 'stars', 'items', 'scoringVersion', 'xp', 'appVersion', 'createdAt'])
         && request.resource.data.keys().hasAll(['sim', 'scenarioId', 'mode', 'ok', 'total', 'createdAt'])
         && request.resource.data.sim in maxPoints()
         && isOptionalInt(request.resource.data, 'points', 0, maxPoints()[request.resource.data.sim])
         && isOptionalInt(request.resource.data, 'stars', 0, 3)
         && isOptionalInt(request.resource.data, 'scoringVersion', 1, 99)
+        && isOptionalInt(request.resource.data, 'xp', 0, 400)
         && (!('items' in request.resource.data)
             || (request.resource.data.items is map && request.resource.data.items.size() <= 30))
         && isString(request.resource.data.scenarioId, 1, 40)
@@ -91,6 +106,43 @@ service cloud.firestore {
         && request.resource.data.get('durationS', 0) is int
         && isString(request.resource.data.get('appVersion', ''), 0, 20)
         && request.resource.data.createdAt == request.time;
+    }
+
+    // レベル・連続日数・バッジ(アカウントで 1 つ)。本人だけ。apps/web/src/gamification/profileStore.ts
+    // 点はブラウザが計算するので、形と増え方(XP は増えるだけ・バッジは減らない)だけを確かめる(ランキングは作らない)
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['xp', 'streak', 'badges', 'sims', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['xp', 'streak', 'badges', 'sims', 'updatedAt'])
+        && isXpStep(request.resource.data.xp)
+        && request.resource.data.streak is map
+        && request.resource.data.streak.keys().hasOnly(['count', 'lastDay'])
+        && request.resource.data.streak.count is int && request.resource.data.streak.count >= 0
+        && isDay(request.resource.data.streak.lastDay)
+        && request.resource.data.badges is map && request.resource.data.badges.size() <= 200
+        && (resource == null
+            || request.resource.data.badges.keys().hasAll(resource.data.badges.keys()))
+        && request.resource.data.sims is map
+        && request.resource.data.sims.keys().hasOnly(maxPoints().keys())
+        && request.resource.data.updatedAt == request.time;
+
+      // シミュレータごとの XP・症例ごとの星・バッジの条件の数
+      match /sims/{sim} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && sim in maxPoints()
+          && request.resource.data.keys().hasOnly(
+              ['xp', 'cases', 'counters', 'dailyDay', 'scoringVersion', 'updatedAt'])
+          && request.resource.data.keys().hasAll(
+              ['xp', 'cases', 'counters', 'dailyDay', 'scoringVersion', 'updatedAt'])
+          && isXpStep(request.resource.data.xp)
+          && request.resource.data.cases is map && request.resource.data.cases.size() <= 500
+          && request.resource.data.counters is map && request.resource.data.counters.size() <= 100
+          && isDay(request.resource.data.dailyDay)
+          && request.resource.data.scoringVersion is int
+          && request.resource.data.scoringVersion >= 1 && request.resource.data.scoringVersion <= 99
+          && request.resource.data.updatedAt == request.time;
+      }
     }
 
     match /{document=**} {

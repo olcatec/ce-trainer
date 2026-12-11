@@ -4,6 +4,7 @@
  */
 import type { MessageKey } from '@/i18n'
 import type { SimulatorId } from '@/simulators'
+import type { BadgeDef, CaseInfo, CategoryDef, PlayResult } from './profileTypes'
 
 export type SimId = SimulatorId
 
@@ -51,6 +52,23 @@ export interface SimGamification<Input = unknown> {
   shareImage?: string
   /** 1 回の結果から、項目ごとの点・星を出す。速さは使わない(オーナー決定) */
   score(input: Input): ScoreResult
+  /**
+   * 記録の項目(`items` のキー)の名前。部屋・リードの前置き(`a.`・`v.` など)を外したキーで引く。
+   * 記録のページの「弱いところ」が、項目ごとの正答率を出すのに使う。出さない項目は null
+   */
+  itemLabel(key: string): MessageKey | null
+  /** 症例(課題)の分類(記録のページの星の地図・制覇のバッジ) */
+  categories: readonly CategoryDef[]
+  /** 症例(課題)の一覧(今日の症例・制覇のバッジ・星の地図) */
+  cases(): Promise<CaseInfo[]>
+  /** このシミュレータのバッジ(ID は `{sim}:名前`) */
+  badges: readonly BadgeDef[]
+  /** バッジの条件に使う数を、1 回の結果で更新する(新しい表を返す) */
+  updateCounters(
+    counters: Readonly<Record<string, number>>,
+    result: PlayResult,
+    info: CaseInfo | undefined
+  ): Record<string, number>
 }
 
 /** 記録に残す、項目ごとの ○/×(対象外の項目は残さない) */

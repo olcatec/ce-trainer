@@ -3,6 +3,8 @@
  * 速さは点に入れない。丁寧さ(すべてのリードを確かめる)と安全を評価する(2026-12-11 オーナー決定)
  */
 import type { MessageKey } from '@/i18n'
+import { PACEMAKER_BADGES, updatePacemakerCounters } from './badges'
+import { loadPacemakerCases, PACEMAKER_CATEGORIES } from './caseCategories'
 import {
   allOk,
   scoreItem,
@@ -122,6 +124,17 @@ function _score(input: PacemakerScoreInput): ScoreResult {
   )
 }
 
+/** 記録の項目の名前(弱いところの棒)。部屋の前置きは外したキー */
+const _ITEM_LABELS: Record<string, MessageKey> = {
+  ...Object.fromEntries(
+    RHYTHM_QUESTIONS.map(question => [`finding.${question.key}`, question.label])
+  ),
+  threshold: '閾値',
+  sensing: '感度',
+  margin: '最終の出力(安全域)',
+  pause: '心停止を作らない'
+}
+
 export const pacemakerGamification: SimGamification<PacemakerScoreInput> = {
   sim: 'pacemaker',
   label: 'ペースメーカーマスター',
@@ -130,5 +143,10 @@ export const pacemakerGamification: SimGamification<PacemakerScoreInput> = {
   hashtag: 'ペースメーカーマスター',
   casePath: caseId => `/pacemaker/${caseId}/`,
   shareImage: '/images/pacemaker/programmer.jpg',
+  itemLabel: key => _ITEM_LABELS[key.replace(/^[av]\./, '')] ?? null,
+  categories: PACEMAKER_CATEGORIES,
+  cases: loadPacemakerCases,
+  badges: PACEMAKER_BADGES,
+  updateCounters: updatePacemakerCounters,
   score: _score
 }

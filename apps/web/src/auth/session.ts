@@ -66,4 +66,6 @@ export async function signOutUser(): Promise<void> {
   const [auth, { signOut }] = await Promise.all([getAuthInstance(), import('firebase/auth')])
   await signOut(auth)
   _setFlag(false)
+  const { clearProfileCache } = await import('@/gamification/cache')
+  clearProfileCache()
 }

@@ -72,6 +72,11 @@ const problemLabel = (problem: string) => {
                 )}
               </span>
             </span>
+            <span
+              hidden
+              data-stars-for={item.entry.id}
+              class="mt-1 text-sm tracking-tight text-amber-400"
+            ></span>
             <SvgIcon
               path={mdiPlayCircleOutline}
               size={24}
@@ -83,3 +88,18 @@ const problemLabel = (problem: string) => {
     </ol>
   </div>
 </BaseLayout>
+
+<script>
+  // ログインしていれば、症例ごとの最高の星を出す(記録したときの要約。Firestore は読まない)
+  import { maybeSignedIn } from '@/auth/session'
+  import { readProfileCache } from '@/gamification/cache'
+
+  const stars = maybeSignedIn() ? readProfileCache()?.sims.pacemaker?.stars : undefined
+  for (const element of document.querySelectorAll<HTMLElement>('[data-stars-for]')) {
+    const count = stars?.[element.dataset.starsFor ?? '']
+    if (count === undefined) continue
+    element.textContent = '★'.repeat(count) + '☆'.repeat(3 - count)
+    element.setAttribute('aria-label', `★ ${count} / 3`)
+    element.hidden = false
+  }
+</script>

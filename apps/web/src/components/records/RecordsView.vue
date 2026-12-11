@@ -1,10 +1,19 @@
 <script setup lang="ts">
-/** ログインした人の練習の記録(症例ごとの成績と、新しい順の履歴)。記録を消せる */
-import { computed, onMounted, ref, shallowRef } from 'vue'
+/**
+ * ログインした人の練習の記録: レベル・連続日数・今日の症例・バッジ・症例ごとの星・項目ごとの正答率・履歴。記録を消せる
+ */
+import { onMounted, ref, shallowRef } from 'vue'
 import { loginAvailable } from '@/auth/oidc'
+import { starText } from '@/share/shareResult'
+import type { Stars } from '@/gamification/types'
 import { useT } from '@/i18n'
+import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTypes'
+import { pacemakerGamification as gamification } from '@/sim/pacemaker/gamification'
 import type { Attempt } from '@/records/attempts'
-import { summarizeByCase } from '@/records/summary'
+import BadgeList from './BadgeList.vue'
+import ProfilePanel from './ProfilePanel.vue'
+import StarMap from './StarMap.vue'
+import WeakPoints from './WeakPoints.vue'
 
 const t = useT()
 
@@ -12,22 +21,25 @@ type State = 'loading' | 'signedOut' | 'ready' | 'failed'
 const state = ref<State>('loading')
 const attempts = shallowRef<Attempt[]>([])
 const cases = shallowRef<Record<string, { diagnosis: string; mode: string }>>({})
+const profile = shallowRef<{ user: UserProfile; simProfile: SimProfile } | null>(null)
+const caseList = shallowRef<CaseInfo[]>([])
+const dailyCaseId = ref<string | null>(null)
 const uid = ref('')
 const deleting = ref(false)
 const canLogin = loginAvailable()
 /** 結果の画面からログインして来たとき(callback が預けた結果を記録した: 1・記録できなかった: 0) */
 const savedFromResult = new URLSearchParams(location.search).get('saved')
 
-const byCase = computed(() => summarizeByCase(attempts.value))
 const label = (id: string) => cases.value[id]?.diagnosis ?? id
 const date = (value: Date | null) =>
   value ? value.toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 
 async function load(): Promise<void> {
   try {
-    const [{ currentUser }, { listAttempts }] = await Promise.all([
+    const [{ currentUser }, { listAttempts }, store] = await Promise.all([
       import('@/auth/session'),
-      import('@/records/attempts')
+      import('@/records/attempts'),
+      import('@/gamification/profileStore')
     ])
     const user = await currentUser()
     if (!user) {
@@ -35,12 +47,17 @@ async function load(): Promise<void> {
       return
     }
     uid.value = user.uid
-    const [list, response] = await Promise.all([
+    const [list, response, loaded, daily] = await Promise.all([
       listAttempts(user.uid),
-      fetch('/pacemaker/cases.json')
+      fetch('/pacemaker/cases.json'),
+      store.loadProfile(user.uid),
+      store.todaysCase(gamification.sim)
     ])
     attempts.value = list
     cases.value = response.ok ? ((await response.json()) as typeof cases.value) : {}
+    profile.value = { user: loaded.user, simProfile: loaded.sims[gamification.sim]! }
+    caseList.value = daily.cases
+    dailyCaseId.value = daily.id
     state.value = 'ready'
   } catch {
     state.value = 'failed'
@@ -59,6 +76,7 @@ async function removeAll(): Promise<void> {
     const { deleteAllAttempts } = await import('@/records/attempts')
     await deleteAllAttempts(uid.value)
     attempts.value = []
+    await load()
   } finally {
     deleting.value = false
   }
@@ -109,33 +127,28 @@ onMounted(load)
       >
         {{ t('ログインしました。さきほどの結果は記録できませんでした。') }}
       </p>
+      <div v-if="profile" class="mb-10 space-y-10">
+        <ProfilePanel
+          :user="profile.user"
+          :sim-profile="profile.simProfile"
+          :daily-case-id="dailyCaseId"
+          :daily-href="dailyCaseId ? gamification.casePath(dailyCaseId) : null"
+        />
+        <BadgeList :owned="profile.user.badges" />
+      </div>
       <p v-if="attempts.length === 0" class="text-slate-600" data-testid="records-empty">
         {{ t('まだ記録がありません。ログインしたまま症例を終えると、ここに残ります。') }}
       </p>
       <template v-else>
-        <h2 class="text-lg font-bold">{{ t('症例ごとの成績') }}</h2>
-        <ul class="mt-3 grid gap-2 md:grid-cols-2" data-testid="records-by-case">
-          <li
-            v-for="item in byCase"
-            :key="item.scenarioId"
-            class="rounded-xl border border-slate-200 p-4"
-          >
-            <a
-              :href="`/pacemaker/${item.scenarioId}/`"
-              class="font-medium text-teal-800 hover:underline"
-              >{{ label(item.scenarioId) }}</a
-            >
-            <p class="mt-1 text-sm text-slate-600">
-              {{
-                t('{count} 回・最高 {best}・前回 {last}', {
-                  count: item.count,
-                  best: item.best,
-                  last: item.last
-                })
-              }}
-            </p>
-          </li>
-        </ul>
+        <StarMap
+          v-if="profile"
+          :categories="gamification.categories"
+          :cases="caseList"
+          :sim-profile="profile.simProfile"
+          :label="label"
+          :href="gamification.casePath"
+        />
+        <WeakPoints :attempts="attempts" :gamification="gamification" class="mt-10" />
 
         <h2 class="mt-10 text-lg font-bold">{{ t('履歴') }}</h2>
         <table class="mt-3 w-full text-left text-sm" data-testid="records-history">
@@ -156,7 +169,16 @@ onMounted(load)
               <td class="py-2 pr-3 whitespace-nowrap">
                 {{ attempt.mode === 'random' ? t('ランダム') : t('選んだ') }}
               </td>
-              <td class="py-2 whitespace-nowrap">{{ attempt.ok }} / {{ attempt.total }}</td>
+              <td class="py-2 whitespace-nowrap">
+                <template v-if="attempt.stars !== undefined">
+                  <span class="text-amber-500">{{ starText(attempt.stars as Stars) }}</span>
+                  <span class="font-num ml-2 tabular-nums">{{ attempt.points ?? 0 }} pt</span>
+                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-teal-700 tabular-nums"
+                    >+{{ attempt.xp }} XP</span
+                  >
+                </template>
+                <template v-else>{{ attempt.ok }} / {{ attempt.total }}</template>
+              </td>
             </tr>
           </tbody>
         </table>
