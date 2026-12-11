@@ -12,7 +12,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
     <h1 class="text-xl font-bold">X 線レンダラーの測定(心カテマスター)</h1>
     <p class="mt-2 text-sm text-slate-600">
       スマホでその場で描けるかを測ります。最初の 20 秒は制限なし、その後は 15 fps で最長 5
-      分描きます。形は測定用の仮のもので、本物の解剖ではありません。終わったら「結果をコピー」で結果を送ってください。
+      分描きます。測定の間は、このページを開いたまま画面を消さないでください(離れた時間は測定から除きます)。形は測定用の仮のもので、本物の解剖ではありません。終わったら「結果をコピー」で結果を送ってください。
     </p>
     <div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,512px)_1fr]">
       <canvas
@@ -54,6 +54,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 
 <script>
   import { runSpike, type SpikeReport } from '@/sim/cath/spike/runSpike'
+  import { createSpikeStepper } from '@/sim/cath/spike/stepSpike'
 
   const canvas = document.querySelector<HTMLCanvasElement>('[data-spike-canvas]')!
   const phase = document.querySelector<HTMLElement>('[data-spike-phase]')!
@@ -74,22 +75,31 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
       stats('制限なし', report.free),
       stats('15 fps', report.capped),
       report.contextLost ? 'コンテキストを失った: はい' : '',
+      report.pauses > 0
+        ? `画面を離れた: ${report.pauses} 回・${report.pausedSeconds} 秒(測定から除いた)`
+        : '',
       report.userAgent
     ]
       .filter(Boolean)
       .join('\n')
   }
 
-  const handle = runSpike(canvas, (report, phaseText, viewText) => {
-    phase.textContent = phaseText
-    view.textContent = viewText
-    output.textContent = text(report)
-    output.dataset.json = JSON.stringify(report)
-  })
-  document.querySelector('[data-spike-stop]')!.addEventListener('click', () => handle.stop())
-  document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
-    void navigator.clipboard.writeText(text(handle.report())).then(() => {
-      ;(event.target as HTMLElement).textContent = 'コピーしました'
+  if (new URLSearchParams(location.search).has('capture')) {
+    // 見本の動画の書き出し: 測定を始めず、1 コマずつ描く道具を置く
+    phase.textContent = '書き出し用(測定はしません)'
+    ;(window as unknown as { cathSpike: unknown }).cathSpike = createSpikeStepper(canvas)
+  } else {
+    const handle = runSpike(canvas, (report, phaseText, viewText) => {
+      phase.textContent = phaseText
+      view.textContent = viewText
+      output.textContent = text(report)
+      output.dataset.json = JSON.stringify(report)
     })
-  })
+    document.querySelector('[data-spike-stop]')!.addEventListener('click', () => handle.stop())
+    document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
+      void navigator.clipboard.writeText(text(handle.report())).then(() => {
+        ;(event.target as HTMLElement).textContent = 'コピーしました'
+      })
+    })
+  }
 </script>

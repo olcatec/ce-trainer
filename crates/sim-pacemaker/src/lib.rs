@@ -12,13 +12,14 @@ pub mod device;
 pub mod engine;
 pub mod error;
 pub mod findings;
-pub mod hash;
 pub mod heart;
 pub mod replay;
-pub mod rng;
 pub mod scenario;
 pub mod vpmin;
 pub mod wave;
+
+// 乱数とハッシュは、ほかのシミュレータと共有する(crates/sim-common)。使う側の書き方は変えない
+pub use sim_common::{hash, rng};
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;
