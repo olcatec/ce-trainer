@@ -1,6 +1,12 @@
 /** 生の指標を、シナリオの採点基準に当てて判定する(点数はまだ付けない) */
 import type { ChamberMetrics, Metrics, Rhythm } from './metrics'
 
+/**
+ * 出力がこの電圧(10 mV 単位)以下なら、安全域が上限を超えていても「高すぎる」としない(2026-12-11 オーナー指示)。
+ * 2.5 V より下げても電池の持ちはほとんど変わらないので、実際は 2.5 V ほどで止めることが多い
+ */
+export const HIGH_MARGIN_OK_MAX_CV = 250
+
 export interface Rubric {
   version: number
   /** 保存した閾値と正解の差で、正しいとみなす幅 */
@@ -86,7 +92,7 @@ export function judgeChamber(metrics: ChamberMetrics, rubric: Rubric): ChamberJu
       ? 'unknown'
       : marginPercent < low
         ? 'low'
-        : marginPercent > high
+        : marginPercent > high && metrics.final_amplitude_cv > HIGH_MARGIN_OK_MAX_CV
           ? 'high'
           : 'ok'
   return {

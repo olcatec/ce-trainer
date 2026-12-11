@@ -88,7 +88,7 @@ function chamberRows(chamber: Chamber, metrics: ChamberMetrics, result: ChamberJ
   if (result.margin === 'low') {
     marginDetail += ` ${t('安全域が足りません(目安は閾値の {low}〜{high} %)', { low, high })}`
   } else if (result.margin === 'high') {
-    marginDetail += ` ${t('出力が高すぎます(目安は閾値の {low}〜{high} %)', { low, high })}`
+    marginDetail += ` ${t('出力が高すぎます(目安は閾値の {low}〜{high} %。2.5 V 以下まで下げていればよい)', { low, high })}`
   }
   const sensingRows: Row[] = result.sensing
     ? [
