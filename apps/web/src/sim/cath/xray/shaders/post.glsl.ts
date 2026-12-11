@@ -1,0 +1,123 @@
+/**
+ * 画像の流れのシェーダー(全画面)。厚み → 透過 → 散乱 → ノイズ → ぼけ → 残像 → 表示。
+ * 乱数は画素・コマ・種の整数のハッシュから作る(どの GPU でも同じ値になる)
+ */
+export const FULLSCREEN_VERTEX = /* glsl */ `
+out vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`
+
+/** 厚み(R: 造影剤・G: 骨・B: 軟部・A: カテーテル)から、透過の割合(Beer–Lambert) */
+export const TRANSMIT_FRAGMENT = /* glsl */ `
+precision highp float;
+out vec4 fragColor;
+uniform sampler2D uThickness;
+uniform vec4 uMu;
+in vec2 vUv;
+void main() {
+  vec4 t = max(texture(uThickness, vUv), 0.0);
+  fragColor = vec4(exp(-dot(uMu, t)));
+}
+`
+
+/** 1 方向のぼけ(5 点)。散乱のかすみ(縮めた画像を広く)と検出器のぼけの両方に使う */
+export const BLUR_FRAGMENT = /* glsl */ `
+precision highp float;
+out vec4 fragColor;
+uniform sampler2D uMap;
+uniform vec2 uStep;
+uniform vec3 uWeights;
+in vec2 vUv;
+void main() {
+  vec4 sum = texture(uMap, vUv) * uWeights.x;
+  sum += (texture(uMap, vUv + uStep) + texture(uMap, vUv - uStep)) * uWeights.y;
+  sum += (texture(uMap, vUv + 2.0 * uStep) + texture(uMap, vUv - 2.0 * uStep)) * uWeights.z;
+  fragColor = sum;
+}
+`
+
+/** 一次線に散乱のかすみを足し、信号に応じた量子ノイズと読み出しノイズを乗せる */
+export const NOISE_FRAGMENT = /* glsl */ `
+precision highp float;
+out vec4 fragColor;
+precision highp int;
+uniform sampler2D uPrimary;
+uniform sampler2D uScatter;
+uniform float uScatterRatio;
+uniform float uQuantum;
+uniform float uRead;
+uniform uint uFrame;
+uniform uint uSeed;
+in vec2 vUv;
+
+uvec3 pcg3d(uvec3 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+
+// 4 つの一様な値の和から、およそ正規分布(分散 1)の値
+float gauss(uint h) {
+  float sum = float(h & 255u) + float((h >> 8u) & 255u) + float((h >> 16u) & 255u) + float(h >> 24u);
+  return (sum / 255.0 - 2.0) * 1.7320508;
+}
+
+void main() {
+  float primary = texture(uPrimary, vUv).r;
+  float scatter = texture(uScatter, vUv).r;
+  float signal = (primary + uScatterRatio * scatter) / (1.0 + uScatterRatio);
+  uvec3 h = pcg3d(uvec3(uvec2(gl_FragCoord.xy), uFrame * 7919u + uSeed));
+  float noisy = signal + sqrt(max(signal, 0.0)) * uQuantum * gauss(h.x) + uRead * gauss(h.y);
+  fragColor = vec4(max(noisy, 1e-4));
+}
+`
+
+/** コマの残像(前のコマを少し残す) */
+export const LAG_FRAGMENT = /* glsl */ `
+precision highp float;
+out vec4 fragColor;
+uniform sampler2D uCurrent;
+uniform sampler2D uPrevious;
+uniform float uLag;
+in vec2 vUv;
+void main() {
+  fragColor = mix(texture(uCurrent, vUv), texture(uPrevious, vUv), uLag);
+}
+`
+
+/** 表示: 対数 → 輪郭の強調 → 階調(血管は暗く)→ コリメータと周辺の減光 → 左右の反転 */
+export const DISPLAY_FRAGMENT = /* glsl */ `
+precision highp float;
+out vec4 fragColor;
+uniform sampler2D uMap;
+uniform vec2 uTexel;
+uniform float uSharpen;
+uniform float uCenter;
+uniform float uContrast;
+uniform float uCollimator;
+uniform float uSoftness;
+uniform float uVignette;
+in vec2 vUv;
+
+float logSignal(vec2 uv) { return log(max(texture(uMap, uv).r, 1e-4)); }
+
+void main() {
+  vec2 uv = vec2(1.0 - vUv.x, vUv.y);
+  float center = logSignal(uv);
+  float around = (logSignal(uv + vec2(uTexel.x, 0.0)) + logSignal(uv - vec2(uTexel.x, 0.0))
+    + logSignal(uv + vec2(0.0, uTexel.y)) + logSignal(uv - vec2(0.0, uTexel.y))) * 0.25;
+  float value = center + uSharpen * (center - around);
+  // 対数の値を、基準の明るさを中心に S 字の階調へ
+  float gray = 1.0 / (1.0 + exp(-uContrast * (value - log(uCenter))));
+  vec2 p = abs(vUv - 0.5) * 2.0;
+  gray *= 1.0 - uVignette * dot(p, p) * 0.5;
+  float edge = max(p.x, p.y);
+  gray *= 1.0 - smoothstep(uCollimator - uSoftness, uCollimator + uSoftness, edge);
+  fragColor = vec4(vec3(gray), 1.0);
+}
+`
