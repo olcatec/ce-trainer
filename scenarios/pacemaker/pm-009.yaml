@@ -2,7 +2,7 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-009',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
@@ -19,7 +19,48 @@
             'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'no_capture',
+                    'text': 'リードの先が心房の壁から離れ、閾値が約 7 V(0.4 ms)に上がった。出力 3.5 V では捕捉しない'
+                  },
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'undersense',
+                    'text': 'P 波も 0.4 mV に小さくなり、感度 0.5 mV では感知できない'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'a',
+                        'outcome': 'no_capture_subthreshold',
+                        'nth': 1
+                      },
+                    'text': 'AP の後に P 波が無い(心房の刺激が捕捉していない)'
+                  },
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'a', 'nth': 1 },
+                    'text': '自己の P 波は AP と関係なく出るが、AS の印が付かない(感知していない)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {
@@ -49,14 +90,15 @@
             }
         }
     },
-  'heart':
-    {
+  'heart': {
       'a_erp_ms': 200,
       'v_erp_ms': 250,
       'overdrive_suppression_ms': 1000,
       'fusion_window_ms': 40,
       'pseudofusion_window_ms': 40,
-      'sinus_cycle_ms': 900,
+      # 洞調律は下限レート(60 /分)より遅い 52 /分。速いと心房の刺激がいつも自己の P 波の直後(不応期)に入り、
+      # 捕捉しないことが見えない(2026-12-11 オーナー指摘で 900 ms から直した)
+      'sinus_cycle_ms': 1150,
       'av_block': 'none',
       'av_conduction_ms': 180
     },
