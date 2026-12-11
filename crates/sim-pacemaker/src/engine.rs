@@ -16,6 +16,11 @@ use crate::rng::Rng;
 use crate::scenario::{HeartPatch, Lead, Mode, Scenario};
 use crate::wave::{Shape, WaveSynth};
 
+/// クロストーク: 心房の刺激のアーチファクトが消えるまでの時間(ms)と、`crosstalk_uv` の基準の出力
+const CROSSTALK_DECAY_MS: u64 = 60;
+const CROSSTALK_REFERENCE_CV: u64 = 350;
+const CROSSTALK_REFERENCE_US: u64 = 400;
+
 mod sensing;
 
 /// コアの版。コアの動きが変わるたびに上げる。
@@ -133,6 +138,7 @@ pub enum Event {
 
 /// 1 つの部屋(リード)の指標
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+
 pub struct ChamberMetrics {
     pub tests_run: u32,
     pub reported_threshold_cv: Option<u32>,
@@ -497,7 +503,10 @@ impl Sim {
             self.tracker.of(chamber).loss_of_capture_paces += 1;
         }
         match chamber {
-            Chamber::A => self.after_a_pace(t, outcome),
+            Chamber::A => {
+                self.schedule_crosstalk(t, amplitude_cv, pulse_width_us);
+                self.after_a_pace(t, outcome);
+            }
             Chamber::V => self.after_v_pace(t, outcome),
         }
         if let Some(amplitude_cv) = stepped {
@@ -506,6 +515,28 @@ impl Sim {
                 chamber,
                 amplitude_cv,
             });
+        }
+    }
+
+    /// 心房の刺激のアーチファクトを心室リードが拾う(クロストーク)。心室のブランキングが終わった刻みに、
+    /// 残っている大きさを予約する。感度より大きければ心室の感知になり、セーフティペーシングが働く
+    fn schedule_crosstalk(&mut self, t: u64, amplitude_cv: u32, pulse_width_us: u32) {
+        let Some(base_uv) = self.scenario.leads.v.crosstalk_uv else {
+            return;
+        };
+        let blank = u64::from(self.device.permanent.v_blank_ms);
+        if blank >= CROSSTALK_DECAY_MS {
+            return;
+        }
+        let at_stimulus = u64::from(base_uv) * u64::from(amplitude_cv) * u64::from(pulse_width_us)
+            / (CROSSTALK_REFERENCE_CV * CROSSTALK_REFERENCE_US);
+        let remaining = at_stimulus * (CROSSTALK_DECAY_MS - blank) / CROSSTALK_DECAY_MS;
+        if remaining > 0 {
+            self.signals.push((
+                t + blank,
+                Chamber::V,
+                u32::try_from(remaining).unwrap_or(u32::MAX),
+            ));
         }
     }
 

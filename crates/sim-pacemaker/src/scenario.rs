@@ -178,6 +178,10 @@ pub struct Lead {
     /// 心房リードが拾う心室の興奮(遠隔 R 波)の大きさ(µV)
     #[serde(default)]
     pub far_field_uv: Option<u32>,
+    /// 心室リードが拾う心房の刺激のアーチファクト(クロストーク)の大きさ(µV)。心房の出力 3.5 V・0.4 ms のときの、
+    /// 刺激の直後の値。出力(電圧とパルス幅)に比べて大きくなり、刺激から 60 ms で消える(エンジン 0.9.0)
+    #[serde(default)]
+    pub crosstalk_uv: Option<u32>,
     /// 出力にかかわらず、刺激が届かない確率(%)。リードの断線を表す
     #[serde(default)]
     pub intermittent_failure_percent: u32,
@@ -506,6 +510,7 @@ mod tests {
             p_wave_uv: None,
             t_wave_uv: None,
             far_field_uv: None,
+            crosstalk_uv: None,
             intermittent_failure_percent: 0,
             impedance_ohm: 520,
         }

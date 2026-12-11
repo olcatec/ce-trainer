@@ -372,3 +372,45 @@ fn programming_mode_changes_pacing() {
     assert!(ticks.windows(2).all(|pair| pair[1] - pair[0] == 1000));
     assert_eq!(sim.metrics().final_mode, Mode::Vvi);
 }
+
+/// クロストーク(エンジン 0.9.0): 心室リードが心房の刺激のアーチファクトを拾うと、ブランキングの後に感知して
+/// セーフティペーシング(AP から 110 ms)になる。心房の出力を下げると拾わなくなり、AV ディレイで刺激する
+#[test]
+fn crosstalk_triggers_safety_pacing_until_atrial_output_is_lowered() {
+    let heart = r#""sinus_cycle_ms": 3000, "av_block": "complete", "escape_cycle_ms": 2500"#;
+    // 3.5 V・0.4 ms で 4000 µV。ブランキング 30 ms の後に半分(2000 µV)残り、感度 2.0 mV で感知する
+    let json = scenario(heart, "DDD").replace(
+        r#""r_wave_uv": 8000,"#,
+        r#""r_wave_uv": 8000, "crosstalk_uv": 4000,"#,
+    );
+    let mut sim = Sim::new(&json, 1).expect("シナリオを読める");
+    let events = sim.step(4000);
+    let atrial = paces(&events, Chamber::A);
+    let ventricular: Vec<u64> = paces(&events, Chamber::V).iter().map(|p| p.0).collect();
+    assert!(!atrial.is_empty(), "心房を刺激する");
+    for &(ap, _, _) in &atrial {
+        assert!(senses(&events, Chamber::V).contains(&(ap + 30, false)));
+        assert!(
+            ventricular.contains(&(ap + 110)),
+            "AP {ap} の 110 ms 後に VP"
+        );
+    }
+
+    // 心房の出力を 2.0 V にすると、残りが感度より小さくなり、AV ディレイ(180 ms)で刺激する
+    sim.apply(Command::Program(ProgramChange {
+        a_amplitude_cv: Some(200),
+        ..ProgramChange::default()
+    }))
+    .expect("設定を変えられる");
+    let events = sim.step(4000);
+    let atrial = paces(&events, Chamber::A);
+    let ventricular: Vec<u64> = paces(&events, Chamber::V).iter().map(|p| p.0).collect();
+    assert!(!atrial.is_empty(), "心房を刺激する");
+    for &(ap, _, _) in &atrial {
+        assert!(
+            ventricular.contains(&(ap + 180)),
+            "AP {ap} の 180 ms 後に VP"
+        );
+    }
+    assert!(senses(&events, Chamber::V).is_empty());
+}
