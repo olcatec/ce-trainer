@@ -33,11 +33,22 @@ void main() {
 }
 `
 
-export function createThicknessMaterial(channel: ChannelName, reference: number): ShaderMaterial {
+/**
+ * weight は、通る長さに掛ける重み。負の値で引ける(例: 体幹から、空気の入った胸腔を引く)。
+ * 足し引きした結果は、透過を計算する段で 0 以上に切る
+ */
+export function createThicknessMaterial(
+  channel: ChannelName,
+  reference: number,
+  weight = 1
+): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: _VERTEX,
     fragmentShader: _FRAGMENT,
-    uniforms: { uChannel: { value: [...CHANNEL[channel]] }, uReference: { value: reference } },
+    uniforms: {
+      uChannel: { value: CHANNEL[channel].map(value => value * weight) },
+      uReference: { value: reference }
+    },
     side: DoubleSide,
     depthTest: false,
     depthWrite: false,
@@ -52,9 +63,10 @@ export function createThicknessMaterial(channel: ChannelName, reference: number)
 export function createThicknessMesh(
   geometry: BufferGeometry,
   channel: ChannelName,
-  reference: number
+  reference: number,
+  weight = 1
 ): Mesh {
-  const mesh = new Mesh(geometry, createThicknessMaterial(channel, reference))
+  const mesh = new Mesh(geometry, createThicknessMaterial(channel, reference, weight))
   mesh.frustumCulled = false
   return mesh
 }

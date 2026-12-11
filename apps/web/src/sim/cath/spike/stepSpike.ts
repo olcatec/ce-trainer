@@ -4,10 +4,7 @@
  * 動画の書き出しの本体(tools/cath-studio)ができたら消す
  */
 import type { CarmAngles } from '../xray/carmCamera'
-import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
-import { XrayRenderer } from '../xray/XrayRenderer'
-import { addTestBackground } from './testBackground'
-import { animateTestTree, buildTestTree } from './testTree'
+import { createSpikeScene } from './spikeScene'
 
 export interface SpikeStepper {
   ok: boolean
@@ -15,25 +12,12 @@ export interface SpikeStepper {
   renderFrame(frame: number, fps: number, view: CarmAngles): string
 }
 
-export function createSpikeStepper(canvas: HTMLCanvasElement): SpikeStepper {
-  const xray = new XrayRenderer(canvas)
-  const tree = buildTestTree()
-  const vessels = new VesselLayer(tree.branches, 'iodine')
-  const catheter = new VesselLayer(
-    [{ first: 0, count: tree.catheter.length / POINT_STRIDE }],
-    'catheter'
-  )
-  catheter.update(tree.catheter)
-  xray.scene.add(vessels.mesh, catheter.mesh)
-  addTestBackground(xray.scene, xray.params.sourceToIso)
-  const points = new Float32Array(tree.points * POINT_STRIDE)
+export async function createSpikeStepper(canvas: HTMLCanvasElement): Promise<SpikeStepper> {
+  const scene = await createSpikeScene(canvas)
   return {
-    ok: xray.capabilities.ok,
+    ok: scene.xray.capabilities.ok,
     renderFrame(frame, fps, view) {
-      animateTestTree(tree, frame / fps, points)
-      vessels.update(points)
-      xray.setView(view)
-      xray.render(frame)
+      scene.renderAt(frame / fps, view, frame)
       // 描いた直後(画面に出す前)なら、描画のバッファをそのまま読める
       return canvas.toDataURL('image/png')
     }

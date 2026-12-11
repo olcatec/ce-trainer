@@ -52,8 +52,8 @@ export const DEFAULT_PARAMS: XrayParams = {
   blurSigma: 0.8,
   lag: 0.25,
   sharpen: 0.6,
-  windowCenter: 0.06,
-  windowContrast: 1.8,
+  windowCenter: 0.17,
+  windowContrast: 2.6,
   collimator: 0.94,
   collimatorSoftness: 0.02,
   vignette: 0.25

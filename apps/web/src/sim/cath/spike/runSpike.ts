@@ -3,11 +3,9 @@
  * その後は本番と同じ 15 fps で最長 5 分描いて、コマ落ちと発熱での落ち込みを見る
  */
 import { angleLabel, type CarmAngles } from '../xray/carmCamera'
-import { VesselLayer, POINT_STRIDE } from '../xray/vesselLayer'
-import { XrayRenderer } from '../xray/XrayRenderer'
+import type { XrayRenderer } from '../xray/XrayRenderer'
 import { FrameStats, type StatsSummary } from './frameStats'
-import { addTestBackground } from './testBackground'
-import { animateTestTree, buildTestTree } from './testTree'
+import { createSpikeScene, type SpikeScene } from './spikeScene'
 
 const _FREE_MS = 20_000
 const _TOTAL_MS = 5 * 60_000
@@ -22,7 +20,7 @@ const _VIEWS: CarmAngles[] = [
 export interface SpikeReport {
   userAgent: string
   capabilities: XrayRenderer['capabilities']
-  triangles: { vessels: number; background: number }
+  triangles: SpikeScene['triangles']
   free: StatsSummary | null
   capped: StatsSummary | null
   contextLost: boolean
@@ -36,21 +34,12 @@ export interface SpikeHandle {
   report(): SpikeReport
 }
 
-export function runSpike(
+export async function runSpike(
   canvas: HTMLCanvasElement,
   onUpdate: (report: SpikeReport, phase: string, view: string) => void
-): SpikeHandle {
-  const xray = new XrayRenderer(canvas)
-  const tree = buildTestTree()
-  const vessels = new VesselLayer(tree.branches, 'iodine')
-  const catheter = new VesselLayer(
-    [{ first: 0, count: tree.catheter.length / POINT_STRIDE }],
-    'catheter'
-  )
-  catheter.update(tree.catheter)
-  xray.scene.add(vessels.mesh, catheter.mesh)
-  const background = addTestBackground(xray.scene, xray.params.sourceToIso)
-  const points = new Float32Array(tree.points * POINT_STRIDE)
+): Promise<SpikeHandle> {
+  const scene = await createSpikeScene(canvas)
+  const { xray } = scene
   const free = new FrameStats(50)
   const capped = new FrameStats(100)
   let contextLost = false
@@ -81,7 +70,7 @@ export function runSpike(
   const report = (): SpikeReport => ({
     userAgent: navigator.userAgent,
     capabilities: xray.capabilities,
-    triangles: { vessels: (vessels.segments + catheter.segments) * 12, background },
+    triangles: scene.triangles,
     free: started < 0 ? null : free.summary(),
     capped: started < 0 ? null : capped.summary(),
     contextLost,
@@ -105,10 +94,7 @@ export function runSpike(
       const seconds = elapsed / 1000
       const view = _VIEWS[Math.floor(seconds / 7) % _VIEWS.length]!
       const before = performance.now()
-      animateTestTree(tree, seconds, points)
-      vessels.update(points)
-      xray.setView(view)
-      xray.render(frame++)
+      scene.renderAt(seconds, view, frame++)
       ;(isFree ? free : capped).add(now, performance.now() - before)
       lastDraw = now
       if (frame % 15 === 0) {

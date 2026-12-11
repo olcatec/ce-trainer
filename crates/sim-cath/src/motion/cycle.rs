@@ -1,0 +1,203 @@
+//! 心周期の時相。R 波を 0 ms として、心室の収縮と心房の収縮の進み具合(0〜1)を返す。
+//!
+//! 値は目安(docs/models/cath.md「拍動」)。監修の前。
+//! - 等容収縮 50 ms → 駆出(心拍が速いほど短い)→ 等容弛緩 70 ms → 急速充満 → 緩徐充満 → 心房の収縮
+//! - 心房の収縮は、次の R 波の 160 ms 前から(PR 間隔の目安)
+
+use libm::{cos, sin};
+
+use core::f64::consts::PI;
+
+/// 等容収縮(R 波から駆出の始まりまで)
+const ISOVOLUMIC_CONTRACTION_MS: f64 = 50.0;
+/// 等容弛緩
+const ISOVOLUMIC_RELAXATION_MS: f64 = 70.0;
+/// 急速充満が終わったときに、心室に残る縮み(緩徐充満と心房の収縮で 0 に戻る)
+const AFTER_RAPID_FILLING: f64 = 0.22;
+/// 心房の収縮の始まり(次の R 波の前)と長さ
+const ATRIAL_LEAD_MS: f64 = 160.0;
+const ATRIAL_DURATION_MS: f64 = 150.0;
+
+/// ある時刻の時相
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Phases {
+    /// 心室の収縮(0: 拡張末期 〜 1: 収縮末期)。房室弁輪の下降・径方向の縮み・ねじれに使う
+    pub ventricle: f64,
+    /// 心房の収縮(0〜1)
+    pub atrium: f64,
+    /// 大動脈の脈(0〜1)。駆出の始まりで立ち上がり、ゆっくり下がる
+    pub arterial: f64,
+}
+
+/// 心周期(心拍数から決まる)
+#[derive(Clone, Copy, Debug)]
+pub struct Cycle {
+    /// 1 拍の長さ(ms)
+    pub length_ms: f64,
+    /// 駆出時間(ms)。心拍が速いほど短い(Weissler の式の目安: 413 − 1.7 × 心拍数)
+    pub ejection_ms: f64,
+}
+
+fn smooth(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    (1.0 - cos(PI * x)) / 2.0
+}
+
+impl Cycle {
+    pub fn new(heart_rate_bpm: u32) -> Self {
+        let rate = f64::from(heart_rate_bpm.clamp(30, 180));
+        let length_ms = 60_000.0 / rate;
+        // 速い心拍でも、収縮が 1 拍の半分を超えないようにする
+        let ejection_ms = (413.0 - 1.7 * rate).clamp(160.0, length_ms * 0.5);
+        Cycle {
+            length_ms,
+            ejection_ms,
+        }
+    }
+
+    /// 収縮末期(駆出の終わり)の時刻(R 波から)
+    pub fn end_systole_ms(&self) -> f64 {
+        ISOVOLUMIC_CONTRACTION_MS + self.ejection_ms
+    }
+
+    /// 時刻 `t_ms`(動画の始まりから。最初の R 波を 0 とする)の時相
+    pub fn phases(&self, t_ms: f64) -> Phases {
+        let t = t_ms.rem_euclid(self.length_ms);
+        Phases {
+            ventricle: self.ventricle(t),
+            atrium: self.atrium(t),
+            arterial: self.arterial(t),
+        }
+    }
+
+    fn ventricle(&self, t: f64) -> f64 {
+        let ejection_start = ISOVOLUMIC_CONTRACTION_MS;
+        let ejection_end = self.end_systole_ms();
+        let relax_end = ejection_end + ISOVOLUMIC_RELAXATION_MS;
+        let diastole = (self.length_ms - relax_end).max(1.0);
+        // 急速充満は拡張期の 35 %(120〜200 ms)、心房の収縮は最後の部分
+        let rapid = (diastole * 0.35).clamp(120.0, 200.0).min(diastole * 0.6);
+        let atrial_start = self.length_ms - ATRIAL_LEAD_MS.min(diastole - rapid);
+        // 緩徐充満での戻りは、その長さに比例させる(速い心拍では、緩徐充満がほとんど無い)
+        let slow_span = (atrial_start - relax_end - rapid).max(0.0);
+        let slow_drop = 0.35 * (slow_span / 200.0).min(1.0);
+        if t < ejection_start {
+            0.0
+        } else if t < ejection_end {
+            smooth((t - ejection_start) / self.ejection_ms)
+        } else if t < relax_end {
+            1.0
+        } else if t < relax_end + rapid {
+            1.0 - (1.0 - AFTER_RAPID_FILLING) * smooth((t - relax_end) / rapid)
+        } else if t < atrial_start {
+            // 緩徐充満: 少しずつ戻る
+            AFTER_RAPID_FILLING * (1.0 - slow_drop * (t - relax_end - rapid) / slow_span.max(1.0))
+        } else {
+            // 心房の収縮が、残りを押し込む
+            let span = (self.length_ms - atrial_start).max(1.0);
+            AFTER_RAPID_FILLING * (1.0 - slow_drop) * (1.0 - smooth((t - atrial_start) / span))
+        }
+    }
+
+    fn atrium(&self, t: f64) -> f64 {
+        // 次の R 波の 160 ms 前に始まり、150 ms で終わる(R 波の直前に弛緩)
+        let start = self.length_ms - ATRIAL_LEAD_MS;
+        let x = (t - start) / ATRIAL_DURATION_MS;
+        if (0.0..=1.0).contains(&x) {
+            sin(PI * x)
+        } else {
+            0.0
+        }
+    }
+
+    fn arterial(&self, t: f64) -> f64 {
+        let start = ISOVOLUMIC_CONTRACTION_MS;
+        let rise = 110.0;
+        if t < start {
+            // 前の拍の脈の残り
+            let since_peak = t + self.length_ms - start - rise;
+            self.decay(since_peak)
+        } else if t < start + rise {
+            let floor = self.decay(self.length_ms - rise);
+            floor + (1.0 - floor) * smooth((t - start) / rise)
+        } else {
+            self.decay(t - start - rise)
+        }
+    }
+
+    fn decay(&self, since_peak_ms: f64) -> f64 {
+        let span = (self.length_ms - 110.0).max(1.0);
+        (1.0 - since_peak_ms / span).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ventricle_contracts_then_relaxes_within_one_beat() {
+        let cycle = Cycle::new(70);
+        assert_eq!(cycle.phases(0.0).ventricle, 0.0);
+        assert!((cycle.phases(cycle.end_systole_ms()).ventricle - 1.0).abs() < 1e-9);
+        // 急速充満の後は、かなり戻っている
+        assert!(cycle.phases(cycle.end_systole_ms() + 300.0).ventricle < 0.3);
+        // 拍の終わりには拡張末期に戻る
+        assert!(cycle.phases(cycle.length_ms - 0.5).ventricle < 0.01);
+    }
+
+    #[test]
+    fn values_stay_in_range_and_are_continuous() {
+        for rate in [45, 60, 70, 90, 120] {
+            let cycle = Cycle::new(rate);
+            let mut previous = cycle.phases(-1.0);
+            let mut t = 0.0;
+            while t < cycle.length_ms * 2.0 {
+                let now = cycle.phases(t);
+                for (a, b) in [
+                    (now.ventricle, previous.ventricle),
+                    (now.atrium, previous.atrium),
+                    (now.arterial, previous.arterial),
+                ] {
+                    assert!(
+                        (0.0..=1.0).contains(&a),
+                        "範囲の外 {a} (心拍 {rate}・{t} ms)"
+                    );
+                    assert!((a - b).abs() < 0.03, "飛び {b} → {a} (心拍 {rate}・{t} ms)");
+                }
+                previous = now;
+                t += 1.0;
+            }
+        }
+    }
+
+    #[test]
+    fn atrium_contracts_just_before_the_r_wave_while_the_ventricle_is_relaxed() {
+        let cycle = Cycle::new(70);
+        let peak = cycle.length_ms - ATRIAL_LEAD_MS + ATRIAL_DURATION_MS / 2.0;
+        let at_peak = cycle.phases(peak);
+        assert!(at_peak.atrium > 0.99);
+        assert!(at_peak.ventricle < 0.15);
+        // 心室の収縮の間、心房は収縮していない
+        assert_eq!(cycle.phases(cycle.end_systole_ms()).atrium, 0.0);
+    }
+
+    #[test]
+    fn faster_heart_rate_shortens_ejection_but_less_than_the_cycle() {
+        let slow = Cycle::new(60);
+        let fast = Cycle::new(100);
+        assert!(fast.ejection_ms < slow.ejection_ms);
+        assert!(fast.ejection_ms / fast.length_ms > slow.ejection_ms / slow.length_ms);
+    }
+
+    #[test]
+    fn the_cycle_repeats() {
+        let cycle = Cycle::new(72);
+        for t in [10.0, 200.0, 500.0, 800.0] {
+            let a = cycle.phases(t);
+            let b = cycle.phases(t + 3.0 * cycle.length_ms);
+            assert!((a.ventricle - b.ventricle).abs() < 1e-9);
+            assert!((a.atrium - b.atrium).abs() < 1e-9);
+        }
+    }
+}

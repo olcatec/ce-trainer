@@ -20,7 +20,9 @@
     "test": "npm run prepare_sim && npm test -w @ce-trainer/web && npm test -w @ce-trainer/functions",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:wasm": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
+    "build:wasm": "npm run build:wasm:pacemaker && npm run build:wasm:cath",
+    "build:wasm:pacemaker": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
+    "build:wasm:cath": "wasm-pack build crates/sim-cath --target web --release --out-dir ../../apps/web/src/wasm/sim-cath --out-name sim_cath",
     "prepare_sim": "npm run build:scenarios && npm run build:wasm",
     "preview": "npm run preview -w @ce-trainer/web",
     "test:rules": "firebase emulators:exec --only firestore --project demo-ce-trainer \"vitest run --root . tests/rules\""
