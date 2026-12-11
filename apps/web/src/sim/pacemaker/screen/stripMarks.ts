@@ -28,7 +28,7 @@ export class StripMarks extends Container {
   /** 間隔(ms)を出す部屋。心室を刺激しないモードでは心房、ほかは心室 */
   private _intervalChamber: Chamber = 'v'
   /** いちばん新しい心房のマーカー(不応期の感知を除く)。心室の拍が来たら AV・PV の間隔を出す */
-  private _lastAtrial: { tick: number; paced: boolean; width: number } | null = null
+  private _lastAtrial: { tick: number; width: number } | null = null
 
   constructor(width: number, dual: boolean) {
     super()
@@ -54,8 +54,8 @@ export class StripMarks extends Container {
   }
 
   /**
-   * 心房の拍から心室の拍までの間隔(ms)を、心房のマーカーのすぐ右に出す。
-   * 心房ペースの後は AV、心房センスの後は PV(設定の名前と同じ)
+   * 心房の拍から心室の拍までの間隔(ms)を、心房のマーカーのすぐ右に数字だけ小さく出す
+   * (AV か PV かは、心房のマーカーが AP か AS かで分かる)
    */
   private _addAvDelay(vTick: number): void {
     const atrial = this._lastAtrial
@@ -63,8 +63,8 @@ export class StripMarks extends Container {
     if (atrial === null) return
     const delay = vTick - atrial.tick
     if (delay < 0 || delay > _MAX_AV_MS) return
-    const label = makeLabel(`${atrial.paced ? 'AV' : 'PV'} ${delay}`, 11, THEME.accentText, true)
-    this._add(atrial.tick, label, 10, false, atrial.width / 2 + 4 + label.width / 2)
+    const label = makeLabel(String(delay), 10, THEME.accentText)
+    this._add(atrial.tick, label, 11, false, atrial.width / 2 + 3 + label.width / 2)
   }
 
   /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は出さない */
@@ -91,7 +91,7 @@ export class StripMarks extends Container {
     this._add(event.tick, marker, y, line)
     if (refractory) return
     if (this._dual && event.chamber === 'a') {
-      this._lastAtrial = { tick: event.tick, paced: event.type === 'pace', width: marker.width }
+      this._lastAtrial = { tick: event.tick, width: marker.width }
     } else if (this._dual) {
       this._addAvDelay(event.tick)
     }
