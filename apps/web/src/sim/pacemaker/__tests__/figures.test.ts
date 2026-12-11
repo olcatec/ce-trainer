@@ -9,7 +9,7 @@ import { parseScenarioDoc } from '../scenarioDoc'
 const _dir = fileURLToPath(new URL('../../../../public/scenarios/pacemaker/', import.meta.url))
 const _read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)))
 const _scenarios = readdirSync(_dir)
-  .filter(name => /^pm-\d+@\d+\.json$/.test(name))
+  .filter(name => /^pm-\d+@\d+\.[0-9a-f]+\.json$/.test(name))
   .map(name => ({ id: name.split('@')[0]!, json: readFileSync(`${_dir}${name}`, 'utf8') }))
 
 beforeAll(() => {
