@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FrameStats } from '../../spike/frameStats'
-import { animateTestTree, buildTestTree } from '../../spike/testTree'
+import { buildTestTree, fillContrast } from '../../spike/testTree'
 import {
   aimCarmCamera,
   angleLabel,
@@ -107,20 +107,19 @@ describe('測定用の仮の木', () => {
     expect(tree.points).toBeGreaterThan(700)
     expect(tree.points).toBeLessThan(1600)
     expect(tree.branches.reduce((sum, branch) => sum + branch.count, 0)).toBe(tree.points)
-    const out = new Float32Array(tree.points * POINT_STRIDE)
-    animateTestTree(tree, 2.5, out)
-    expect(out.every(Number.isFinite)).toBe(true)
+    expect(tree.base.every(Number.isFinite)).toBe(true)
+    expect(tree.catheter.every(Number.isFinite)).toBe(true)
   })
 
   it('造影剤は入口部から先へ進む(同じ時刻に、近位が先に染まる)', () => {
     const tree = buildTestTree()
-    const out = new Float32Array(tree.points * POINT_STRIDE)
-    animateTestTree(tree, 1.0, out)
+    const out = tree.base.slice()
+    fillContrast(tree, 1.0, out)
     const lad = tree.branches[0]!
     const proximal = out[(lad.first + 5) * POINT_STRIDE + 4]!
     const distal = out[(lad.first + lad.count - 5) * POINT_STRIDE + 4]!
     expect(proximal).toBeGreaterThan(distal)
-    animateTestTree(tree, 0.2, out)
+    fillContrast(tree, 0.2, out)
     expect(out[(lad.first + 5) * POINT_STRIDE + 4]).toBe(0)
   })
 })

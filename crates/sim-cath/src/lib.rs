@@ -11,9 +11,13 @@ pub mod carm;
 pub mod case;
 mod case_check;
 pub mod error;
+pub mod motion;
 pub mod segment;
 pub mod truth;
 pub mod units;
+
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 
 pub use case::Case;
 pub use error::CathError;

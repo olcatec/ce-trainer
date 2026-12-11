@@ -71,7 +71,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
       `その場で描ける: ${c.ok ? 'はい' : `いいえ(${c.reason})`}`,
       `WebGL2 ${c.webgl2 ? '○' : '×'}・半精度の描画先 ${c.halfFloatTarget ? '○' : '×'}・足し合わせ ${c.halfFloatBlend ? '○' : '×'}・float blend ${c.floatBlend ? '○' : '×'}`,
       `GPU: ${c.gpu || '(取れない)'}`,
-      `三角形: 血管 ${report.triangles.vessels}・背景 ${report.triangles.background}`,
+      `三角形: 血管 ${report.triangles.vessels}・心臓 ${report.triangles.heart}・背景 ${report.triangles.background}`,
       stats('制限なし', report.free),
       stats('15 fps', report.capped),
       report.contextLost ? 'コンテキストを失った: はい' : '',
@@ -87,19 +87,28 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
   if (new URLSearchParams(location.search).has('capture')) {
     // 見本の動画の書き出し: 測定を始めず、1 コマずつ描く道具を置く
     phase.textContent = '書き出し用(測定はしません)'
-    ;(window as unknown as { cathSpike: unknown }).cathSpike = createSpikeStepper(canvas)
+    void createSpikeStepper(canvas).then(stepper => {
+      ;(window as unknown as { cathSpike: unknown }).cathSpike = stepper
+    })
   } else {
-    const handle = runSpike(canvas, (report, phaseText, viewText) => {
+    const started = runSpike(canvas, (report, phaseText, viewText) => {
       phase.textContent = phaseText
       view.textContent = viewText
       output.textContent = text(report)
       output.dataset.json = JSON.stringify(report)
     })
-    document.querySelector('[data-spike-stop]')!.addEventListener('click', () => handle.stop())
+    started.catch((error: unknown) => {
+      phase.textContent = `始められませんでした: ${error instanceof Error ? error.message : String(error)}`
+    })
+    document.querySelector('[data-spike-stop]')!.addEventListener('click', () => {
+      void started.then(handle => handle.stop())
+    })
     document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
-      void navigator.clipboard.writeText(text(handle.report())).then(() => {
-        ;(event.target as HTMLElement).textContent = 'コピーしました'
-      })
+      void started
+        .then(handle => navigator.clipboard.writeText(text(handle.report())))
+        .then(() => {
+          ;(event.target as HTMLElement).textContent = 'コピーしました'
+        })
     })
   }
 </script>

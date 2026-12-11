@@ -1,30 +1,22 @@
 /**
  * 測定用の仮の冠動脈の木(計画の手順 1)。本物の解剖ではない。レンダラーの重さと見え方を確かめるためだけに、
- * 楕円体の表面を走る枝を作り、拍動・造影剤の流入と流出を時刻から計算する。コア(crates/sim-cath)ができたら消す
+ * 仮の心臓の形(heartShape.ts)の表面を走る枝を作る。拍動はコアの式(HeartMotion)で動かし、
+ * ここでは造影剤の流入と流出だけを時刻から計算する。コアの冠動脈の木ができたら消す
  */
 import { POINT_STRIDE, type Branch } from '../xray/vesselLayer'
-import { HEART as _HEART, SPECS as _SPECS } from './testTreeSpecs'
+import { heartPoint } from './heartShape'
+import { SPECS } from './testTreeSpecs'
 
 const _STEP_MM = 1
-
-const _RAD = Math.PI / 180
-
-function _onHeart(lon: number, lat: number): [number, number, number] {
-  const a = lon * _RAD
-  const b = lat * _RAD
-  return [
-    _HEART[0] * Math.cos(b) * Math.cos(a),
-    _HEART[1] * Math.cos(b) * Math.sin(a),
-    _HEART[2] * Math.sin(b)
-  ]
-}
+/** 血管は、心臓の表面から少し浮かせる(mm) */
+const _LIFT_MM = 1.5
 
 export interface TestTree {
   branches: Branch[]
   points: number
-  /** 点ごとの元の位置(3)・元の半径・入口部からの距離(mm) */
+  /** 拡張末期の点。点ごとに [x, y, z, 半径, 入口部からの距離(mm)] */
   base: Float32Array
-  /** カテーテル(別の層): 点の並び [x, y, z, 半径, 濃さ] */
+  /** カテーテル(別の層)の、拡張末期の点 [x, y, z, 半径, 濃さ] */
   catheter: Float32Array
 }
 
@@ -33,22 +25,21 @@ export function buildTestTree(): TestTree {
   const rows: number[][] = []
   const starts: number[] = []
   const lengths: number[] = []
-  for (const spec of _SPECS) {
-    const lonA = spec.path[0]![0]
-    // 折れ線を 1 mm ごとに取り直す
+  for (const spec of SPECS) {
+    // 道筋を 1 mm ごとに取り直す
     const dense: [number, number, number][] = []
     for (let i = 0; i < spec.path.length - 1; i++) {
-      const [lon0, lat0] = spec.path[i]!
-      const [lon1, lat1] = spec.path[i + 1]!
-      const from = _onHeart(lon0, lat0)
-      const to = _onHeart(lon1, lat1)
+      const [psi0, h0] = spec.path[i]!
+      const [psi1, h1] = spec.path[i + 1]!
+      const from = heartPoint(h0, psi0, _LIFT_MM)
+      const to = heartPoint(h1, psi1, _LIFT_MM)
       const span = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])
       const steps = Math.max(1, Math.round(span / _STEP_MM))
       for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
         const f = k / steps
         // 小さな蛇行(見た目のため)
-        const wiggle = 1.5 * Math.sin((dense.length + lonA) * 0.35)
-        dense.push(_onHeart(lon0 + (lon1 - lon0) * f + wiggle * 0.4, lat0 + (lat1 - lat0) * f))
+        const wiggle = 1.2 * Math.sin((dense.length + psi0) * 0.3)
+        dense.push(heartPoint(h0 + (h1 - h0) * f, psi0 + (psi1 - psi0) * f + wiggle, _LIFT_MM))
       }
     }
     const offset = spec.parent
@@ -64,60 +55,49 @@ export function buildTestTree(): TestTree {
       const f = index / (dense.length - 1)
       let radius = spec.radius[0] + (spec.radius[1] - spec.radius[0]) * f
       // 前下行枝の中ほどに狭窄(見た目の確かめ)
-      if (spec === _SPECS[0]) radius *= 1 - 0.7 * Math.exp(-(((along - 48) / 4) ** 2))
+      if (spec === SPECS[0]) radius *= 1 - 0.7 * Math.exp(-(((along - 48) / 4) ** 2))
       rows.push([...point, radius, offset + along])
     })
     starts.push(offset)
     lengths.push(along)
     branches.push({ first, count: dense.length })
   }
-  const base = new Float32Array(rows.flat())
-  // カテーテル: 下(大動脈)から左の入口部へ
-  const tip = _onHeart(-55, 62)
+  // カテーテル: 足の側(大動脈)から、左の入口部(木の最初の点)へ
+  const tip = rows[0]!
   const catheter: number[] = []
   for (let i = 0; i <= 60; i++) {
-    const f = i / 60
-    const bend = Math.sin(f * Math.PI) * 18
+    const back = 1 - i / 60
+    const bend = Math.sin((1 - back) * Math.PI) * 16
     catheter.push(
-      tip[0] + 14 * (1 - f) + bend * 0.3,
-      tip[1] + 30 * (1 - f) - bend,
-      tip[2] - 160 * (1 - f) + 12,
+      tip[0]! - 10 * back + bend * 0.3,
+      tip[1]! + 34 * back - bend,
+      tip[2]! - 170 * back,
       0.9,
       1
     )
   }
-  return { branches, points: rows.length, base, catheter: new Float32Array(catheter) }
+  return {
+    branches,
+    points: rows.length,
+    base: new Float32Array(rows.flat()),
+    catheter: new Float32Array(catheter)
+  }
 }
 
 const _LOOP_S = 7
 const _INJECT_AT_S = 0.8
 const _INJECT_FOR_S = 3.4
 const _SPEED_MM_S = 190
-const _BEAT_S = 0.86
 
 const _smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
-/** 時刻(秒)の、点ごとの [x, y, z, 半径, 濃さ] を out に書く */
-export function animateTestTree(tree: TestTree, seconds: number, out: Float32Array): void {
+/** 時刻(秒)の造影剤の濃さを、点ごとの 5 番目の値に書く(位置は、コアが動かした後の out をそのまま使う) */
+export function fillContrast(tree: TestTree, seconds: number, out: Float32Array): void {
   const t = seconds % _LOOP_S
-  const phase = (seconds % _BEAT_S) / _BEAT_S
-  // 収縮(拍の最初の 35 %)で縮み、弁輪が心尖の側へ下がる
-  const squeeze = phase < 0.35 ? Math.sin((Math.PI * phase) / 0.35) ** 2 : 0
   for (let i = 0; i < tree.points; i++) {
-    const p = i * 5
-    const o = i * POINT_STRIDE
-    const z = tree.base[p + 2]!
-    const height = (z / _HEART[2] + 1) / 2
-    const twist = 0.06 * squeeze * (1 - height)
-    const x = tree.base[p]! * (1 - 0.1 * squeeze)
-    const y = tree.base[p + 1]! * (1 - 0.1 * squeeze)
-    out[o] = x * Math.cos(twist) - y * Math.sin(twist)
-    out[o + 1] = x * Math.sin(twist) + y * Math.cos(twist)
-    out[o + 2] = z - 9 * squeeze * height
-    out[o + 3] = tree.base[p + 3]!
-    const delay = tree.base[p + 4]! / _SPEED_MM_S
+    const delay = tree.base[i * POINT_STRIDE + 4]! / _SPEED_MM_S
     const rise = _smooth((t - _INJECT_AT_S - delay) / 0.25)
     const fall = _smooth((t - _INJECT_AT_S - _INJECT_FOR_S - delay * 1.3) / 0.9)
-    out[o + 4] = rise * (1 - fall)
+    out[i * POINT_STRIDE + 4] = rise * (1 - fall)
   }
 }

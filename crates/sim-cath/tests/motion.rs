@@ -1,0 +1,126 @@
+//! 拍動の変位のテスト(部屋ごとの違い・つながり・周期)
+
+use sim_cath::motion::{HeartFrame, HeartMotion};
+
+/// 軸を +Z に置いた、長さ 90 mm の心臓(心尖が原点・房室弁輪が z = 90・左室の自由壁が +X)
+fn motion() -> HeartMotion {
+    HeartMotion::new(
+        HeartFrame {
+            apex: [0.0, 0.0, 0.0],
+            base: [0.0, 0.0, 90.0],
+            left: [1.0, 0.0, 0.0],
+            roof: 1.6,
+        },
+        70,
+    )
+}
+
+fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+#[test]
+fn nothing_moves_at_end_diastole_and_the_apex_never_moves() {
+    let m = motion();
+    let p = [30.0, 10.0, 60.0];
+    assert!(distance(m.displace(p, 0.0), p) < 1e-9);
+    let end_systole = m.cycle().end_systole_ms();
+    assert!(distance(m.displace([0.0, 0.0, 0.0], end_systole), [0.0, 0.0, 0.0]) < 1e-9);
+}
+
+#[test]
+fn the_av_plane_descends_more_on_the_right_ventricular_side() {
+    let m = motion();
+    let t = m.cycle().end_systole_ms();
+    let descent = |x: f64| 90.0 - m.displace([x, 0.0, 90.0], t)[2];
+    let rv = descent(-40.0);
+    let lv = descent(40.0);
+    // 右室の自由壁(TAPSE の目安 22 mm)> 左室の自由壁(MAPSE の目安 14 mm)
+    assert!((rv - 22.0).abs() < 0.5, "右室の側 {rv}");
+    assert!((lv - 14.0).abs() < 0.5, "左室の側 {lv}");
+    // 心尖に近いほど小さい
+    let mid = 45.0 - m.displace([40.0, 0.0, 45.0], t)[2];
+    assert!(mid < lv && mid > 0.0);
+}
+
+#[test]
+fn the_right_ventricular_free_wall_moves_inward_more_than_the_left() {
+    let m = motion();
+    let t = m.cycle().end_systole_ms();
+    let inward = |x: f64| {
+        let q = m.displace([x, 0.0, 45.0], t);
+        x.abs() - (q[0] * q[0] + q[1] * q[1]).sqrt()
+    };
+    assert!(inward(-40.0) > inward(40.0));
+    assert!(inward(40.0) > 1.0 && inward(-40.0) < 8.0);
+}
+
+#[test]
+fn only_the_left_side_twists_and_apex_and_base_turn_opposite_ways() {
+    let m = motion();
+    let t = m.cycle().end_systole_ms();
+    let angle = |x: f64, z: f64| {
+        let q = m.displace([x, 0.0, z], t);
+        q[1].atan2(q[0]) - if x < 0.0 { std::f64::consts::PI } else { 0.0 }
+    };
+    let apex_side = angle(30.0, 15.0);
+    let base_side = angle(30.0, 85.0);
+    assert!(apex_side > 0.05 && base_side < -0.02);
+    // 右室の自由壁のねじれは、左室よりずっと小さい
+    let rv = angle(-30.0, 15.0);
+    let rv =
+        (rv + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;
+    assert!(rv.abs() < apex_side.abs() * 0.5);
+}
+
+#[test]
+fn atria_lengthen_during_ventricular_systole_and_shrink_at_atrial_systole() {
+    let m = motion();
+    let end_systole = m.cycle().end_systole_ms();
+    // 心房の天井は動かず、床(弁輪)が下がるので、心房は伸びる
+    let roof = [0.0, 0.0, 90.0 * 1.6];
+    assert!(distance(m.displace(roof, end_systole), roof) < 1e-9);
+    let floor = m.displace([20.0, 0.0, 90.0], end_systole);
+    assert!(floor[2] < 85.0);
+    // 心房の壁: 心室の収縮の間は外へ、心房の収縮では内へ
+    let wall = [30.0, 0.0, 115.0];
+    let radius = |t: f64| {
+        let q = m.displace(wall, t);
+        (q[0] * q[0] + q[1] * q[1]).sqrt()
+    };
+    assert!(radius(end_systole) > 30.0);
+    let atrial_peak = m.cycle().length_ms - 160.0 + 75.0;
+    assert!(radius(atrial_peak) < 30.0 - 2.0);
+}
+
+#[test]
+fn the_field_is_continuous_across_the_av_plane_and_in_time() {
+    let m = motion();
+    for t in [100.0, 250.0, 344.0, 500.0, 780.0] {
+        for x in [-35.0, -10.0, 0.0, 10.0, 35.0] {
+            let below = m.displace([x, 5.0, 89.9], t);
+            let above = m.displace([x, 5.0, 90.1], t);
+            assert!(distance(below, above) < 0.5, "弁輪で飛ぶ(t={t}・x={x})");
+        }
+    }
+    let p = [30.0, -15.0, 70.0];
+    let mut previous = m.displace(p, 0.0);
+    let mut t = 1.0;
+    while t < m.cycle().length_ms * 2.0 {
+        let now = m.displace(p, t);
+        assert!(distance(now, previous) < 0.5, "時間で飛ぶ(t={t})");
+        previous = now;
+        t += 1.0;
+    }
+}
+
+#[test]
+fn the_motion_repeats_every_beat() {
+    let m = motion();
+    let p = [-30.0, 20.0, 80.0];
+    for t in [50.0, 300.0, 600.0] {
+        let a = m.displace(p, t);
+        let b = m.displace(p, t + 2.0 * m.cycle().length_ms);
+        assert!(distance(a, b) < 1e-9);
+    }
+}
