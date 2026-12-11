@@ -13,9 +13,9 @@ export interface OgImage {
   alt: string
 }
 
-/** ペースメーカーマスターのページの画像(題と機器の画面。public/images/pacemaker/og-pacemaker.png) */
+/** ペースメーカーマスターのページの画像(題・機器の画面・臨床工学技士.com のロゴ。public/images/pacemaker/og-pacemaker-2.png。変えたら名前も変える: SNS が URL ごとに覚えるため) */
 export const PACEMAKER_OG_IMAGE: OgImage = {
-  path: '/images/pacemaker/og-pacemaker.png',
+  path: '/images/pacemaker/og-pacemaker-2.png',
   alt: 'ペースメーカーマスター: 心内心電図・マーカー、リードの測定値、電池、イベントを出す練習用のプログラマの画面'
 }
 

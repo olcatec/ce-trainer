@@ -25,6 +25,8 @@ export interface ImageExtras {
   stars: { label: string; met: boolean }[]
   /** 右に置く絵のパス */
   picture?: string
+  /** 右下に置くロゴ(白。臨床工学技士.com。2026-12-11 オーナー依頼) */
+  logo?: string
   /** 右下に出すホスト名 */
   host: string
 }
@@ -80,7 +82,10 @@ export async function renderResultImage(content: ShareContent, extras: ImageExtr
   if (!ctx) throw new Error('canvas を使えません')
   ctx.fillStyle = COLOR.ground
   ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT)
-  const picture = extras.picture ? await _loadImage(extras.picture) : null
+  const [picture, logo] = await Promise.all([
+    extras.picture ? _loadImage(extras.picture) : null,
+    extras.logo ? _loadImage(extras.logo) : null
+  ])
   if (picture) _picture(ctx, picture)
 
   const left = 64
@@ -115,7 +120,12 @@ export async function renderResultImage(content: ShareContent, extras: ImageExtr
   ctx.fillStyle = COLOR.muted
   ctx.font = `500 24px ${FONT}`
   ctx.textAlign = 'right'
-  ctx.fillText(extras.host, IMAGE_WIDTH - 48, IMAGE_HEIGHT - 40)
+  ctx.fillText(extras.host, IMAGE_WIDTH - 48, IMAGE_HEIGHT - 36)
+  if (logo) {
+    const height = 36
+    const width = (logo.width / logo.height) * height
+    ctx.drawImage(logo, IMAGE_WIDTH - 48 - width, IMAGE_HEIGHT - 108, width, height)
+  }
   ctx.textAlign = 'left'
 
   return new Promise((resolve, reject) =>
