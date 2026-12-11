@@ -414,3 +414,27 @@ fn crosstalk_triggers_safety_pacing_until_atrial_output_is_lowered() {
     }
     assert!(senses(&events, Chamber::V).is_empty());
 }
+
+/// 心房優先(ADI)でクロストークがあっても、心房の刺激の直後の感知を伝導と数えない。
+/// 補充の心室の刺激と DDD への切り替えが働き、完全房室ブロックでも心室が止まらない
+#[test]
+fn crosstalk_in_atrial_priority_does_not_hide_av_block() {
+    let heart = r#""sinus_cycle_ms": 3000, "av_block": "complete", "escape_cycle_ms": 6000"#;
+    let json = scenario(heart, "DDD")
+        .replace(
+            r#""r_wave_uv": 8000,"#,
+            r#""r_wave_uv": 8000, "crosstalk_uv": 4000,"#,
+        )
+        .replace(
+            r#""upper_rate_bpm": 130"#,
+            r#""upper_rate_bpm": 130, "vp_min": "atrial_priority""#,
+        );
+    let mut sim = Sim::new(&json, 1).expect("シナリオを読める");
+    let events = sim.step(10_000);
+    let ventricular = paces(&events, Chamber::V);
+    assert!(
+        ventricular.len() >= 6,
+        "心室を刺激し続ける(刺激 {} 回)",
+        ventricular.len()
+    );
+}

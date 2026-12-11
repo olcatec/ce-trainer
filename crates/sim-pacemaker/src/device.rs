@@ -505,6 +505,15 @@ impl Device {
             self.av_due = Some(due.min(ap + u64::from(SAFETY_PACE_MS)));
             return SenseResult::Sensed;
         }
+        // 心房優先(ADI)でも、心房の刺激の直後の窓の感知は伝導と数えない(クロストークを伝導と見て、補充の刺激と
+        // DDD への切り替えを止めないため。補充の心室の刺激の予定があれば、上でセーフティペーシングにする)
+        if mode == Mode::Adi
+            && self
+                .last_ap
+                .is_some_and(|ap| t < ap + u64::from(SAFETY_PACE_MS))
+        {
+            return SenseResult::Sensed;
+        }
         self.on_v_event(t, mode, false);
         SenseResult::Sensed
     }
@@ -555,6 +564,9 @@ impl Device {
                     self.last_ap = Some(t);
                 } else {
                     self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
+                    if output.mode == Mode::Adi {
+                        self.last_ap = Some(t);
+                    }
                 }
             }
             Chamber::V => {
