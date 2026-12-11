@@ -1,0 +1,39 @@
+/**
+ * 症例の分類(記録のページの星の地図・制覇のバッジ)。シナリオの YAML はコアが知らない項目を断るので、ここに表で持つ。
+ * 症例を足したら、ここにも足す(単体テストが、すべての YAML が分類にあることを確かめる)
+ */
+import type { CaseInfo, CategoryDef } from '@/gamification/profileTypes'
+
+export const PACEMAKER_CATEGORIES = [
+  { id: 'conduction', label: '伝導障害・徐脈' },
+  { id: 'lead', label: 'リード・電池' },
+  { id: 'sensing', label: 'センシング' },
+  { id: 'function', label: '機能・設定' }
+] as const satisfies readonly CategoryDef[]
+
+export type PacemakerCategory = (typeof PACEMAKER_CATEGORIES)[number]['id']
+
+const _IDS: Record<PacemakerCategory, readonly number[]> = {
+  conduction: [1, 2, 3, 4, 5, 6, 7, 26, 27],
+  lead: [8, 9, 10, 11, 17, 23],
+  sensing: [12, 13, 14, 15, 29],
+  function: [16, 18, 19, 20, 21, 22, 24, 25, 28]
+}
+
+export const CATEGORY_BY_CASE: Readonly<Record<string, PacemakerCategory>> = Object.fromEntries(
+  Object.entries(_IDS).flatMap(([category, ids]) =>
+    ids.map(id => [`pm-${String(id).padStart(3, '0')}`, category as PacemakerCategory])
+  )
+)
+
+/** 症例の一覧(記録のページが使う /pacemaker/cases.json から。問題点は見抜くバッジに使う) */
+export async function loadPacemakerCases(): Promise<CaseInfo[]> {
+  const response = await fetch('/pacemaker/cases.json')
+  if (!response.ok) throw new Error(`症例の一覧を読めません(${response.status})`)
+  const data = (await response.json()) as Record<string, { problem?: string }>
+  return Object.entries(data).map(([id, item]) => ({
+    id,
+    category: CATEGORY_BY_CASE[id] ?? 'function',
+    problem: item.problem ?? 'none'
+  }))
+}

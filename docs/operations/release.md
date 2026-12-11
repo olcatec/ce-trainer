@@ -60,6 +60,9 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 2. `CHANGELOG.md` に版の節を書き、ルートと `apps/web` の `package.json`(と `package-lock.json`)の版を上げる。
    コアの動きを変えたら `Cargo.toml` のエンジンの版も上げる([docs/specs/replay.md](../specs/replay.md))。
 3. PR を `main` にマージし、タグを打って push する: `git tag v0.1.0 && git push origin v0.1.0`。
+   - **`firestore.rules` を変えた版は、Hosting より先にルールを配る**(`firebase deploy --only firestore:rules --project dev|prod`)。
+     ページが先に出ると、新しい項目(点・星・XP・プロフィール)の書き込みがルールに断られ、ログインした人の記録が残らない。
+     テスト系でも同じ順に配る。
 4. 本番に配ったら、本番で 1 症例を始めから結果まで通し、GA4 のリアルタイムに出ることを確かめる。
 
 ## 公開の前の確かめ(0.1.0)
@@ -78,15 +81,19 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## GA4 のイベント
 
-| イベント             | いつ                                 | パラメータ                                  |
-| -------------------- | ------------------------------------ | ------------------------------------------- |
-| `page_view`          | ページを開いた(gtag の既定)          |                                             |
-| `sim_start`          | 症例の「始める」・「もう一度」       | `sim`・`scenario_id`(`pm-001` など番号だけ) |
-| `sim_finish`         | 「終了して結果を見る」               | `sim`・`scenario_id`・`duration_s`          |
-| `cta_click`          | `data-track` を付けたリンク・ボタン  | `placement`・`link_url`                     |
-| `login`              | MANAMED ID でログインした            | `method`                                    |
-| `login_prompt_click` | 結果の画面の「ログインして記録する」 | `placement`(`result_top`・`result_bottom`)  |
-| `login_prompt_saved` | 預けた結果をログインの後に記録した   | `sim`                                       |
+| イベント             | いつ                                         | パラメータ                                                             |
+| -------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
+| `page_view`          | ページを開いた(gtag の既定)                  |                                                                        |
+| `sim_start`          | 症例の「始める」・「もう一度」               | `sim`・`scenario_id`(`pm-001` など番号だけ)                            |
+| `sim_finish`         | 「終了して結果を見る」                       | `sim`・`scenario_id`・`duration_s`                                     |
+| `cta_click`          | `data-track` を付けたリンク・ボタン          | `placement`・`link_url`                                                |
+| `login`              | MANAMED ID でログインした                    | `method`                                                               |
+| `login_prompt_click` | 結果の画面の「ログインして記録する」         | `placement`(`result_top`・`result_bottom`)                             |
+| `login_prompt_saved` | 預けた結果をログインの後に記録した           | `sim`                                                                  |
+| `share`              | 結果の画面の「結果を共有」で共有した         | `method`(`native`・`x`・`line`・`copy`・`image`)・`sim`・`scenario_id` |
+| `daily_case_play`    | ログイン中に今日の症例をその日はじめて終えた | `sim`・`scenario_id`                                                   |
+| `level_up`           | ログイン中にレベルが上がった                 | `level`                                                                |
+| `badge_unlock`       | ログイン中にバッジを取った                   | `badge_id`                                                             |
 
 診断・所見・点は送りません。確かめるときは `localStorage.setItem('cet:analytics-debug', '1')` で送る内容がコンソールに出ます。
 

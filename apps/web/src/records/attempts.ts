@@ -1,8 +1,7 @@
 /**
  * ログインした人の練習の記録(Firestore の users/{uid}/attempts)。本人だけが読み書き・削除できる(firestore.rules)。
- * 残すのは結果の概要だけ(診断・操作の記録は残さない。症例は番号)
+ * 残すのは結果の概要だけ(診断・操作の記録は残さない。症例は番号)。書くのは gamification/profileStore.ts の recordResult
  */
-import pkg from '../../package.json'
 
 export interface AttemptSummary {
   sim: 'pacemaker'
@@ -17,6 +16,13 @@ export interface AttemptSummary {
   thresholdV: string
   pauseOk: boolean
   durationS: number
+  /** 項目ごとの点の合計・星(0〜3)・項目ごとの ○/×(対象外は残さない)・採点の版。この版より古い記録には無い */
+  points?: number
+  stars?: number
+  items?: Record<string, boolean>
+  scoringVersion?: number
+  /** この回で増えた XP(プロフィールと一緒に記録したときだけ) */
+  xp?: number
 }
 
 export interface Attempt extends AttemptSummary {
@@ -35,15 +41,6 @@ async function _collection(uid: string) {
   return { firestore, ref: firestore.collection(db, 'users', uid, 'attempts') }
 }
 
-export async function saveAttempt(uid: string, summary: AttemptSummary): Promise<void> {
-  const { firestore, ref } = await _collection(uid)
-  await firestore.addDoc(ref, {
-    ...summary,
-    appVersion: pkg.version,
-    createdAt: firestore.serverTimestamp()
-  })
-}
-
 /** 新しい順に返す */
 export async function listAttempts(uid: string): Promise<Attempt[]> {
   const { firestore, ref } = await _collection(uid)
@@ -56,10 +53,16 @@ export async function listAttempts(uid: string): Promise<Attempt[]> {
   })
 }
 
-/** 記録をすべて消す(本人の操作) */
+/** 記録をすべて消す(本人の操作)。レベル・バッジなどのプロフィールも消す */
 export async function deleteAllAttempts(uid: string): Promise<number> {
-  const { firestore, ref } = await _collection(uid)
+  const [{ firestore, ref }, store, cache] = await Promise.all([
+    _collection(uid),
+    import('@/gamification/profileStore'),
+    import('@/gamification/cache')
+  ])
   const snapshot = await firestore.getDocs(ref)
   await Promise.all(snapshot.docs.map(doc => firestore.deleteDoc(doc.ref)))
+  await store.deleteProfile(uid)
+  cache.clearProfileCache()
   return snapshot.size
 }

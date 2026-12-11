@@ -3,13 +3,14 @@
  * 結果の画面で、ログインしていない人にログインを促す(2026-12-11 オーナー依頼)。
  * 押すと、この結果を預けてから MANAMED ID のログインへ。戻ったら記録に残し、練習の記録のページを開く
  */
-import { mdiChartLine, mdiHistory, mdiShieldAccountOutline } from '@mdi/js'
+import { mdiChartLine, mdiHistory } from '@mdi/js'
 import { ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 import type { AttemptSummary } from '@/records/attempts'
 import { stashPendingAttempt } from '@/records/pendingAttempt'
 import { track } from '@/scripts/analytics'
+import { testLoginAvailable } from '@/auth/testLogin'
 
 const props = defineProps<{
   summary: () => AttemptSummary
@@ -18,6 +19,24 @@ const props = defineProps<{
 }>()
 const t = useT()
 const loading = ref(false)
+
+/** テスト系だけ: MANAMED ID を使わずに匿名でログインして、この結果を記録する(auth/testLogin.ts) */
+const testLogin = testLoginAvailable()
+async function loginForTesting(): Promise<void> {
+  loading.value = true
+  stashPendingAttempt(props.summary())
+  try {
+    const [{ signInForTesting }, { savePendingAttempt }] = await Promise.all([
+      import('@/auth/session'),
+      import('@/records/savePending')
+    ])
+    const user = await signInForTesting()
+    const saved = await savePendingAttempt(user.uid)
+    location.assign(saved === false ? '/records/?saved=0' : '/records/?saved=1')
+  } catch {
+    loading.value = false
+  }
+}
 
 async function login(): Promise<void> {
   loading.value = true
@@ -33,8 +52,7 @@ async function login(): Promise<void> {
 
 const BENEFITS = [
   { icon: mdiHistory, text: 'この結果と、これからの練習の記録が残る' },
-  { icon: mdiChartLine, text: '症例ごとの成績で、苦手な症例が分かる' },
-  { icon: mdiShieldAccountOutline, text: '無料。受け取るのは ID だけ(氏名・メールは受け取らない)' }
+  { icon: mdiChartLine, text: '症例ごとの成績で、苦手な症例が分かる' }
 ] as const
 </script>
 
@@ -54,8 +72,7 @@ const BENEFITS = [
     class="mx-6 mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5"
     data-testid="pm-login-prompt"
   >
-    <p class="text-base font-bold text-teal-900">{{ t('この結果を記録に残しませんか?') }}</p>
-    <ul class="mt-3 space-y-1.5">
+    <ul class="space-y-1.5">
       <li
         v-for="item in BENEFITS"
         :key="item.text"
@@ -78,6 +95,16 @@ const BENEFITS = [
         aria-hidden="true"
       ></span>
       {{ loading ? t('ログインのページへ移っています…') : t('MANAMED ID でログインして記録する') }}
+    </button>
+    <button
+      v-if="testLogin"
+      type="button"
+      class="mt-2 ml-0 rounded-xl border border-dashed border-amber-500 px-4 py-2 text-sm font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-70 sm:ml-2"
+      :disabled="loading"
+      data-testid="pm-test-login-button"
+      @click="loginForTesting"
+    >
+      {{ t('テスト用ログインで記録する(テスト系だけ)') }}
     </button>
     <p class="mt-2 text-xs text-teal-800/80">
       {{ t('ログインすると、この結果を記録してから練習の記録のページを開きます。') }}

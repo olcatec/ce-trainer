@@ -281,6 +281,7 @@ fn program_range(name: &str) -> (u32, u32) {
         "a_sensitivity_uv" => (100, 10_000),
         "v_sensitivity_uv" => (250, 20_000),
         "vrp_ms" | "pvarp_ms" | "arp_ms" => (150, 500),
+        "pvab_ms" => (10, 300),
         "upper_rate_bpm" | "max_sensor_rate_bpm" => (80, 180),
         "activity_threshold" => (1, 5),
         "response_factor" => (1, 16),
@@ -430,8 +431,11 @@ impl Sim {
         if let Some(amplitude) = self.scenario.leads.v.t_wave_uv {
             self.signals.push((t + qt, Chamber::V, amplitude));
         }
-        if let Some(amplitude) = self.lead(Chamber::A).and_then(|lead| lead.far_field_uv) {
-            self.signals.push((t + 30, Chamber::A, amplitude));
+        if let Some(lead) = self.lead(Chamber::A)
+            && let Some(amplitude) = lead.far_field_uv
+        {
+            let delay = u64::from(lead.far_field_delay_ms);
+            self.signals.push((t + delay, Chamber::A, amplitude));
         }
     }
 
@@ -783,6 +787,9 @@ impl Sim {
         }
         if next.max_sensor_rate_bpm < next.lower_rate_bpm {
             return reject("最大センサーレートは下限レート以上にしてください");
+        }
+        if next.pvab_ms > next.pvarp_ms {
+            return reject("PVAB は PVARP 以下にしてください");
         }
         self.device.permanent = next;
         self.device

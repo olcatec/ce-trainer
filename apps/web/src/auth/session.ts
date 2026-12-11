@@ -13,7 +13,10 @@ async function _init(): Promise<Auth> {
   const [app, auth] = await Promise.all([getFirebaseApp(), import('firebase/auth')])
   // ポップアップ・リダイレクトは使わない(iframe を読まない)。ログインの状態は IndexedDB に置く
   const instance = auth.initializeAuth(app, { persistence: auth.indexedDBLocalPersistence })
-  auth.onAuthStateChanged(instance, user => _setFlag(user !== null))
+  auth.onAuthStateChanged(instance, user => {
+    _setFlag(user !== null)
+    if (user) void _dropOtherUsersCache(user.uid)
+  })
   return instance
 }
 
@@ -24,6 +27,13 @@ function _setFlag(signedIn: boolean): void {
   } catch {
     // 保存できない端末では、毎回 Auth を読んで確かめる
   }
+}
+
+/** プロフィールの要約(ヘッダーの Lv の札など)が別の人のものなら消す(同じブラウザで人が替わったとき) */
+async function _dropOtherUsersCache(uid: string): Promise<void> {
+  const { clearProfileCache, readProfileCache } = await import('@/gamification/cache')
+  const cache = readProfileCache()
+  if (cache && cache.uid !== uid) clearProfileCache()
 }
 
 /** ログインしていそうか(印だけで判断する。確かめるには currentUser) */
@@ -55,6 +65,17 @@ export async function signInWithManamed(idToken: string, nonce: string): Promise
   return result.user
 }
 
+/** テスト系だけの匿名ログイン(auth/testLogin.ts。本番では匿名ログインが無効なので断られる) */
+export async function signInForTesting(): Promise<User> {
+  const [auth, { signInAnonymously }] = await Promise.all([
+    getAuthInstance(),
+    import('firebase/auth')
+  ])
+  const result = await signInAnonymously(auth)
+  _setFlag(true)
+  return result.user
+}
+
 /** いまのユーザー(Auth が状態を読み終えてから返す) */
 export async function currentUser(): Promise<User | null> {
   const auth = await getAuthInstance()
@@ -66,4 +87,6 @@ export async function signOutUser(): Promise<void> {
   const [auth, { signOut }] = await Promise.all([getAuthInstance(), import('firebase/auth')])
   await signOut(auth)
   _setFlag(false)
+  const { clearProfileCache } = await import('@/gamification/cache')
+  clearProfileCache()
 }

@@ -178,6 +178,9 @@ pub struct Lead {
     /// 心房リードが拾う心室の興奮(遠隔 R 波)の大きさ(µV)
     #[serde(default)]
     pub far_field_uv: Option<u32>,
+    /// 心室の興奮から、心房リードが遠隔 R 波を拾うまでの時間(ms)。PVAB より遅いと感知される(エンジン 0.10.0)
+    #[serde(default = "nominal::far_field_delay_ms")]
+    pub far_field_delay_ms: u32,
     /// 心室リードが拾う心房の刺激のアーチファクト(クロストーク)の大きさ(µV)。心房の出力 3.5 V・0.4 ms のときの、
     /// 刺激の直後の値。出力(電圧とパルス幅)に比べて大きくなり、刺激から 60 ms で消える(エンジン 0.9.0)
     #[serde(default)]
@@ -229,6 +232,10 @@ pub struct DeviceConfig {
     /// 心室の出来事の後の心房不応期(DDD)
     #[serde(default = "nominal::pvarp_ms")]
     pub pvarp_ms: u32,
+    /// 心室の出来事(刺激・感知)の後の心房のブランキング(PVAB。二腔と心房優先)。この間、心房は何も感知しない
+    /// (不応期の感知 AR にもならず、モードスイッチにも数えない)。遠隔 R 波を拾わないために延ばす(エンジン 0.10.0)
+    #[serde(default = "nominal::pvab_ms")]
+    pub pvab_ms: u32,
     /// 心房の出来事の後の心房不応期(AAI)
     #[serde(default = "nominal::arp_ms")]
     pub arp_ms: u32,
@@ -296,6 +303,13 @@ mod nominal {
     }
     pub fn arp_ms() -> u32 {
         250
+    }
+    /// 実機の既定の目安(2026-12-11 オーナー決定。FFS の研究の既定 100 ms)
+    pub fn pvab_ms() -> u32 {
+        100
+    }
+    pub fn far_field_delay_ms() -> u32 {
+        30
     }
     pub fn a_blank_ms() -> u32 {
         30
@@ -465,6 +479,9 @@ impl Scenario {
         if low == 0 || low > high {
             return fail("af_cycle_ms は [短い方, 長い方] にしてください");
         }
+        if self.device.pvab_ms > self.device.pvarp_ms {
+            return fail("pvab_ms は pvarp_ms 以下にしてください");
+        }
         if self.leads.v.r_wave_uv.is_none() {
             return fail("心室リードには r_wave_uv が要ります");
         }
@@ -510,6 +527,7 @@ mod tests {
             p_wave_uv: None,
             t_wave_uv: None,
             far_field_uv: None,
+            far_field_delay_ms: nominal::far_field_delay_ms(),
             crosstalk_uv: None,
             intermittent_failure_percent: 0,
             impedance_ohm: 520,
