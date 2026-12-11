@@ -82,6 +82,9 @@ function toggleSensing(): void {
     <button type="button" data-testid="pm-dom-patient" @click="actions.openPatient()">
       {{ t('患者') }}
     </button>
+    <button type="button" data-testid="pm-dom-open-episodes" @click="screen()?.openEpisodes(0)">
+      {{ t('エピソード一覧') }}
+    </button>
     <button type="button" data-testid="pm-dom-open-params" @click="navigate('params')">
       {{ t('設定を変える') }}
     </button>

@@ -7,9 +7,8 @@ debrief:
   diagnosis: 完全房室ブロック(補充調律なし・ペースメーカー依存)
   explanation: >-
     洞結節は 75 回/分で、心房を感知して心室を刺激しています(AS–VP)。房室伝導も補充調律もありません。
-    心室の捕捉が切れると心室は止まったままになるので、心室の閾値テストは捕捉が切れた拍ですぐに離します。
-    心房の閾値は DDD のまま測れば、心室の刺激が続きます。AAI で測ると心室が止まります。
-    心室の閾値は高め(1.0 V)です。
+    心室の捕捉が切れると心室は止まったままになるので、心室の閾値テストは捕捉が切れた拍ですぐに離します。 心房の閾値は DDD
+    のまま測れば、心室の刺激が続きます。AAI で測ると心室が止まります。 心室の閾値は高め(1.0 V)です。
 
 # 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
 history:
@@ -23,8 +22,28 @@ history:
     }
   counters: { as_vs: 0, as_vp: 97, ap_vs: 0, ap_vp: 3 }
   episodes:
-    - { days_ago: 9, kind: ventricular_high_rate, rate_bpm: 176, duration_s: 6 }
-    - { days_ago: 63, kind: atrial_high_rate, rate_bpm: 210, duration_s: 132 }
+    - {
+        days_ago: 9,
+        kind: ventricular_high_rate,
+        rate_bpm: 176,
+        duration_s: 6,
+        recording:
+          {
+            onset_s: 8,
+            end_s: 14,
+            length_s: 20,
+            during: { escape_cycle_ms: 340 },
+            after: { escape_cycle_ms: 5000 }
+          }
+      }
+    - {
+        days_ago: 63,
+        kind: atrial_high_rate,
+        rate_bpm: 210,
+        duration_s: 132,
+        recording:
+          { onset_s: 8, length_s: 20, during: { atrial_rhythm: af, af_cycle_ms: [240, 330] } }
+      }
   leads:
     a:
       threshold_cv: [50, 50, 50, 50, 50, 50, 50, 50]

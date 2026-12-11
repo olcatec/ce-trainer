@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import FindingsForm from '@/components/pacemaker/FindingsForm.vue'
+import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
 import { useT } from '@/i18n'
@@ -11,9 +12,10 @@ import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
+import { recordTrace } from '@/sim/pacemaker/episodes'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import type { Command, Metrics, Rhythm, View } from '@/sim/pacemaker/types'
-import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
+import { mdiFlagCheckered, mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
@@ -47,7 +49,7 @@ const immersive = useImmersive(_fit)
 const canvasStyle = immersive.canvasStyle
 const status = computed(() => statusText(view.value, t))
 const enterButton = ref<HTMLButtonElement | null>(null)
-const exitButton = ref<HTMLButtonElement | null>(null)
+const exitButton = ref<{ focus: () => void } | null>(null)
 
 // 遊んでいる間だけ全画面にする(終了・失敗・読み込み直しのときは必ず抜ける)
 watch(phase, next => {
@@ -99,6 +101,12 @@ const actions: ScreenActions = {
     _session?.setSpeed(speed)
   },
   openPatient: () => (patientOpen.value = true),
+  recordEpisode: index =>
+    recordTrace(
+      request => _session?.record(_scenarioJson, request) ?? Promise.reject(new Error('session')),
+      doc.value?.history?.episodes[index],
+      index
+    ),
   finish: () => _toFindings()
 }
 
@@ -298,7 +306,17 @@ onBeforeUnmount(_cleanup)
       "
       data-testid="pm-stage"
     >
-      <div v-if="!immersive.active.value" class="mb-2 flex justify-end">
+      <div v-if="!immersive.active.value" class="mb-2 flex justify-end gap-2">
+        <!-- 機器の画面の「チェックを終える」と同じ。画面の外からも押せるように -->
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+          data-testid="pm-finish-html"
+          @click="actions.finish()"
+        >
+          <SvgIcon :path="mdiFlagCheckered" :size="18" />
+          {{ t('チェックを終える') }}
+        </button>
         <button
           type="button"
           class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -317,17 +335,12 @@ onBeforeUnmount(_cleanup)
           immersive.rotated.value ? 'rotate-90' : ''
         ]"
       >
-        <button
+        <FullscreenBar
           v-if="immersive.active.value"
-          type="button"
-          class="mb-1 inline-flex h-6 items-center gap-1 rounded-md bg-white/10 px-2 text-xs text-slate-200 hover:bg-white/20"
           ref="exitButton"
-          data-testid="pm-fullscreen-exit"
-          @click="immersive.exit()"
-        >
-          <SvgIcon :path="mdiFullscreenExit" :size="16" />
-          {{ t('全画面を終える') }}
-        </button>
+          @finish="actions.finish()"
+          @exit="immersive.exit()"
+        />
         <canvas
           ref="canvas"
           :class="[

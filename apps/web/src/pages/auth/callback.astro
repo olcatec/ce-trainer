@@ -1,15 +1,53 @@
 ---
-/** MANAMED ID から戻るページ(redirect URI)。code を token にかえて Firebase にログインし、元のページへ戻る */
+/**
+ * MANAMED ID から戻るページ(redirect URI)。code を token にかえて Firebase にログインし、元のページへ戻る。
+ * 時間がかかるので、段階ごとに読み込みの印と文を出す。Firebase の部品は、token にかえるのと並べて先に読み込む
+ */
+import { mdiCheckCircle } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
-import { t } from '@/i18n'
+import { t, type MessageKey } from '@/i18n'
+
+const STEPS: readonly { id: string; label: MessageKey }[] = [
+  { id: 'token', label: 'MANAMED ID の確認を受け取っています' },
+  { id: 'signin', label: 'このサイトにログインしています' },
+  { id: 'return', label: '元のページへ戻ります' }
+]
 ---
 
 <BaseLayout title={t('ログイン')} noindex>
-  <section class="mx-auto max-w-xl px-4 py-20 text-center">
-    <p data-status="working" class="text-slate-600">
-      {t('ログインしています…')}
-    </p>
-    <div data-status="failed" hidden>
+  <section class="mx-auto max-w-md px-4 py-20">
+    <div data-status="working" role="status" aria-live="polite">
+      <div class="flex justify-center">
+        <span
+          class="size-12 animate-spin rounded-full border-4 border-teal-100 border-t-teal-600"
+          aria-hidden="true"
+        ></span>
+      </div>
+      <p class="mt-6 text-center font-bold">{t('ログインしています…')}</p>
+      <ol class="mt-6 space-y-3">
+        {STEPS.map(step => (
+          <li
+            data-step={step.id}
+            data-state="waiting"
+            class="group flex items-center gap-3 text-sm text-slate-400 data-[state=active]:font-medium data-[state=active]:text-slate-900 data-[state=done]:text-teal-700"
+          >
+            <span class="grid size-5 place-items-center">
+              <span
+                class="hidden size-4 animate-spin rounded-full border-2 border-teal-100 border-t-teal-600 group-data-[state=active]:block"
+                aria-hidden="true"
+              />
+              <span class="hidden group-data-[state=done]:block">
+                <SvgIcon path={mdiCheckCircle} size={20} />
+              </span>
+              <span class="size-2 rounded-full bg-slate-300 group-data-[state=active]:hidden group-data-[state=done]:hidden" />
+            </span>
+            {t(step.label)}
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div data-status="failed" class="text-center" hidden>
       <p class="font-bold text-red-800">{t('ログインできませんでした。')}</p>
       <p class="mt-2 text-sm text-slate-600">
         {t('もう一度お試しください。続くときは、お問い合わせからお知らせください。')}
@@ -24,13 +62,28 @@ import { t } from '@/i18n'
 
 <script>
   import { completeLogin } from '@/auth/oidc'
-  import { signInWithManamed } from '@/auth/session'
+  import { getAuthInstance, signInWithManamed } from '@/auth/session'
   import { track } from '@/scripts/analytics'
 
+  type StepState = 'waiting' | 'active' | 'done'
+
+  function step(id: string, state: StepState): void {
+    const element = document.querySelector<HTMLElement>(`[data-step="${id}"]`)
+    if (element) element.dataset.state = state
+  }
+
   async function run(): Promise<void> {
+    // Firebase の部品(App Check・Auth)の読み込みを、token にかえるのと並べて先に始める
+    const authReady = getAuthInstance().catch(() => null)
     try {
+      step('token', 'active')
       const result = await completeLogin(location.search)
+      step('token', 'done')
+      step('signin', 'active')
+      await authReady
       await signInWithManamed(result.idToken, result.nonce)
+      step('signin', 'done')
+      step('return', 'active')
       track('login', { method: 'manamed' })
       location.replace(result.returnTo)
     } catch (error) {

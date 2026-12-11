@@ -2,6 +2,16 @@
 import type { Rubric } from './judge'
 import type { Chamber } from './types'
 
+/** 心臓の設定の一部(書いた項目だけ変える) */
+export interface HeartPatch {
+  atrial_rhythm?: 'sinus' | 'af'
+  sinus_cycle_ms?: number
+  escape_cycle_ms?: number
+  av_node_erp_ms?: number
+  af_cycle_ms?: [number, number]
+  va_conduction_ms?: number
+}
+
 /** 終了した後の結果でだけ見せる。プレイ中の画面には出さない */
 export interface Debrief {
   diagnosis: string
@@ -19,11 +29,26 @@ export interface LeadTrend {
 
 export type EpisodeKind = 'atrial_high_rate' | 'ventricular_high_rate'
 
+/**
+ * エピソードの保存波形の作り方。同じコアをこの症例の設定で早回しして作る(sim/pacemaker/episodes.ts)。
+ * onset_s 秒目に during を当てる(発作の始まり)。onset_s が無ければ、記録の中で検出したところを始まりにする
+ */
+export interface EpisodeRecording {
+  onset_s?: number
+  length_s?: number
+  end_s?: number
+  activity?: number
+  before?: HeartPatch
+  during?: HeartPatch
+  after?: HeartPatch
+}
+
 export interface Episode {
   days_ago: number
   kind: EpisodeKind
   rate_bpm: number
   duration_s: number
+  recording?: EpisodeRecording
 }
 
 /** 機器が覚えている記録。インテロゲートの後のホームの画面に出す */

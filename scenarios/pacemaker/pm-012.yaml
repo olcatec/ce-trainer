@@ -8,14 +8,13 @@
     {
       'diagnosis': '心房のアンダーセンシング',
       'problem': 'undersensing',
-      'explanation': 'P 波が 0.35 mV と小さく、感度 0.5 mV では感知できません。P 波に AS の印が付かず、自己の P 波の直後に心房の刺激が入ります(不応期に当たって捕捉しない競合)。医師の指示で心房の感度を 0.15 mV ほどに上げ(数値を下げ)、遠隔 R 波を拾わないかを確かめます。P 波は 1.2 mV から下がり続けているので医師へ報告します。心房細動を見落とし、モードスイッチが働かない危険もあります。',
-      'references':
-        [
-          {
-            'title': 'Pacemaker lead malposition in the left atrial roof(Journal of Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)',
-            'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1'
-          }
-        ]
+      'explanation':
+        'P 波が 0.35 mV と小さく、感度 0.5 mV では感知できません。P 波に AS の印が付かず、自己の P
+        波の直後に心房の刺激が入ります(不応期に当たって捕捉しない競合)。医師の指示で心房の感度を 0.15 mV ほどに上げ(数値を下げ)、遠隔 R
+        波を拾わないかを確かめます。P 波は 1.2 mV
+        から下がり続けているので医師へ報告します。心房細動を見落とし、モードスイッチが働かない危険もあります。',
+      'references': [{ 'title': 'Pacemaker lead malposition in the left atrial roof(Journal of
+              Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)', 'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1' }]
     },
   'history':
     {
@@ -29,7 +28,20 @@
         },
       'counters': { 'as_vs': 12, 'as_vp': 1, 'ap_vs': 80, 'ap_vp': 7 },
       'episodes':
-        [{ 'days_ago': 3, 'kind': 'atrial_high_rate', 'rate_bpm': 182, 'duration_s': 22 }],
+        [
+          {
+            'days_ago': 3,
+            'kind': 'atrial_high_rate',
+            'rate_bpm': 182,
+            'duration_s': 22,
+            recording:
+              {
+                onset_s: 8,
+                length_s: 20,
+                during: { atrial_rhythm: af, af_cycle_ms: [280, 380], av_node_erp_ms: 300 }
+              }
+          }
+        ],
       'leads':
         {
           'a':

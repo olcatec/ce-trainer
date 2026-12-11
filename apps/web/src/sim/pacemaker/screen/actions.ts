@@ -1,4 +1,5 @@
 import type { MessageKey } from '@/i18n'
+import type { EpisodeTrace } from '../episodes'
 import type { Chamber, Rhythm, SensingParams, SettingsChange, TestParams } from '../types'
 
 /** キャンバスの中の操作が呼ぶもの */
@@ -18,6 +19,8 @@ export interface ScreenActions {
   setActivity(level: number): void
   /** 患者のダイアログ(顔と、安静・歩行・速歩)を開く */
   openPatient(): void
+  /** index 番目のエピソードの保存波形を作る(同じコアを早回しする。episodes.ts) */
+  recordEpisode(index: number): Promise<EpisodeTrace>
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
   finish(): void

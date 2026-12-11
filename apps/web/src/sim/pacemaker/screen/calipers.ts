@@ -14,7 +14,7 @@ export class Calipers extends Container {
   private readonly _plate = new Graphics()
   private readonly _label: Text
   private readonly _width: number
-  private readonly _height: number
+  private _height: number
   private readonly _msPerPx: number
   private readonly _perMinute: (bpm: number) => string
   /** 2 本の線の横の位置(px) */
@@ -50,6 +50,12 @@ export class Calipers extends Container {
     this.on('globalpointermove', event => this._drag(event))
     this.on('pointerup', () => (this._dragging = null))
     this.on('pointerupoutside', () => (this._dragging = null))
+    this._draw()
+  }
+  /** 波形の高さが変わったとき(ホーム・設定の画面)に合わせる */
+  setHeight(height: number): void {
+    this._height = height
+    this.hitArea = new Rectangle(0, 0, this._width, height)
     this._draw()
   }
 

@@ -1,6 +1,7 @@
 /** コアを Web Worker で動かす。実時間を刻みに換えて進め、1 フレームごとに結果を送る。 */
 import wasmUrl from '@/wasm/sim-pacemaker/sim_pacemaker_bg.wasm?url'
 import { channelCount, coreVersion, loadCore, PacemakerEngine } from './engine'
+import { runRecording } from './episodes'
 import type { FromWorker, ToWorker } from './protocol'
 
 interface WorkerScope {
@@ -71,9 +72,30 @@ function _finish(): void {
   _engine = null
 }
 
+/** エピソードの保存波形: 別のエンジンで早回しし、波形と出来事をまとめて返す(episodes.ts) */
+function _record(message: Extract<ToWorker, { type: 'record' }>): void {
+  const engine = new PacemakerEngine(message.scenarioJson, message.seed)
+  try {
+    const { samples, events } = runRecording(engine, message)
+    _scope.postMessage(
+      { type: 'recording', id: message.id, samples, events, channels: channelCount() },
+      [samples.buffer]
+    )
+  } finally {
+    engine.free()
+  }
+}
+
 _scope.onmessage = event => {
   const message = event.data
   switch (message.type) {
+    case 'record':
+      try {
+        _record(message)
+      } catch (error) {
+        _scope.postMessage({ type: 'recording_failed', id: message.id, error: _message(error) })
+      }
+      break
     case 'init':
       _init(message.scenarioJson, message.seed).catch((error: unknown) => {
         _scope.postMessage({ type: 'failed', error: _message(error) })

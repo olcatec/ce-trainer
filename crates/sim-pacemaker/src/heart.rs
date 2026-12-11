@@ -6,7 +6,7 @@ use serde::Serialize;
 pub use crate::atria::AOrigin;
 use crate::atria::{Atria, AvNode};
 use crate::hash::Fnv;
-use crate::scenario::HeartConfig;
+use crate::scenario::{HeartConfig, HeartPatch};
 
 /// 心房細動の f 波のあとの、心房の局所の不応期
 const AF_REFRACTORY_MS: u32 = 80;
@@ -110,6 +110,32 @@ impl Heart {
 
     pub fn set_activity(&mut self, activity: u32) {
         self.activity = activity;
+    }
+
+    /// 走らせている間に、設定の一部を変える(書いた項目だけ)
+    pub fn patch(&mut self, t: u64, patch: &HeartPatch) {
+        if let Some(rhythm) = patch.atrial_rhythm {
+            self.cfg.atrial_rhythm = rhythm;
+        }
+        if let Some(cycle) = patch.sinus_cycle_ms {
+            self.cfg.sinus_cycle_ms = cycle;
+            self.atria.reset_sinus(t, &self.cfg, self.activity);
+        }
+        if let Some(erp) = patch.av_node_erp_ms {
+            self.cfg.av_node_erp_ms = erp;
+        }
+        if let Some(cycle) = patch.af_cycle_ms {
+            self.cfg.af_cycle_ms = cycle;
+        }
+        if let Some(va) = patch.va_conduction_ms {
+            self.cfg.va_conduction_ms = Some(va);
+            self.retro_due = None;
+        }
+        if let Some(cycle) = patch.escape_cycle_ms {
+            self.cfg.escape_cycle_ms = Some(cycle);
+            // 速くした補充調律は、すぐに次の周期から出す
+            self.escape_due = Some(t + u64::from(cycle));
+        }
     }
 
     fn tick_atrium(&mut self, t: u64) -> Option<AOrigin> {
@@ -440,5 +466,44 @@ mod tests {
             .filter_map(|t| heart.tick(t).ventricular)
             .collect();
         assert!(later.is_empty());
+    }
+
+    /// エピソードの始まり: 走らせている間に心房細動・速い補充調律(心室頻拍の代わり)に変えられる
+    #[test]
+    fn patch_switches_rhythm_while_running() {
+        use crate::scenario::{AtrialRhythm, HeartPatch};
+        // 心房細動: 変える前は洞調律(800 ms ごと)、変えた後は f 波(250 ms より短い間隔)
+        let mut heart = Heart::new(config(AvBlock::None, None), 1);
+        let before = (0..4000)
+            .filter(|&t| heart.tick(t).atrial.is_some())
+            .count();
+        heart.patch(
+            4000,
+            &HeartPatch {
+                atrial_rhythm: Some(AtrialRhythm::Af),
+                ..HeartPatch::default()
+            },
+        );
+        let after = (4000..8000)
+            .filter(|&t| heart.tick(t).atrial == Some(AOrigin::Fibrillation))
+            .count();
+        assert!(before <= 5);
+        assert!(after >= 16);
+
+        // 完全房室ブロックの補充調律を 340 ms にすると、およそ 176 /分になる
+        let mut heart = Heart::new(config(AvBlock::Complete, Some(1500)), 1);
+        let _ = v_beats(&mut heart, 3000);
+        heart.patch(
+            3000,
+            &HeartPatch {
+                escape_cycle_ms: Some(340),
+                ..HeartPatch::default()
+            },
+        );
+        let fast = (3000..6400)
+            .filter(|&t| heart.tick(t).ventricular == Some(VOrigin::Escape))
+            .count();
+        // 3340・3680・…・6060 ms の 9 拍
+        assert_eq!(fast, 9);
     }
 }

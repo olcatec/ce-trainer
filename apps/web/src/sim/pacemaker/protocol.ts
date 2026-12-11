@@ -7,6 +7,15 @@ export type ToWorker =
   /** 0 で一時停止。1 が実時間 */
   | { type: 'speed'; speed: number }
   | { type: 'finish' }
+  /** エピソードの保存波形を作る(いまの練習とは別にコアを早回しする) */
+  | {
+      type: 'record'
+      id: number
+      scenarioJson: string
+      seed: string
+      ticks: number
+      commands: { tick: number; command: Command }[]
+    }
 
 export interface FrameMessage {
   type: 'frame'
@@ -32,3 +41,5 @@ export type FromWorker =
   | { type: 'command_result'; id: number; view: View; error?: string }
   | FinishedMessage
   | { type: 'failed'; error: string }
+  | { type: 'recording'; id: number; samples: Float32Array; events: SimEvent[]; channels: number }
+  | { type: 'recording_failed'; id: number; error: string }
