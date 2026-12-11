@@ -8,16 +8,20 @@ import { useT } from '@/i18n'
 import type { DeviceTiming } from '@/sim/pacemaker/scenarioDoc'
 
 const props = defineProps<{ device: DeviceTiming }>()
+
+/** 書いていない項目は、コアと同じ既定の値(crates/sim-pacemaker/src/scenario.rs の nominal)で描く */
+const NOMINAL = { av_delay_ms: 180, pv_delay_ms: 150, pvarp_ms: 250, upper_rate_bpm: 130 } as const
+const device = computed(() => ({ ...NOMINAL, ...props.device }))
 const t = useT()
 
 const W = 640
 const LEFT = 92
 const ROW = 26
 
-const _av = computed(() => props.device.av_delay_ms ?? 0)
-const _lri = computed(() => Math.round(60_000 / props.device.lower_rate_bpm))
+const _av = computed(() => device.value.av_delay_ms ?? 0)
+const _lri = computed(() => Math.round(60_000 / device.value.lower_rate_bpm))
 const _uri = computed(() =>
-  props.device.upper_rate_bpm ? Math.round(60_000 / props.device.upper_rate_bpm) : null
+  device.value.upper_rate_bpm ? Math.round(60_000 / device.value.upper_rate_bpm) : null
 )
 /** 図の右端(ms): 次の心房の刺激と、上限レートの線が入るまで */
 const _span = computed(
@@ -34,10 +38,10 @@ interface Bar {
 const _bars = computed<Bar[]>(() => {
   const av = _av.value
   const bars: Bar[] = [{ label: t('AV ディレイ'), from: 0, to: av, tone: 'fill-teal-500' }]
-  if (props.device.vrp_ms)
-    bars.push({ label: 'VRP', from: av, to: av + props.device.vrp_ms, tone: 'fill-slate-400' })
-  if (props.device.pvarp_ms)
-    bars.push({ label: 'PVARP', from: av, to: av + props.device.pvarp_ms, tone: 'fill-indigo-400' })
+  if (device.value.vrp_ms)
+    bars.push({ label: 'VRP', from: av, to: av + device.value.vrp_ms, tone: 'fill-slate-400' })
+  if (device.value.pvarp_ms)
+    bars.push({ label: 'PVARP', from: av, to: av + device.value.pvarp_ms, tone: 'fill-indigo-400' })
   return bars
 })
 const _ticks = computed(() => {

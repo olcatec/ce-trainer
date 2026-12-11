@@ -40,8 +40,11 @@ const _bandLabel = (kind: TrendKind, chamber: Chamber) => {
   const unit = (value: number) => _format(kind, value)
   if (range.min !== undefined && range.max !== undefined)
     return t('目安 {min}〜{max}', { min: unit(range.min), max: unit(range.max) })
-  if (range.min !== undefined) return t('目安 {value} 以上', { value: unit(range.min) })
-  return t('目安 {value} 以下', { value: unit(range.max ?? 0) })
+  // 閾値・波高の目安は植込みのときの推奨(閾値は 0.5 ms の値)。慢性期の合意された値は見つからなかった
+  if (range.min !== undefined) return t('植込み時の目安 {value} 以上', { value: unit(range.min) })
+  return t('植込み時の目安 {value} 以下(0.5 ms)', {
+    value: formatVolts(Math.round((range.max ?? 0) * 100))
+  })
 }
 
 const KINDS: { kind: TrendKind; title: MessageKey; minSpan: number }[] = [

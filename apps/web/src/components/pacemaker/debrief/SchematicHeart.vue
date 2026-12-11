@@ -3,6 +3,7 @@
  * 模式図: 心臓(4 つの部屋・刺激伝導系)とリード・本体に、問題の場所を番号と絵で示す(自前の SVG)。
  * 文は下に番号順で並べる(図の中に長い文を置かない)
  */
+import { useId } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import type { SchematicKind, SchematicMark, SchematicSite } from '@/sim/pacemaker/figures'
 
@@ -13,6 +14,8 @@ const props = defineProps<{
 }>()
 
 const t = useT()
+/** 矢印の印の ID(ページの中のほかの SVG と重ならないように) */
+const arrowId = `arrow-${useId()}`
 
 /** 場所の座標(viewBox 320×240) */
 const SITE: Record<SchematicSite, { x: number; y: number }> = {
@@ -108,7 +111,7 @@ const _badge = (index: number) => {
           stroke-width="2"
           stroke-dasharray="5 3"
           class="stroke-orange-600"
-          marker-end="url(#arrow)"
+          :marker-end="`url(#${arrowId})`"
         />
         <path
           v-if="mark.kind === 'fibrillation'"
@@ -173,7 +176,7 @@ const _badge = (index: number) => {
       </g>
       <defs>
         <marker
-          id="arrow"
+          :id="arrowId"
           viewBox="0 0 10 10"
           refX="8"
           refY="5"

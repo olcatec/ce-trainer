@@ -376,6 +376,7 @@ impl Device {
             .try_priority(t, self.permanent.ap_check_interval_s)
         {
             self.av_due = None;
+            self.last_ap = None;
         }
     }
 
@@ -430,7 +431,8 @@ impl Device {
         self.av_due = None;
         self.last_ap = None;
         self.a_sensed_since_v = false;
-        if mode.is_dual() {
+        // 心房優先(ADI)も、心室の拍の後の逆行性の P 波を心房の拍と数えないように PVARP を置く
+        if mode.is_dual() || mode == Mode::Adi {
             self.a_refractory_until = t + u64::from(self.permanent.pvarp_ms);
         }
     }
@@ -444,11 +446,12 @@ impl Device {
             && ModeSwitch::eligible(&self.permanent);
         let switched = eligible && self.switch.on_atrial(t, &self.permanent);
         if switched {
-            self.av_due = None;
-            // 切り替えのきっかけの感知は、DDI になったこの周期の心房の感知として数える(心房を続けて刺激しない)
-            if result == SenseResult::Sensed {
-                self.a_sensed_since_v = true;
+            // AP の後の房室遅延の中なら、その VP は DDI でも出す(心房を刺激した周期)。AS に追従する予定だけを捨てる
+            if self.last_ap.is_none() {
+                self.av_due = None;
             }
+            // 切り替えのきっかけの感知(不応期の中も)は、DDI になったこの周期の心房の感知として数える(心房を続けて刺激しない)
+            self.a_sensed_since_v = true;
         }
         (result, switched)
     }
