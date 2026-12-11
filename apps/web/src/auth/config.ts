@@ -12,13 +12,15 @@ export interface OidcEnv {
 
 const _PRODUCTION: OidcEnv = {
   issuer: 'https://manamed.jp',
-  clientId: '',
+  // MANAMED 本番の oauthClients(組織: まなメド公式・公開・openid だけ。2026-12-11 運営が登録)
+  clientId: 'f389a4b75876d4fdc2f56b497ae5abf0',
   providerId: 'oidc.manamed'
 }
 
 const _DEVELOPMENT: OidcEnv = {
   issuer: 'https://manamed-test-user.web.app',
-  clientId: '',
+  // MANAMED テスト系の oauthClients(組織: オルカテック・公開・openid だけ)
+  clientId: '25d7a437dc9135b41e18df4d3f17bee1',
   providerId: 'oidc.manamed'
 }
 

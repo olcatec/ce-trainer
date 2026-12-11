@@ -1,6 +1,6 @@
 # ログイン(MANAMED ID)と練習の記録
 
-状態: 実装済み・**MANAMED のアプリの登録待ち**(client_id が空の間は、ログインのボタンを出さない)
+状態: 実装済み・MANAMED のアプリは 2026-12-11 に運営が登録(テスト系: 組織 オルカテック・本番: まなメド公式。どちらも公開・openid だけ)。**実際のログインの確かめ待ち**
 
 遊ぶだけならログインは要りません。ログインすると、終えた練習の結果の概要を記録し、「記録」のページで見られます(2026-12-11 オーナー決定)。
 
@@ -52,6 +52,12 @@ Identity Platform への引き上げと、承認済みドメイン(本番に `ap
 - redirect URI・allowedOrigins: 上の表
 - プライバシーポリシー: `https://apps.clinicalengineer.jp/about/#privacy`
 - 全会員に公開するには、本番のアプリで運営の審査を受ける
+
+### 登録のしかた(2026-12-11)
+
+オーナー指示で、開発者コンソールの関数を通さず、MANAMED の Firestore(データベース `oauth`)に、開発者コンソールでの作成と審査の承認と同じ内容を直接書いた
+(oauthDeveloperAgreements・oauthClients・oauthClientReviews・oauthClientAuditLogs)。審査の記録の理由にその旨を書いてある。
+Firebase(Identity Platform)には、両プロジェクトに OIDC プロバイダ `oidc.manamed`(issuer・client_id・id_token)を登録した。
 
 ### 登録の後にすること
 
