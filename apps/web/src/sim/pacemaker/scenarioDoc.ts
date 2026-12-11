@@ -31,6 +31,7 @@ export interface DeviceTiming {
   av_delay_ms?: number
   pv_delay_ms?: number
   pvarp_ms?: number
+  pvab_ms?: number
   vrp_ms?: number
 }
 

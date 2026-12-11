@@ -240,21 +240,35 @@ fn t_wave_oversensing_delays_pacing() {
     assert!(v_senses(&events).is_empty());
 }
 
-/// 遠隔 R 波を心房で拾うと、平均の心房のレートが速く数えられ、不適切にモードスイッチする
+/// 遠隔 R 波を PVAB の後に心房で拾うと、平均の心房のレートが速く数えられ、不適切にモードスイッチする
 #[test]
 fn far_field_r_wave_causes_inappropriate_mode_switch() {
     let heart = r#""sinus_cycle_ms": 600, "av_block": "complete""#;
+    let switches = |events: &[Event]| {
+        events
+            .iter()
+            .any(|event| matches!(event, Event::ModeSwitch { active: true, .. }))
+    };
     let mut over = sim(
+        heart,
+        r#", "far_field_uv": 1500, "far_field_delay_ms": 120|"#,
+        r#""mode": "DDD", "lower_rate_bpm": 60, "a_sensitivity_uv": 500, "pvarp_ms": 200"#,
+    );
+    assert!(switches(&over.step(8000)));
+    // 既定の PVAB(100 ms)の中で拾う遠隔 R 波は、何も感知しない
+    let mut blanked = sim(
         heart,
         r#", "far_field_uv": 1500|"#,
         r#""mode": "DDD", "lower_rate_bpm": 60, "a_sensitivity_uv": 500, "pvarp_ms": 200"#,
     );
-    let events = over.step(8000);
-    assert!(
-        events
-            .iter()
-            .any(|event| matches!(event, Event::ModeSwitch { active: true, .. }))
+    assert!(!switches(&blanked.step(8000)));
+    // PVAB を延ばすと拾わなくなる(実機の第一の対処)
+    let mut longer = sim(
+        heart,
+        r#", "far_field_uv": 1500, "far_field_delay_ms": 120|"#,
+        r#""mode": "DDD", "lower_rate_bpm": 60, "a_sensitivity_uv": 500, "pvarp_ms": 200, "pvab_ms": 150"#,
     );
+    assert!(!switches(&longer.step(8000)));
     let mut clean = sim(
         heart,
         "|",
@@ -266,6 +280,26 @@ fn far_field_r_wave_causes_inappropriate_mode_switch() {
             .iter()
             .any(|event| matches!(event, Event::ModeSwitch { .. }))
     );
+}
+
+/// PVAB は 10〜300 ms で、PVARP より長くはできない
+#[test]
+fn pvab_is_programmable_within_pvarp() {
+    let mut sim = sim(
+        r#""sinus_cycle_ms": 800, "av_block": "complete""#,
+        "|",
+        r#""mode": "DDD", "lower_rate_bpm": 60, "pvarp_ms": 250"#,
+    );
+    let program = |pvab: u32| {
+        Command::Program(sim_pacemaker::device::ProgramChange {
+            pvab_ms: Some(pvab),
+            ..Default::default()
+        })
+    };
+    assert!(sim.apply(program(150)).is_ok());
+    assert_eq!(sim.view().permanent.pvab_ms, 150);
+    assert!(sim.apply(program(5)).is_err());
+    assert!(sim.apply(program(260)).is_err());
 }
 
 /// 洞結節が活動に反応する設定なら、速歩で心房のレートが上がる。無ければ上がらない(変時性不全)

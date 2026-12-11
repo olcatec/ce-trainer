@@ -65,6 +65,7 @@ export function buildFields(view: View, t: Translate, onChange: () => void): Fie
     number('av_delay_ms', 'timing', t('AV ディレイ(心房ペース後)'), [30, 350, 10], millis),
     number('pv_delay_ms', 'timing', t('PV ディレイ(心房センス後)'), [30, 350, 10], millis),
     number('pvarp_ms', 'timing', t('PVARP'), [150, 500, 10], millis),
+    number('pvab_ms', 'timing', t('PVAB(心室の後の心房ブランキング)'), [10, 300, 10], millis),
     number('vrp_ms', 'timing', t('心室不応期(VRP)'), [150, 500, 10], millis),
     number('arp_ms', 'timing', t('心房不応期(ARP)'), [150, 500, 10], millis),
     choice(
@@ -131,6 +132,7 @@ export function buildFields(view: View, t: Translate, onChange: () => void): Fie
     'av_delay_ms',
     'pv_delay_ms',
     'pvarp_ms',
+    'pvab_ms',
     'arp_ms'
   ]
   return fields.filter(

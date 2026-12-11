@@ -2,16 +2,17 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-015',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
       'diagnosis': '心房リードの遠隔 R 波のオーバーセンシング(不適切なモードスイッチ)',
       'problem': 'oversensing',
-      'explanation': '心房のリードが心室の興奮(遠隔 R 波 0.6
-        mV)を拾い、心房のレートが速く数えられてモードスイッチ(DDI)に入ったり戻ったりを繰り返しています(短いエピソードが多数記録されるのが手がかり)。実機では心室の興奮の後の心房のブランキング(PVAB)を延ばすのが第一の対処です(このシミュレータには
-        PVAB がありません)。医師の指示で心房の感度を 0.75〜1.0 mV にすると、P 波(2.5 mV)は感知したまま遠隔 R
-        波を拾わなくなります。感度を鈍くしすぎると心房細動を検出できなくなるので注意します。',
+      'explanation':
+        '心房のリードが心室の興奮(遠隔 R 波 0.6 mV)を、VP の 120 ms 後(心室の興奮の後の心房のブランキング
+        PVAB 100 ms の後)に拾い、心房のレートが速く数えられてモードスイッチ(DDI)に入ったり戻ったりを繰り返しています(短いエピソードが多数記録されるのが手がかり)。第一の対処は
+        PVAB を遠隔 R 波より長く(130〜150 ms。PVARP 以下)延ばすことです。医師の指示で心房の感度を 0.75〜1.0 mV にしても、P 波(2.5
+        mV)は感知したまま遠隔 R 波を拾わなくなります。感度を鈍くしすぎると心房細動を検出できなくなり、PVAB を長くしすぎると速い心房の興奮を数え落とすので注意します。',
       'references': [{ 'title': 'AVOID-FFS: far-field R-wave sensing and inappropriate mode
               switching(PLoS One, 2012)', 'url': 'https://doi.org/10.1371/journal.pone.0038277' }],
       'figures':
@@ -23,7 +24,7 @@
                   {
                     'site': 'ra_tip',
                     'kind': 'oversense',
-                    'text': '心房のリードが心室の興奮(遠隔 R 波 0.6 mV)を感度 0.3 mV で拾う'
+                    'text': '心房のリードが心室の興奮(遠隔 R 波 0.6 mV)を、PVAB(100 ms)の後に感度 0.3 mV で拾う'
                   },
                   {
                     'site': 'generator',
@@ -41,7 +42,7 @@
                 [
                   {
                     'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 1 },
-                    'text': 'VP の 30 ms 後の AR は遠隔 R 波(P 波ではない)'
+                    'text': 'VP の 120 ms 後の AR は遠隔 R 波(P 波ではない)。PVAB(100 ms)の後なので拾う'
                   },
                   {
                     'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': false, 'nth': 5 },
@@ -126,7 +127,8 @@
           'capture_band_cv': 0,
           'p_wave_uv': 2500,
           'impedance_ohm': 480,
-          'far_field_uv': 600
+          'far_field_uv': 600,
+          'far_field_delay_ms': 120
         },
       'v':
         {
@@ -152,6 +154,7 @@
       'vrp_ms': 300,
       'v_blank_ms': 30,
       'pvarp_ms': 150,
+      'pvab_ms': 100,
       'upper_rate_bpm': 130
     },
   'rubric':

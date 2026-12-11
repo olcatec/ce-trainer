@@ -604,7 +604,8 @@ export const MESSAGE_KEYS = [
   '低い順。下の項目ほど得意です。',
   '終えると XP ×1.5',
   'テスト用ログイン',
-  'テスト用ログインで記録する(テスト系だけ)'
+  'テスト用ログインで記録する(テスト系だけ)',
+  'PVAB(心室の後の心房ブランキング)'
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

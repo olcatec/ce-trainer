@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * タイミングの図(二腔のモード): 心房の拍を 0 として、AV ディレイ・心室の拍の後の VRP と PVARP・
+ * タイミングの図(二腔のモード): 心房の拍を 0 として、AV ディレイ・心室の拍の後の VRP・PVARP・PVAB・
  * 上限レート(次の心室の拍がいちばん早く来られるところ)・下限レート(次の心房の刺激)を 1 周期で並べる(自前の SVG)
  */
 import { computed } from 'vue'
@@ -10,7 +10,13 @@ import type { DeviceTiming } from '@/sim/pacemaker/scenarioDoc'
 const props = defineProps<{ device: DeviceTiming }>()
 
 /** 書いていない項目は、コアと同じ既定の値(crates/sim-pacemaker/src/scenario.rs の nominal)で描く */
-const NOMINAL = { av_delay_ms: 180, pv_delay_ms: 150, pvarp_ms: 250, upper_rate_bpm: 130 } as const
+const NOMINAL = {
+  av_delay_ms: 180,
+  pv_delay_ms: 150,
+  pvarp_ms: 250,
+  pvab_ms: 100,
+  upper_rate_bpm: 130
+} as const
 const device = computed(() => ({ ...NOMINAL, ...props.device }))
 const t = useT()
 
@@ -42,6 +48,8 @@ const _bars = computed<Bar[]>(() => {
     bars.push({ label: 'VRP', from: av, to: av + device.value.vrp_ms, tone: 'fill-slate-400' })
   if (device.value.pvarp_ms)
     bars.push({ label: 'PVARP', from: av, to: av + device.value.pvarp_ms, tone: 'fill-indigo-400' })
+  if (device.value.pvab_ms)
+    bars.push({ label: 'PVAB', from: av, to: av + device.value.pvab_ms, tone: 'fill-indigo-700' })
   return bars
 })
 const _ticks = computed(() => {
