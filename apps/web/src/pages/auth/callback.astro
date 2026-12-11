@@ -63,7 +63,7 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
 <script>
   import { completeLogin } from '@/auth/oidc'
   import { getAuthInstance, signInWithManamed } from '@/auth/session'
-  import { takePendingAttempt } from '@/records/pendingAttempt'
+  import { savePendingAttempt } from '@/records/savePending'
   import { track } from '@/scripts/analytics'
 
   type StepState = 'waiting' | 'active' | 'done'
@@ -87,18 +87,10 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
       step('return', 'active')
       track('login', { method: 'manamed' })
       // 結果の画面から来たなら、預けた結果を記録に残してから戻る(失敗しても戻る。記録のページが知らせる)
-      const pending = takePendingAttempt()
-      let returnTo = result.returnTo
-      if (pending) {
-        try {
-          const { saveAttempt } = await import('@/records/attempts')
-          await saveAttempt(user.uid, pending)
-          track('login_prompt_saved', { sim: pending.sim })
-        } catch {
-          returnTo = returnTo.replace('saved=1', 'saved=0')
-        }
-      }
-      location.replace(returnTo)
+      const saved = await savePendingAttempt(user.uid)
+      location.replace(
+        saved === false ? result.returnTo.replace('saved=1', 'saved=0') : result.returnTo
+      )
     } catch (error) {
       document.querySelector<HTMLElement>('[data-status="working"]')!.hidden = true
       document.querySelector<HTMLElement>('[data-status="failed"]')!.hidden = false

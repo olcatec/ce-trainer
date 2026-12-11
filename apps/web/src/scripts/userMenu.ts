@@ -4,6 +4,8 @@
  */
 import { loginAvailable } from '@/auth/oidc'
 import { maybeSignedIn } from '@/auth/session'
+import { readProfileCache } from '@/gamification/cache'
+import { testLoginAvailable } from '@/auth/testLogin'
 
 export function startUserMenu(): void {
   const root = document.querySelector<HTMLElement>('[data-user-menu]')
@@ -12,7 +14,25 @@ export function startUserMenu(): void {
   for (const element of root.querySelectorAll<HTMLElement>('[data-when]')) {
     element.hidden = element.dataset.when !== (signedIn ? 'in' : 'out')
   }
+  const testLogin = root.querySelector<HTMLButtonElement>('[data-test-login]')
+  if (testLogin) {
+    testLogin.hidden = signedIn || !testLoginAvailable()
+    testLogin.addEventListener('click', () => {
+      testLogin.disabled = true
+      void import('@/auth/session')
+        .then(module => module.signInForTesting())
+        .then(() => location.reload())
+        .catch(() => (testLogin.disabled = false))
+    })
+  }
   root.hidden = false
+  // レベルの札(記録したとき・記録のページを開いたときの要約。Firestore は読まない)
+  const level = root.querySelector<HTMLElement>('[data-level]')
+  const cache = signedIn ? readProfileCache() : null
+  if (level && cache) {
+    level.textContent = `Lv ${cache.level}`
+    level.hidden = false
+  }
   const login = root.querySelector<HTMLButtonElement>('[data-login]')
   if (login) _bindLogin(login)
   root.querySelector('[data-logout]')?.addEventListener('click', () => {

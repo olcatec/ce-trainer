@@ -70,6 +70,10 @@ const attempt = () => ({
   thresholdV: 'correct',
   pauseOk: true,
   durationS: 120,
+  points: 85,
+  stars: 2,
+  items: { 'finding.sinus': true, 'v.threshold': false },
+  scoringVersion: 1,
   appVersion: '0.3.0',
   createdAt: serverTimestamp()
 })
@@ -132,5 +136,22 @@ describe('users/{uid}/attempts', () => {
     await assertFails(
       setDoc(doc(alice, 'users/alice/attempts/a2'), { ...attempt(), ok: 6, total: 5 })
     )
+    // 1 回で取れる点の上限(ペースメーカーは 145)・星は 3 まで・知らないシミュレータは断る
+    const create = (change: object) =>
+      setDoc(doc(alice, 'users/alice/attempts/a3'), { ...attempt(), ...change })
+    await assertFails(create({ points: 146 }))
+    await assertFails(create({ points: -1 }))
+    await assertFails(create({ points: 10.5 }))
+    await assertFails(create({ stars: 4 }))
+    await assertFails(create({ scoringVersion: 0 }))
+    await assertFails(create({ items: 'all' }))
+    await assertFails(create({ sim: 'ventilator' }))
+    await assertSucceeds(create({ points: 145, stars: 3 }))
+  })
+  it('点の無い古い形の記録も作れる(ログインの前に預けた結果)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const old = attempt() as Record<string, unknown>
+    for (const key of ['points', 'stars', 'items', 'scoringVersion']) delete old[key]
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/a4'), old))
   })
 })
