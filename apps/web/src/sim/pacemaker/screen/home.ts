@@ -49,16 +49,25 @@ export class HomeView extends Container {
       line.position.set(20, 78 + index * 20)
       return line
     })
-    const button = (text: string, index: number, onRelease: () => void) => {
-      const item = new Button({ width: width - 24, height: 40, text, onRelease })
-      item.position.set(12, cards.height - 152 + index * 48)
-      return item
-    }
+    const settingsButton = new Button({
+      width: width - 24,
+      height: 40,
+      text: t('設定を変える'),
+      onRelease: () => actions.openParams()
+    })
+    settingsButton.position.set(12, cards.height - 116)
+    // チェックを終えるは、目立たせる(色を付けて少し高く)
+    const finishButton = new Button({
+      width: width - 24,
+      height: 48,
+      text: t('チェックを終える'),
+      variant: 'primary',
+      fontSize: 16,
+      onRelease: () => actions.finish()
+    })
+    finishButton.position.set(12, cards.height - 64)
     settings.addChild(makeCard(width, cards.height), title, this._mode, this._rate, ...this._lines)
-    settings.addChild(
-      button(t('設定を変える'), 1, () => actions.openParams()),
-      button(t('チェックを終える'), 2, () => actions.finish())
-    )
+    settings.addChild(settingsButton, finishButton)
     this.addChild(this._leads, events, settings)
     this.update(view)
   }

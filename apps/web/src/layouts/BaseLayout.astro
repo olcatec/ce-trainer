@@ -106,10 +106,17 @@ const nav = [
               type="button"
               data-when="out"
               data-login
-              class="rounded-md border border-white/20 px-2.5 py-1 whitespace-nowrap text-slate-100 hover:bg-white/10"
+              data-loading-text={t('移動しています…')}
+              class="inline-flex items-center gap-1.5 rounded-md border border-white/20 px-2.5 py-1 whitespace-nowrap text-slate-100 hover:bg-white/10 disabled:opacity-70"
               data-testid="login-button"
             >
-              {t('ログイン')}
+              <span
+                data-spinner
+                hidden
+                class="size-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"
+                aria-hidden="true"
+              ></span>
+              <span data-label>{t('ログイン')}</span>
             </button>
             <a
               href="/records/"
