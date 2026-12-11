@@ -54,6 +54,12 @@ export function writeProfileCache(
   }
   try {
     localStorage.setItem(_KEY, JSON.stringify(cache))
+    // ヘッダーの Lv の札も書き直す(レベルが上がったとき)
+    const chip = document.querySelector<HTMLElement>('[data-level]')
+    if (chip) {
+      chip.textContent = `Lv ${cache.level}`
+      chip.hidden = false
+    }
   } catch {
     // 保存できない端末では、札と星を出さない
   }

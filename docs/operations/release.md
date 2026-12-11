@@ -60,6 +60,9 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 2. `CHANGELOG.md` に版の節を書き、ルートと `apps/web` の `package.json`(と `package-lock.json`)の版を上げる。
    コアの動きを変えたら `Cargo.toml` のエンジンの版も上げる([docs/specs/replay.md](../specs/replay.md))。
 3. PR を `main` にマージし、タグを打って push する: `git tag v0.1.0 && git push origin v0.1.0`。
+   - **`firestore.rules` を変えた版は、Hosting より先にルールを配る**(`firebase deploy --only firestore:rules --project dev|prod`)。
+     ページが先に出ると、新しい項目(点・星・XP・プロフィール)の書き込みがルールに断られ、ログインした人の記録が残らない。
+     テスト系でも同じ順に配る。
 4. 本番に配ったら、本番で 1 症例を始めから結果まで通し、GA4 のリアルタイムに出ることを確かめる。
 
 ## 公開の前の確かめ(0.1.0)

@@ -125,6 +125,17 @@ const nav = [
               ></span>
               <span data-label>{t('ログイン')}</span>
             </button>
+            <!-- テスト系だけ: MANAMED ID を使わない匿名ログイン(auth/testLogin.ts) -->
+            <button
+              type="button"
+              data-when="out"
+              data-test-login
+              hidden
+              class="rounded-md border border-dashed border-amber-400/60 px-2.5 py-1 text-xs whitespace-nowrap text-amber-200 hover:bg-white/10"
+              data-testid="test-login-button"
+            >
+              {t('テスト用ログイン')}
+            </button>
             <a
               href="/records/"
               data-when="in"

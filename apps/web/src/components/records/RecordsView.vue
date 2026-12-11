@@ -50,12 +50,15 @@ async function load(): Promise<void> {
     const [list, response, loaded, daily] = await Promise.all([
       listAttempts(user.uid),
       fetch('/pacemaker/cases.json'),
-      store.loadProfile(user.uid),
+      // プロフィールを読めなくても、履歴は出す
+      store.loadProfile(user.uid).catch(() => null),
       store.todaysCase(gamification.sim)
     ])
     attempts.value = list
     cases.value = response.ok ? ((await response.json()) as typeof cases.value) : {}
-    profile.value = { user: loaded.user, simProfile: loaded.sims[gamification.sim]! }
+    profile.value = loaded
+      ? { user: loaded.user, simProfile: loaded.sims[gamification.sim]! }
+      : null
     caseList.value = daily.cases
     dailyCaseId.value = daily.id
     state.value = 'ready'

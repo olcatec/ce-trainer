@@ -602,7 +602,9 @@ export const MESSAGE_KEYS = [
   'まだ練習していません',
   '項目ごとの正答率',
   '低い順。下の項目ほど得意です。',
-  '終えると XP ×1.5'
+  '終えると XP ×1.5',
+  'テスト用ログイン',
+  'テスト用ログインで記録する(テスト系だけ)'
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

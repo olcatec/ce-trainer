@@ -98,7 +98,12 @@ export async function recordResult(
     })
     writeProfileCache(uid, outcome.user, { [summary.sim]: outcome.simProfile })
     return outcome
-  } catch {
+  } catch (error) {
+    // ルールに断られたとき(プロフィールのルールが古いなど)だけ、結果だけを残す。
+    // 回線の切れなどでは、書けたかどうか分からないので二重に残さず、失敗として返す
+    const code = (error as { code?: string } | null)?.code ?? ''
+    if (!['permission-denied', 'failed-precondition', 'invalid-argument'].includes(code))
+      throw error
     await firestore.addDoc(attempts, attempt(null))
     return null
   }

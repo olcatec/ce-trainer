@@ -68,8 +68,9 @@ async function share(): Promise<void> {
   const base = { title: t(props.gamification.label), text: shareText(content.value) }
   let data: ShareData = { ...base, url: content.value.url }
   try {
+    // 画像を作れなくても(古い端末のメモリ不足など)、文とリンクは共有する
     const blob = await Promise.race([
-      _imageBlob(),
+      _imageBlob().catch(() => null),
       new Promise<null>(r => setTimeout(r, 300, null))
     ])
     if (blob) {

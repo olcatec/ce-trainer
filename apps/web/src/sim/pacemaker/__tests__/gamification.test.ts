@@ -79,6 +79,13 @@ describe('pacemakerGamification.score', () => {
     expect(_score(wrong, skipped).starsMet[1]).toBe(true)
   })
 
+  it('閾値を採点しない症例で何も測らなければ ★2 にしない', () => {
+    const skipped = { ..._rubric, score_threshold: false }
+    const untested = { ..._chamber, tests_run: 0, sensing_tests_run: 0 }
+    expect(_score({ ..._perfect, a: untested, v: untested }, skipped).starsMet[1]).toBe(false)
+    expect(_score({ ..._perfect, a: untested }, skipped).starsMet[1]).toBe(true)
+  })
+
   it('波高テストをしていなければ、感度は対象外で丁寧さの 5 点が入らない', () => {
     const noSensing = { ..._perfect, a: { ..._chamber, sensing_tests_run: 0 } }
     expect(_item(noSensing, 'a.sensing')?.ok).toBeNull()

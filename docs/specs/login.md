@@ -73,6 +73,15 @@ Firebase(Identity Platform)には、両プロジェクトに OIDC プロバイ�
 
 8 が通らない場合は、サーバーの関数が code を受けてカスタムトークンを出す形に変えます。
 
+## テスト系だけのログイン(2026-12-11 オーナー決定)
+
+テスト系では、MANAMED ID を使わずに確かめられるよう、Firebase の匿名ログインを使う「テスト用ログイン」を出す(`apps/web/src/auth/testLogin.ts`)。
+
+- 出すのはテスト系のホスト(`ce-trainer-dev-6e2b8.web.app`・`.firebaseapp.com`)と手元だけ。ヘッダーと、結果の画面のログインの欄(「テスト用ログインで記録する」)。
+- 匿名ログインを有効にしているのはテスト系の Firebase(Identity Platform)だけ。本番は無効なので、呼ばれても断られる。
+- 端末ごとに別の利用者になる。ログアウトすると、その記録には戻れない。
+- 自動の確かめでは、App Check のデバッグ トークンを `localStorage` の `cet:appcheck-debug` に入れる(docs/operations/firebase.md)。
+
 ## 練習の記録
 
 | 場所                                    | 中身                                                                                                                                                                                     |

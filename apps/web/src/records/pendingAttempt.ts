@@ -8,7 +8,7 @@ import type { AttemptSummary } from './attempts'
 const _KEY = 'cet:pending-attempt'
 const _MAX_AGE_MS = 30 * 60 * 1000
 
-interface Stored {
+export interface Stored {
   summary: AttemptSummary
   storedAt: number
 }
@@ -23,6 +23,11 @@ export function stashPendingAttempt(summary: AttemptSummary, now = Date.now()): 
 
 /** 預かった結果を取り出して消す。無い・古いときは null */
 export function takePendingAttempt(now = Date.now()): AttemptSummary | null {
+  return takePendingEntry(now)?.summary ?? null
+}
+
+/** 預かった結果と、預けた時刻(結果を終えた時刻。連続日数・今日の症例はこの日で数える) */
+export function takePendingEntry(now = Date.now()): Stored | null {
   try {
     const text = sessionStorage.getItem(_KEY)
     sessionStorage.removeItem(_KEY)
@@ -30,7 +35,7 @@ export function takePendingAttempt(now = Date.now()): AttemptSummary | null {
     const stored = JSON.parse(text) as Partial<Stored>
     if (!stored.summary || typeof stored.storedAt !== 'number') return null
     if (now - stored.storedAt > _MAX_AGE_MS || now < stored.storedAt) return null
-    return stored.summary
+    return { summary: stored.summary, storedAt: stored.storedAt }
   } catch {
     return null
   }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AttemptSummary } from '../attempts'
-import { stashPendingAttempt, takePendingAttempt } from '../pendingAttempt'
+import { stashPendingAttempt, takePendingAttempt, takePendingEntry } from '../pendingAttempt'
 
 const _summary: AttemptSummary = {
   sim: 'pacemaker',
@@ -48,5 +48,10 @@ describe('ログインまで預ける結果', () => {
   it('壊れた中身は捨てる', () => {
     sessionStorage.setItem('cet:pending-attempt', '{')
     expect(takePendingAttempt()).toBeNull()
+  })
+  it('預けた時刻も取り出せる(連続日数・今日の症例はこの日で数える)', () => {
+    stashPendingAttempt(_summary, 1000)
+    expect(takePendingEntry(2000)).toEqual({ summary: _summary, storedAt: 1000 })
+    expect(takePendingEntry(2000)).toBeNull()
   })
 })

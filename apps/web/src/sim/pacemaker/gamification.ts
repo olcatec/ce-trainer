@@ -118,9 +118,11 @@ function _score(input: PacemakerScoreInput): ScoreResult {
   ]
   const measure = chamberItems.filter(item => item.group === 'measure')
   const safety = [...chamberItems.filter(item => item.group === 'safety'), pause]
+  // ★2 は測ったうえで正しいこと。閾値を採点しない症例でテストを 1 つもしなければ、★2 にしない
+  const measured = chambers.some(([, m]) => m.tests_run > 0 || m.sensing_tests_run > 0)
   return scoreResult(
     [...findings, ...measure, ...safety, ...bonus],
-    [findings.every(item => item.ok === true), allOk(measure), allOk(safety)]
+    [findings.every(item => item.ok === true), measured && allOk(measure), allOk(safety)]
   )
 }
 
