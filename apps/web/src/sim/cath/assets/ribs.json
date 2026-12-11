@@ -8,12 +8,16 @@
     "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
   },
   "registration": {
-    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ平行移動する。上行大動脈の根元(BodyParts3D の約 (11, -122, 1240))を、仮の大動脈の弁輪 (-14, -2, 14) に重ねる",
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ。胸郭を、論文の平均の心臓(冠動脈の木)に合わせる(2026-12-12 オーナー決定: 心臓は論文のまま、胸郭を前後に広げる)。平行移動のあと、前後(Y)を背骨の前の面(pivotY)を基準に factor 倍する。もとは上行大動脈の根元をそろえていたが、冠動脈が胸壁の内側より最大 24 mm 前・横隔膜より約 15 mm 下に出たため、左へ 15 mm・下へ 20 mm 動かし、前後を 1.2 倍にした(はみ出すのは 1,028 点のうち 3 点・最大 7 mm)",
     "translate": [
-      -25,
+      -10,
       120,
-      -1226
-    ]
+      -1246
+    ],
+    "scaleY": {
+      "factor": 1.2,
+      "pivotY": 51
+    }
   },
   "kind": "bone",
   "bone": {
@@ -23,7 +27,7 @@
   },
   "triangles": 19044,
   "bytes": 345172,
-  "sha256": "2dcedfd5e088bb4976a4b781c118dd9fca5b0a2e8c22cd43fba29bb16b306b38",
+  "sha256": "bf2c7c796b172b521feb9ccfacc99b0e1240fe574081871807f76b5ae3ccb3ce",
   "parts": [
     {
       "concept": "FMA7987",

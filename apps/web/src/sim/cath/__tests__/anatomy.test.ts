@@ -62,7 +62,9 @@ describe('胸部の素材(BodyParts3D)', () => {
             outer[i + 1]! - inner[i + 1]!,
             outer[i + 2]! - inner[i + 2]!
           )
-          expect(d).toBeLessThanOrEqual(record.bone.cortexMm + 1e-4)
+          // 胸郭を前後に広げた分(registration.scaleY)だけ、皮質の厚みも前後に伸びる
+          const stretch = record.registration.scaleY?.factor ?? 1
+          expect(d).toBeLessThanOrEqual(record.bone.cortexMm * stretch + 1e-4)
         }
       }
     })

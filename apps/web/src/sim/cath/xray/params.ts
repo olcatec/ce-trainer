@@ -59,7 +59,7 @@ export const DEFAULT_PARAMS: XrayParams = {
   lag: 0.25,
   sharpen: 1.0,
   windowCenter: 0.17,
-  windowContrast: 2.7,
+  windowContrast: 2.2,
   blackLevel: 0.22,
   whiteLevel: 0.93,
   displayNoise: 0.018,

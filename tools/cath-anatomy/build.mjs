@@ -16,7 +16,15 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { buildCavity } from './lib/cavity.mjs'
 import { writeGlb } from './lib/glb.mjs'
-import { checkClosed, innerSurface, readObj, vertexNormals, volume, weld } from './lib/mesh.mjs'
+import {
+  checkClosed,
+  innerSurface,
+  readObj,
+  smoothTip,
+  vertexNormals,
+  volume,
+  weld
+} from './lib/mesh.mjs'
 import { simplify } from './lib/simplify.mjs'
 
 const root = resolve(import.meta.dirname, '..', '..')
@@ -27,7 +35,13 @@ if (!values.source) {
 }
 const config = JSON.parse(readFileSync(join(import.meta.dirname, 'config.json'), 'utf8'))
 const [tx, ty, tz] = config.registration.translate
-const move = p => [p[0] + tx, p[1] + ty, p[2] + tz]
+const scaleY = config.registration.scaleY ?? { factor: 1, pivotY: 0 }
+// 平行移動のあと、前後(Y)を背骨の前の面を基準に広げる(胸郭を心臓に合わせる)
+const move = p => [
+  p[0] + tx,
+  scaleY.pivotY + (p[1] + ty - scaleY.pivotY) * scaleY.factor,
+  p[2] + tz
+]
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 
 /** 素材ごとの、位置合わせ後の点(胸腔の表に使う) */
@@ -57,13 +71,29 @@ for (const asset of config.assets) {
     if (edge) mesh = simplify(mesh, edge)
     if (!checkClosed(mesh).closed) throw new Error(`${part.name}: 軽くしたら閉じなくなりました`)
     if (volume(mesh) <= 0) throw new Error(`${part.name}(${part.file})の面が内向きです`)
+    // 前の端を薄くする部品(肋骨): 前の端(いちばん前の頂点)のくぼみをならし、端に近いほど皮質を薄くする
+    const fade = part.anteriorFadeMm ?? asset.anteriorFadeMm
+    let scaleAt
+    if (fade) {
+      const tip = mesh.positions.reduce((best, p) => (p[1] < best[1] ? p : best))
+      const smooth = asset.anteriorSmooth
+      if (smooth) mesh = smoothTip(mesh, tip, smooth.radiusMm, smooth.iterations)
+      if (!checkClosed(mesh).closed || volume(mesh) <= 0)
+        throw new Error(`${part.name}: 端をならしたら壊れました`)
+      scaleAt = p => {
+        const d = Math.hypot(p[0] - tip[0], p[1] - tip[1], p[2] - tip[2])
+        const t = Math.min(1, Math.max(0, (d - fade[0]) / (fade[1] - fade[0])))
+        return t * t * (3 - 2 * t)
+      }
+    }
     const insides =
       asset.kind === 'bone'
         ? innerSurface(
             mesh,
             vertexNormals(mesh),
             config.bone.cortexMm,
-            config.bone.maxInsetFraction
+            config.bone.maxInsetFraction,
+            scaleAt
           )
         : null
     const base = outer.length / 3

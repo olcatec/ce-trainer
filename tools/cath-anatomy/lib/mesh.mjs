@@ -128,13 +128,45 @@ function _castInward(mesh, origin, dir, skip) {
 
 /**
  * 皮質の内側の面: 頂点を法線の逆へ inset だけ動かす。ただし、その場所の骨の厚み(内へ進んで向こうの面に当たるまで)の
- * fraction 倍を超えては動かさない(薄い突起で内の面が外へ突き抜けないように)
+ * fraction 倍を超えては動かさない(薄い突起で内の面が外へ突き抜けないように)。
+ * scaleAt(点, 番号) は、その頂点の皮質の厚みに掛ける割合(0 で皮質なし = 海綿骨の濃さだけ)
  */
-export function innerSurface(mesh, normals, inset, fraction) {
+export function innerSurface(mesh, normals, inset, fraction, scaleAt = () => 1) {
   return mesh.positions.map((p, i) => {
     const inward = normals[i].map(v => -v)
     const thickness = _castInward(mesh, p, inward, i)
-    const step = Math.min(inset, Number.isFinite(thickness) ? thickness * fraction : 0)
+    const step =
+      Math.min(inset, Number.isFinite(thickness) ? thickness * fraction : 0) * scaleAt(p, i)
     return [p[0] + inward[0] * step, p[1] + inward[1] * step, p[2] + inward[2] * step]
   })
+}
+
+/**
+ * 端の近く(点 tip から radiusMm 以内)の頂点だけを、となりの頂点の平均へ寄せる(ラプラシアンでならす)。
+ * 肋骨の前の端は、肋軟骨の入る杯の形のくぼみがあり、端から見ると輪に見える。ならして丸くする(つながりは変えないので、閉じたまま)
+ */
+export function smoothTip(mesh, tip, radiusMm, iterations) {
+  const neighbors = mesh.positions.map(() => new Set())
+  for (const [a, b, c] of mesh.faces) {
+    neighbors[a].add(b).add(c)
+    neighbors[b].add(a).add(c)
+    neighbors[c].add(a).add(b)
+  }
+  const weight = p => {
+    const d = Math.hypot(p[0] - tip[0], p[1] - tip[1], p[2] - tip[2])
+    return d >= radiusMm ? 0 : 1 - d / radiusMm
+  }
+  const near = mesh.positions.map(p => weight(p))
+  let positions = mesh.positions.map(p => [...p])
+  for (let it = 0; it < iterations; it++) {
+    positions = positions.map((p, i) => {
+      if (!near[i]) return p
+      const avg = [0, 0, 0]
+      for (const j of neighbors[i])
+        for (let k = 0; k < 3; k++) avg[k] += positions[j][k] / neighbors[i].size
+      const t = 0.5 * near[i]
+      return p.map((v, k) => v + (avg[k] - v) * t)
+    })
+  }
+  return { positions, faces: mesh.faces }
 }
