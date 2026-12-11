@@ -50,6 +50,9 @@ export function aimCarmCamera(
   angles: CarmAngles,
   params: XrayParams
 ): void {
+  // 視野を変えたときのために、画角も入れ直す
+  camera.fov = fieldAngle(params)
+  camera.updateProjectionMatrix()
   camera.position.copy(sourcePosition(angles, params))
   // 真上・真下から見るときに、上の向きがビームと重ならないようにする
   const steep = Math.abs(angles.cranial) > 80

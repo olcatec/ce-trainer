@@ -1,0 +1,44 @@
+---
+/**
+ * 動画の書き出しの道具(tools/cath-studio)が、ヘッドレスのブラウザで開くページ。人が見るページではない。
+ * どこからもリンクせず、検索にも載せない。`window.cathStudio` に、1 コマずつ描く入口を置く
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+---
+
+<BaseLayout title="動画の書き出し" noindex>
+  <section class="mx-auto max-w-xl px-4 py-8">
+    <h1 class="text-lg font-bold">動画の書き出し用のページ</h1>
+    <p class="mt-2 text-sm text-slate-600">
+      動画の書き出しの道具(tools/cath-studio)が使うページです。ここでは何も操作できません。
+    </p>
+    <canvas
+      data-studio-canvas
+      width="512"
+      height="512"
+      class="mt-4 w-full max-w-[512px] rounded-lg bg-black"
+    ></canvas>
+    <p class="font-num mt-2 text-xs text-slate-500" data-studio-status>
+      準備しています…
+    </p>
+  </section>
+</BaseLayout>
+
+<script>
+  import { createStudio, type Studio } from '@/sim/cath/studio/studioApi'
+
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-studio-canvas]')!
+  const status = document.querySelector<HTMLElement>('[data-studio-status]')!
+  const target = window as unknown as { cathStudio?: Studio; cathStudioError?: string }
+  createStudio(canvas)
+    .then(studio => {
+      target.cathStudio = studio
+      status.textContent = studio.info.ok
+        ? `準備できました(${studio.info.gpu})`
+        : studio.info.reason
+    })
+    .catch((error: unknown) => {
+      target.cathStudioError = error instanceof Error ? error.message : String(error)
+      status.textContent = `始められませんでした: ${target.cathStudioError}`
+    })
+</script>
