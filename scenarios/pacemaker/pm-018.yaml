@@ -19,7 +19,42 @@
             'title': 'Pacemaker syndrome due to atrial lead fracture(Clinical Case Reports, 2020)',
             'url': 'https://doi.org/10.1002/ccr3.2579'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ventricles',
+                    'kind': 'retrograde',
+                    'text': '心室の刺激のたびに心房へ逆行性に伝わる(室房伝導 220 ms)'
+                  },
+                  {
+                    'site': 'sa_node',
+                    'kind': 'info',
+                    'text': '逆行性の P 波が洞結節を戻すので、自己の調律が出ない'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 1.4,
+              'length_s': 3,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'a', 'nth': 1 },
+                    'text': 'VP の 220 ms 後の逆行性の P 波(心房が心室の後に収縮する)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': '洞結節が戻され自己の P 波が出ないので、VP が続く'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

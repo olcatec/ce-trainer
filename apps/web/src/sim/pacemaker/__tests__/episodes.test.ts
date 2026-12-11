@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadCore, PacemakerEngine } from '../engine'
@@ -6,8 +6,15 @@ import { averageRates, findOnset, recordingRequest, runRecording } from '../epis
 import { parseScenarioDoc } from '../scenarioDoc'
 
 const _read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)))
-const _scenario = (id: string) =>
-  _read(`../../../../public/scenarios/pacemaker/${id}@1.json`).toString('utf8')
+/** 症例のいまの版の JSON(公開後に直した症例は版が上がる) */
+const _scenarioDir = fileURLToPath(
+  new URL('../../../../public/scenarios/pacemaker/', import.meta.url)
+)
+const _scenario = (id: string) => {
+  const name = readdirSync(_scenarioDir).find(file => file.startsWith(`${id}@`))
+  if (!name) throw new Error(`${id} がありません`)
+  return readFileSync(`${_scenarioDir}${name}`, 'utf8')
+}
 
 /** その症例の index 番目のエピソードを記録し、検出と検出の後の平均レートを返す */
 function _record(id: string, index: number) {

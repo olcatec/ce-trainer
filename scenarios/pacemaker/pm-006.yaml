@@ -7,7 +7,41 @@
   'debrief':
     {
       'diagnosis': 'Wenckebach 型の 2 度房室ブロック',
-      'explanation': 'AS から VS までの間隔が 160 → 200 → 240 ms と拍ごとに延び、4 つ目の心房の興奮が伝わらずに PV ディレイ(250 ms)で心室を刺激します。自己の伝導と心室の刺激が周期的に入れ替わる様子を、マーカーと間隔で確かめます。'
+      'explanation': 'AS から VS までの間隔が 160 → 200 → 240 ms と拍ごとに延び、4 つ目の心房の興奮が伝わらずに PV ディレイ(250 ms)で心室を刺激します。自己の伝導と心室の刺激が周期的に入れ替わる様子を、マーカーと間隔で確かめます。',
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '伝導が 160 → 200 → 240 ms と延び、4 つ目の心房の興奮で途切れる(Wenckebach 型)'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 0,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'AS から 160 ms で伝わる(VS)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 3 },
+                    'text': '間隔が 200 → 240 ms と拍ごとに延びる'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': '4 つ目は伝わらず、PV ディレイ 250 ms で VP'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

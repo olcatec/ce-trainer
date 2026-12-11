@@ -12,6 +12,65 @@ debrief:
     P 波と QRS 波が無関係に出ており、房室伝導がありません。
     ペーシングが捕捉しなくなると、約 2.5 秒の心停止の後に心室の補充調律(40 回/分)が出ます。
     補充調律が遅いので、閾値テストは捕捉が切れたらすぐに止めます。
+  figures:
+    {
+      'schematic':
+        {
+          'marks':
+            [
+              {
+                'site': 'av_node',
+                'kind': 'block',
+                'text': '房室伝導が無く、P 波(75 /分)と QRS は無関係に出る(完全房室ブロック)'
+              },
+              { 'site': 'ventricles', 'kind': 'info', 'text': '心室の補充調律は 40 /分と遅い' }
+            ]
+        },
+      'strip':
+        {
+          'start_s': 3.2,
+          'length_s': 4,
+          'commands':
+            [
+              {
+                'at_s': 2,
+                'command':
+                  {
+                    'type': 'start_threshold_test',
+                    'chamber': 'v',
+                    'mode': 'VVI',
+                    'rate_bpm': 80,
+                    'av_delay_ms': 180,
+                    'start_amplitude_cv': 100,
+                    'pulse_width_us': 400,
+                    'step_cv': 25,
+                    'beats_per_step': 2
+                  }
+              }
+            ],
+          'notes':
+            [
+              {
+                'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                'text': '閾値テスト: 0.75 V までは捕捉する'
+              },
+              {
+                'anchor':
+                  {
+                    'type': 'pace',
+                    'chamber': 'v',
+                    'outcome': 'no_capture_subthreshold',
+                    'nth': 1
+                  },
+                'text': '0.50 V で捕捉が切れ、刺激の後に QRS が出ない'
+              },
+              {
+                'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'escape', 'nth': 1 },
+                'text': 'テストを続けると約 2.5 秒止まり、遅い補充調律(40 /分)が出る'
+              }
+            ]
+        }
+    }
 
 # 機器が覚えている記録(インテロゲートの後のホームに出す)。診断の名前は書かない
 history:

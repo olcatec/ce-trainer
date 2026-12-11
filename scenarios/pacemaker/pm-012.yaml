@@ -2,7 +2,7 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-012',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
@@ -14,7 +14,42 @@
         波を拾わないかを確かめます。P 波は 1.2 mV
         から下がり続けているので医師へ報告します。心房細動を見落とし、モードスイッチが働かない危険もあります。',
       'references': [{ 'title': 'Pacemaker lead malposition in the left atrial roof(Journal of
-              Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)', 'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1' }]
+              Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)', 'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1' }],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'undersense',
+                    'text': 'P 波(0.35 mV)が心房の感度(0.5 mV)に届かず、心房の拍を感知しない'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'a', 'nth': 1 },
+                    'text': '自己の P 波の直後に AP が入る(P 波を感知していないので、タイマーが止まらない)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'AP のすぐ後の VS は、その前の自己の P 波が伝導したもの(AP は不応期で捕捉しない)'
+                  },
+                  {
+                    'anchor':
+                      { 'type': 'pace', 'chamber': 'v', 'outcome': 'pseudofusion', 'nth': 1 },
+                    'text': 'AP の直後の窓で VS したので、AP から 110 ms で VP(心室の安全ペーシング)'
+                  }
+                ]
+            }
+        }
     },
   'history': {
       'battery':

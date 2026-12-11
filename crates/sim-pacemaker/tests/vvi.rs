@@ -292,8 +292,8 @@ fn replay_reproduces_metrics_and_state() {
     assert_eq!(replay.commands.len(), 4);
     assert_eq!(replay.checkpoints.len(), 1);
     // 基準の値。apps/web の engine.test.ts(WebAssembly)と同じ値でなければならない
-    assert_eq!(sim.state_hash(), "41f3bf2f35a3a1b6");
-    assert_eq!(replay.checkpoints[0].state_hash, "dfa865b417d26eaa");
+    assert_eq!(sim.state_hash(), "3a6d0130d5c89776");
+    assert_eq!(replay.checkpoints[0].state_hash, "484e15751095326a");
 
     // JSON を通しても同じ結果になる
     let text = serde_json::to_string(&replay).expect("JSON にできる");

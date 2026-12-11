@@ -7,7 +7,42 @@
   'debrief':
     {
       'diagnosis': '2:1 房室ブロック(2 度)',
-      'explanation': '心房の興奮 2 つに 1 つだけが心室へ伝わります。PV ディレイ(120 ms)が伝導時間(180 ms)より短いと、すべて心室を刺激するので伝導が見えません。PV ディレイを 200 ms 以上に延ばすと、伝わる拍と伝わらない拍が交互に現れます。2:1 では Wenckebach 型か Mobitz II 型かは区別できません。'
+      'explanation': '心房の興奮 2 つに 1 つだけが心室へ伝わります。PV ディレイ(120 ms)が伝導時間(180 ms)より短いと、すべて心室を刺激するので伝導が見えません。PV ディレイを 200 ms 以上に延ばすと、伝わる拍と伝わらない拍が交互に現れます。2:1 では Wenckebach 型か Mobitz II 型かは区別できません。',
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '心房の興奮 2 つに 1 つだけが心室へ伝わる(伝わる拍は 180 ms)'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 2,
+              'length_s': 5,
+              'commands': [{ 'at_s': 3, 'command': { 'type': 'program', 'pv_delay_ms': 250 } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': 'PV ディレイ 120 ms では、伝導(180 ms)より先に VP が入り伝導が見えない'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'PV ディレイを 250 ms に延ばすと、伝わる拍は 180 ms で VS になる'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': '伝わらない拍は PV ディレイ 250 ms の後に VP(2:1 が見える)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

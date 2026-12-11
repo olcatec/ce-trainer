@@ -19,7 +19,57 @@
             'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'no_capture',
+                    'text': '植込みから約 2 か月で、閾値が 0.75 V から約 3 V へ上昇。出力 3.0 V では捕捉が不安定'
+                  },
+                  {
+                    'site': 'rv_lead',
+                    'kind': 'info',
+                    'text': 'リード抵抗は約 670 Ω で変わらない'
+                  },
+                  {
+                    'site': 'ventricles',
+                    'kind': 'info',
+                    'text': '補充調律は 30 /分と遅く、捕捉しないと心停止になる'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 0.5,
+              'length_s': 5,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                    'text': '3.0 V で捕捉する拍'
+                  },
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'v',
+                        'outcome': 'no_capture_subthreshold',
+                        'nth': 1
+                      },
+                    'text': '同じ 3.0 V でも捕捉しない拍が続く(閾値が出力とほぼ同じ)'
+                  },
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'escape', 'nth': 1 },
+                    'text': '約 3 秒の心停止の後に、遅い補充調律が出る'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

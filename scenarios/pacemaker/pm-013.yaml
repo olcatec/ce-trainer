@@ -15,7 +15,47 @@
             'title': 'Pacemaker lead malposition in the left atrial roof(Journal of Cardiothoracic Surgery, 2014)の Table 1(植込み時の目安)',
             'url': 'https://link.springer.com/article/10.1186/1749-8090-9-53/tables/1'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'undersense',
+                    'text': 'R 波(1.5 mV)が感度(2.0 mV)に届かず、自己の QRS を感知しない'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4.5,
+              'length_s': 3.5,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'conducted', 'nth': 1 },
+                    'text': '自己の QRS に VS の印が付かない'
+                  },
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'v',
+                        'outcome': 'no_capture_refractory',
+                        'nth': 1
+                      },
+                    'text': 'QRS の直後に VP が入る(不応期なので捕捉しない)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                    'text': 'QRS の 370 ms 後の VP は捕捉する(T 波に刺激が乗る危険)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

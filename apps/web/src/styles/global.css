@@ -4,6 +4,10 @@
   --font-sans:
     system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI',
     'Meiryo', sans-serif;
+  /* 数値と単位(Ω など)は欧文のフォントを先に当てる。日本語の UI フォントの太字では、記号が別の字に化けることがある */
+  --font-num:
+    'Segoe UI', 'Helvetica Neue', Arial, system-ui, -apple-system, 'Hiragino Sans', 'Yu Gothic UI',
+    'Meiryo', sans-serif;
   /* 機器の画面(PixiJS)の地の色に合わせた濃い紺 */
   --color-ink-950: #0b1220;
   --color-ink-900: #111a2e;

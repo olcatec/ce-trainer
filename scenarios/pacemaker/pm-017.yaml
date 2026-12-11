@@ -19,7 +19,26 @@
             'title': 'Adverse clinical events caused by pacemaker battery depletion: two case reports(BMC Cardiovascular Disorders, 2020)',
             'url': 'https://link.springer.com/article/10.1186/s12872-020-01622-x'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'generator',
+                    'kind': 'battery',
+                    'text': '電圧 2.48 V・マグネットレート 85 /分(100 から低下)。交換の目安(ERI)'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロックで、心室ペーシングが 98 %(依存)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

@@ -69,9 +69,23 @@ describe('judge', () => {
     expect(judge(_withV({ final_amplitude_cv: 350 }), _rubric).v.margin).toBe('high')
   })
 
+  it('2.5 V 以下まで下げていれば、上限を超えていても高すぎるとしない', () => {
+    // 閾値 0.62 V(0.4 ms)に 2.5 V は 403 %
+    const lowThreshold = { true_threshold_cv: 62, reported_threshold_cv: 62 }
+    const at250 = judge(_withV({ ...lowThreshold, final_amplitude_cv: 250 }), _rubric).v
+    expect(at250.marginPercent).toBe(403)
+    expect(at250.margin).toBe('ok')
+    expect(judge(_withV({ ...lowThreshold, final_amplitude_cv: 275 }), _rubric).v.margin).toBe(
+      'high'
+    )
+    // 低すぎるのは電圧にかかわらず低すぎる
+    expect(judge(_withV({ final_amplitude_cv: 100 }), _rubric).v.margin).toBe('low')
+  })
+
   it('パルス幅を変えたら、そのパルス幅での閾値を基準にする', () => {
     const result = judge(
-      _withV({ final_pulse_width_us: 1000, final_true_threshold_cv: 46 }),
+      // 2.5 V を超える出力で(2.5 V 以下は上限を超えても高すぎるとしない)
+      _withV({ final_amplitude_cv: 300, final_pulse_width_us: 1000, final_true_threshold_cv: 92 }),
       _rubric
     )
     expect(result.v.marginPercent).toBe(326)

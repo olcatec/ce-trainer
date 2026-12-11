@@ -15,7 +15,71 @@
             'title': 'The Strength-Duration Curve and Its Importance in Pacing Efficiency(PACE, 2000)',
             'url': 'https://warwick.ac.uk/fac/sci/eng/research/grouplist/biomedicaleng/abspie/es97f_heathtechnologyengineering2018/coates_et_al-2000-pacing_and_clinical_electrophysiology.pdf'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'info',
+                    'text': '閾値(0.4 ms)が 40 か月で 2.0 V から 3.0 V へ少しずつ上昇'
+                  },
+                  {
+                    'site': 'generator',
+                    'kind': 'info',
+                    'text': '出力 5.0 V は電池の電圧を超え、昇圧が要る。安全域は約 1.7 倍'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4.6,
+              'length_s': 3.4,
+              'commands':
+                [
+                  {
+                    'at_s': 2,
+                    'command':
+                      {
+                        'type': 'start_threshold_test',
+                        'chamber': 'v',
+                        'mode': 'VVI',
+                        'rate_bpm': 80,
+                        'av_delay_ms': 180,
+                        'start_amplitude_cv': 250,
+                        'pulse_width_us': 1000,
+                        'step_cv': 25,
+                        'beats_per_step': 2
+                      }
+                  },
+                  { 'at_s': 6.7, 'command': { 'type': 'stop_threshold_test' } }
+                ],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                    'text': 'パルス幅 1.0 ms では 2.0 V でも捕捉する(0.4 ms では 3.0 V が要る)'
+                  },
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'v',
+                        'outcome': 'no_capture_subthreshold',
+                        'nth': 1
+                      },
+                    'text': '1.75 V で捕捉が切れる(1.0 ms の閾値は約 1.9 V)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 3 },
+                    'text': 'すぐにテストを止め、もとの出力(5.0 V・0.4 ms)に戻す'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

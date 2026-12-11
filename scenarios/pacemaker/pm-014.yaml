@@ -19,7 +19,42 @@
             'title': 'Inappropriate pacing due to T-wave oversensing(Journal of Thoracic Disease, 2020)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7330290'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'oversense',
+                    'text': '感度 0.9 mV が敏感すぎ、刺激の約 380 ms 後の T 波を感知する'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロック。補充調律は 27 /分で、ほぼペースメーカー依存'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 0.5,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'VP の 380 ms 後の T 波を、不応期(300 ms)の後に VS と感知'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': 'T 波から数え直すので、次の VP は前の VP から 1.38 秒(約 43 /分)に遅れる'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

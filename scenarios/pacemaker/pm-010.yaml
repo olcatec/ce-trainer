@@ -19,7 +19,52 @@
             'title': 'Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)',
             'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_lead',
+                    'kind': 'fracture',
+                    'text': 'リード抵抗が 620 Ω から 2800 Ω へ急に上昇(導線の損傷)'
+                  },
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'no_capture',
+                    'text': '閾値が約 2.9 V(0.4 ms)に見え、出力にかかわらず捕捉しない拍が混じる'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 5,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'v',
+                        'outcome': 'no_capture_subthreshold',
+                        'nth': 1
+                      },
+                    'text': '出力 3.5 V でも捕捉しない拍(刺激の後に QRS が無い)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                    'text': '次の拍は捕捉する(間欠的)'
+                  },
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'escape', 'nth': 1 },
+                    'text': '捕捉しないと、遅い補充調律(40 /分)まで心室が止まる'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

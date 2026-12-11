@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::adaptive::{MAX_ACTIVITY, ModeSwitch, Sensor};
 use crate::hash::Fnv;
 use crate::scenario::{DeviceConfig, Mode};
-use crate::vpmin::{VpMin, VpMinState};
+use crate::vpmin::{PRIORITY_BACKUP_MS, PriorityAction, VpMin, VpMinState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -215,7 +215,13 @@ pub struct Device {
     vrp_until: u64,
     /// DDD: 房室遅延が終わって心室を刺激する刻み
     av_due: Option<u64>,
+    /// 二腔: いまの周期の心房の刺激の刻み(心室の安全ペーシングの窓の起点)。心室の出来事で消す
+    last_ap: Option<u64>,
 }
+
+/// 心房の刺激の後、この時間の中で心室に何かを感知したら、心室の刺激をやめずにこの時間で刺激する(心室の安全ペーシング)。
+/// クロストーク(心房の刺激を心室が拾う)で心室の刺激が止まり、心室が止まるのを防ぐ。実機はおおむね 100〜110 ms
+pub const SAFETY_PACE_MS: u32 = 110;
 
 impl Device {
     pub fn new(cfg: &DeviceConfig) -> Self {
@@ -265,6 +271,7 @@ impl Device {
             v_blank_until: 0,
             vrp_until: 0,
             av_due: None,
+            last_ap: None,
         }
     }
 
@@ -369,6 +376,7 @@ impl Device {
             .try_priority(t, self.permanent.ap_check_interval_s)
         {
             self.av_due = None;
+            self.last_ap = None;
         }
     }
 
@@ -381,10 +389,16 @@ impl Device {
             && !self.switch.active
     }
 
-    /// 心房優先型で、心房の拍を数える。DDD へ切り替えたら、この心房の拍から AV(PV)ディレイで心室を刺激する
+    /// 心房優先型で、心房の拍を数える。DDD へ切り替えたら、この心房の拍から AV(PV)ディレイで心室を刺激する。
+    /// 前の心房の拍が伝わらなかったら、この心房の拍から `PRIORITY_BACKUP_MS` で補充の心室の刺激を入れる
     fn priority_atrium(&mut self, t: u64, delay_ms: u32) {
-        if self.priority_applies() && self.vpmin.on_atrium(t) {
-            self.av_due = Some(t + u64::from(delay_ms));
+        if !self.priority_applies() {
+            return;
+        }
+        match self.vpmin.on_atrium(t) {
+            PriorityAction::SwitchToDdd => self.av_due = Some(t + u64::from(delay_ms)),
+            PriorityAction::Backup => self.av_due = Some(t + u64::from(PRIORITY_BACKUP_MS)),
+            PriorityAction::None => {}
         }
     }
 
@@ -415,8 +429,10 @@ impl Device {
         self.last_v_event = t;
         self.vrp_until = t + u64::from(self.permanent.vrp_ms);
         self.av_due = None;
+        self.last_ap = None;
         self.a_sensed_since_v = false;
-        if mode.is_dual() {
+        // 心房優先(ADI)も、心室の拍の後の逆行性の P 波を心房の拍と数えないように PVARP を置く
+        if mode.is_dual() || mode == Mode::Adi {
             self.a_refractory_until = t + u64::from(self.permanent.pvarp_ms);
         }
     }
@@ -430,7 +446,12 @@ impl Device {
             && ModeSwitch::eligible(&self.permanent);
         let switched = eligible && self.switch.on_atrial(t, &self.permanent);
         if switched {
-            self.av_due = None;
+            // AP の後の房室遅延の中なら、その VP は DDI でも出す(心房を刺激した周期)。AS に追従する予定だけを捨てる
+            if self.last_ap.is_none() {
+                self.av_due = None;
+            }
+            // 切り替えのきっかけの感知(不応期の中も)は、DDI になったこの周期の心房の感知として数える(心房を続けて刺激しない)
+            self.a_sensed_since_v = true;
         }
         (result, switched)
     }
@@ -477,6 +498,13 @@ impl Device {
         if t < self.vrp_until {
             return SenseResult::Refractory;
         }
+        // 心房の刺激の直後の窓で感知したら、心室の刺激をやめずに安全ペーシングにする
+        if let (Some(ap), Some(due)) = (self.last_ap, self.av_due)
+            && t < ap + u64::from(SAFETY_PACE_MS)
+        {
+            self.av_due = Some(due.min(ap + u64::from(SAFETY_PACE_MS)));
+            return SenseResult::Sensed;
+        }
         self.on_v_event(t, mode, false);
         SenseResult::Sensed
     }
@@ -487,9 +515,12 @@ impl Device {
         let interval = Self::interval_ms(&output);
         match output.mode {
             Mode::Vvi | Mode::Voo => (t >= self.last_v_event + interval).then_some(Chamber::V),
-            Mode::Aai | Mode::Aoo | Mode::Adi => {
-                (t >= self.last_a_event + interval).then_some(Chamber::A)
-            }
+            Mode::Aai | Mode::Aoo => (t >= self.last_a_event + interval).then_some(Chamber::A),
+            // 心房優先(ADI)は、補充の心室の刺激の予定があればそれを先に
+            Mode::Adi => match self.av_due {
+                Some(due) if t >= due => Some(Chamber::V),
+                _ => (t >= self.last_a_event + interval).then_some(Chamber::A),
+            },
             Mode::Ddd | Mode::Doo | Mode::Ddi => match self.av_due {
                 Some(due) => (t >= due).then_some(Chamber::V),
                 None => {
@@ -521,6 +552,7 @@ impl Device {
                     .max(t + u64::from(self.permanent.v_blank_ms));
                 if output.mode.is_dual() {
                     self.av_due = Some(t + u64::from(output.av_delay_ms));
+                    self.last_ap = Some(t);
                 } else {
                     self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
                 }
@@ -585,6 +617,7 @@ impl Device {
     /// モードが変わりうるとき、途中の房室遅延を捨てる
     pub fn on_mode_change(&mut self) {
         self.av_due = None;
+        self.last_ap = None;
     }
 
     pub fn hash_into(&self, h: &mut Fnv) {
@@ -674,6 +707,7 @@ impl Device {
         h.write_u64(self.v_blank_until);
         h.write_u64(self.vrp_until);
         h.write_opt(self.av_due);
+        h.write_opt(self.last_ap);
     }
 }
 
@@ -769,6 +803,21 @@ mod tests {
         assert_eq!(device.sense_a(1600, 3000).0, SenseResult::Sensed);
         assert_eq!(device.pace_due(2000), None);
         assert_eq!(device.pace_due(2600), Some(Chamber::A));
+    }
+
+    #[test]
+    fn ddd_safety_paces_when_ventricle_is_sensed_right_after_atrial_pace() {
+        let mut device = device(Mode::Ddd);
+        device.on_pace(820, Chamber::A);
+        // 心房の刺激から 60 ms(安全の窓の中)の感知では止めず、110 ms で刺激する
+        assert_eq!(device.sense_v(880, 8000), SenseResult::Sensed);
+        assert_eq!(device.pace_due(929), None);
+        assert_eq!(device.pace_due(930), Some(Chamber::V));
+        device.on_pace(930, Chamber::V);
+        // 窓の外(150 ms)の感知なら、いつもどおり刺激をやめる
+        device.on_pace(1750, Chamber::A);
+        assert_eq!(device.sense_v(1900, 8000), SenseResult::Sensed);
+        assert_eq!(device.pace_due(1930), None);
     }
 
     #[test]

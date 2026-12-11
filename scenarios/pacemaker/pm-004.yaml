@@ -14,7 +14,42 @@
             'title': '右室前面心外膜ペーシングから両心室ペーシングへの up grade(第 52 回 埼玉不整脈ペーシング研究会)',
             'url': 'https://square.umin.ac.jp/saspe/archive/52/52th_02.pdf'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'atria',
+                    'kind': 'fibrillation',
+                    'text': '心房細動。規則的な P 波が無く、小さな f 波が続く'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'info',
+                    'text': 'f 波が不規則に伝わり、RR 間隔が不規則。心室応答は遅い'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 1.5,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': 'f 波が伝わった自己の QRS(VS)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': '1 秒(下限レート 60 /分)の間に QRS が無いと心室を刺激(VP)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

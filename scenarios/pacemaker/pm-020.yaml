@@ -14,7 +14,38 @@
             'title': 'CPET-Guided Optimization of Pacemaker Rate-Response(JACC Case Reports, 2025)',
             'url': 'https://doi.org/10.1016/j.jaccas.2025.105278'
           }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'sa_node',
+                    'kind': 'info',
+                    'text': '活動(歩行・速歩)にしても、洞結節は約 55 /分から上がらない(変時性不全)'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 20,
+              'length_s': 5,
+              'commands': [{ 'at_s': 1, 'command': { 'type': 'set_activity', 'level': 2 } }],
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'nth': 1 },
+                    'text': '速歩にして約 20 秒たっても、P 波(AS)は約 55 /分のまま(レート応答は切)'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'v', 'nth': 1 },
+                    'text': '房室伝導は保たれ、AS の 180 ms 後に自己の QRS(VS)'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

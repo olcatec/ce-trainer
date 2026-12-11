@@ -2,7 +2,7 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-016',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
@@ -11,7 +11,7 @@
       'explanation': '心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275
         ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。マグネットで止められます。医師の指示で
         PVARP を室房伝導より長く(例: 400 ms)すると止まりますが、TARP(PV + PVARP)が延び、2:1
-        になる心拍数が下がります。房室伝導があるので、AV ディレイを延ばして心室の刺激を減らすのも根本的な対策です。もとの調律は洞徐脈(約 55
+        になる心拍数が下がります。PVARP を延ばす代わりに、機器の PMT の対策の機能(PMT を見つけて止める・心室期外収縮の後に PVARP を延ばす)を使うこともあります。もとの調律は洞徐脈(約 55
         /分)です。',
       'references':
         [
@@ -21,7 +21,43 @@
           },
           { 'title': 'Algorithm-Facilitated PMT Mimicking Refractory Septic Shock(JACC Case
               Reports, 2026)', 'url': 'https://doi.org/10.1016/j.jaccas.2026.110616' }
-        ]
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ventricles',
+                    'kind': 'retrograde',
+                    'text': '心室の刺激が心房へ逆行性に伝わる(室房伝導 350 ms)'
+                  },
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'info',
+                    'text': '逆行性の P 波を PVARP(275 ms)の外で感知し、また心室を刺激する'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 0.5,
+              'length_s': 3,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'nth': 2 },
+                    'text': 'VP の 350 ms 後の逆行性の P 波を、PVARP(275 ms)の外で AS と感知'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': 'その AS に続けて VP。これを繰り返し、上限レート(120 /分)の頻拍になる'
+                  }
+                ]
+            }
+        }
     },
   'history':
     {

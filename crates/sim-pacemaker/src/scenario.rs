@@ -15,6 +15,9 @@ pub struct Debrief {
     /// 症例のもとにした文献・資料(コアは使わない)
     #[serde(default)]
     pub references: Vec<Reference>,
+    /// 結果の解説の図の指定(画面だけが使う。コアは読まない。apps/web/src/sim/pacemaker/figures.ts)
+    #[serde(default)]
+    pub figures: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
