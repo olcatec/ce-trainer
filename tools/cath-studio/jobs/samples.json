@@ -1,0 +1,11 @@
+{
+  "fps": 15,
+  "seconds": 7,
+  "jobs": [
+    { "name": "sample-rao30-cau25", "view": { "lao": -30, "cranial": -25 }, "heartRate": 70 },
+    { "name": "sample-rao30-cra30", "view": { "lao": -30, "cranial": 30 }, "heartRate": 70 },
+    { "name": "sample-lao50-cra30", "view": { "lao": 50, "cranial": 30 }, "heartRate": 70 },
+    { "name": "sample-lao45-cau30", "view": { "lao": 45, "cranial": -30 }, "heartRate": 70 },
+    { "name": "sample-ap-hr95", "view": { "lao": 0, "cranial": 0 }, "heartRate": 95 }
+  ]
+}

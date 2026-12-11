@@ -12,12 +12,12 @@ export default defineConfig({
   build: { format: 'directory' },
   integrations: [
     vue(),
-    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、測定用の一時的なページ(/cath/spike/)は検索に載せない
+    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/)は検索に載せない
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
         !/\/(records|auth\/callback)\/$/.test(page) &&
-        !/\/cath\/spike\/$/.test(page)
+        !/\/cath\/(spike|lab|capture)\/$/.test(page)
     })
   ],
   // CSP はページの meta に出す(インラインのスクリプトのハッシュを Astro が入れる)。GA4 の宛先は Google の案内どおり

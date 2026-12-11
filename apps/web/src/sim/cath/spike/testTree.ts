@@ -84,7 +84,8 @@ export function buildTestTree(): TestTree {
   }
 }
 
-const _LOOP_S = 7
+/** 1 回の造影の長さ(秒) */
+export const LOOP_SECONDS = 7
 const _INJECT_AT_S = 0.8
 const _INJECT_FOR_S = 3.4
 const _SPEED_MM_S = 190
@@ -93,7 +94,7 @@ const _smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
 /** 時刻(秒)の造影剤の濃さを、点ごとの 5 番目の値に書く(位置は、コアが動かした後の out をそのまま使う) */
 export function fillContrast(tree: TestTree, seconds: number, out: Float32Array): void {
-  const t = seconds % _LOOP_S
+  const t = seconds % LOOP_SECONDS
   for (let i = 0; i < tree.points; i++) {
     const delay = tree.base[i * POINT_STRIDE + 4]! / _SPEED_MM_S
     const rise = _smooth((t - _INJECT_AT_S - delay) / 0.25)

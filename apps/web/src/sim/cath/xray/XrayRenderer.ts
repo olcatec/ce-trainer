@@ -6,15 +6,10 @@
 import { Scene, WebGLRenderer, type PerspectiveCamera, type WebGLRenderTarget } from 'three'
 import { aimCarmCamera, createCarmCamera, type CarmAngles } from './carmCamera'
 import { checkCapabilities, type Capabilities } from './capabilities'
-import { DEFAULT_PARAMS, type XrayParams } from './params'
-import { createPassMaterial, createTarget, gaussianWeights, PassRunner } from './passes'
-import {
-  BLUR_FRAGMENT,
-  DISPLAY_FRAGMENT,
-  LAG_FRAGMENT,
-  NOISE_FRAGMENT,
-  TRANSMIT_FRAGMENT
-} from './shaders/post.glsl'
+import { RendererExtras } from './extras'
+import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from './params'
+import { createTarget, gaussianWeights, PassRunner } from './passes'
+import { createPipelineMaterials } from './pipeline'
 
 const _SCATTER_SIZE = 64
 
@@ -25,6 +20,9 @@ export class XrayRenderer {
   readonly scene = new Scene()
   readonly camera: PerspectiveCamera
   params: XrayParams
+  /** 確認用: 厚みの層をそのまま表示する(null ならふつうの表示) */
+  debugChannel: ChannelName | null = null
+  private readonly _extras = new RendererExtras()
   private readonly _passes = new PassRunner()
   private readonly _thickness: WebGLRenderTarget
   private readonly _a: WebGLRenderTarget
@@ -32,39 +30,7 @@ export class XrayRenderer {
   private readonly _small: [WebGLRenderTarget, WebGLRenderTarget]
   private _lag: [WebGLRenderTarget, WebGLRenderTarget]
   private _primed = false
-  private readonly _transmit = createPassMaterial(TRANSMIT_FRAGMENT, {
-    uThickness: { value: null },
-    uMu: { value: [0, 0, 0, 0] }
-  })
-  private readonly _blur = createPassMaterial(BLUR_FRAGMENT, {
-    uMap: { value: null },
-    uStep: { value: [0, 0] },
-    uWeights: { value: [1, 0, 0] }
-  })
-  private readonly _noise = createPassMaterial(NOISE_FRAGMENT, {
-    uPrimary: { value: null },
-    uScatter: { value: null },
-    uScatterRatio: { value: 0 },
-    uQuantum: { value: 0 },
-    uRead: { value: 0 },
-    uFrame: { value: 0 },
-    uSeed: { value: 1 }
-  })
-  private readonly _lagPass = createPassMaterial(LAG_FRAGMENT, {
-    uCurrent: { value: null },
-    uPrevious: { value: null },
-    uLag: { value: 0 }
-  })
-  private readonly _display = createPassMaterial(DISPLAY_FRAGMENT, {
-    uMap: { value: null },
-    uTexel: { value: [0, 0] },
-    uSharpen: { value: 0 },
-    uCenter: { value: 0.2 },
-    uContrast: { value: 1 },
-    uCollimator: { value: 1 },
-    uSoftness: { value: 0.02 },
-    uVignette: { value: 0 }
-  })
+  private readonly _m = createPipelineMaterials()
 
   constructor(canvas: HTMLCanvasElement, params: XrayParams = DEFAULT_PARAMS) {
     this.params = params
@@ -88,6 +54,11 @@ export class XrayRenderer {
     this._lag = [createTarget(params.size), createTarget(params.size)]
   }
 
+  /** コマの残像を捨てる(別の動画を描き始めるとき。前の動画の最後のコマを持ち越さない) */
+  resetTemporal(): void {
+    this._primed = false
+  }
+
   setView(angles: CarmAngles): void {
     aimCarmCamera(this.camera, angles, this.params)
   }
@@ -96,27 +67,13 @@ export class XrayRenderer {
   render(frame: number, seed = 1): void {
     const { renderer, params } = this
     const texel = 1 / params.size
-    // 1. 厚みを足し合わせる
-    renderer.setRenderTarget(this._thickness)
-    renderer.setClearColor(0x000000, 0)
-    renderer.clear()
-    renderer.render(this.scene, this.camera)
-    // 2. 透過(Beer–Lambert)
-    this._set(this._transmit, { uThickness: this._thickness.texture })
-    this._transmit.uniforms.uMu!.value = [
-      params.muIodine,
-      params.muBone,
-      params.muSoft,
-      params.muCatheter
-    ]
-    this._passes.run(renderer, this._transmit, this._a)
-    // 3. 散乱のかすみ: 縮めて広くぼかす
-    this._blurInto(this._a, this._small[0], [1 / _SCATTER_SIZE, 0], 1.6)
-    this._blurInto(this._small[0], this._small[1], [0, 1 / _SCATTER_SIZE], 1.6)
-    this._blurInto(this._small[1], this._small[0], [2 / _SCATTER_SIZE, 0], 1.6)
-    this._blurInto(this._small[0], this._small[1], [0, 2 / _SCATTER_SIZE], 1.6)
+    this._primary()
+    if (this.debugChannel) {
+      this._extras.showChannel(renderer, this._passes, this._thickness.texture, this.debugChannel)
+      return
+    }
     // 4. 散乱とノイズ
-    this._set(this._noise, {
+    this._set(this._m.noise, {
       uPrimary: this._a.texture,
       uScatter: this._small[1].texture,
       uScatterRatio: params.scatterRatio,
@@ -125,22 +82,22 @@ export class XrayRenderer {
       uFrame: frame >>> 0,
       uSeed: seed >>> 0
     })
-    this._passes.run(renderer, this._noise, this._b)
+    this._passes.run(renderer, this._m.noise, this._b)
     // 5. 検出器のぼけ(ノイズの後にかけて、粒をなじませる)
     this._blurInto(this._b, this._a, [texel, 0], params.blurSigma)
     this._blurInto(this._a, this._b, [0, texel], params.blurSigma)
     // 6. コマの残像
     const [previous, next] = this._lag
-    this._set(this._lagPass, {
+    this._set(this._m.lag, {
       uCurrent: this._b.texture,
       uPrevious: previous.texture,
       uLag: this._primed ? params.lag : 0
     })
-    this._passes.run(renderer, this._lagPass, next)
+    this._passes.run(renderer, this._m.lag, next)
     this._lag = [next, previous]
     this._primed = true
     // 7. 表示
-    this._set(this._display, {
+    this._set(this._m.display, {
       uMap: next.texture,
       uTexel: [texel, texel],
       uSharpen: params.sharpen,
@@ -150,7 +107,42 @@ export class XrayRenderer {
       uSoftness: params.collimatorSoftness,
       uVignette: params.vignette
     })
-    this._passes.run(renderer, this._display, null)
+    this._passes.run(renderer, this._m.display, null)
+  }
+
+  /** 厚み → 透過 → 散乱のかすみ(縮めてぼかした画像)まで */
+  private _primary(): void {
+    const { renderer, params } = this
+    // 1. 厚みを足し合わせる
+    renderer.setRenderTarget(this._thickness)
+    renderer.setClearColor(0x000000, 0)
+    renderer.clear()
+    renderer.render(this.scene, this.camera)
+    // 2. 透過(Beer–Lambert)
+    this._set(this._m.transmit, { uThickness: this._thickness.texture })
+    this._m.transmit.uniforms.uMu!.value = [
+      params.muIodine,
+      params.muBone,
+      params.muSoft,
+      params.muCatheter
+    ]
+    this._passes.run(renderer, this._m.transmit, this._a)
+    // 3. 散乱のかすみ: 縮めて広くぼかす
+    this._blurInto(this._a, this._small[0], [1 / _SCATTER_SIZE, 0], 1.6)
+    this._blurInto(this._small[0], this._small[1], [0, 1 / _SCATTER_SIZE], 1.6)
+    this._blurInto(this._small[1], this._small[0], [2 / _SCATTER_SIZE, 0], 1.6)
+    this._blurInto(this._small[0], this._small[1], [0, 2 / _SCATTER_SIZE], 1.6)
+  }
+
+  /**
+   * 明るさの基準を、いまの場面の中央の透過の平均に合わせる(自動露出にあたる)。
+   * 造影前の状態で 1 回だけ呼ぶ(動画の途中で測り直すと、明るさが脈打つ)。測った値を返す
+   */
+  calibrateExposure(): number {
+    this._primary()
+    const mean = this._extras.meter(this.renderer, this._passes, this._small[1].texture)
+    this.params = { ...this.params, windowCenter: mean }
+    return mean
   }
 
   private _set(material: { uniforms: Record<string, { value: unknown }> }, values: object): void {
@@ -163,23 +155,16 @@ export class XrayRenderer {
     step: [number, number],
     sigma: number
   ): void {
-    this._set(this._blur, { uMap: from.texture, uStep: step, uWeights: gaussianWeights(sigma) })
-    this._passes.run(this.renderer, this._blur, to)
+    this._set(this._m.blur, { uMap: from.texture, uStep: step, uWeights: gaussianWeights(sigma) })
+    this._passes.run(this.renderer, this._m.blur, to)
   }
 
   dispose(): void {
     for (const target of [this._thickness, this._a, this._b, ...this._small, ...this._lag]) {
       target.dispose()
     }
-    for (const material of [
-      this._transmit,
-      this._blur,
-      this._noise,
-      this._lagPass,
-      this._display
-    ]) {
-      material.dispose()
-    }
+    for (const material of Object.values(this._m)) material.dispose()
+    this._extras.dispose()
     this._passes.dispose()
     this.renderer.dispose()
   }

@@ -54,7 +54,6 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 
 <script>
   import { runSpike, type SpikeReport } from '@/sim/cath/spike/runSpike'
-  import { createSpikeStepper } from '@/sim/cath/spike/stepSpike'
 
   const canvas = document.querySelector<HTMLCanvasElement>('[data-spike-canvas]')!
   const phase = document.querySelector<HTMLElement>('[data-spike-phase]')!
@@ -84,31 +83,23 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
       .join('\n')
   }
 
-  if (new URLSearchParams(location.search).has('capture')) {
-    // 見本の動画の書き出し: 測定を始めず、1 コマずつ描く道具を置く
-    phase.textContent = '書き出し用(測定はしません)'
-    void createSpikeStepper(canvas).then(stepper => {
-      ;(window as unknown as { cathSpike: unknown }).cathSpike = stepper
-    })
-  } else {
-    const started = runSpike(canvas, (report, phaseText, viewText) => {
-      phase.textContent = phaseText
-      view.textContent = viewText
-      output.textContent = text(report)
-      output.dataset.json = JSON.stringify(report)
-    })
-    started.catch((error: unknown) => {
-      phase.textContent = `始められませんでした: ${error instanceof Error ? error.message : String(error)}`
-    })
-    document.querySelector('[data-spike-stop]')!.addEventListener('click', () => {
-      void started.then(handle => handle.stop())
-    })
-    document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
-      void started
-        .then(handle => navigator.clipboard.writeText(text(handle.report())))
-        .then(() => {
-          ;(event.target as HTMLElement).textContent = 'コピーしました'
-        })
-    })
-  }
+  const started = runSpike(canvas, (report, phaseText, viewText) => {
+    phase.textContent = phaseText
+    view.textContent = viewText
+    output.textContent = text(report)
+    output.dataset.json = JSON.stringify(report)
+  })
+  started.catch((error: unknown) => {
+    phase.textContent = `始められませんでした: ${error instanceof Error ? error.message : String(error)}`
+  })
+  document.querySelector('[data-spike-stop]')!.addEventListener('click', () => {
+    void started.then(handle => handle.stop())
+  })
+  document.querySelector('[data-spike-copy]')!.addEventListener('click', event => {
+    void started
+      .then(handle => navigator.clipboard.writeText(text(handle.report())))
+      .then(() => {
+        ;(event.target as HTMLElement).textContent = 'コピーしました'
+      })
+  })
 </script>

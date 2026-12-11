@@ -6,7 +6,8 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "tools/*"
   ],
   "engines": {
     "node": ">=24"
@@ -24,6 +25,7 @@
     "build:wasm:pacemaker": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
     "build:wasm:cath": "wasm-pack build crates/sim-cath --target web --release --out-dir ../../apps/web/src/wasm/sim-cath --out-name sim_cath",
     "prepare_sim": "npm run build:scenarios && npm run build:wasm",
+    "cath:render": "npm run render -w @ce-trainer/cath-studio --",
     "preview": "npm run preview -w @ce-trainer/web",
     "test:rules": "firebase emulators:exec --only firestore --project demo-ce-trainer \"vitest run --root . tests/rules\""
   },

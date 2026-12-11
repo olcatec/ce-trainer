@@ -10,6 +10,8 @@ import {
   pixelSizeAtIso,
   sourcePosition
 } from '../carmCamera'
+import { PARAM_GROUPS, parseParams } from '../../lab/labControls'
+import { decodeMeter } from '../extras'
 import { DEFAULT_PARAMS } from '../params'
 import { gaussianWeights } from '../passes'
 import { POINT_STRIDE } from '../vesselLayer'
@@ -82,6 +84,40 @@ describe('画像の流れの部品', () => {
     expect(summary.late).toBe(1)
     expect(summary.renderMs).toBe(2)
     expect(summary.fps).toBeGreaterThan(18)
+  })
+})
+
+describe('調整の画面の数値', () => {
+  it('レンダラーの数値は、画像の大きさと C アームの幾何を除いて、すべて調整できる', () => {
+    const shown = PARAM_GROUPS.flatMap(group => group.controls.map(control => control.key))
+    expect(new Set(shown).size).toBe(shown.length)
+    const fixed = ['size', 'sourceToIso', 'sourceToDetector']
+    expect([...shown, ...fixed].sort()).toEqual(Object.keys(DEFAULT_PARAMS).sort())
+    // 既定の値は、スライダーの範囲の中にある
+    for (const control of PARAM_GROUPS.flatMap(group => group.controls)) {
+      expect(DEFAULT_PARAMS[control.key]).toBeGreaterThanOrEqual(control.min)
+      expect(DEFAULT_PARAMS[control.key]).toBeLessThanOrEqual(control.max)
+    }
+  })
+
+  it('貼り付けた設定は、知っている項目の数だけを読む', () => {
+    const next = parseParams(
+      JSON.stringify({ muIodine: 0.4, lag: 'x', unknown: 1, size: 64, view: { lao: 10 } }),
+      DEFAULT_PARAMS
+    )
+    expect(next?.muIodine).toBe(0.4)
+    expect(next?.lag).toBe(DEFAULT_PARAMS.lag)
+    expect(next?.size).toBe(DEFAULT_PARAMS.size)
+    expect(next && 'unknown' in next).toBe(false)
+    expect(parseParams('not json', DEFAULT_PARAMS)).toBeNull()
+    expect(parseParams('3', DEFAULT_PARAMS)).toBeNull()
+  })
+
+  it('明るさを測った 2 バイトから、透過の平均に戻せる', () => {
+    expect(decodeMeter(0, 0)).toBe(1)
+    // −log(透過) = 12 × (high + low / 255) / 255
+    expect(decodeMeter(51, 0)).toBeCloseTo(Math.exp(-2.4), 6)
+    expect(decodeMeter(51, 128)).toBeLessThan(decodeMeter(51, 0))
   })
 })
 
