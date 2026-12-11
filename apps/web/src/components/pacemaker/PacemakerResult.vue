@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiMinusCircleOutline } from '@mdi/js'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
-import SvgIcon from '@/components/ui/SvgIcon.vue'
+import ChamberResult from './result/ChamberResult.vue'
+import FindingsReview from './result/FindingsReview.vue'
+import GaugeBar from './result/GaugeBar.vue'
+import ResultItem from './result/ResultItem.vue'
+import ResultSummary from './result/ResultSummary.vue'
 import DebriefFigures, { type StripRecording } from './debrief/DebriefFigures.vue'
 import LoginPrompt from './LoginPrompt.vue'
 import type { SurveyContext } from '@/feedback/validate'
@@ -219,38 +222,68 @@ const lostPaces = computed(
     <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
       <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
       <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
-      <ul class="mt-3 divide-y divide-slate-100">
-        <li
-          v-for="row in rows"
-          :key="row.id"
-          class="flex gap-4 px-6 py-3"
-          :data-testid="`pm-result-${row.id}`"
-        >
-          <span
-            :class="row.neutral ? 'text-slate-400' : row.ok ? 'text-teal-600' : 'text-orange-600'"
-            :data-ok="row.neutral ? 'neutral' : String(row.ok)"
+      <div class="space-y-5 px-6 pt-4 pb-5">
+        <ResultSummary
+          :rows="rows"
+          :findings="
+            metrics.reported_rhythm
+              ? { correct: judgment.rhythm.correct, total: RHYTHM_QUESTIONS.length }
+              : null
+          "
+        />
+        <section>
+          <h3 class="mb-2 text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
+          <div
+            data-testid="pm-result-rhythm"
+            :data-ok="rhythmRow.neutral ? 'neutral' : String(rhythmRow.ok)"
           >
-            <SvgIcon
-              :path="
-                row.neutral
-                  ? mdiMinusCircleOutline
-                  : row.ok
-                    ? mdiCheckCircleOutline
-                    : mdiAlertCircleOutline
-              "
-              :size="28"
-            />
-          </span>
-          <div>
-            <p class="font-medium">{{ row.title }}</p>
-            <p class="text-sm text-slate-600">{{ row.detail }}</p>
+            <FindingsReview :reported="metrics.reported_rhythm" :truth="metrics.true_rhythm" />
+            <p v-if="rhythmRow.neutral" class="mt-2 text-sm text-slate-500">
+              {{ t('所見を記録しなかったので、採点していません。') }}
+            </p>
           </div>
-        </li>
-        <li
-          v-if="saved !== 'idle'"
-          class="px-6 py-2 pl-[4.5rem] text-xs text-slate-500"
-          data-testid="pm-result-saved"
-        >
+        </section>
+        <section class="space-y-3">
+          <h3 class="text-sm font-bold text-slate-700">{{ t('測定と出力') }}</h3>
+          <ChamberResult
+            v-if="metrics.a && judgment.a"
+            chamber="a"
+            :name="`${t('心房')} `"
+            :metrics="metrics.a"
+            :result="judgment.a"
+            :rubric="rubric"
+          />
+          <ChamberResult
+            chamber="v"
+            :name="metrics.a ? `${t('心室')} ` : ''"
+            :metrics="metrics.v"
+            :result="judgment.v"
+            :rubric="rubric"
+          />
+          <ResultItem
+            id="pause"
+            :ok="judgment.pauseOk"
+            :neutral="false"
+            :title="t('いちばん長い心停止')"
+            :status="judgment.pauseOk ? t('目安の中') : t('目安の外')"
+          >
+            <GaugeBar
+              :max="Math.max(rubric.max_pause_ms * 1.6, metrics.longest_vv_interval_ms * 1.1)"
+              :segments="[
+                {
+                  to: rubric.max_pause_ms,
+                  label: t('目安 {max} まで', { max: formatSeconds(rubric.max_pause_ms) }),
+                  tone: 'ok'
+                },
+                { to: Number.MAX_SAFE_INTEGER, label: t('長すぎる'), tone: 'warn' }
+              ]"
+              :value="metrics.longest_vv_interval_ms"
+              :value-label="formatSeconds(metrics.longest_vv_interval_ms)"
+              :ok="judgment.pauseOk"
+            />
+          </ResultItem>
+        </section>
+        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="pm-result-saved">
           {{
             saved === 'saved'
               ? t('この結果を記録しました。')
@@ -258,13 +291,13 @@ const lostPaces = computed(
                 ? t('記録できませんでした。')
                 : t('記録しています…')
           }}
-        </li>
-        <li class="px-6 py-3 pl-[4.5rem] text-sm text-slate-600" data-testid="pm-result-extra">
+        </p>
+        <p class="text-sm text-slate-600" data-testid="pm-result-extra">
           {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・
           {{ t('捕捉しなかった刺激') }}
           {{ t('{count} 回', { count: lostPaces }) }}
-        </li>
-      </ul>
+        </p>
+      </div>
       <div class="border-t border-slate-200 px-6 py-5" data-testid="pm-result-debrief">
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
         <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
