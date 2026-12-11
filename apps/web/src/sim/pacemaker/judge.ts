@@ -2,10 +2,12 @@
 import type { ChamberMetrics, Metrics, Rhythm } from './metrics'
 
 /**
- * 出力がこの電圧(10 mV 単位)以下なら、安全域が上限を超えていても「高すぎる」としない(2026-12-11 オーナー指示)。
- * 2.5 V より下げても電池の持ちはほとんど変わらないので、実際は 2.5 V ほどで止めることが多い
+ * 出力が 2.5 V・0.4 ms 以下なら、安全域が上限を超えていても「高すぎる」としない(2026-12-11 オーナー指示)。
+ * 2.5 V より下げても電池の持ちはほとんど変わらないので、実際は 2.5 V ほどで止めることが多い。
+ * パルス幅を広げていれば、電圧が低くても出すエネルギーは大きいので、この扱いにしない
  */
 export const HIGH_MARGIN_OK_MAX_CV = 250
+export const HIGH_MARGIN_OK_MAX_PW_US = 400
 
 export interface Rubric {
   version: number
@@ -92,7 +94,11 @@ export function judgeChamber(metrics: ChamberMetrics, rubric: Rubric): ChamberJu
       ? 'unknown'
       : marginPercent < low
         ? 'low'
-        : marginPercent > high && metrics.final_amplitude_cv > HIGH_MARGIN_OK_MAX_CV
+        : marginPercent > high &&
+            !(
+              metrics.final_amplitude_cv <= HIGH_MARGIN_OK_MAX_CV &&
+              metrics.final_pulse_width_us <= HIGH_MARGIN_OK_MAX_PW_US
+            )
           ? 'high'
           : 'ok'
   return {
