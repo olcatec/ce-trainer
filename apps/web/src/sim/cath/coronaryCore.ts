@@ -33,6 +33,8 @@ export interface TreeSpec {
   variation_pct: number
   seed: number
   lesions: LesionSpec[]
+  /** 細い枝(論文の表に無い小枝)の多さ(0〜100) */
+  twigs_pct: number
 }
 
 /** AHA の区域の書き方。番号はコアの Segment::code(0 は番号の無い枝) */
@@ -108,6 +110,7 @@ export const DEFAULT_TREE: TreeSpec = {
   tortuosity_pct: 35,
   variation_pct: 0,
   seed: 1,
+  twigs_pct: 80,
   // 見え方の確かめのための、#7 の 75 % 狭窄
   lesions: [
     {

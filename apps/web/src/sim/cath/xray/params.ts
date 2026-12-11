@@ -47,7 +47,7 @@ export const DEFAULT_PARAMS: XrayParams = {
   size: 512,
   sourceToIso: 780,
   sourceToDetector: 1150,
-  fieldOfView: 180,
+  fieldOfView: 160,
   muIodine: 0.28,
   muBone: 0.025,
   muSoft: 0.011,

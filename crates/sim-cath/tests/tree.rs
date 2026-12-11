@@ -23,6 +23,7 @@ fn spec(dominance: Dominance) -> TreeSpec {
         variation_pct: 0,
         seed: 1,
         lesions: vec![],
+        twigs_pct: 0,
     }
 }
 

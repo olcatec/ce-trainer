@@ -143,6 +143,14 @@ function patchLesion(change: Partial<LesionSpec>): void {
         @update:model-value="patch({ tortuosity_pct: $event })"
       />
       <LabSlider
+        :model-value="spec.twigs_pct"
+        label="細い枝"
+        :min="0"
+        :max="100"
+        :step="1"
+        @update:model-value="patch({ twigs_pct: $event })"
+      />
+      <LabSlider
         :model-value="spec.variation_pct"
         label="人ごとのばらつき"
         :min="0"

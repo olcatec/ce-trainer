@@ -100,11 +100,11 @@ describe('カテーテルの道筋', () => {
 })
 
 describe('冠動脈の木(コア)を描く形にしたもの', () => {
-  it('点の数は見込み(約 1,200 点)に近く、値はすべて有限。左右の本幹は入口部から始まり、なめらかにつながる', () => {
+  it('点の数は見込み(小枝を入れて 3,000 点まで)に収まり、値はすべて有限。左右の本幹は入口部から始まり、なめらかにつながる', () => {
     const ostia = _ostia()
     const tree = _tree()
     expect(tree.points).toBeGreaterThan(700)
-    expect(tree.points).toBeLessThan(1600)
+    expect(tree.points).toBeLessThan(3000)
     expect(tree.branches.reduce((sum, branch) => sum + branch.count, 0)).toBe(tree.points)
     expect(tree.base.every(Number.isFinite)).toBe(true)
     expect(tree.side.length).toBe(tree.points)

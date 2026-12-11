@@ -11,7 +11,7 @@ use serde::Deserialize;
 use sim_common::rng::Rng;
 
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
-use super::{flow, lesion};
+use super::{flow, lesion, twigs};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
     Curve, Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, sub,
@@ -34,6 +34,13 @@ pub struct TreeSpec {
     /// 病変(症例の形と同じ)
     #[serde(default)]
     pub lesions: Vec<Lesion>,
+    /// 細い枝(論文の表に無い小枝)の多さ(0: なし〜100。省くと 60)
+    #[serde(default = "default_twigs")]
+    pub twigs_pct: u32,
+}
+
+fn default_twigs() -> u32 {
+    60
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -623,12 +630,11 @@ impl CoronaryTree {
                 branches.push(branch);
             }
         }
+        let heart = fit_heart(&context);
+        twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
         let marks = lesion::apply(&mut branches, &spec.lesions, spec.seed);
         flow::compute(&mut branches, &marks);
-        CoronaryTree {
-            heart: fit_heart(&context),
-            branches,
-        }
+        CoronaryTree { heart, branches }
     }
 
     /// その区域の点がある枝と、点の番号(区域の中ほど)

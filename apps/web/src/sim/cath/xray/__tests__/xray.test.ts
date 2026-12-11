@@ -11,7 +11,10 @@ import {
 } from '../carmCamera'
 import { PARAM_GROUPS, parseParams } from '../../lab/labControls'
 import { decodeMeter } from '../extras'
-import { DEFAULT_PARAMS } from '../params'
+import { DEFAULT_PARAMS as _DEFAULTS } from '../params'
+
+/** 幾何のテストは、コアの投影の確かめ(carm.rs)と同じ検出器の視野 180 mm で行う */
+const DEFAULT_PARAMS = { ..._DEFAULTS, fieldOfView: 180 }
 import { gaussianWeights } from '../passes'
 
 describe('C アームの幾何', () => {

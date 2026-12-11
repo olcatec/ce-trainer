@@ -37,6 +37,7 @@ fn build(lesions: Vec<Lesion>) -> CoronaryTree {
         variation_pct: 0,
         seed: 4,
         lesions,
+        twigs_pct: 0,
     };
     CoronaryTree::build(&spec, OSTIA)
 }

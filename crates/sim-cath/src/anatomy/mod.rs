@@ -4,5 +4,6 @@ pub mod flow;
 pub mod lesion;
 pub mod tables;
 pub mod tree;
+pub mod twigs;
 
 pub use tree::{CoronaryTree, HeartFit, TreeBranch, TreePoint, TreeSpec};
