@@ -423,6 +423,12 @@
           "minimum": 150,
           "maximum": 500
         },
+        "pvab_ms": {
+          "description": "心室の出来事の後の心房のブランキング(PVAB。既定 100 ms。PVARP 以下)",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 300
+        },
         "arp_ms": {
           "type": "integer",
           "minimum": 150,
@@ -633,6 +639,12 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10000
+        },
+        "far_field_delay_ms": {
+          "description": "心室の興奮から、心房リードが遠隔 R 波を拾うまでの時間(既定 30 ms)。PVAB より遅いと感知される",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
         },
         "intermittent_failure_percent": {
           "description": "出力にかかわらず刺激が届かない確率(%)。リードの断線の症例",

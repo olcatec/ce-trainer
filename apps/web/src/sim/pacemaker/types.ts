@@ -100,6 +100,8 @@ export interface Settings {
   vrp_ms: number
   v_blank_ms: number
   pvarp_ms: number
+  /** 心室の出来事の後の心房のブランキング(PVAB。エンジン 0.10.0) */
+  pvab_ms: number
   arp_ms: number
   a_blank_ms: number
   upper_rate_bpm: number

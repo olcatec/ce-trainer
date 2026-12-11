@@ -34,6 +34,8 @@ pub struct Settings {
     pub vrp_ms: u32,
     pub v_blank_ms: u32,
     pub pvarp_ms: u32,
+    /// 心室の出来事の後の心房のブランキング(PVAB)
+    pub pvab_ms: u32,
     pub arp_ms: u32,
     pub a_blank_ms: u32,
     pub upper_rate_bpm: u32,
@@ -94,7 +96,7 @@ macro_rules! program_change {
 
 program_change!(
     lower_rate_bpm, av_delay_ms, pv_delay_ms, a_amplitude_cv, a_pulse_width_us, a_sensitivity_uv,
-    v_amplitude_cv, v_pulse_width_us, v_sensitivity_uv, vrp_ms, pvarp_ms, arp_ms, upper_rate_bpm,
+    v_amplitude_cv, v_pulse_width_us, v_sensitivity_uv, vrp_ms, pvarp_ms, pvab_ms, arp_ms, upper_rate_bpm,
     max_sensor_rate_bpm, activity_threshold, response_factor, reaction_time_s, recovery_time_min,
     ams_detect_rate_bpm, ams_base_rate_bpm, av_search_extended_ms, av_search_interval_beats,
     ap_check_interval_s;
@@ -239,6 +241,7 @@ impl Device {
                 vrp_ms: cfg.vrp_ms,
                 v_blank_ms: cfg.v_blank_ms,
                 pvarp_ms: cfg.pvarp_ms,
+                pvab_ms: cfg.pvab_ms,
                 arp_ms: cfg.arp_ms,
                 a_blank_ms: cfg.a_blank_ms,
                 upper_rate_bpm: cfg.upper_rate_bpm,
@@ -434,6 +437,10 @@ impl Device {
         // 心房優先(ADI)も、心室の拍の後の逆行性の P 波を心房の拍と数えないように PVARP を置く
         if mode.is_dual() || mode == Mode::Adi {
             self.a_refractory_until = t + u64::from(self.permanent.pvarp_ms);
+            // PVAB の間は、心房は何も感知しない(遠隔 R 波を AR として数えず、モードスイッチにも数えない)
+            self.a_blank_until = self
+                .a_blank_until
+                .max(t + u64::from(self.permanent.pvab_ms));
         }
     }
 
@@ -647,6 +654,7 @@ impl Device {
             s.vrp_ms,
             s.v_blank_ms,
             s.pvarp_ms,
+            s.pvab_ms,
             s.arp_ms,
             s.a_blank_ms,
             s.upper_rate_bpm,
@@ -741,6 +749,7 @@ mod tests {
             a_sensitivity_uv: 500,
             av_delay_ms: 180,
             pvarp_ms: 250,
+            pvab_ms: 100,
             arp_ms: 250,
             a_blank_ms: 30,
             upper_rate_bpm: 120,

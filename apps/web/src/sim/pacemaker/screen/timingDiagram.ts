@@ -1,5 +1,5 @@
 /**
- * タイミングの図。1 周期を横に描き、AV・PV ディレイ、PVARP、VRP、ARP、上限レートの位置を示す。
+ * タイミングの図。1 周期を横に描き、AV・PV ディレイ、PVARP と PVAB、VRP、ARP、上限レートの位置を示す。
  * まだ送っていない値でも描き直せる(変えた値がどう効くかを見るため)
  */
 import { Container, Graphics, type Text } from 'pixi.js'
@@ -15,6 +15,7 @@ export interface TimingValues {
   av_delay_ms: number
   pv_delay_ms: number
   pvarp_ms: number
+  pvab_ms: number
   vrp_ms: number
   arp_ms: number
 }
@@ -74,8 +75,15 @@ export class TimingDiagram extends Container {
     if (usesA) {
       event(_ROW.a, 0, 'A', THEME.marker)
       event(_ROW.a, lower, 'A', THEME.marker)
-      if (dual) band(_ROW.a, av, av + values.pvarp_ms, THEME.accentText, 'PVARP')
-      else band(_ROW.a, 0, values.arp_ms, THEME.accentText, 'ARP')
+      if (dual) {
+        band(_ROW.a, av, av + values.pvarp_ms, THEME.accentText, 'PVARP')
+        // PVAB は PVARP の頭に濃く重ね、名前は帯の上に出す(何も感知しない間)
+        g.roundRect(x(av), _ROW.a - 10, x(av + values.pvab_ms) - x(av), 20, 5).fill({
+          color: THEME.accentText,
+          alpha: 0.55
+        })
+        this._text('PVAB', x(av + values.pvab_ms / 2), _ROW.a - 26, THEME.accentText)
+      } else band(_ROW.a, 0, values.arp_ms, THEME.accentText, 'ARP')
     }
     if (usesV) {
       event(_ROW.v, av, 'V', THEME.marker)
