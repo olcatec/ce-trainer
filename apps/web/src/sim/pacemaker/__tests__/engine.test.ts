@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { channelCount, coreVersion, loadCore, PacemakerEngine, runReplay } from '../engine'
@@ -6,7 +6,14 @@ import type { Command, SimEvent } from '../types'
 
 const _read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)))
 
-const _scenario = _read('../../../../public/scenarios/pacemaker/pm-001@1.json').toString('utf8')
+/** 症例のいまの JSON(ファイル名に版と中身のハッシュが入る) */
+const _scenarioJson = (id: string) => {
+  const dir = fileURLToPath(new URL('../../../../public/scenarios/pacemaker/', import.meta.url))
+  const name = readdirSync(dir).find(file => file.startsWith(`${id}@`))
+  if (!name) throw new Error(`${id} がありません`)
+  return readFileSync(`${dir}${name}`, 'utf8')
+}
+const _scenario = _scenarioJson('pm-001')
 
 const _startTest: Command = {
   type: 'start_threshold_test',
@@ -94,7 +101,7 @@ describe('PacemakerEngine(WebAssembly)', () => {
   })
 
   it('心房リードのある症例では、モードを変えて心房の閾値を測れる', () => {
-    const dual = _read('../../../../public/scenarios/pacemaker/pm-002@1.json').toString('utf8')
+    const dual = _scenarioJson('pm-002')
     const engine = new PacemakerEngine(dual, '1')
     engine.step(2000)
     expect(engine.view().has_a_lead).toBe(true)
