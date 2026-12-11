@@ -43,7 +43,7 @@ heart:
 
 leads:
   v:
-    rheobase_cv: 35 # 0.35 V
+    rheobase_na: 673076 # 520 Ω で 0.35 V
     chronaxie_us: 300 # 0.30 ms
     capture_band_cv: 0
     r_wave_uv: 8000 # 8.0 mV

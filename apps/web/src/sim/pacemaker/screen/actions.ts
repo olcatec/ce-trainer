@@ -16,6 +16,8 @@ export interface ScreenActions {
   emergency(): void
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   setActivity(level: number): void
+  /** 患者のダイアログ(顔と、安静・歩行・速歩)を開く */
+  openPatient(): void
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
   finish(): void

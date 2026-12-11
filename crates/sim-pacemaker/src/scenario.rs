@@ -132,11 +132,11 @@ pub struct Leads {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lead {
-    /// 基電流(0.01 V)
-    pub rheobase_cv: u32,
+    /// 基電流(nA)。パルス幅を十分に長くしたときに、捕捉に要る電流の下限(組織の性質)
+    pub rheobase_na: u32,
     /// 時値(µs)
     pub chronaxie_us: u32,
-    /// 閾値の上下この幅の中は確率で捕捉する。0 なら閾値ちょうどで切り替わる
+    /// 閾値の電圧の上下この幅(0.01 V)の中は確率で捕捉する。0 なら閾値ちょうどで切り替わる
     pub capture_band_cv: u32,
     /// R 波の波高(µV)。心室リードに要る
     #[serde(default)]
@@ -153,15 +153,23 @@ pub struct Lead {
     /// 出力にかかわらず、刺激が届かない確率(%)。リードの断線を表す
     #[serde(default)]
     pub intermittent_failure_percent: u32,
+    /// リード抵抗(Ω)。刺激の電流 = 電圧 ÷ 抵抗
     pub impedance_ohm: u32,
 }
 
+/// 1 nA × 1 Ω = 1 nV。0.01 V = 10,000,000 nV
+const NANOVOLTS_PER_CV: u64 = 10_000_000;
+
 impl Lead {
-    /// パルス幅ごとの閾値(0.01 V)。Lapicque の式を整数で切り上げる。
+    /// パルス幅ごとの閾値の電圧(0.01 V)。捕捉は電流で決まる(Lapicque: I = I_rh × (1 + 時値 / パルス幅))。
+    /// 電圧を出すペースメーカーでは、閾値の電圧 = 閾値の電流 × リード抵抗。抵抗が高い(断線など)ほど高い電圧が要る。
+    /// 「流れる電流(電圧 ÷ 抵抗)≥ 閾値の電流」と同じことを、整数のまま 1 回の切り上げで求める。
     pub fn threshold_cv(&self, pulse_width_us: u32) -> u32 {
         let pw = u64::from(pulse_width_us.max(1));
-        let numerator = u64::from(self.rheobase_cv) * (pw + u64::from(self.chronaxie_us));
-        u32::try_from(numerator.div_ceil(pw)).unwrap_or(u32::MAX)
+        let nanovolts_times_pw = u64::from(self.rheobase_na)
+            * (pw + u64::from(self.chronaxie_us))
+            * u64::from(self.impedance_ohm.max(1));
+        u32::try_from(nanovolts_times_pw.div_ceil(pw * NANOVOLTS_PER_CV)).unwrap_or(u32::MAX)
     }
 }
 
@@ -432,7 +440,7 @@ impl Scenario {
             None if self.device.mode.uses_a() => {
                 return fail("このモードには心房リードが要ります");
             }
-            Some(lead) if lead.p_wave_uv.is_none() || lead.rheobase_cv == 0 => {
+            Some(lead) if lead.p_wave_uv.is_none() || lead.rheobase_na == 0 => {
                 return fail("心房リードには p_wave_uv と基電流が要ります");
             }
             _ => {}
@@ -450,7 +458,7 @@ impl Scenario {
         if !(30..=200).contains(&self.device.lower_rate_bpm) {
             return fail("lower_rate_bpm は 30〜200 にしてください");
         }
-        if self.device.v_pulse_width_us == 0 || self.leads.v.rheobase_cv == 0 {
+        if self.device.v_pulse_width_us == 0 || self.leads.v.rheobase_na == 0 {
             return fail("パルス幅と基電流は 0 より大きくしてください");
         }
         Ok(())
@@ -463,7 +471,7 @@ mod tests {
 
     fn lead() -> Lead {
         Lead {
-            rheobase_cv: 35,
+            rheobase_na: 673_076,
             chronaxie_us: 300,
             capture_band_cv: 0,
             r_wave_uv: Some(8000),
@@ -492,8 +500,19 @@ mod tests {
         for pw in (50..=1500).step_by(50) {
             let threshold = lead.threshold_cv(pw);
             assert!(threshold <= previous);
-            assert!(threshold >= lead.rheobase_cv);
             previous = threshold;
         }
+    }
+
+    /// 同じ組織(基電流)でも、リード抵抗が高いほど閾値の電圧は高い(電流で捕捉する)
+    #[test]
+    fn higher_impedance_needs_more_voltage() {
+        let normal = lead();
+        let double = Lead {
+            impedance_ohm: 1040,
+            ..lead()
+        };
+        let threshold = normal.threshold_cv(400);
+        assert!((2 * threshold - 1..=2 * threshold).contains(&double.threshold_cv(400)));
     }
 }

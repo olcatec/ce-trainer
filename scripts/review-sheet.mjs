@@ -31,7 +31,12 @@ const bpm = ms => Math.round(60000 / ms)
 const volts = cv => (cv / 100).toFixed(2)
 const mv = uv => (uv / 1000).toFixed(uv % 1000 === 0 ? 1 : 2)
 /** Lapicque の式で、パルス幅 0.4 ms の閾値 */
-const threshold = lead => volts(lead.rheobase_cv * (1 + lead.chronaxie_us / 400))
+const threshold = lead =>
+  volts(
+    Math.ceil(
+      (lead.rheobase_na * (400 + lead.chronaxie_us) * lead.impedance_ohm) / (400 * 10_000_000)
+    )
+  )
 
 function _heart(h) {
   const parts = []

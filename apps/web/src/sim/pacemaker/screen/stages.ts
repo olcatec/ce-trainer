@@ -1,6 +1,7 @@
 /**
  * 下の領域に出す画面の組。作業の流れに沿って 1 つずつ出す:
- * インテロゲートの前 → ホーム → 閾値テスト / 波高テスト / 所見の記録 / 恒久の設定 → ホーム
+ * インテロゲートの前 → ホーム → 閾値テスト / 波高テスト / 恒久の設定 → ホーム
+ * 所見は、チェックを終えた後に HTML のページで選ぶ(実機のプログラマには無いため)
  */
 import { Container } from 'pixi.js'
 import type { DeviceHistory } from '../scenarioDoc'
@@ -11,19 +12,17 @@ import { InterrogateGate } from './gate'
 import { HomeView } from './home'
 import { OutputCard } from './outputCard'
 import { ParamsView } from './paramsView'
-import { RhythmView } from './rhythmView'
 import { SensingView } from './sensingView'
 import { LAYOUT, SCREEN } from './theme'
 import { WorkCard } from './workCard'
 
-export type Stage = 'before' | 'reading' | 'home' | 'test' | 'sensing' | 'rhythm' | 'params'
+export type Stage = 'before' | 'reading' | 'home' | 'test' | 'sensing' | 'params'
 
 /** 画面の切り替え(PacemakerScreen が受け持つ) */
 export interface Navigation {
   interrogate(): void
   openTest(chamber: Chamber): void
   openSensing(chamber: Chamber): void
-  openRhythm(): void
   openParams(): void
   goHome(): void
 }
@@ -36,7 +35,6 @@ export class StageViews extends Container {
   private readonly _home: HomeView
   private readonly _output: OutputCard
   private readonly _test = new Container()
-  private readonly _rhythm: RhythmView
   private readonly _params: ParamsView
   private _view: View
 
@@ -55,7 +53,6 @@ export class StageViews extends Container {
     this._home = new HomeView(view, history, t, {
       openTest: chamber => nav.openTest(chamber),
       openSensing: chamber => nav.openSensing(chamber),
-      openRhythm: () => nav.openRhythm(),
       openParams: () => nav.openParams(),
       finish: () => actions.finish()
     })
@@ -84,19 +81,10 @@ export class StageViews extends Container {
     this._test.x = right
     this.sensing = new SensingView(view, t, actions, () => nav.goHome())
     this.sensing.x = right
-    this._rhythm = new RhythmView(t, actions, () => nav.goHome())
     // 恒久の設定は、テストとは別の画面。ホームから開く
     this._params = new ParamsView(view, t, actions, () => nav.goHome())
     this._params.y = LAYOUT.compact.y - cards.y
-    this.addChild(
-      this.gate,
-      this._home,
-      this._output,
-      this._test,
-      this.sensing,
-      this._rhythm,
-      this._params
-    )
+    this.addChild(this.gate, this._home, this._output, this._test, this.sensing, this._params)
   }
 
   show(stage: Stage): void {
@@ -105,7 +93,6 @@ export class StageViews extends Container {
     this._output.visible = stage === 'test' || stage === 'sensing'
     this._test.visible = stage === 'test'
     this.sensing.visible = stage === 'sensing'
-    this._rhythm.visible = stage === 'rhythm'
     this._params.visible = stage === 'params'
   }
 
@@ -116,7 +103,6 @@ export class StageViews extends Container {
     this.workCard.update(view)
     this.action.update(view)
     this.sensing.update(view)
-    this._rhythm.update(view)
     this._params.update(view)
   }
 }

@@ -10,6 +10,11 @@ export function formatPulseWidth(us: number): string {
   return `${(us / 1000).toFixed(2)} ms`
 }
 
+/** 閾値は必ずパルス幅と並べる(パルス幅で閾値の電圧が変わるため)。"0.75 V / 0.40 ms" */
+export function formatThreshold(cv: number, pulseWidthUs: number): string {
+  return `${formatVolts(cv)} / ${formatPulseWidth(pulseWidthUs)}`
+}
+
 /** 1 µV → "2.0 mV" */
 export function formatMillivolts(uv: number): string {
   // 1 mV 未満(心房の感度など)は 0.05 mV 刻みが見えるように 2 桁

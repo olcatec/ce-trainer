@@ -1,9 +1,9 @@
-/** 上の帯: モード・心拍・時計・フリーズ・一時停止・速さ・緊急 VVI */
+/** 上の帯: モード・心拍・時計・患者・フリーズ・一時停止・速さ・緊急 VVI */
 import { Container, type Text } from 'pixi.js'
 import { formatClock } from '../format'
 import { modeLabel, pacesChamber, type View } from '../types'
 import type { ScreenActions, Translate } from './actions'
-import { Tabs } from './tabs'
+import { PatientButton } from './patientButton'
 import { LAYOUT, SCREEN, THEME } from './theme'
 import { Button, makeLabel } from './widgets'
 
@@ -14,6 +14,7 @@ export class Header extends Container {
   private readonly _rate: Text
   private readonly _clock: Text
   private readonly _freeze: Button
+  private readonly _patient: PatientButton
   private readonly _t: Translate
   private _togglePause: () => void = () => {}
 
@@ -28,13 +29,9 @@ export class Header extends Container {
     this._rate.position.set(270, 15)
     this._clock = makeLabel('0:00', 15, THEME.dim)
     this._clock.position.set(430, 20)
-    // 患者の活動(レート応答の確かめに使う)
-    const activityTitle = makeLabel(t('活動'), 12, THEME.dim)
-    activityTitle.position.set(484, 21)
-    const activity = new Tabs([t('安静'), t('歩行'), t('速歩')], 62, level =>
-      actions.setActivity(level)
-    )
-    activity.position.set(518, 10)
+    // 患者(押すと、顔と安静・歩行・速歩のダイアログ。レート応答の確かめに使う)
+    this._patient = new PatientButton(t, () => actions.openPatient())
+    this._patient.position.set(500, 10)
 
     this._freeze = new Button({ width: 112, height: 36, text: t('フリーズ'), onRelease: onFreeze })
     this._freeze.position.set(722, 10)
@@ -84,7 +81,7 @@ export class Header extends Container {
     })
     emergency.position.set(SCREEN.width - LAYOUT.pad - 126, 10)
 
-    this.addChild(this._mode, rateTitle, this._rate, this._clock, activityTitle, activity)
+    this.addChild(this._mode, rateTitle, this._rate, this._clock, this._patient)
     this.addChild(this._freeze, pause, emergency)
     this.addChild(...speedButtons.map(item => item.button))
   }
@@ -112,6 +109,7 @@ export class Header extends Container {
     const interval = connected ? intervalMs : null
     this._rate.text = interval ? `${perMinute(Math.round(60_000 / interval))}  ${interval} ms` : '—'
     this._clock.text = formatClock(view.tick)
+    this._patient.setActivity(view.activity)
   }
 }
 

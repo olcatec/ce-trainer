@@ -1,6 +1,6 @@
 /** ホームの左のカード: リードの測定値(自動測定の値と推移・今回の手動の測定)と、テストへの入口 */
 import { Container, Graphics, type Text } from 'pixi.js'
-import { formatMillivolts, formatVolts } from '../format'
+import { formatMillivolts, formatPulseWidth, formatVolts } from '../format'
 import type { DeviceHistory } from '../scenarioDoc'
 import type { Chamber, View } from '../types'
 import type { Translate } from './actions'
@@ -39,7 +39,9 @@ export interface LeadsActions {
 export class LeadsCard extends Container {
   private readonly _t: Translate
   /** 今回の手動の測定(閾値・波高)の欄 */
-  private readonly _manual: Partial<Record<Chamber, { threshold: Text; sensing: Text }>> = {}
+  private readonly _manual: Partial<
+    Record<Chamber, { threshold: Text; thresholdWidth: Text; sensing: Text }>
+  > = {}
 
   constructor(
     width: number,
@@ -101,6 +103,13 @@ export class LeadsCard extends Container {
       this.addChild(value, line)
       return value
     }
+    /** 閾値の下に、そのパルス幅を小さく並べる(閾値はパルス幅で変わるため、必ず併記する) */
+    const width = (row: number, text: string): Text => {
+      const label = makeLabel(text, 11, THEME.dim)
+      label.position.set(x, 72 + row * _ROW + 19)
+      this.addChild(label)
+      return label
+    }
     const trend = history?.leads[chamber]
     const threshold = trend?.threshold_cv ?? []
     const sensing = trend?.sensing_uv ?? []
@@ -113,6 +122,8 @@ export class LeadsCard extends Container {
       threshold,
       last === undefined ? THEME.faint : THEME.text
     )
+    // 自動測定は、植え込みの設定のパルス幅で測る
+    if (last !== undefined) width(0, formatPulseWidth(view.permanent[`${chamber}_pulse_width_us`]))
     cell(
       1,
       lastSensing === undefined ? t('測定なし') : formatMillivolts(lastSensing),
@@ -124,7 +135,11 @@ export class LeadsCard extends Container {
       `${impedance[impedance.length - 1] ?? view[`${chamber}_impedance_ohm`] ?? '—'} Ω`,
       impedance
     )
-    this._manual[chamber] = { threshold: cell(3, ''), sensing: cell(4, '') }
+    this._manual[chamber] = {
+      threshold: cell(3, ''),
+      thresholdWidth: width(3, ''),
+      sensing: cell(4, '')
+    }
 
     const buttons: [string, () => void][] = [
       [t('閾値を測る'), () => actions.openTest(chamber)],
@@ -149,7 +164,10 @@ export class LeadsCard extends Container {
       if (!cells) continue
       const threshold = view[`reported_${chamber}_threshold_cv`]
       const sensing = view[`measured_${chamber}_uv`]
+      const pulseWidth = view[`reported_${chamber}_pulse_width_us`]
       cells.threshold.text = threshold === null ? this._t('未測定') : formatVolts(threshold)
+      cells.thresholdWidth.text =
+        threshold === null || pulseWidth === null ? '' : formatPulseWidth(pulseWidth)
       cells.threshold.style.fill = threshold === null ? THEME.faint : THEME.warn
       cells.sensing.text = sensing === null ? this._t('未測定') : formatMillivolts(sensing)
       cells.sensing.style.fill = sensing === null ? THEME.faint : THEME.warn

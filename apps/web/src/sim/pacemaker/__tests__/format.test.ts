@@ -5,6 +5,7 @@ import {
   formatMillivolts,
   formatPulseWidth,
   formatSeconds,
+  formatThreshold,
   formatVolts
 } from '../format'
 
@@ -13,6 +14,7 @@ describe('format', () => {
     expect(formatVolts(75)).toBe('0.75 V')
     expect(formatVolts(350)).toBe('3.50 V')
     expect(formatPulseWidth(400)).toBe('0.40 ms')
+    expect(formatThreshold(62, 400)).toBe('0.62 V / 0.40 ms')
     expect(formatMillivolts(2000)).toBe('2.0 mV')
     expect(formatMillivolts(150)).toBe('0.15 mV')
     expect(formatMillivolts(750)).toBe('0.75 mV')

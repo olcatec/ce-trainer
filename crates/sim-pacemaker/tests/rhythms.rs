@@ -14,9 +14,9 @@ fn scenario(heart: &str, leads: &str, device: &str) -> String {
             "fusion_window_ms": 40, "pseudofusion_window_ms": 40, {heart}
           }},
           "leads": {{
-            "a": {{ "rheobase_cv": 50, "chronaxie_us": 300, "capture_band_cv": 0,
+            "a": {{ "rheobase_na": 1041666, "chronaxie_us": 300, "capture_band_cv": 0,
                     "p_wave_uv": 2500, "impedance_ohm": 480 {leads_a} }},
-            "v": {{ "rheobase_cv": 35, "chronaxie_us": 300, "capture_band_cv": 0,
+            "v": {{ "rheobase_na": 673076, "chronaxie_us": 300, "capture_band_cv": 0,
                     "r_wave_uv": 8000, "impedance_ohm": 520 {leads_v} }}
           }},
           "device": {{

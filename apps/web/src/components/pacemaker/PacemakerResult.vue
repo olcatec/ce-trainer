@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiMinusCircleOutline } from '@mdi/js'
+import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import type { SurveyContext } from '@/feedback/validate'
 import { useT, type MessageKey } from '@/i18n'
-import { formatMillivolts, formatSeconds, formatVolts } from '@/sim/pacemaker/format'
+import {
+  formatMillivolts,
+  formatSeconds,
+  formatThreshold,
+  formatVolts
+} from '@/sim/pacemaker/format'
 import { judge, type ChamberJudgment, type Rubric } from '@/sim/pacemaker/judge'
 import { RHYTHM_QUESTIONS, rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Debrief } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber, ChamberMetrics, Metrics } from '@/sim/pacemaker/types'
 import { computed } from 'vue'
+import { useSaveAttempt } from './useSaveAttempt'
 
 const props = defineProps<{
   metrics: Metrics
@@ -15,12 +23,27 @@ const props = defineProps<{
   debrief: Debrief
   /** ランダムに出題した回(「次の症例」を出す) */
   random?: boolean
+  /** 症例の番号(アンケートに一緒に残す) */
+  scenarioId: string
+  /** 始めてから終えるまでの秒数(記録に残す) */
+  durationS: number
 }>()
 const emit = defineEmits<{ retry: []; next: [] }>()
 
 const t = useT()
 
 const judgment = computed(() => judge(props.metrics, props.rubric))
+
+/** アンケートに一緒に残す概要(診断は入れない) */
+const surveyContext = computed<SurveyContext>(() => ({
+  sim: 'pacemaker',
+  scenarioId: props.scenarioId,
+  mode: props.random ? 'random' : 'pick',
+  rhythmCorrect: judgment.value.rhythm.correct,
+  rhythmTotal: RHYTHM_QUESTIONS.length,
+  thresholdA: judgment.value.a?.threshold ?? null,
+  thresholdV: judgment.value.v.threshold
+}))
 
 interface Row {
   id: string
@@ -43,18 +66,23 @@ function chamberRows(chamber: Chamber, metrics: ChamberMetrics, result: ChamberJ
           ? t('採点しない')
           : t('保存なし')
   const { reported_threshold_cv: reported, true_threshold_cv: truth } = metrics
+  // 閾値は、測ったパルス幅と必ず並べる
+  const withWidth = (cv: number) =>
+    metrics.test_pulse_width_us === null
+      ? formatVolts(cv)
+      : formatThreshold(cv, metrics.test_pulse_width_us)
   const thresholdDetail =
     result.threshold === 'skipped'
       ? t('この症例では閾値を正しく測れないので、採点しません。')
       : truth === null
         ? t('テストをしていないので、正解を出せません。')
         : t('保存した閾値 {reported}・正解 {truth}', {
-            reported: reported === null ? '—' : formatVolts(reported),
-            truth: formatVolts(truth)
+            reported: reported === null ? '—' : withWidth(reported),
+            truth: withWidth(truth)
           })
   const [low, high] = props.rubric.safety_margin_percent
   let marginDetail = t('{value}(閾値の {percent} %)', {
-    value: formatVolts(metrics.final_amplitude_cv),
+    value: formatThreshold(metrics.final_amplitude_cv, metrics.final_pulse_width_us),
     percent: result.marginPercent ?? '—'
   })
   if (result.margin === 'low') {
@@ -149,93 +177,127 @@ const rows = computed<Row[]>(() => [
   }
 ])
 
+// ログインしていれば、結果の概要を記録に残す
+const saved = useSaveAttempt(() => {
+  const judged = rows.value.filter(row => !row.neutral)
+  return {
+    sim: 'pacemaker',
+    scenarioId: props.scenarioId,
+    mode: props.random ? 'random' : 'pick',
+    ok: judged.filter(row => row.ok).length,
+    total: judged.length,
+    rhythmCorrect: judgment.value.rhythm.correct,
+    rhythmTotal: RHYTHM_QUESTIONS.length,
+    thresholdA: judgment.value.a?.threshold ?? null,
+    thresholdV: judgment.value.v.threshold,
+    pauseOk: judgment.value.pauseOk,
+    durationS: props.durationS
+  }
+})
+
 const lostPaces = computed(
   () => props.metrics.v.loss_of_capture_paces + (props.metrics.a?.loss_of_capture_paces ?? 0)
 )
 </script>
 
 <template>
-  <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
-    <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
-    <ul class="mt-3 divide-y divide-slate-100">
-      <li
-        v-for="row in rows"
-        :key="row.id"
-        class="flex gap-4 px-6 py-3"
-        :data-testid="`pm-result-${row.id}`"
-      >
-        <span
-          :class="row.neutral ? 'text-slate-400' : row.ok ? 'text-teal-600' : 'text-orange-600'"
-          :data-ok="row.neutral ? 'neutral' : String(row.ok)"
+  <div class="space-y-4">
+    <section class="rounded-2xl border border-slate-200" data-testid="pm-result">
+      <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+      <ul class="mt-3 divide-y divide-slate-100">
+        <li
+          v-for="row in rows"
+          :key="row.id"
+          class="flex gap-4 px-6 py-3"
+          :data-testid="`pm-result-${row.id}`"
         >
-          <SvgIcon
-            :path="
-              row.neutral
-                ? mdiMinusCircleOutline
-                : row.ok
-                  ? mdiCheckCircleOutline
-                  : mdiAlertCircleOutline
-            "
-            :size="28"
-          />
-        </span>
-        <div>
-          <p class="font-medium">{{ row.title }}</p>
-          <p class="text-sm text-slate-600">{{ row.detail }}</p>
-        </div>
-      </li>
-      <li class="px-6 py-3 pl-[4.5rem] text-sm text-slate-600" data-testid="pm-result-extra">
-        {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・
-        {{ t('捕捉しなかった刺激') }}
-        {{ t('{count} 回', { count: lostPaces }) }}
-      </li>
-    </ul>
-    <div class="border-t border-slate-200 px-6 py-5" data-testid="pm-result-debrief">
-      <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
-      <p class="mt-1 text-lg font-bold">{{ debrief.diagnosis }}</p>
-      <p class="mt-2 text-sm leading-relaxed">{{ debrief.explanation }}</p>
-      <template v-if="debrief.references?.length">
-        <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
-        <ul class="mt-1 list-disc space-y-1 pl-5 text-xs" data-testid="pm-result-references">
-          <li v-for="reference in debrief.references" :key="reference.url">
-            <a
-              :href="reference.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-teal-700 underline"
-              >{{ reference.title }}</a
-            >
-          </li>
-        </ul>
-      </template>
-    </div>
-    <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
-      <a
-        :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
-        class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-        >{{ random ? t('ペースメーカーのトップへ') : t('症例の一覧へ') }}</a
-      >
-      <button
-        type="button"
-        :class="
-          random
-            ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
-            : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
-        "
-        data-testid="pm-retry"
-        @click="emit('retry')"
-      >
-        {{ t('もう一度') }}
-      </button>
-      <button
-        v-if="random"
-        type="button"
-        class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
-        data-testid="pm-next"
-        @click="emit('next')"
-      >
-        {{ t('次の症例(ランダム)') }}
-      </button>
-    </div>
-  </section>
+          <span
+            :class="row.neutral ? 'text-slate-400' : row.ok ? 'text-teal-600' : 'text-orange-600'"
+            :data-ok="row.neutral ? 'neutral' : String(row.ok)"
+          >
+            <SvgIcon
+              :path="
+                row.neutral
+                  ? mdiMinusCircleOutline
+                  : row.ok
+                    ? mdiCheckCircleOutline
+                    : mdiAlertCircleOutline
+              "
+              :size="28"
+            />
+          </span>
+          <div>
+            <p class="font-medium">{{ row.title }}</p>
+            <p class="text-sm text-slate-600">{{ row.detail }}</p>
+          </div>
+        </li>
+        <li
+          v-if="saved !== 'idle'"
+          class="px-6 py-2 pl-[4.5rem] text-xs text-slate-500"
+          data-testid="pm-result-saved"
+        >
+          {{
+            saved === 'saved'
+              ? t('この結果を記録しました。')
+              : saved === 'failed'
+                ? t('記録できませんでした。')
+                : t('記録しています…')
+          }}
+        </li>
+        <li class="px-6 py-3 pl-[4.5rem] text-sm text-slate-600" data-testid="pm-result-extra">
+          {{ t('テストの時間') }} {{ formatSeconds(metrics.test_duration_ms) }} ・
+          {{ t('捕捉しなかった刺激') }}
+          {{ t('{count} 回', { count: lostPaces }) }}
+        </li>
+      </ul>
+      <div class="border-t border-slate-200 px-6 py-5" data-testid="pm-result-debrief">
+        <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
+        <p class="mt-1 text-lg font-bold">{{ debrief.diagnosis }}</p>
+        <p class="mt-2 text-sm leading-relaxed">{{ debrief.explanation }}</p>
+        <template v-if="debrief.references?.length">
+          <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
+          <ul class="mt-1 list-disc space-y-1 pl-5 text-xs" data-testid="pm-result-references">
+            <li v-for="reference in debrief.references" :key="reference.url">
+              <a
+                :href="reference.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-teal-700 underline"
+                >{{ reference.title }}</a
+              >
+            </li>
+          </ul>
+        </template>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
+        <a
+          :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
+          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+          >{{ random ? t('ペースメーカーのトップへ') : t('症例の一覧へ') }}</a
+        >
+        <button
+          type="button"
+          :class="
+            random
+              ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
+              : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+          "
+          data-testid="pm-retry"
+          @click="emit('retry')"
+        >
+          {{ t('もう一度') }}
+        </button>
+        <button
+          v-if="random"
+          type="button"
+          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          data-testid="pm-next"
+          @click="emit('next')"
+        >
+          {{ t('次の症例(ランダム)') }}
+        </button>
+      </div>
+    </section>
+    <SurveyForm :context="surveyContext" />
+  </div>
 </template>

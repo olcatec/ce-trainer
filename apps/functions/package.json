@@ -1,0 +1,25 @@
+{
+  "name": "@ce-trainer/functions",
+  "version": "0.3.0",
+  "private": true,
+  "description": "臨床工学技士の学習シミュレータ(関数): お問い合わせの知らせ",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~5.9",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}

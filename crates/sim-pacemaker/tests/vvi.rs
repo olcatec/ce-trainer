@@ -20,7 +20,7 @@ fn scenario(escape: Option<u32>, r_wave_uv: u32, v_amplitude_cv: u32) -> String 
             "overdrive_suppression_ms": 1000, "fusion_window_ms": 40, "pseudofusion_window_ms": 40
           }},
           "leads": {{ "v": {{
-            "rheobase_cv": 35, "chronaxie_us": 300, "capture_band_cv": 0,
+            "rheobase_na": 673076, "chronaxie_us": 300, "capture_band_cv": 0,
             "r_wave_uv": {r_wave_uv}, "impedance_ohm": 520
           }} }},
           "device": {{

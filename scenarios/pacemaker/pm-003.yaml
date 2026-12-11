@@ -47,13 +47,13 @@ heart:
 
 leads:
   a:
-    rheobase_cv: 30
+    rheobase_na: 666666
     chronaxie_us: 250
     capture_band_cv: 0
     p_wave_uv: 3200 # 3.2 mV
     impedance_ohm: 450
   v:
-    rheobase_cv: 55
+    rheobase_na: 763888
     chronaxie_us: 300
     capture_band_cv: 0
     r_wave_uv: 11000 # 11.0 mV

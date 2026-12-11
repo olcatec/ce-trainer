@@ -179,6 +179,9 @@ pub struct View {
     pub v_impedance_ohm: u32,
     pub reported_a_threshold_cv: Option<u32>,
     pub reported_v_threshold_cv: Option<u32>,
+    /// 保存した閾値を測ったパルス幅(µs)
+    pub reported_a_pulse_width_us: Option<u32>,
+    pub reported_v_pulse_width_us: Option<u32>,
     /// 波高テストで測った波高
     pub measured_a_uv: Option<u32>,
     pub measured_v_uv: Option<u32>,
@@ -191,6 +194,8 @@ pub struct View {
 struct ChamberTrack {
     tests_run: u32,
     reported_threshold_cv: Option<u32>,
+    /// 保存した閾値を測ったテストのパルス幅(閾値は必ずパルス幅と並べて出す)。保存した閾値から決まるのでハッシュには入れない
+    reported_pulse_width_us: Option<u32>,
     last_test: Option<TestParams>,
     loss_of_capture_paces: u32,
     sensing_tests_run: u32,
@@ -539,7 +544,8 @@ impl Sim {
         self.schedule_signals(t, true);
     }
 
-    /// 出力が閾値以上か。閾値の近くの帯の中では確率で決める。
+    /// 刺激で流れる電流(電圧 ÷ リード抵抗)が、そのパルス幅の閾値の電流以上か。
+    /// 閾値の近くの帯(電圧の帯を電流に直したもの)の中では確率で決める。
     fn suprathreshold(&mut self, chamber: Chamber, amplitude_cv: u32, pulse_width_us: u32) -> bool {
         let Some(lead) = self.lead(chamber) else {
             return false;
@@ -552,6 +558,7 @@ impl Sim {
         let Some(lead) = self.lead(chamber) else {
             return false;
         };
+        // 閾値の電圧は、閾値の電流 × リード抵抗(Lead::threshold_cv)。電圧が閾値以上 ⇔ 流れる電流が閾値の電流以上
         let threshold = lead.threshold_cv(pulse_width_us);
         let band = lead.capture_band_cv;
         if band == 0 || amplitude_cv >= threshold + band {
@@ -684,7 +691,9 @@ impl Sim {
             return reject("テストをしてから保存してください");
         }
         check_range("amplitude_cv", amplitude_cv, 0, 750)?;
-        self.tracker.of(chamber).reported_threshold_cv = Some(amplitude_cv);
+        let track = self.tracker.of(chamber);
+        track.reported_threshold_cv = Some(amplitude_cv);
+        track.reported_pulse_width_us = track.last_test.map(|test| test.pulse_width_us);
         self.events.push(Event::ThresholdReported {
             tick: self.tick,
             chamber,
@@ -746,6 +755,8 @@ impl Sim {
             v_impedance_ohm: self.scenario.leads.v.impedance_ohm,
             reported_a_threshold_cv: self.tracker.a.reported_threshold_cv,
             reported_v_threshold_cv: self.tracker.v.reported_threshold_cv,
+            reported_a_pulse_width_us: self.tracker.a.reported_pulse_width_us,
+            reported_v_pulse_width_us: self.tracker.v.reported_pulse_width_us,
             measured_a_uv: self.tracker.a.measured_uv,
             measured_v_uv: self.tracker.v.measured_uv,
             reported_rhythm: self.tracker.reported_rhythm,
