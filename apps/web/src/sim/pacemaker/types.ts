@@ -5,6 +5,7 @@
  */
 import type { Rhythm } from './metrics'
 import type { Mode, VpMin } from './modes'
+import type { HeartPatch } from './scenarioDoc'
 
 export * from './metrics'
 export * from './modes'
@@ -159,16 +160,6 @@ export interface SensingTest {
   started_tick: number
   /** ここまでに測った自己の拍の数 */
   beats: number
-}
-
-/** 心臓の設定の一部(書いた項目だけ変える) */
-export interface HeartPatch {
-  atrial_rhythm?: 'sinus' | 'af'
-  sinus_cycle_ms?: number
-  escape_cycle_ms?: number
-  av_node_erp_ms?: number
-  af_cycle_ms?: [number, number]
-  va_conduction_ms?: number
 }
 
 /** 画面に出す状態(正解は含まない) */

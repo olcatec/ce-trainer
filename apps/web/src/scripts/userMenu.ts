@@ -14,23 +14,32 @@ export function startUserMenu(): void {
   }
   root.hidden = false
   const login = root.querySelector<HTMLButtonElement>('[data-login]')
-  login?.addEventListener('click', () => {
-    // MANAMED へ移るまでの間、押したことが分かるように読み込みの印を出す
-    login.disabled = true
-    login.querySelector<HTMLElement>('[data-spinner]')?.removeAttribute('hidden')
-    const label = login.querySelector<HTMLElement>('[data-label]')
-    if (label && login.dataset.loadingText) label.textContent = login.dataset.loadingText
-    void import('@/auth/oidc').then(module =>
-      module.startLogin(location.pathname + location.search)
-    )
-  })
-  // 戻るボタンでこのページに戻ったとき(bfcache)は、読み込みの印を消すために読み直す
-  addEventListener('pageshow', event => {
-    if (event.persisted) location.reload()
-  })
+  if (login) _bindLogin(login)
   root.querySelector('[data-logout]')?.addEventListener('click', () => {
     void import('@/auth/session')
       .then(module => module.signOutUser())
       .then(() => location.assign('/'))
+  })
+}
+
+/** ログインのボタン。MANAMED へ移るまでの間、押したことが分かるように読み込みの印を出す */
+function _bindLogin(login: HTMLButtonElement): void {
+  const spinner = login.querySelector<HTMLElement>('[data-spinner]')
+  const label = login.querySelector<HTMLElement>('[data-label]')
+  const idleText = label?.textContent ?? ''
+  const setLoading = (loading: boolean) => {
+    login.disabled = loading
+    spinner?.toggleAttribute('hidden', !loading)
+    if (label) label.textContent = loading ? (login.dataset.loadingText ?? idleText) : idleText
+  }
+  login.addEventListener('click', () => {
+    setLoading(true)
+    import('@/auth/oidc')
+      .then(module => module.startLogin(location.pathname + location.search))
+      .catch(() => setLoading(false))
+  })
+  // 戻るボタンでこのページに戻ったとき(bfcache)は、読み込みの印を消す
+  addEventListener('pageshow', event => {
+    if (event.persisted && login.disabled) setLoading(false)
   })
 }

@@ -68,7 +68,8 @@ export class EpisodeStrip extends Container {
   setWindow(start: number, span: number): void {
     const length = this.lengthMs
     this._span = span
-    this._start = Math.max(0, Math.min(start, Math.max(0, length - span)))
+    // 波形の配列を刻みで引くので、整数に丸める(引いた幅は小数になる)
+    this._start = Math.round(Math.max(0, Math.min(start, Math.max(0, length - span))))
     this._draw()
   }
 

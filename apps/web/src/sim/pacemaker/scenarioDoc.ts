@@ -1,6 +1,16 @@
 /** シナリオのうち、画面が使う部分(採点基準・機器の記録・終了した後の解説)。ビルドで検査済みの JSON を読む。 */
 import type { Rubric } from './judge'
-import type { Chamber, HeartPatch } from './types'
+import type { Chamber } from './types'
+
+/** 心臓の設定の一部(書いた項目だけ変える) */
+export interface HeartPatch {
+  atrial_rhythm?: 'sinus' | 'af'
+  sinus_cycle_ms?: number
+  escape_cycle_ms?: number
+  av_node_erp_ms?: number
+  af_cycle_ms?: [number, number]
+  va_conduction_ms?: number
+}
 
 /** 終了した後の結果でだけ見せる。プレイ中の画面には出さない */
 export interface Debrief {

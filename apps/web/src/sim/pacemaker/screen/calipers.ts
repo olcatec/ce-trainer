@@ -56,6 +56,7 @@ export class Calipers extends Container {
   setHeight(height: number): void {
     this._height = height
     this.hitArea = new Rectangle(0, 0, this._width, height)
+    this._draw()
   }
 
   /** 2 本の線の間の時間(ms) */

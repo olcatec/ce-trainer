@@ -40,6 +40,8 @@ export class EpisodesView extends Container {
   private _span: number = _SPEEDS[0].span
   /** 作った保存波形(エピソードごとに 1 回だけ作る) */
   private readonly _traces = new Map<number, EpisodeTrace>()
+  /** 保存波形を作っている最中のエピソード(同じものを重ねて頼まない) */
+  private readonly _loading = new Set<number>()
 
   constructor(
     history: DeviceHistory | null,
@@ -120,8 +122,8 @@ export class EpisodesView extends Container {
     const previous = nav(t('前のエピソード'), 12, -1)
     const next = nav(t('次のエピソード'), 204, 1)
     return [
-      step('◀ 2 秒', 12, () => move(-2000)),
-      step('2 秒 ▶', 124, () => move(2000)),
+      step(t('◀ 2 秒'), 12, () => move(-2000)),
+      step(t('2 秒 ▶'), 124, () => move(2000)),
       step(t('検出へ'), 236, () => this._toOnset(), 120),
       speeds,
       previous,
@@ -156,6 +158,8 @@ export class EpisodesView extends Container {
     this._strip.setTrace(null)
     this._summary.text = ''
     this._status.text = t('保存波形を読み込んでいます…')
+    if (this._loading.has(index)) return
+    this._loading.add(index)
     this._actions
       .recordEpisode(index)
       .then(trace => {
@@ -165,6 +169,7 @@ export class EpisodesView extends Container {
       .catch(() => {
         if (this._selected === index) this._status.text = t('保存波形を読み込めませんでした。')
       })
+      .finally(() => this._loading.delete(index))
   }
 
   private _show(trace: EpisodeTrace): void {
