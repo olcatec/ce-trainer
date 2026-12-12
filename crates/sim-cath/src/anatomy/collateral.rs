@@ -17,7 +17,7 @@ use super::feature::{Feature, FeatureKind, FeaturePoint};
 use super::lesion::LesionMark;
 use super::tree::{HeartFit, TreeBranch, segment_middle};
 use crate::case::Lesion;
-use crate::case::{Collateral, CollateralKind, LesionKind};
+use crate::case::{Collateral, CollateralKind, Cto, LesionKind};
 use crate::geom::{
     Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, smoothstep,
     sub, unit_or,
@@ -37,6 +37,27 @@ fn werner(cc: u32) -> (f64, f64, f64) {
         2 => (700.0, 0.35, 0.5),
         1 => (950.0, 0.17, 0.32),
         _ => (1200.0, 0.1, 0.15),
+    }
+}
+
+/// CTO の先の安静時の血流の割合(左室の壁運動に使う)。側副が良いほど保たれる(Werner 2003・2005・Choi 2013)。
+/// 値は推定(監修待ち): CC2 0.85・CC1 0.65・CC0 か側副なし 0.4(CTO では見えない細い側副が必ずある)。
+/// ブリッジ側副があれば 0.5 以上
+fn resting_flow(cto: &Cto) -> f64 {
+    let best = cto
+        .collaterals
+        .iter()
+        .filter(|c| c.rentrop > 0)
+        .map(|c| match c.werner_cc {
+            2 => 0.85,
+            1 => 0.65,
+            _ => 0.4,
+        })
+        .fold(0.4, f64::max);
+    if cto.bridging > 0 {
+        best.max(0.5)
+    } else {
+        best
     }
 }
 
@@ -78,8 +99,11 @@ pub fn apply(
             continue;
         };
         let region = Region::below(branches, mark);
+        let flow = resting_flow(cto);
         for (b, i) in region.nodes() {
-            branches[b].points[i].radius_mm *= DISTAL_CALIBER;
+            let point = &mut branches[b].points[i];
+            point.radius_mm *= DISTAL_CALIBER;
+            point.flow_fraction = point.flow_fraction.max(flow);
         }
         let mut entries = vec![];
         if cto.bridging > 0

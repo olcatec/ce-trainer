@@ -86,7 +86,36 @@ impl Case {
         for lesion in &self.lesions {
             self.check_lesion(lesion)?;
         }
+        self.check_wall()?;
         self.check_quiz()
+    }
+
+    fn check_wall(&self) -> Result<(), CathError> {
+        for infarct in &self.wall.infarcts {
+            self.check_present(infarct.segment, "梗塞")?;
+            in_range(
+                "infarct.position_pct",
+                i64::from(infarct.position_pct),
+                0,
+                100,
+            )?;
+            in_range(
+                "infarct.transmural_pct",
+                i64::from(infarct.transmural_pct),
+                0,
+                100,
+            )?;
+        }
+        let mut seen = [false; 18];
+        for item in &self.wall.overrides {
+            in_range("wall.lv_segment", i64::from(item.lv_segment), 1, 17)?;
+            let slot = &mut seen[item.lv_segment as usize];
+            if *slot {
+                return fail("左室の同じ区域の上書きが 2 つあります");
+            }
+            *slot = true;
+        }
+        Ok(())
     }
 
     fn check_lesion(&self, lesion: &Lesion) -> Result<(), CathError> {

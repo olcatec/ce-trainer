@@ -41,6 +41,8 @@ export interface CoronaryLayer {
   setRhythm(rhythm: Rhythm): void
   /** 冠動脈(0: 左・1: 右)の点の中心(拡張末期)。寝台の位置にあたる、視野の中ほどに置く点 */
   center(side: number): [number, number, number]
+  /** 左室の AHA 17 区域ごとの収縮の倍率(正常 1) */
+  wallSegments: number[]
   /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
   segmentMarks(): { label: string; position: number[] }[]
   dispose(): void
@@ -104,6 +106,7 @@ export function createCoronaryLayer(
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(tree.base.length)
   let motion = new HeartMotion(frame, rhythm)
+  motion.setWall(coronary.wall.map)
   let lastMs = 0
   const moveFeatures = (base: Float32Array, out: Float32Array) =>
     motion.displace(base, POINT_STRIDE, lastMs, out)
@@ -114,6 +117,7 @@ export function createCoronaryLayer(
     tree,
     frame,
     heartVertices: heart.base,
+    wallSegments: coronary.wall.segments,
     triangles: {
       vessels:
         (vessels.segments + lesions.segments + coronary.veins.points.length / POINT_STRIDE) * 12,
@@ -148,6 +152,7 @@ export function createCoronaryLayer(
     setRhythm(next) {
       motion.dispose()
       motion = new HeartMotion(frame, next)
+      motion.setWall(coronary.wall.map)
     },
     center(side) {
       const sum = [0, 0, 0]

@@ -8,6 +8,7 @@ import { DEFAULT_POSE, type HeartPose } from './heartPose'
 import { readLesionFeatures, type LesionFeatures, type LesionSpec } from './lesionSpec'
 
 export type { LesionSpec } from './lesionSpec'
+import { readWall, type WallMap, type WallSpec } from './wallSpec'
 
 export type Dominance = 'right' | 'balanced' | 'left'
 
@@ -26,6 +27,8 @@ export interface TreeSpec {
   twigs_pct: number
   /** 心臓の大きさと傾き。入口部は、同じ姿勢を当てた大動脈から渡す(heartPose.ts) */
   heart: HeartPose
+  /** 左室の壁運動(梗塞・区域ごとの上書き)。コアの木の指定には入れず、木から倍率を作るときに渡す */
+  wall?: WallSpec
 }
 
 /** AHA の区域の書き方。番号はコアの Segment::code(0 は番号の無い枝) */
@@ -69,6 +72,8 @@ export interface CoronaryTree {
   /** 木に合わせた心臓の向きと、房室間溝の半径(mm) */
   heart: { frame: HeartFrame; girthMm: number }
   veins: CoronaryVeins
+  /** 左室の壁運動の倍率(木の血流と、指定の梗塞・上書きから) */
+  wall: WallMap
 }
 
 /** 冠静脈(静脈相。コアの anatomy/veins.rs) */
@@ -82,7 +87,7 @@ export interface CoronaryVeins {
 }
 
 /** コアの形を読み、コアの側のものは捨てる */
-export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
+export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): CoronaryTree {
   try {
     const flat = shape.branches()
     const branches = []
@@ -94,6 +99,7 @@ export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
       list.push({ first: flatVeins[i]!, count: flatVeins[i + 1]!, drains: flatVeins[i + 2]! })
     return {
       veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
+      wall: readWall(shape, wall),
       points: shape.points(),
       density: shape.densities(),
       cross: shape.cross(),

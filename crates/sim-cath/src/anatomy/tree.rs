@@ -66,6 +66,8 @@ pub struct TreePoint {
     /// 反対側の冠動脈の造影で、側副血行路から届くまでの時間(ms。届かなければ無限大)と濃さ
     pub cross_arrival_ms: f64,
     pub cross_density: f64,
+    /// 安静時の血流の割合(0〜1。病変の先で落ちる。CTO の先は側副血行路から。左室の壁運動に使う)
+    pub flow_fraction: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -356,6 +358,7 @@ fn trace(
                 density: 1.0,
                 cross_arrival_ms: f64::INFINITY,
                 cross_density: 0.0,
+                flow_fraction: 1.0,
             }
         })
         .collect();

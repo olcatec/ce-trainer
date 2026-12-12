@@ -237,3 +237,39 @@ fn lesion_appearance_is_optional_and_checked() {
         truth_hash(&with(look).unwrap())
     );
 }
+
+#[test]
+fn wall_motion_is_optional_and_checked() {
+    // 省けば冠動脈の木からだけ。梗塞と区域ごとの上書きを書ける
+    let case = with(|_| {}).expect("正しい症例");
+    assert!(case.wall.infarcts.is_empty());
+    let wall = |v: &mut Value| {
+        v["wall"] = json!({
+            "infarcts": [{"segment": "7", "position_pct": 30, "transmural_pct": 80, "phase": "chronic"}],
+            "overrides": [{"lv_segment": 4, "motion": "dyskinesis"}]
+        });
+    };
+    assert!(with(wall).is_ok());
+    assert!(
+        with(|v| v["wall"] = json!({"overrides": [{"lv_segment": 18, "motion": "akinesis"}]}))
+            .is_err()
+    );
+    assert!(
+        with(|v| v["wall"] = json!({"overrides": [
+            {"lv_segment": 3, "motion": "akinesis"},
+            {"lv_segment": 3, "motion": "normal"}
+        ]}))
+        .is_err()
+    );
+    assert!(
+        with(|v| v["wall"] = json!({"infarcts": [
+            {"segment": "7", "position_pct": 30, "transmural_pct": 120, "phase": "acute"}
+        ]}))
+        .is_err()
+    );
+    // 見た目だけなので、正解のハッシュに入れない
+    assert_eq!(
+        truth_hash(&with(|_| {}).unwrap()),
+        truth_hash(&with(wall).unwrap())
+    );
+}
