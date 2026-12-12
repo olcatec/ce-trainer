@@ -20,6 +20,8 @@ export interface StudioJob {
   catheter?: Partial<CatheterSpec>
   /** 冠動脈の木の指定(省いた項目は既定: 右優位・蛇行 35・ばらつき 0・種 1) */
   anatomy?: Partial<TreeSpec>
+  /** 肺紋理を入れるか(既定: 入れる) */
+  lungMarkings?: boolean
   /** 注入と逆流の値の上書き(省いた項目は、その冠動脈の既定) */
   injection?: Partial<RefluxSpec>
   /** レンダラーの数値の上書き(調整の画面で書き出した設定) */
@@ -80,6 +82,7 @@ export async function createStudio(canvas: HTMLCanvasElement): Promise<Studio> {
       xray.params = { ...defaults, ...job.params, size }
       scene.setHeartRate(job.heartRate ?? 70)
       scene.setAnatomy({ ...DEFAULT_TREE, ...job.anatomy })
+      scene.setLungMarkings(job.lungMarkings !== false)
       scene.setCatheter({ ...DEFAULT_CATHETER, ...job.catheter })
       scene.setInjection({ ...defaultInjection(scene.engagement().vessel), ...job.injection })
       if (job.autoExposure !== false) scene.calibrate(view)

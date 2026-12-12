@@ -2,10 +2,11 @@
 
 use std::collections::BTreeSet;
 
+use sim_cath::anatomy::pose::STANDARD_SCALE;
 use sim_cath::anatomy::tables::{main_rows, polar_to_patient};
-use sim_cath::anatomy::{CoronaryTree, TreeSpec};
+use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use sim_cath::case::VesselSizes;
-use sim_cath::geom::{Vec3, add, distance, dot, sub};
+use sim_cath::geom::{Vec3, add, distance, dot, scale, sub};
 use sim_cath::segment::{Dominance, Segment, Vessel};
 
 /// 仮の場面の入口部(コアのテストの大動脈と同じ値)
@@ -24,6 +25,7 @@ fn spec(dominance: Dominance) -> TreeSpec {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        heart: HeartPose::default(),
     }
 }
 
@@ -104,6 +106,7 @@ fn branches_start_at_the_ostia_or_on_their_parent() {
 
 #[test]
 fn the_main_arteries_pass_through_the_published_points() {
+    // 標準の心臓は、論文の平均を STANDARD_SCALE 倍した大きさ(anatomy/pose.rs)
     let tree = build(Dominance::Right);
     let rows = main_rows();
     for row in rows.iter().filter(|r| r.position.is_some()) {
@@ -112,7 +115,7 @@ fn the_main_arteries_pass_through_the_published_points() {
         } else {
             OSTIA[0]
         };
-        let target = add(origin, row.position.unwrap());
+        let target = add(origin, scale(row.position.unwrap(), STANDARD_SCALE));
         let nearest = tree
             .branches
             .iter()

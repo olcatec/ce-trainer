@@ -39,7 +39,11 @@ void main() {
 }
 `
 
-/** 一次線に散乱のかすみを足し、信号に応じた量子ノイズと読み出しノイズを乗せる */
+/**
+ * 一次線に散乱のかすみを足し、信号に応じた量子ノイズと読み出しノイズを乗せる。
+ * ノイズは明るさの基準(uExposure。自動露出で測った透過の平均)に対する割合で決める: 体が厚くて透過が少ないときは、
+ * 実機は線量を上げて検出器の信号をそろえるので、粒の粗さは体の厚さによらない
+ */
 export const NOISE_FRAGMENT = /* glsl */ `
 precision highp float;
 out vec4 fragColor;
@@ -49,6 +53,7 @@ uniform sampler2D uScatter;
 uniform float uScatterRatio;
 uniform float uQuantum;
 uniform float uRead;
+uniform float uExposure;
 uniform uint uFrame;
 uniform uint uSeed;
 in vec2 vUv;
@@ -72,7 +77,8 @@ void main() {
   float scatter = texture(uScatter, vUv).r;
   float signal = (primary + uScatterRatio * scatter) / (1.0 + uScatterRatio);
   uvec3 h = pcg3d(uvec3(uvec2(gl_FragCoord.xy), uFrame * 7919u + uSeed));
-  float noisy = signal + sqrt(max(signal, 0.0)) * uQuantum * gauss(h.x) + uRead * gauss(h.y);
+  float noisy = signal
+    + (sqrt(max(signal / uExposure, 0.0)) * uQuantum * gauss(h.x) + uRead * gauss(h.y)) * uExposure;
   fragColor = vec4(max(noisy, 1e-4));
 }
 `
@@ -101,6 +107,8 @@ uniform float uDisplayNoise;
 uniform uint uFrame;
 uniform uint uSeed;
 uniform sampler2D uMap;
+uniform sampler2D uLow;
+uniform float uCompress;
 uniform vec2 uTexel;
 uniform float uSharpen;
 uniform float uCenter;
@@ -141,6 +149,8 @@ void main() {
   float around = (logSignal(uv + vec2(uTexel.x, 0.0)) + logSignal(uv - vec2(uTexel.x, 0.0))
     + logSignal(uv + vec2(0.0, uTexel.y)) + logSignal(uv - vec2(0.0, uTexel.y))) * 0.25;
   float value = center + uSharpen * (center - around);
+  // 大きな明暗の差を縮める(縮めてぼかした透過の明暗を、基準の明るさからの差の割合だけ引く)
+  value -= uCompress * (log(max(texture(uLow, uv).r, 1e-4)) - log(uCenter));
   // 対数の値を、基準の明るさを中心に S 字の階調へ
   float gray = 1.0 / (1.0 + exp(-uContrast * (value - log(uCenter))));
   gray = mix(uBlack, uWhite, gray) + uDisplayNoise * grain();

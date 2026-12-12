@@ -1,6 +1,6 @@
 //! 細い枝(小枝)のテスト
 
-use sim_cath::anatomy::{CoronaryTree, TreeSpec};
+use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use sim_cath::case::{Lesion, LesionKind, VesselSizes};
 use sim_cath::geom::{Vec3, distance};
 use sim_cath::segment::{Dominance, Segment};
@@ -20,6 +20,7 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         seed,
         lesions,
         twigs_pct,
+        heart: HeartPose::default(),
     };
     CoronaryTree::build(&spec, OSTIA)
 }

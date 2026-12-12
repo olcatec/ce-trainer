@@ -8,6 +8,8 @@
 //! 形は表示用(浮動小数)。採点とハッシュには使わない。
 
 use serde::Deserialize;
+
+use super::pose::{HeartPose, multiply};
 use sim_common::rng::Rng;
 
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
@@ -37,6 +39,9 @@ pub struct TreeSpec {
     /// 細い枝(論文の表に無い小枝)の多さ(0: なし〜100。省くと 60)
     #[serde(default = "default_twigs")]
     pub twigs_pct: u32,
+    /// 心臓の大きさと傾き(省くと標準。入口部は、同じ姿勢を当てた大動脈から渡す)
+    #[serde(default)]
+    pub heart: HeartPose,
 }
 
 fn default_twigs() -> u32 {
@@ -219,12 +224,17 @@ impl Variation {
         let (cz, sz) = (libm::cos(about_z), libm::sin(about_z));
         let (cx, sx) = (libm::cos(about_x), libm::sin(about_x));
         // 先に X 軸(前後に倒す)、次に Z 軸(体の軸のまわり)
-        let rotate = [
+        let random = [
             [cz, -sz * cx, sz * sx],
             [sz, cz * cx, -cz * sx],
             [0.0, sx, cx],
         ];
-        Variation { rotate, scale }
+        // 症例の姿勢は、人ごとのばらつきの後に当てる
+        let pose: &HeartPose = &spec.heart;
+        Variation {
+            rotate: multiply(&pose.rotation(), &random),
+            scale: scale * pose.scale(),
+        }
     }
 
     fn apply(&self, v: Vec3) -> Vec3 {

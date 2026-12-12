@@ -34,8 +34,8 @@ export const PARAM_GROUPS: ParamGroup[] = [
     title: '散乱とノイズ',
     controls: [
       { key: 'scatterRatio', label: '散乱のかすみ', min: 0, max: 1.5, step: 0.01 },
-      { key: 'quantumNoise', label: '量子ノイズ', min: 0, max: 0.08, step: 0.001 },
-      { key: 'readNoise', label: '読み出しノイズ', min: 0, max: 0.02, step: 0.0005 },
+      { key: 'quantumNoise', label: '量子ノイズ', min: 0, max: 0.15, step: 0.001 },
+      { key: 'readNoise', label: '読み出しノイズ', min: 0, max: 0.06, step: 0.0005 },
       { key: 'displayNoise', label: '表示の粒', min: 0, max: 0.04, step: 0.001 }
     ]
   },
@@ -44,7 +44,8 @@ export const PARAM_GROUPS: ParamGroup[] = [
     controls: [
       { key: 'blurSigma', label: '検出器のぼけ(画素)', min: 0.3, max: 2.5, step: 0.05 },
       { key: 'lag', label: 'コマの残像', min: 0, max: 0.8, step: 0.01 },
-      { key: 'sharpen', label: '輪郭の強調', min: 0, max: 3, step: 0.05 }
+      { key: 'sharpen', label: '輪郭の強調', min: 0, max: 3, step: 0.05 },
+      { key: 'rangeCompression', label: '明暗の圧縮', min: 0, max: 1, step: 0.01 }
     ]
   },
   {

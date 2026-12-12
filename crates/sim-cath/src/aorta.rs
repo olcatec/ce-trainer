@@ -4,7 +4,7 @@
 //! 寸法の目安と出典は docs/research/cath-catheters.md(入口部の高さ・左右の開きは CT の実測。向きは解剖からの推定)。
 
 use libm::{cos, sin};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::CathError;
 use crate::geom::{
@@ -13,7 +13,7 @@ use crate::geom::{
 use crate::segment::Vessel;
 
 /// 大動脈の形の指定(患者の座標・mm)
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AortaSpec {
     /// 弁輪の中心

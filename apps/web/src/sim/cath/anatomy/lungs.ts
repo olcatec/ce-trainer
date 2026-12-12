@@ -7,7 +7,7 @@
  * 肺の下を心臓の下まで下げる(心臓の影の足し戻しが、肺の中で打ち消し合うように)
  */
 import { BufferAttribute, BufferGeometry } from 'three'
-import { appendLayer, emptyLayer, settleEmpty, type Grid } from './heightfield'
+import { appendLayer, emptyLayer, settleEmpty, type Grid, type Layer } from './heightfield'
 import type { Ball } from './tubes'
 
 export interface Cavity extends Grid {
@@ -127,12 +127,17 @@ export function subtract(
   return out
 }
 
-/** 肺のメッシュ(患者の座標・mm)。balls は縦隔の構造 */
-export function buildLungGeometry(
+/** 肺の 2 枚の層(下と上)。balls は縦隔の構造 */
+export interface LungLayers {
+  lower: Layer
+  upper: Layer
+}
+
+export function lungLayers(
   cavity: Cavity,
   heart: HeartColumns,
   balls: readonly Ball[]
-): BufferGeometry {
+): LungLayers {
   const { nx, ny } = cavity
   const cuts = mediastinumColumns(cavity, balls)
   const lower = emptyLayer(cavity)
@@ -153,17 +158,12 @@ export function buildLungGeometry(
           .slice(0, 2)
           .sort((p, q) => p[0] - q[0])
       }
-      const [first, second] = parts
-      if (first) {
-        lower.bottom[k] = first[0]
-        lower.top[k] = first[1]
-        lower.filled[k] = 1
-      }
-      if (second) {
-        upper.bottom[k] = second[0]
-        upper.top[k] = second[1]
-        upper.filled[k] = 1
-      }
+      parts.forEach(([bottom, top], n) => {
+        const layer = n ? upper : lower
+        layer.bottom[k] = bottom
+        layer.top[k] = top
+        layer.filled[k] = 1
+      })
     }
   }
   settleEmpty(cavity, lower)
@@ -171,10 +171,15 @@ export function buildLungGeometry(
   for (let k = 0; k < nx * ny; k++) {
     if (!upper.filled[k]) upper.top[k] = upper.bottom[k] = lower.top[k]!
   }
+  return { lower, upper }
+}
+
+/** 肺のメッシュ(患者の座標・mm) */
+export function buildLungGeometry(cavity: Cavity, layers: LungLayers): BufferGeometry {
   const positions: number[] = []
   const index: number[] = []
-  appendLayer(cavity, lower, positions, index)
-  appendLayer(cavity, upper, positions, index)
+  appendLayer(cavity, layers.lower, positions, index)
+  appendLayer(cavity, layers.upper, positions, index)
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setIndex(index)

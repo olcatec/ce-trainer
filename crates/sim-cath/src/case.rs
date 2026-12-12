@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::anatomy::HeartPose;
 use crate::error::CathError;
 use crate::segment::{Dominance, Segment, Vessel};
 
@@ -36,6 +37,9 @@ pub struct Anatomy {
     pub size_pct: VesselSizes,
     /// 蛇行の強さ(0: なし〜100)
     pub tortuosity_pct: u32,
+    /// 心臓の大きさと傾き(省くと標準。見た目だけで、正解とハッシュには入れない)
+    #[serde(default)]
+    pub heart: HeartPose,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

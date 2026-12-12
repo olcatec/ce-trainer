@@ -10,6 +10,7 @@ import {
   type TreeSpec
 } from '@/sim/cath/coronaryCore'
 import LabSlider from './LabSlider.vue'
+import type { HeartPose } from '@/sim/cath/heartPose'
 
 const spec = defineModel<TreeSpec>('spec', { required: true })
 const showSegments = defineModel<boolean>('showSegments', { required: true })
@@ -23,6 +24,17 @@ const DOMINANCES: { value: Dominance; label: string }[] = [
 function patch(change: Partial<TreeSpec>): void {
   spec.value = { ...spec.value, ...change }
 }
+
+function patchHeart(change: Partial<HeartPose>): void {
+  patch({ heart: { ...spec.value.heart, ...change } })
+}
+
+/** 心臓の傾きのスライダー(度で見せ、0.1 度で持つ) */
+const TILTS = [
+  { key: 'frontal_ddeg', label: '心臓の傾き(正面・+ で寝る)' },
+  { key: 'axial_ddeg', label: '体の軸のまわり(+ で心尖が左後ろ)' },
+  { key: 'roll_ddeg', label: '長軸のまわり(+ で時計回り)' }
+] as const
 
 /** 調整の画面では、病変は 1 つだけ(無しも選べる) */
 const SEVERITIES = [0, 25, 50, 75, 90, 99, 100]
@@ -157,6 +169,28 @@ function patchLesion(change: Partial<LesionSpec>): void {
         :max="100"
         :step="1"
         @update:model-value="patch({ variation_pct: $event })"
+      />
+    </div>
+    <div class="mt-2 space-y-1.5">
+      <LabSlider
+        :model-value="spec.heart.size_pct"
+        label="心臓の大きさ"
+        :min="70"
+        :max="140"
+        :step="1"
+        unit=" %"
+        @update:model-value="patchHeart({ size_pct: $event })"
+      />
+      <LabSlider
+        v-for="tilt in TILTS"
+        :key="tilt.key"
+        :model-value="spec.heart[tilt.key] / 10"
+        :label="tilt.label"
+        :min="-30"
+        :max="30"
+        :step="1"
+        unit="°"
+        @update:model-value="patchHeart({ [tilt.key]: Math.round($event * 10) })"
       />
     </div>
   </section>
