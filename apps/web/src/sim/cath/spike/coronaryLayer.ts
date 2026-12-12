@@ -12,6 +12,7 @@ import { createHeartShape } from './heartShape'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
 import { fillContrast, INLET_STEP_MS, LOOP_SECONDS, treeFromCore, type TestTree } from './testTree'
+import { createBlushLayer, tissueCurve } from './blushLayer'
 import { createVeinLayer, venousCurve } from './veinLayer'
 
 export interface CoronaryLayer {
@@ -85,9 +86,12 @@ export function createCoronaryLayer(
   const vessels = new VesselLayer(tree.branches, 'iodine')
   scene.add(heartMesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
-  let venous: { inlet: Float32Array; curve: Float32Array } = {
+  const blush = createBlushLayer(scene, tree)
+  // 入口の濃さから作る、静脈の入口と心筋の中の濃さ(入口が変わったら作り直す)
+  let venous: { inlet: Float32Array; curve: Float32Array; tissue: Float32Array } = {
     inlet: new Float32Array(0),
-    curve: new Float32Array(0)
+    curve: new Float32Array(0),
+    tissue: new Float32Array(0)
   }
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(tree.base.length)
@@ -109,8 +113,14 @@ export function createCoronaryLayer(
       motion.displace(tree.base, POINT_STRIDE, ms, points)
       fillContrast(tree, vessel, inlet, flowTime, seconds, points)
       vessels.update(points)
-      if (venous.inlet !== inlet) venous = { inlet, curve: venousCurve(inlet, INLET_STEP_MS) }
+      if (venous.inlet !== inlet)
+        venous = {
+          inlet,
+          curve: venousCurve(inlet, INLET_STEP_MS),
+          tissue: tissueCurve(inlet, INLET_STEP_MS)
+        }
       veins.update(motion, ms, seconds % LOOP_SECONDS, vessel, venous.curve, INLET_STEP_MS)
+      blush.update(points, vessel, venous.tissue, flowTime, seconds)
     },
     shiftAt(position, ms) {
       from.set(position.slice(0, 3))
@@ -140,6 +150,7 @@ export function createCoronaryLayer(
     dispose() {
       scene.remove(heartMesh, vessels.mesh)
       veins.dispose()
+      blush.dispose()
       motion.dispose()
       vessels.dispose()
       heart.geometry.dispose()

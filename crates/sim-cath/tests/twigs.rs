@@ -103,3 +103,32 @@ fn twigs_beyond_a_severe_lesion_fill_late() {
     let lad_end = normal.branches[0].points.last().unwrap().arrival_ms;
     assert!((lad_end - 700.0).abs() < 1e-6);
 }
+
+#[test]
+fn second_level_and_septal_twigs_are_thinner_and_fill_after_their_parent() {
+    let tree = build(60, 3, vec![]);
+    let named = |name: &str| -> Vec<&sim_cath::anatomy::TreeBranch> {
+        tree.branches.iter().filter(|b| b.name == name).collect()
+    };
+    let second = named("twig2");
+    let septal = named("septal-twig");
+    assert!(second.len() >= 5, "2 段目 {}", second.len());
+    assert!(septal.len() >= 3, "中隔枝の小枝 {}", septal.len());
+    for (list, parent_name, max_radius) in [(&second, "twig", 0.3), (&septal, "S", 0.35)] {
+        for twig in list.iter() {
+            let (p, i) = twig.parent.expect("親");
+            let parent = &tree.branches[p];
+            assert!(parent.name.starts_with(parent_name), "{}", parent.name);
+            assert!(twig.points[0].radius_mm <= max_radius + 1e-9);
+            assert!(twig.points[0].radius_mm <= parent.points[i].radius_mm + 1e-9);
+            assert!(
+                distance(twig.points[0].position, parent.points[i].position)
+                    <= parent.points[i].radius_mm
+            );
+            for pair in twig.points.windows(2) {
+                assert!(distance(pair[0].position, pair[1].position) < 2.5);
+            }
+            assert!(twig.points[0].arrival_ms >= parent.points[i].arrival_ms);
+        }
+    }
+}

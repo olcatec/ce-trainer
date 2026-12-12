@@ -101,12 +101,16 @@ export class XrayRenderer {
     this._passes.run(renderer, this._m.lag, next)
     this._lag = [next, previous]
     this._primed = true
+    // 輪郭の強調に使う、ぼかした画像(_a と _b はもう使わない)。5 点のぼかしの間隔を広げて幅を出す
+    const reach = (texel * params.sharpenRadius) / 1.2
+    this._blurInto(next, this._a, [reach, 0], 1.2)
+    this._blurInto(this._a, this._b, [0, reach], 1.2)
     // 7. 表示
     this._set(this._m.display, {
       uMap: next.texture,
       uLow: this._small[1].texture,
       uCompress: params.rangeCompression,
-      uTexel: [texel, texel],
+      uAround: this._b.texture,
       uSharpen: params.sharpen,
       uCenter: params.windowCenter,
       uContrast: params.windowContrast,

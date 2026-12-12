@@ -26,8 +26,9 @@ export interface XrayParams {
   blurSigma: number
   /** コマの残像(0: なし〜1) */
   lag: number
-  /** 輪郭の強調の強さ */
+  /** 輪郭の強調の強さと幅(画素。ぼかした画像との差を足すアンシャープマスク。実機の画像処理にあたる) */
   sharpen: number
+  sharpenRadius: number
   /**
    * 大きな明暗の差を縮める割合(0: なし〜1)。対数の値から、縮めてぼかした画像(幅およそ 2 cm)の明暗を
    * この割合だけ引く。実機の画像処理(ダイナミックレンジの圧縮)にあたり、細い構造は本来の濃さのまま残る
@@ -53,16 +54,17 @@ export const DEFAULT_PARAMS: XrayParams = {
   sourceToIso: 780,
   sourceToDetector: 1150,
   fieldOfView: 160,
-  muIodine: 0.28,
+  muIodine: 0.23,
   muBone: 0.025,
   muSoft: 0.02,
   muCatheter: 0.35,
   scatterRatio: 0.55,
-  quantumNoise: 0.032,
+  quantumNoise: 0.026,
   readNoise: 0.02,
   blurSigma: 0.7,
   lag: 0.25,
-  sharpen: 1.0,
+  sharpen: 2,
+  sharpenRadius: 1.6,
   rangeCompression: 0.5,
   windowCenter: 0.17,
   windowContrast: 2.0,

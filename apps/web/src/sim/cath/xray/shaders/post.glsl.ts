@@ -109,7 +109,7 @@ uniform uint uSeed;
 uniform sampler2D uMap;
 uniform sampler2D uLow;
 uniform float uCompress;
-uniform vec2 uTexel;
+uniform sampler2D uAround;
 uniform float uSharpen;
 uniform float uCenter;
 uniform float uContrast;
@@ -146,8 +146,8 @@ float grain() {
 void main() {
   vec2 uv = vec2(1.0 - vUv.x, vUv.y);
   float center = logSignal(uv);
-  float around = (logSignal(uv + vec2(uTexel.x, 0.0)) + logSignal(uv - vec2(uTexel.x, 0.0))
-    + logSignal(uv + vec2(0.0, uTexel.y)) + logSignal(uv - vec2(0.0, uTexel.y))) * 0.25;
+  // 輪郭の強調(幅のあるアンシャープマスク: ぼかした画像との差を足す。画素の粒より血管の太さのふちが立つ)
+  float around = log(max(texture(uAround, uv).r, 1e-4));
   float value = center + uSharpen * (center - around);
   // 大きな明暗の差を縮める(縮めてぼかした透過の明暗を、基準の明るさからの差の割合だけ引く)
   value -= uCompress * (log(max(texture(uLow, uv).r, 1e-4)) - log(uCenter));

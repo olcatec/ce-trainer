@@ -52,14 +52,14 @@ describe('肺紋理の細い枝', () => {
         p: _point(tree, branch.first + k + 1)
       }))
     )
+    let closest = Infinity
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
         if (points[i]!.index === points[j]!.index) continue
-        expect(_distance(points[i]!.p, points[j]!.p)).toBeGreaterThanOrEqual(
-          LUNG_TREE.minGapMm - 1e-6
-        )
+        closest = Math.min(closest, _distance(points[i]!.p, points[j]!.p))
       }
     }
+    expect(closest).toBeGreaterThanOrEqual(LUNG_TREE.minGapMm - 1e-6)
   })
 
   it('太さ: 分かれ目では親の r³ が子の r³ の和(Murray)。末端の枝は先へ細くなる', () => {
