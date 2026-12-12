@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 結果の画面の、冠動脈を強調した 3D。角度・近づける倍率・心臓の表示を変えたときだけ描き、文字(区域の番号・責任病変)を重ねる
+ * 結果の画面の、冠動脈を強調した 3D。角度・近づける倍率・表示の切り替えを変えたときだけ描き、文字(区域の番号・責任病変)を重ねる
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT } from '@/i18n'
@@ -15,6 +15,7 @@ const props = defineProps<{
   zoom: number
   heart: boolean
   numbers: boolean
+  mainOnly: boolean
 }>()
 const t = useT()
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -34,6 +35,7 @@ function _draw(): void {
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
     model.setHeartVisible(props.heart)
+    model.setMainOnly(props.mainOnly)
     model.render()
     labels.value = model.labels(props.numbers)
   })
@@ -62,7 +64,14 @@ onMounted(async () => {
 })
 
 watch(
-  () => [props.angles.lao, props.angles.cranial, props.zoom, props.heart, props.numbers],
+  () => [
+    props.angles.lao,
+    props.angles.cranial,
+    props.zoom,
+    props.heart,
+    props.numbers,
+    props.mainOnly
+  ],
   () => _draw()
 )
 

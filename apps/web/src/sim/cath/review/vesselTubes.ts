@@ -55,8 +55,17 @@ export function pointCoronaries(tree: TreeLike): CoronaryName[] {
   return result.map(name => name ?? 'lad')
 }
 
-/** 枝ごとの管(位置・法線・色)。管の向きは、前の輪の向きを引き継いでねじれないようにする */
-export function buildVesselGeometry(tree: TreeLike): BufferGeometry {
+/** 主要な血管の枝か(AHA の区域の番号のある点を含む。中隔枝・右室枝・小さな枝は入らない) */
+export function isMainBranch(tree: TreeLike, branch: { first: number; count: number }): boolean {
+  for (let i = branch.first; i < branch.first + branch.count; i++) if (tree.segments[i]) return true
+  return false
+}
+
+/**
+ * 枝ごとの管(位置・法線・色)。管の向きは、前の輪の向きを引き継いでねじれないようにする。
+ * mainOnly のときは主要な血管の枝だけ
+ */
+export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeometry {
   const coronaries = pointCoronaries(tree)
   const positions: number[] = []
   const normals: number[] = []
@@ -64,7 +73,7 @@ export function buildVesselGeometry(tree: TreeLike): BufferGeometry {
   const index: number[] = []
   const color = new Color()
   for (const branch of tree.branches) {
-    if (branch.count < 2) continue
+    if (branch.count < 2 || (mainOnly && !isMainBranch(tree, branch))) continue
     const last = branch.first + branch.count - 1
     let normal: Vector3 | null = null
     for (let i = branch.first; i <= last; i++) {

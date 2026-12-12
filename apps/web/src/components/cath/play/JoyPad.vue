@@ -3,15 +3,20 @@
  * 自前のジョイパッド(スマホで C アームの角度を変える)。倒した量(x: 右・y: 上が正。−1〜1)を知らせ、離すと 0 に戻る。
  * 速さへの直し方は sim/cath/quiz/angleControl.ts の joypadAngles
  */
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useT } from '@/i18n'
 
+/** size は直径(px。省くと 132)。overlay は画像の上に重ねる半透明の見た目 */
+const props = withDefaults(defineProps<{ size?: number; overlay?: boolean }>(), {
+  size: 132,
+  overlay: false
+})
 const emit = defineEmits<{ move: [x: number, y: number] }>()
 const t = useT()
 
-const SIZE = 132
-const KNOB = 54
-const RANGE = (SIZE - KNOB) / 2
+const SIZE = computed(() => props.size)
+const KNOB = computed(() => Math.round(props.size * 0.41))
+const RANGE = computed(() => (SIZE.value - KNOB.value) / 2)
 const knob = ref({ x: 0, y: 0 })
 const active = ref(false)
 let _pointer: number | null = null
@@ -21,12 +26,12 @@ function _set(clientX: number, clientY: number): void {
   let dx = clientX - _center.x
   let dy = clientY - _center.y
   const length = Math.hypot(dx, dy)
-  if (length > RANGE) {
-    dx = (dx / length) * RANGE
-    dy = (dy / length) * RANGE
+  if (length > RANGE.value) {
+    dx = (dx / length) * RANGE.value
+    dy = (dy / length) * RANGE.value
   }
   knob.value = { x: dx, y: dy }
-  emit('move', dx / RANGE, -dy / RANGE)
+  emit('move', dx / RANGE.value, -dy / RANGE.value)
 }
 
 function down(event: PointerEvent): void {
@@ -58,7 +63,12 @@ onBeforeUnmount(() => emit('move', 0, 0))
 
 <template>
   <div
-    class="relative shrink-0 touch-none rounded-full border border-slate-300 bg-gradient-to-b from-slate-100 to-slate-200 shadow-inner select-none"
+    :class="[
+      'relative shrink-0 touch-none rounded-full border shadow-inner select-none',
+      overlay
+        ? 'border-white/30 bg-slate-900/45 backdrop-blur-sm'
+        : 'border-slate-300 bg-gradient-to-b from-slate-100 to-slate-200'
+    ]"
     :style="{ width: `${SIZE}px`, height: `${SIZE}px` }"
     role="application"
     :aria-label="t('C アームの角度を変えるジョイパッド')"
@@ -68,16 +78,24 @@ onBeforeUnmount(() => emit('move', 0, 0))
     @pointerup="up"
     @pointercancel="up"
   >
-    <span class="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] font-bold text-slate-500"
+    <span
+      class="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] font-bold"
+      :class="overlay ? 'text-white/70' : 'text-slate-500'"
       >CRA</span
     >
-    <span class="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] font-bold text-slate-500"
+    <span
+      class="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] font-bold"
+      :class="overlay ? 'text-white/70' : 'text-slate-500'"
       >CAU</span
     >
-    <span class="absolute top-1/2 left-1.5 -translate-y-1/2 text-[10px] font-bold text-slate-500"
+    <span
+      class="absolute top-1/2 left-1.5 -translate-y-1/2 text-[10px] font-bold"
+      :class="overlay ? 'text-white/70' : 'text-slate-500'"
       >RAO</span
     >
-    <span class="absolute top-1/2 right-1.5 -translate-y-1/2 text-[10px] font-bold text-slate-500"
+    <span
+      class="absolute top-1/2 right-1.5 -translate-y-1/2 text-[10px] font-bold"
+      :class="overlay ? 'text-white/70' : 'text-slate-500'"
       >LAO</span
     >
     <span

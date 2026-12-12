@@ -23,7 +23,7 @@ import { buildReviewMeshes, type ReviewMeshes } from './reviewMeshes'
 
 const FOV = 30
 /** 近づける倍率の範囲 */
-export const ZOOM_RANGE = [1, 4] as const
+export const ZOOM_RANGE = [1, 5] as const
 
 export interface ScreenLabel {
   text: string
@@ -60,8 +60,8 @@ export class CoronaryModel3D {
     this._scene.add(new HemisphereLight(0xffffff, 0x1e293b, 0.6), this._light, this._light.target)
 
     this._parts = buildReviewMeshes(doc)
-    const { vessels, heart, aorta, halo } = this._parts
-    for (const mesh of [vessels, heart, aorta, halo]) if (mesh) this._add(mesh)
+    const { vessels, mainVessels, heart, aorta, halo } = this._parts
+    for (const mesh of [vessels, mainVessels, heart, aorta, halo]) if (mesh) this._add(mesh)
   }
 
   private _add(mesh: Mesh): void {
@@ -76,6 +76,12 @@ export class CoronaryModel3D {
   /** 近づける倍率(1 で全体。大きくすると責任病変に寄る) */
   setZoom(zoom: number): void {
     this._zoom = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], zoom))
+  }
+
+  /** 主要な血管(AHA の区域の番号のある枝)だけを出すか */
+  setMainOnly(mainOnly: boolean): void {
+    this._parts.vessels.visible = !mainOnly
+    this._parts.mainVessels.visible = mainOnly
   }
 
   /** 心臓と大動脈の基部を出すか */
@@ -94,9 +100,13 @@ export class CoronaryModel3D {
 
   render(): void {
     const { bounds, lesion } = this._parts
-    const toward = (this._zoom - ZOOM_RANGE[0]) / (ZOOM_RANGE[1] - ZOOM_RANGE[0])
+    // 2 倍ほどまでに、見る点を責任病変へ寄せきる(それより近づけるときは病変が真ん中のまま)
+    const toward = Math.min(1, (this._zoom - ZOOM_RANGE[0]) / 1.5)
     const target = bounds.center.clone().lerp(lesion?.position ?? bounds.center, toward)
-    const fit = (bounds.radius * 1.1) / Math.sin(((FOV / 2) * Math.PI) / 180)
+    // 縦長の枠では横の画角の方が狭いので、狭い方に収める
+    const half = (FOV / 2) * (Math.PI / 180)
+    const narrow = Math.min(half, Math.atan(Math.tan(half) * this._camera.aspect))
+    const fit = (bounds.radius * 1.1) / Math.sin(narrow)
     // 検出器の側から見る(透視の表示と同じ、左右を反転した向き)
     this._camera.position
       .copy(target)
