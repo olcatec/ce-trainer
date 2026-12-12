@@ -7,13 +7,17 @@
 //! - 房室弁輪の下降: 心尖はほぼ動かず、弁輪が心尖の側へ。右室の自由壁の側で大きく(TAPSE)、左室の側で小さい(MAPSE)
 //! - 径方向: 右室の自由壁は中隔へ寄る(ふいごの動き)、左室の外側の縮みは小さい
 //! - ねじれ: 左室だけ。心尖と心基部が逆向きに回る
+//! - 呼吸: 心臓全体を、房室弁輪の中心のまわりに回して動かす(横隔膜の下がりに比例)。
+//!   安静の呼吸 1 回(横隔膜 15 mm)で、頭尾 3.6 mm・前へ 1.3 mm、左右の軸のまわりに 1.5°・前後の軸のまわりに 1.2°(心尖が尾側・右へ)。
+//!   心尖は 約 6 mm 下がる(Shechter 2004 の冠動脈 4.9 mm・Ruff 2026 の上行大動脈 3.6 mm・左室 5.7 mm)
 //! - 心房: 長さは弁輪の動きで変わる(天井は動かず、床 = 弁輪が下がると伸び、心房の収縮で弁輪が戻ると縮む)。
 //!   径方向は、R 波で最小・収縮末期で最大・心房の収縮の前でその間(`Phases::atrial_size`)。
 //!   心房の収縮での壁の動きは 1 枚あたり約 2 mm(左房の横径 41 mm・前後径 32 mm の 約 14 %: Maceira 2010・NORRE 2018)
 
 use libm::{cos, sin, sqrt};
 
-use super::cycle::{Cycle, Phases};
+use super::cycle::Phases;
+use super::rhythm::{Cycle, Rhythm};
 use crate::carm::Vec3;
 
 /// 房室弁輪の下降の大きさ(mm): 右室の自由壁・中隔・左室の自由壁
@@ -31,6 +35,11 @@ const TWIST_BASE: f64 = 0.07;
 /// 文献: 左房の横径 41 mm・前後径 32 mm(最大。Maceira 2010)、容積の立方根で最大は最小の 1.33 倍
 /// → 壁 1 枚あたり 最大まで 約 5 mm・心房の収縮で 2〜2.5 mm。その少し下にした
 const ATRIAL_RESERVOIR: f64 = 0.10;
+/// 呼吸: 横隔膜 1 mm の下がりあたりの、心臓の動き(頭尾・前へ mm、左右の軸・前後の軸のまわりのラジアン)
+const BREATH_CAUDAL_PER_MM: f64 = 3.6 / 15.0;
+const BREATH_ANTERIOR_PER_MM: f64 = 1.3 / 15.0;
+const BREATH_TILT_LR_PER_MM: f64 = 1.5 / 15.0 * core::f64::consts::PI / 180.0;
+const BREATH_TILT_AP_PER_MM: f64 = 1.2 / 15.0 * core::f64::consts::PI / 180.0;
 /// 房室弁輪から上で、心室の式から心房の式へなめらかに移る幅(h)。弁輪の上の房室間溝の血管は心室の式で動く
 const BLEND: f64 = 0.1;
 
@@ -71,8 +80,8 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// 拍動の変位を計算する
-#[derive(Clone, Copy, Debug)]
+/// 拍動と呼吸の変位を計算する
+#[derive(Clone, Debug)]
 pub struct HeartMotion {
     frame: HeartFrame,
     cycle: Cycle,
@@ -84,7 +93,16 @@ pub struct HeartMotion {
 }
 
 impl HeartMotion {
+    /// 拍動だけ(呼吸と RR のゆらぎなし)
     pub fn new(frame: HeartFrame, heart_rate_bpm: u32) -> Self {
+        HeartMotion::with_cycle(frame, Cycle::new(heart_rate_bpm))
+    }
+
+    pub fn with_rhythm(frame: HeartFrame, rhythm: &Rhythm) -> Self {
+        HeartMotion::with_cycle(frame, Cycle::with_rhythm(rhythm))
+    }
+
+    fn with_cycle(frame: HeartFrame, cycle: Cycle) -> Self {
         let along = sub(frame.base, frame.apex);
         let length = sqrt(dot(along, along)).max(1e-6);
         let axis = [along[0] / length, along[1] / length, along[2] / length];
@@ -94,7 +112,7 @@ impl HeartMotion {
         let left = [raw[0] / norm, raw[1] / norm, raw[2] / norm];
         HeartMotion {
             frame,
-            cycle: Cycle::new(heart_rate_bpm),
+            cycle,
             axis,
             left,
             third: cross(axis, left),
@@ -167,6 +185,33 @@ impl HeartMotion {
         let ny = (x * s + y * c) * scale;
 
         let on_axis = add_scaled(self.frame.apex, self.axis, new_along);
-        add_scaled(add_scaled(on_axis, self.left, nx), self.third, ny)
+        let beating = add_scaled(add_scaled(on_axis, self.left, nx), self.third, ny);
+        self.breathe(beating, phases.breath_mm)
+    }
+
+    /// 呼吸: 房室弁輪の中心のまわりに回して(心尖が尾側・右へ)、尾側と前へ動かす
+    fn breathe(&self, p: Vec3, breath_mm: f64) -> Vec3 {
+        if breath_mm == 0.0 {
+            return p;
+        }
+        let pivot = self.frame.base;
+        let r = sub(p, pivot);
+        // 左右の軸(x)のまわり: 前(−y)の点が尾側(−z)へ
+        let (c, s) = (
+            cos(BREATH_TILT_LR_PER_MM * breath_mm),
+            sin(BREATH_TILT_LR_PER_MM * breath_mm),
+        );
+        let r = [r[0], r[1] * c - r[2] * s, r[1] * s + r[2] * c];
+        // 前後の軸(y)のまわり: 左(+x)の点が右(−x)・尾側へ
+        let (c, s) = (
+            cos(BREATH_TILT_AP_PER_MM * breath_mm),
+            sin(BREATH_TILT_AP_PER_MM * breath_mm),
+        );
+        let r = [r[0] * c + r[2] * s, r[1], -r[0] * s + r[2] * c];
+        [
+            pivot[0] + r[0],
+            pivot[1] + r[1] - BREATH_ANTERIOR_PER_MM * breath_mm,
+            pivot[2] + r[2] - BREATH_CAUDAL_PER_MM * breath_mm,
+        ]
     }
 }

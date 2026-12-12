@@ -42,7 +42,7 @@ npm run cath:render -- --only sample-ap-hr95 --force
     {
       "name": "sample-ap",
       "view": { "lao": 0, "cranial": 0 },
-      "heartRate": 70,
+      "rhythm": { "heartRateBpm": 70, "breath": "hold", "rrJitterMs": 15 },
       "params": { "lag": 0.3 }
     }
   ]

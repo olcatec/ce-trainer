@@ -17,7 +17,9 @@ import spineInfo from '../assets/spine.json'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { addBone, loadBoneAsset } from './boneLayer'
 import type { AortaSpec } from '../aortaCore'
-import { VesselLayer } from '../xray/vesselLayer'
+import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
+import { fitDiaphragm, type DiaphragmFit } from './diaphragm'
+import { breathWeights, moveTargets, surfaceTarget, type BreathTarget } from './lungBreath'
 import { buildLungGeometry, heartColumns, lungLayers, type Cavity } from './lungs'
 import { growLungTree, insideLung, type Inside } from './lungTree'
 import { mediastinumBalls } from './mediastinum'
@@ -45,6 +47,8 @@ export interface Thorax {
   rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
+  /** 呼吸: 横隔膜のドームの下がり(mm。尾側が正)に合わせて、肺と肺の中の血管を動かす */
+  breathe(diaphragmMm: number): void
 }
 
 export async function addThorax(scene: Scene, reference: number): Promise<Thorax> {
@@ -60,6 +64,8 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   // 肺紋理: 血管のある所は空気ではなく軟部(血液)
   const vesselMesh = createThicknessMesh(vessels!.outer, 'soft', reference, AIR_FRACTION)
   scene.add(vesselMesh)
+  const vesselPositions = vessels!.outer.getAttribute('position')
+  const vesselBase = new Float32Array(vesselPositions.array)
   const vesselTriangles = vessels!.outer.index!.count / 3
   // 体幹(軟部): 胸郭の外まわりに合わせた楕円体
   const torso = createThicknessMesh(new SphereGeometry(1, 64, 40), 'soft', reference)
@@ -80,9 +86,13 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   let twigs: VesselLayer | null = null
   let balls: { aorta: AortaSpec; list: Ball[] } | null = null
   let markings = true
+  /** 呼吸で動かすもの(肺・肺の中の血管・細い枝)。肺を作り直すたびに重みを求め直す */
+  let moving: BreathTarget[] = []
+  let diaphragm = 0
   /** いまの肺の中(細い枝を伸ばす所)。切っている間に作り直しても、入れたときに伸ばせるように残す */
   let inside: Inside | null = null
   const removeTwigs = () => {
+    moving = moving.filter(m => m.stride === 3)
     if (!twigs) return
     scene.remove(twigs.mesh)
     twigs.dispose()
@@ -92,17 +102,24 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const growTwigs = () => {
     removeTwigs()
     if (!markings || !inside) return
-    const tree = growLungTree(
-      inside,
-      _box,
-      vesselInfo.tips,
-      vessels!.outer.getAttribute('position').array,
-      AIR_FRACTION
-    )
-    twigs = new VesselLayer(tree.branches, 'soft')
-    twigs.update(tree.points)
-    scene.add(twigs.mesh)
+    const tree = growLungTree(inside, _box, vesselInfo.tips, vesselBase, AIR_FRACTION)
+    const layer = new VesselLayer(tree.branches, 'soft')
+    twigs = layer
+    layer.update(tree.points)
+    scene.add(layer.mesh)
+    if (fit) {
+      const out = new Float32Array(tree.points)
+      moving.push({
+        base: tree.points,
+        weights: breathWeights(_cavity, fit, tree.points, POINT_STRIDE),
+        stride: POINT_STRIDE,
+        out,
+        apply: () => layer.update(out)
+      })
+    }
   }
+  let fit: DiaphragmFit | null = null
+  const move = () => moveTargets(moving, diaphragm)
   return {
     triangles: triangles * 2 + 600 + vesselTriangles + 64 * 40 * 2,
     rebuildLungs(heartVertices, aorta) {
@@ -120,16 +137,25 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
         }
       }
       const heart = heartColumns(_cavity, heartVertices)
-      const layers = lungLayers(_cavity, heart, balls.list)
-      lungs = createThicknessMesh(
-        buildLungGeometry(_cavity, layers),
-        'soft',
-        reference,
-        -AIR_FRACTION
-      )
+      fit = fitDiaphragm(_cavity, heartVertices)
+      const layers = lungLayers(_cavity, heart, balls.list, fit.bottom)
+      const geometry = buildLungGeometry(_cavity, layers)
+      lungs = createThicknessMesh(geometry, 'soft', reference, -AIR_FRACTION)
       scene.add(lungs)
+      const lungBase = new Float32Array(geometry.getAttribute('position').array)
+      moving = [
+        surfaceTarget(geometry, lungBase, breathWeights(_cavity, fit, lungBase, 3)),
+        surfaceTarget(vessels!.outer, vesselBase, breathWeights(_cavity, fit, vesselBase, 3))
+      ]
       inside = insideLung(_cavity, layers, heart)
       growTwigs()
+      move()
+    },
+    breathe(diaphragmMm) {
+      // 動きが 0.05 mm 未満なら書き直さない(息止めの漂いはごく遅い)
+      if (Math.abs(diaphragmMm - diaphragm) < 0.05) return
+      diaphragm = diaphragmMm
+      move()
     },
     setLungMarkings(on) {
       if (on === markings) return

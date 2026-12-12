@@ -150,3 +150,47 @@ fn the_motion_repeats_every_beat() {
         assert!(distance(a, b) < 1e-9);
     }
 }
+
+#[test]
+fn quiet_breathing_moves_the_heart_caudally_and_the_apex_more_than_the_base() {
+    use sim_cath::case::Breath;
+    use sim_cath::motion::Rhythm;
+    let frame = HeartFrame {
+        // 心尖は弁輪の左・前・下(患者の座標: x 左・y 後ろ・z 頭側)
+        apex: [60.0, -50.0, -60.0],
+        base: [0.0, 0.0, 0.0],
+        left: [1.0, 0.0, 0.0],
+        roof: 1.6,
+    };
+    let rhythm = Rhythm {
+        breath: Some(Breath::Quiet),
+        ..Rhythm::default()
+    };
+    let m = HeartMotion::with_rhythm(frame, &rhythm);
+    let still = HeartMotion::new(frame, 70);
+    // 吸気の山(横隔膜 15 mm)の時刻を探し、拍動を除いた呼吸だけの動きを見る
+    let mut peak = 0.0;
+    let mut best = 0.0;
+    let mut t = 0.0;
+    while t < 5_000.0 {
+        let b = m.phases(t).breath_mm;
+        if b > best {
+            best = b;
+            peak = t;
+        }
+        t += 5.0;
+    }
+    assert!((best - 15.0).abs() < 0.5, "横隔膜 {best}");
+    let shift = |p: [f64; 3]| {
+        let a = m.displace(p, peak);
+        let b = still.displace(p, peak);
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    };
+    let base = shift([0.0, 0.0, 0.0]);
+    let apex = shift([60.0, -50.0, -60.0]);
+    // 弁輪の中心: 尾側へ 3.6 mm・前へ 1.3 mm(上行大動脈 3.6 mm: Ruff 2026)
+    assert!((base[2] + 3.6).abs() < 0.2 && (base[1] + 1.3).abs() < 0.2);
+    // 心尖は弁輪より大きく下がる(左室 5.7 mm)。右へも少し
+    assert!(apex[2] < base[2] - 1.0 && apex[2] > -8.0, "心尖 {apex:?}");
+    assert!(apex[0] < 0.0);
+}

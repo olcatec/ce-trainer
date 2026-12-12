@@ -15,7 +15,7 @@ import { Vector3 } from 'three'
 import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { posedAorta, samePose } from '../heartPose'
-import { loadCathCore } from '../core'
+import { loadCathCore, type Rhythm } from '../core'
 import type { CarmAngles } from '../xray/carmCamera'
 import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
@@ -32,7 +32,8 @@ export interface SpikeScene {
   renderAt(seconds: number, view: CarmAngles, frame: number): void
   /** 明るさの基準を、角度 view の造影前の画面に合わせる(自動露出にあたる)。測った透過の平均を返す */
   calibrate(view: CarmAngles): number
-  setHeartRate(bpm: number): void
+  /** 心拍・RR のゆらぎ・呼吸を替える */
+  setRhythm(rhythm: Rhythm): void
   /** カテーテルを替える(かけられない組み合わせは例外)。注入は、その冠動脈の既定の値に戻る */
   setCatheter(spec: CatheterSpec): void
   /** 注入と逆流の値を替える */
@@ -47,6 +48,9 @@ export interface SpikeScene {
   segmentMarks(): { label: string; x: number; y: number }[]
 }
 
+/** 既定: 心拍 70・息止め(2026-12-12 オーナー決定)・RR のゆらぎ ±15 ms */
+export const DEFAULT_RHYTHM: Rhythm = { heartRateBpm: 70, rrJitterMs: 15, breath: 'hold', seed: 1 }
+
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
   const xray = new XrayRenderer(canvas)
   const reference = xray.params.sourceToIso
@@ -59,25 +63,18 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
   let aortaRoot = aortaRootSpheres(aortaSpec)
 
-  let heartRate = 70
-  let coronary = createCoronaryLayer(
-    xray.scene,
-    aorta,
-    aortaRoot,
-    DEFAULT_TREE,
-    reference,
-    heartRate
-  )
+  let rhythm: Rhythm = DEFAULT_RHYTHM
+  let coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, DEFAULT_TREE, reference, rhythm)
   thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
   let catheterSpec = DEFAULT_CATHETER
   let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
-  let injection = new InjectionModel(injectionSpec, heartRate)
+  let injection = new InjectionModel(injectionSpec, rhythm)
   let inlet: Float32Array = new Float32Array(0)
   let flowTime: Float32Array = new Float32Array(0)
   const refreshInjection = () => {
     injection.dispose()
-    injection = new InjectionModel(injectionSpec, heartRate)
+    injection = new InjectionModel(injectionSpec, rhythm)
     const count = Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS)
     inlet = injection.inletCurve(INLET_STEP_MS, count)
     flowTime = injection.flowTimeCurve(INLET_STEP_MS, count)
@@ -88,8 +85,9 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   const update = (seconds: number) => {
     const ms = seconds * 1000
     const vessel = engaged.shape.vessel
-    // 心臓の影と冠動脈を、同じ式で動かす
+    // 心臓の影と冠動脈を、同じ式で動かす。肺と横隔膜は呼吸に合わせる
     coronary.update(ms, seconds, vessel, inlet, flowTime)
+    thorax.breathe(coronary.breathAt(ms))
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
     engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
@@ -113,9 +111,9 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       xray.setView(view, coronary.center(engaged.shape.vessel === 'rca' ? 1 : 0))
       return xray.calibrateExposure()
     },
-    setHeartRate(bpm) {
-      heartRate = bpm
-      coronary.setHeartRate(bpm)
+    setRhythm(next) {
+      rhythm = { ...next }
+      coronary.setRhythm(rhythm)
       refreshInjection()
     },
     setCatheter(spec) {
@@ -167,7 +165,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
       }
       coronary.dispose()
-      coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, heartRate)
+      coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)
       thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
     }
   }

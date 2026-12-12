@@ -7,7 +7,8 @@ import type { CatheterSpec, RefluxSpec } from '../aortaCore'
 import spineInfo from '../assets/spine.json'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { cathCoreVersion } from '../core'
-import { createSpikeScene } from '../spike/spikeScene'
+import type { Rhythm } from '../core'
+import { createSpikeScene, DEFAULT_RHYTHM } from '../spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '../spike/testAorta'
 import type { CarmAngles } from '../xray/carmCamera'
 import type { XrayParams } from '../xray/params'
@@ -15,7 +16,8 @@ import type { XrayParams } from '../xray/params'
 /** 1 本の動画の指定 */
 export interface StudioJob {
   view: CarmAngles
-  heartRate?: number
+  /** 心拍・RR のゆらぎ・呼吸(省いた項目は既定: 心拍 70・息止め・RR のゆらぎ ±15 ms) */
+  rhythm?: Partial<Rhythm>
   /** カテーテル(省いた項目は既定: 大腿からの JL 4 で左)。かけた側の冠動脈だけが造影される */
   catheter?: Partial<CatheterSpec>
   /** 冠動脈の木の指定(省いた項目は既定: 右優位・蛇行 35・ばらつき 0・種 1) */
@@ -80,7 +82,7 @@ export async function createStudio(canvas: HTMLCanvasElement): Promise<Studio> {
       view = job.view
       // 画像の大きさは、開いているレンダラーと変えられない
       xray.params = { ...defaults, ...job.params, size }
-      scene.setHeartRate(job.heartRate ?? 70)
+      scene.setRhythm({ ...DEFAULT_RHYTHM, ...job.rhythm })
       scene.setAnatomy({ ...DEFAULT_TREE, ...job.anatomy })
       scene.setLungMarkings(job.lungMarkings !== false)
       scene.setCatheter({ ...DEFAULT_CATHETER, ...job.catheter })

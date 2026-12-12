@@ -1,4 +1,5 @@
-//! 心周期の時相。R 波を 0 ms として、心室の収縮と心房の収縮の進み具合(0〜1)を返す。
+//! 1 拍の形。R 波を 0 ms として、心室の収縮と心房の収縮の進み具合(0〜1)を返す。
+//! 拍ごとの長さ(RR のゆらぎ)と呼吸は `rhythm.rs` の `Cycle` が受け持つ。
 //!
 //! 値は目安(docs/models/cath.md「拍動」)。監修の前。
 //! - 等容収縮 50 ms → 駆出(心拍が速いほど短い)→ 等容弛緩 70 ms → 急速充満 → 緩徐充満 → 心房の収縮
@@ -37,11 +38,13 @@ pub struct Phases {
     pub atrial_size: f64,
     /// 大動脈の脈(0〜1)。駆出の始まりで立ち上がり、ゆっくり下がる
     pub arterial: f64,
+    /// 横隔膜の下がり(mm。尾側が正。呼気の終わり・息止めの始まりが 0)。心臓の呼吸の動きに使う
+    pub breath_mm: f64,
 }
 
-/// 心周期(心拍数から決まる)
+/// 1 拍の形(1 拍の長さから決まる)
 #[derive(Clone, Copy, Debug)]
-pub struct Cycle {
+pub struct Beat {
     /// 1 拍の長さ(ms)
     pub length_ms: f64,
     /// 駆出時間(ms)。心拍が速いほど短い(Weissler の式の目安: 413 − 1.7 × 心拍数)
@@ -53,13 +56,17 @@ fn smooth(x: f64) -> f64 {
     (1.0 - cos(PI * x)) / 2.0
 }
 
-impl Cycle {
+impl Beat {
     pub fn new(heart_rate_bpm: u32) -> Self {
-        let rate = f64::from(heart_rate_bpm.clamp(30, 180));
-        let length_ms = 60_000.0 / rate;
+        Beat::with_length(60_000.0 / f64::from(heart_rate_bpm.clamp(30, 180)))
+    }
+
+    /// 1 拍の長さ(ms)から。駆出時間は、その長さの心拍数の値
+    pub fn with_length(length_ms: f64) -> Self {
+        let rate = 60_000.0 / length_ms.max(1.0);
         // 速い心拍でも、収縮が 1 拍の半分を超えないようにする
         let ejection_ms = (413.0 - 1.7 * rate).clamp(160.0, length_ms * 0.5);
-        Cycle {
+        Beat {
             length_ms,
             ejection_ms,
         }
@@ -70,7 +77,7 @@ impl Cycle {
         ISOVOLUMIC_CONTRACTION_MS + self.ejection_ms
     }
 
-    /// 時刻 `t_ms`(動画の始まりから。最初の R 波を 0 とする)の時相
+    /// 時刻 `t_ms`(この拍の R 波から。1 拍で繰り返す)の時相。呼吸は入れない
     pub fn phases(&self, t_ms: f64) -> Phases {
         let t = t_ms.rem_euclid(self.length_ms);
         Phases {
@@ -78,6 +85,7 @@ impl Cycle {
             atrium: self.atrium(t),
             atrial_size: self.atrial_size(t),
             arterial: self.arterial(t),
+            breath_mm: 0.0,
         }
     }
 
@@ -98,7 +106,7 @@ impl Cycle {
     }
 
     /// 拡張期の区切り: (等容弛緩の終わり, 急速充満の長さ, 心房の収縮の始まり)
-    fn diastole_marks(&self) -> (f64, f64, f64) {
+    pub(crate) fn diastole_marks(&self) -> (f64, f64, f64) {
         let relax_end = self.end_systole_ms() + ISOVOLUMIC_RELAXATION_MS;
         let diastole = (self.length_ms - relax_end).max(1.0);
         // 急速充満は拡張期の 35 %(120〜200 ms)、心房の収縮は最後の部分
@@ -191,7 +199,7 @@ mod tests {
 
     #[test]
     fn ventricle_contracts_then_relaxes_within_one_beat() {
-        let cycle = Cycle::new(70);
+        let cycle = Beat::new(70);
         assert_eq!(cycle.phases(0.0).ventricle, 0.0);
         assert!((cycle.phases(cycle.end_systole_ms()).ventricle - 1.0).abs() < 1e-9);
         // 急速充満の後は、約 2/3 戻っている
@@ -203,7 +211,7 @@ mod tests {
     #[test]
     fn values_stay_in_range_and_are_continuous() {
         for rate in [45, 60, 70, 90, 120] {
-            let cycle = Cycle::new(rate);
+            let cycle = Beat::new(rate);
             let mut previous = cycle.phases(-1.0);
             let mut t = 0.0;
             while t < cycle.length_ms * 2.0 {
@@ -228,7 +236,7 @@ mod tests {
 
     #[test]
     fn atrium_contracts_just_before_the_r_wave_while_the_ventricle_is_relaxed() {
-        let cycle = Cycle::new(70);
+        let cycle = Beat::new(70);
         let peak = cycle.length_ms - ATRIAL_LEAD_MS + ATRIAL_DURATION_MS / 2.0;
         let at_peak = cycle.phases(peak);
         assert!(at_peak.atrium > 0.99);
@@ -240,7 +248,7 @@ mod tests {
     #[test]
     fn about_a_third_of_the_annular_descent_returns_with_atrial_contraction() {
         for rate in [55, 70, 85] {
-            let cycle = Cycle::new(rate);
+            let cycle = Beat::new(rate);
             let pre_a = cycle.phases(cycle.length_ms - ATRIAL_LEAD_MS - 1.0);
             assert!(
                 (0.28..=0.40).contains(&pre_a.ventricle),
@@ -249,7 +257,7 @@ mod tests {
             );
         }
         // 拡張中期はほぼ止まる(緩徐充満の 100 ms で 0.02 未満しか動かない)
-        let cycle = Cycle::new(60);
+        let cycle = Beat::new(60);
         let (relax_end, rapid, atrial_start) = cycle.diastole_marks();
         let a = cycle.phases(relax_end + rapid + 5.0).ventricle;
         let b = cycle
@@ -260,7 +268,7 @@ mod tests {
 
     #[test]
     fn the_atria_are_smallest_at_the_r_wave_and_largest_at_end_systole() {
-        let cycle = Cycle::new(70);
+        let cycle = Beat::new(70);
         assert_eq!(cycle.phases(0.0).atrial_size, 0.0);
         assert!((cycle.phases(cycle.end_systole_ms()).atrial_size - 1.0).abs() < 1e-9);
         let pre_a = cycle
@@ -280,15 +288,15 @@ mod tests {
 
     #[test]
     fn faster_heart_rate_shortens_ejection_but_less_than_the_cycle() {
-        let slow = Cycle::new(60);
-        let fast = Cycle::new(100);
+        let slow = Beat::new(60);
+        let fast = Beat::new(100);
         assert!(fast.ejection_ms < slow.ejection_ms);
         assert!(fast.ejection_ms / fast.length_ms > slow.ejection_ms / slow.length_ms);
     }
 
     #[test]
     fn the_cycle_repeats() {
-        let cycle = Cycle::new(72);
+        let cycle = Beat::new(72);
         for t in [10.0, 200.0, 500.0, 800.0] {
             let a = cycle.phases(t);
             let b = cycle.phases(t + 3.0 * cycle.length_ms);

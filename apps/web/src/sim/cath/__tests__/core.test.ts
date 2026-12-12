@@ -101,4 +101,30 @@ describe('コア(WebAssembly)の拍動', () => {
     }
     motion.dispose()
   })
+
+  it('安静の呼吸では、横隔膜が 15 mm 下がり、冠動脈が尾側へ動く。息止めはほぼ動かない', () => {
+    const { tree, frame } = _anatomy()
+    const quiet = new HeartMotion(frame, { heartRateBpm: 70, breath: 'quiet', seed: 3 })
+    const still = new HeartMotion(frame, 70)
+    let peak = 0
+    let at = 0
+    for (let ms = 0; ms < 5000; ms += 10) {
+      const breath = quiet.phases(ms)[4]!
+      if (breath > peak) [peak, at] = [breath, ms]
+    }
+    expect(peak).toBeGreaterThan(14.5)
+    const a = new Float32Array(tree.base.length)
+    const b = new Float32Array(tree.base.length)
+    quiet.displace(tree.base, POINT_STRIDE, at, a)
+    still.displace(tree.base, POINT_STRIDE, at, b)
+    // 冠動脈の点の頭尾の動き: 3〜7 mm(Shechter 2004 の 4.9 mm)
+    let sum = 0
+    for (let p = 0; p < tree.base.length; p += POINT_STRIDE) sum += b[p + 2]! - a[p + 2]!
+    const mean = sum / (tree.base.length / POINT_STRIDE)
+    expect(mean).toBeGreaterThan(3)
+    expect(mean).toBeLessThan(7)
+    const hold = new HeartMotion(frame, { heartRateBpm: 70, breath: 'hold' })
+    expect(Math.abs(hold.phases(10_000)[4]!)).toBeLessThan(2)
+    for (const m of [quiet, still, hold]) m.dispose()
+  })
 })

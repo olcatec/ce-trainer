@@ -8,7 +8,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import type { CatheterSpec, RefluxSpec } from '@/sim/cath/aortaCore'
 import { DEFAULT_TREE, type TreeSpec } from '@/sim/cath/coronaryCore'
 import { DISPLAY_MODES, PARAM_GROUPS, parseParams, VIEW_PRESETS } from '@/sim/cath/lab/labControls'
-import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
+import type { Rhythm } from '@/sim/cath/core'
+import { createSpikeScene, DEFAULT_RHYTHM, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '@/sim/cath/spike/testAorta'
 import { angleLabel } from '@/sim/cath/xray/carmCamera'
 import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/cath/xray/params'
@@ -22,7 +23,7 @@ const scene = shallowRef<SpikeScene | null>(null)
 const status = ref('準備しています…')
 const params = reactive<XrayParams>({ ...DEFAULT_PARAMS })
 const view = reactive({ lao: -30, cranial: -25 })
-const heartRate = ref(70)
+const rhythm = reactive<Required<Rhythm>>({ ...DEFAULT_RHYTHM } as Required<Rhythm>)
 const catheter = ref<CatheterSpec>({ ...DEFAULT_CATHETER })
 const injection = ref<RefluxSpec>(defaultInjection(DEFAULT_CATHETER.vessel))
 const engagementNote = ref('')
@@ -87,12 +88,20 @@ function _tick(now: number): void {
 
 /** 角度・心拍・減弱・視野が変わったら、明るさを測り直す(階調の値を自分で動かしたときは測り直さない) */
 const _calibrationInputs = () =>
-  [view.lao, view.cranial, heartRate.value, params.muBone, params.muSoft, params.fieldOfView].join()
+  [
+    view.lao,
+    view.cranial,
+    rhythm.heartRateBpm,
+    rhythm.breath,
+    params.muBone,
+    params.muSoft,
+    params.fieldOfView
+  ].join()
 watch(_calibrationInputs, () => {
   _needsCalibration = true
   _dirty = true
 })
-watch(heartRate, bpm => scene.value?.setHeartRate(bpm))
+watch(rhythm, next => scene.value?.setRhythm({ ...next }))
 
 function _describeEngagement(): void {
   const engaged = scene.value?.engagement()
@@ -148,7 +157,7 @@ async function copyParams(): Promise<void> {
     {
       ...params,
       view: { ...view },
-      heartRate: heartRate.value,
+      rhythm: { ...rhythm },
       catheter: catheter.value,
       injection: injection.value,
       anatomy: anatomy.value,
@@ -244,7 +253,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
 
     <div class="space-y-4">
       <section>
-        <h2 class="text-sm font-bold">角度と心拍</h2>
+        <h2 class="text-sm font-bold">角度・心拍・呼吸</h2>
         <div class="mt-2 flex flex-wrap gap-1.5">
           <button
             v-for="preset in VIEW_PRESETS"
@@ -274,13 +283,32 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
             unit="°"
           />
           <LabSlider
-            v-model="heartRate"
+            v-model="rhythm.heartRateBpm"
             label="心拍数"
             :min="40"
             :max="120"
             :step="1"
             unit=" /分"
           />
+          <LabSlider
+            v-model="rhythm.rrJitterMs"
+            label="RR のゆらぎ(±)"
+            :min="0"
+            :max="60"
+            :step="1"
+            unit=" ms"
+          />
+          <label class="flex items-center gap-2 text-sm">
+            呼吸
+            <select
+              v-model="rhythm.breath"
+              class="rounded-lg border border-slate-300 px-2 py-1.5"
+              data-testid="cath-lab-breath"
+            >
+              <option value="hold">息止め</option>
+              <option value="quiet">安静の呼吸</option>
+            </select>
+          </label>
         </div>
       </section>
 

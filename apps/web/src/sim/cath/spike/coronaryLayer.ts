@@ -5,7 +5,7 @@
 import type { BufferAttribute, Mesh, Scene, ShaderMaterial } from 'three'
 import type { AortaModel, VesselName } from '../aortaCore'
 import { SEGMENT_LABELS, type TreeSpec } from '../coronaryCore'
-import { HeartMotion, type HeartFrame } from '../core'
+import { HeartMotion, type HeartFrame, type Rhythm } from '../core'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { createHeartShape } from './heartShape'
@@ -29,9 +29,11 @@ export interface CoronaryLayer {
     inlet: Float32Array,
     flowTime: Float32Array
   ): void
-  /** 時刻 ms の、点 position の拍動による動き(mm) */
+  /** 時刻 ms の、点 position の拍動と呼吸による動き(mm) */
   shiftAt(position: readonly number[], ms: number): number[]
-  setHeartRate(bpm: number): void
+  /** 時刻 ms の横隔膜の下がり(mm。尾側が正) */
+  breathAt(ms: number): number
+  setRhythm(rhythm: Rhythm): void
   /** 冠動脈(0: 左・1: 右)の点の中心(拡張末期)。寝台の位置にあたる、視野の中ほどに置く点 */
   center(side: number): [number, number, number]
   /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
@@ -75,7 +77,7 @@ export function createCoronaryLayer(
   aortaRoot: readonly Sphere[],
   spec: TreeSpec,
   reference: number,
-  heartRate: number
+  rhythm: Rhythm
 ): CoronaryLayer {
   const coronary = aorta.coronaryTree(spec)
   const tree = treeFromCore(coronary)
@@ -95,7 +97,7 @@ export function createCoronaryLayer(
   }
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(tree.base.length)
-  let motion = new HeartMotion(frame, heartRate)
+  let motion = new HeartMotion(frame, rhythm)
   const middles = _segmentMiddles(tree)
   const from = new Float32Array(3)
   const to = new Float32Array(3)
@@ -127,9 +129,12 @@ export function createCoronaryLayer(
       motion.displace(from, 3, ms, to)
       return [0, 1, 2].map(k => to[k]! - from[k]!)
     },
-    setHeartRate(bpm) {
+    breathAt(ms) {
+      return motion.phases(ms)[4]!
+    },
+    setRhythm(next) {
       motion.dispose()
-      motion = new HeartMotion(frame, bpm)
+      motion = new HeartMotion(frame, next)
     },
     center(side) {
       const sum = [0, 0, 0]

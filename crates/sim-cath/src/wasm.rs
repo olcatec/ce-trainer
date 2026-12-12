@@ -7,7 +7,7 @@ use crate::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
 use crate::geom::Vec3;
-use crate::motion::{Cycle, HeartFrame, HeartMotion};
+use crate::motion::{Cycle, HeartFrame, HeartMotion, Rhythm};
 use crate::reflux::RefluxSpec;
 use crate::segment::Vessel;
 
@@ -17,7 +17,11 @@ pub fn engine_version() -> String {
     crate::ENGINE_VERSION.to_string()
 }
 
-/// 拍動の変位。心臓の影の頂点と、冠動脈の点の両方に使う
+fn rhythm(json: &str) -> Result<Rhythm, JsError> {
+    serde_json::from_str(json).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// 拍動と呼吸の変位。心臓の影の頂点と、冠動脈の点の両方に使う
 #[wasm_bindgen]
 pub struct HeartBeat {
     inner: HeartMotion,
@@ -25,20 +29,21 @@ pub struct HeartBeat {
 
 #[wasm_bindgen]
 impl HeartBeat {
-    /// `frame` は [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ] の 10 個
+    /// `frame` は [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ] の 10 個。
+    /// `rhythm_json` は心拍・RR のゆらぎ・呼吸(Rhythm。省いた項目は既定)
     #[wasm_bindgen(constructor)]
-    pub fn new(frame: &[f64], heart_rate_bpm: u32) -> Result<HeartBeat, JsError> {
+    pub fn new(frame: &[f64], rhythm_json: &str) -> Result<HeartBeat, JsError> {
         if frame.len() != 10 {
             return Err(JsError::new("frame は 10 個の数にしてください"));
         }
-        let inner = HeartMotion::new(
+        let inner = HeartMotion::with_rhythm(
             HeartFrame {
                 apex: [frame[0], frame[1], frame[2]],
                 base: [frame[3], frame[4], frame[5]],
                 left: [frame[6], frame[7], frame[8]],
                 roof: frame[9],
             },
-            heart_rate_bpm,
+            &rhythm(rhythm_json)?,
         );
         Ok(HeartBeat { inner })
     }
@@ -62,17 +67,19 @@ impl HeartBeat {
         }
     }
 
-    /// 時刻 `t_ms` の時相 [心室の収縮, 心房の収縮, 大動脈の脈](どれも 0〜1)
+    /// 時刻 `t_ms` の時相 [心室の収縮, 心房の収縮, 大動脈の脈, 心房の大きさ(どれも 0〜1), 横隔膜の下がり mm]
     pub fn phases(&self, t_ms: f64) -> Vec<f32> {
         let phases = self.inner.phases(t_ms);
         vec![
             phases.ventricle as f32,
             phases.atrium as f32,
             phases.arterial as f32,
+            phases.atrial_size as f32,
+            phases.breath_mm as f32,
         ]
     }
 
-    /// 1 拍の長さ(ms)
+    /// 平均の 1 拍の長さ(ms)
     pub fn cycle_ms(&self) -> f64 {
         self.inner.cycle().length_ms
     }
@@ -214,14 +221,14 @@ pub struct Injection {
 
 #[wasm_bindgen]
 impl Injection {
-    /// `spec_json` は注入と逆流の指定(RefluxSpec)
+    /// `spec_json` は注入と逆流の指定(RefluxSpec)、`rhythm_json` は心拍・RR のゆらぎ・呼吸(HeartBeat と同じもの)
     #[wasm_bindgen(constructor)]
-    pub fn new(spec_json: &str, heart_rate_bpm: u32) -> Result<Injection, JsError> {
+    pub fn new(spec_json: &str, rhythm_json: &str) -> Result<Injection, JsError> {
         let spec: RefluxSpec =
             serde_json::from_str(spec_json).map_err(|e| JsError::new(&e.to_string()))?;
         Ok(Injection {
             spec,
-            cycle: Cycle::new(heart_rate_bpm),
+            cycle: Cycle::with_rhythm(&rhythm(rhythm_json)?),
         })
     }
 
