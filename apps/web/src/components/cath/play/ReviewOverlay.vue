@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * 結果の画面の見直しの、画像の上に重ねる操作(全画面でも同じ)。
- * 左上: 冠動脈 3D と透視の切り替え・角度・凡例。右上: 操作を隠す・全画面と、表示の切り替え(3D)か左右の冠動脈(透視)。
- * 下: ジョイパッド・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
+ * 結果の画面の見直しの、画像に添える操作(全画面でも同じ)。
+ * 画像は中央の正方形(CathReview)。上の操作はそのすぐ上、下の操作はすぐ下に置く(縦長のスマホで指が届きやすい)。
+ * 上下に余白が足りないとき(PC・横向き)は、正方形が縮む代わりに操作が画像の上に重なる。
+ * 上: 冠動脈 3D と透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
+ * 下: ジョイパッド・凡例(3D)・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
  * 重ねた層は指やマウスを通し(画像のドラッグのため)、ボタンなどだけが受ける
  */
 import {
@@ -102,189 +104,200 @@ const chip = (on: boolean, caseView = false) => [
 
 <template>
   <div
-    class="pointer-events-none absolute inset-0 z-20 text-white"
+    class="pointer-events-none absolute inset-0 z-20 flex flex-col text-white [container-type:size]"
     data-testid="cath-review-overlay"
   >
-    <div class="absolute top-2 left-2 space-y-1.5">
-      <div :class="[GLASS, 'flex w-fit rounded-lg p-0.5']" role="tablist">
-        <button
-          v-for="item in MODES"
-          :key="item.value"
-          type="button"
-          role="tab"
-          :aria-selected="mode === item.value"
-          :class="[
-            'rounded-md px-3 py-1 text-xs font-bold transition',
-            mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
-          ]"
-          :data-testid="`cath-review-${item.value}`"
-          @click="emit('mode', item.value)"
-        >
-          {{ t(item.label) }}
-        </button>
-      </div>
-      <p class="font-num px-0.5 text-sm font-bold text-white/90" data-testid="cath-review-angle">
-        {{ angleLabel(angles)
-        }}<span v-if="mode === 'xray'"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
-      </p>
-      <ul
-        v-if="mode === '3d' && !hidden"
-        class="flex w-fit flex-wrap gap-x-2 gap-y-0.5 rounded-lg bg-slate-900/55 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm"
-        data-testid="cath-review-legend"
-      >
-        <li
-          v-for="item in LEGEND"
-          :key="item.label"
-          class="flex items-center gap-1"
-          :title="t(item.title)"
-        >
-          <span class="inline-block h-2 w-2 rounded-full" :style="{ background: item.color }" />
-          <span class="font-num">{{ t(item.label) }}</span>
-          <span class="sr-only">{{ t(item.title) }}</span>
-        </li>
-      </ul>
-    </div>
-
-    <div class="absolute top-2 right-2 flex flex-col items-end gap-1.5">
-      <div class="flex gap-1">
-        <button
-          type="button"
-          :class="tool(false)"
-          :aria-label="hidden ? t('操作を表示') : t('操作を隠す')"
-          :title="hidden ? t('操作を表示') : t('操作を隠す')"
-          data-testid="cath-review-hide"
-          @click="emit('hide')"
-        >
-          <SvgIcon :path="hidden ? mdiEyeOutline : mdiEyeOffOutline" :size="iconSize" />
-        </button>
-        <button
-          type="button"
-          :class="tool(full)"
-          :aria-label="full ? t('全画面を終える') : t('全画面で表示')"
-          :title="full ? t('全画面を終える') : t('全画面で表示')"
-          data-testid="cath-review-fullscreen"
-          @click="emit('fullscreen')"
-        >
-          <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
-        </button>
-      </div>
-      <template v-if="!hidden && mode === '3d'">
-        <button
-          v-for="item in TOGGLES"
-          :key="item.key"
-          type="button"
-          :class="tool(toggles[item.key])"
-          :aria-pressed="toggles[item.key]"
-          :aria-label="t(item.title)"
-          :title="t(item.title)"
-          :data-testid="`cath-review-${item.key}`"
-          @click="emit('toggle', item.key)"
-        >
-          <SvgIcon :path="item.icon" :size="iconSize" />
-          {{ t(item.label) }}
-        </button>
-        <button
-          type="button"
-          :class="tool(false)"
-          :disabled="zoom >= ZOOM_RANGE[1]"
-          :aria-label="t('責任病変に近づける')"
-          :title="t('責任病変に近づける')"
-          data-testid="cath-review-zoom-in"
-          @click="emit('zoom', 1)"
-        >
-          <SvgIcon :path="mdiMagnifyPlusOutline" :size="iconSize" />
-          {{ t('拡大') }}
-        </button>
-        <button
-          type="button"
-          :class="tool(false)"
-          :disabled="zoom <= ZOOM_RANGE[0]"
-          :aria-label="t('離す')"
-          :title="t('離す')"
-          @click="emit('zoom', -1)"
-        >
-          <SvgIcon :path="mdiMagnifyMinusOutline" :size="iconSize" />
-          {{ t('縮小') }}
-        </button>
-      </template>
-      <div
-        v-else-if="!hidden"
-        class="flex flex-col gap-1"
-        role="radiogroup"
-        :aria-label="t('造影する冠動脈')"
-      >
-        <button
-          v-for="item in ['lca', 'rca'] as const"
-          :key="item"
-          type="button"
-          role="radio"
-          :aria-checked="vessel === item"
-          :class="[tool(vessel === item), 'font-num text-xs']"
-          :data-testid="`cath-review-vessel-${item}`"
-          @click="emit('vessel', item)"
-        >
-          {{ item === 'lca' ? 'LCA' : 'RCA' }}
-        </button>
-      </div>
-    </div>
-
-    <div
-      v-if="!hidden"
-      class="absolute inset-x-0 bottom-0 flex items-end gap-2 rounded-b-[inherit] bg-gradient-to-t from-black/75 via-black/40 to-transparent px-2 pt-8 pb-2"
-    >
-      <JoyPad
-        class="pointer-events-auto"
-        overlay
-        :size="padSize"
-        @move="(x, y) => emit('pad', x, y)"
-      />
-      <div class="min-w-0 flex-1 space-y-1.5">
-        <p
-          v-if="note"
-          class="w-fit max-w-full rounded bg-black/55 px-1.5 py-0.5 text-[11px] text-yellow-100"
-          data-testid="cath-review-note"
-        >
-          {{ note }}
-        </p>
-        <div
-          :class="[
-            'flex gap-1',
-            full && wide ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]'
-          ]"
-          role="group"
-          :aria-label="t('角度を選ぶ')"
-        >
-          <button
-            v-for="(view, index) in views"
-            :key="`case-${index}`"
-            type="button"
-            :class="chip(atCaseView(view), true)"
-            :title="view.note"
-            data-testid="cath-review-view"
-            @click="emit('goTo', view)"
-          >
-            <span class="font-num"
-              >{{ view.mark ?? '★' }} {{ view.vessel === 'lca' ? 'LCA' : 'RCA' }}
-              {{ angleLabel(view) }}</span
+    <div class="flex shrink-0 grow basis-0 flex-col justify-end">
+      <div class="space-y-1.5 p-2" data-testid="cath-review-top">
+        <div class="flex items-start gap-2">
+          <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
+            <button
+              v-for="item in MODES"
+              :key="item.value"
+              type="button"
+              role="tab"
+              :aria-selected="mode === item.value"
+              :class="[
+                'rounded-md px-3 py-1 text-xs font-bold transition',
+                mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
+              ]"
+              :data-testid="`cath-review-${item.value}`"
+              @click="emit('mode', item.value)"
             >
+              {{ t(item.label) }}
+            </button>
+          </div>
+          <span class="flex-1" />
+          <button
+            type="button"
+            :class="tool(false)"
+            :aria-label="hidden ? t('操作を表示') : t('操作を隠す')"
+            :title="hidden ? t('操作を表示') : t('操作を隠す')"
+            data-testid="cath-review-hide"
+            @click="emit('hide')"
+          >
+            <SvgIcon :path="hidden ? mdiEyeOutline : mdiEyeOffOutline" :size="iconSize" />
           </button>
           <button
-            v-for="view in STANDARD_VIEWS"
-            :key="view.label"
             type="button"
-            :class="chip(isAt(view.angles))"
-            @click="emit('goTo', view.angles)"
+            :class="tool(full)"
+            :aria-label="full ? t('全画面を終える') : t('全画面で表示')"
+            :title="full ? t('全画面を終える') : t('全画面で表示')"
+            data-testid="cath-review-fullscreen"
+            @click="emit('fullscreen')"
           >
-            <span class="font-num">{{ view.label }}</span>
+            <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
           </button>
         </div>
-        <AngleSliders
-          v-if="wide"
-          overlay
+        <div class="flex items-center gap-2">
+          <p
+            class="font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90"
+            data-testid="cath-review-angle"
+          >
+            {{ angleLabel(angles)
+            }}<span v-if="mode === 'xray'"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
+          </p>
+          <div
+            v-if="!hidden && mode === 'xray'"
+            class="flex shrink-0 gap-1"
+            role="radiogroup"
+            :aria-label="t('造影する冠動脈')"
+          >
+            <button
+              v-for="item in ['lca', 'rca'] as const"
+              :key="item"
+              type="button"
+              role="radio"
+              :aria-checked="vessel === item"
+              :class="[tool(vessel === item), 'font-num text-xs']"
+              :data-testid="`cath-review-vessel-${item}`"
+              @click="emit('vessel', item)"
+            >
+              {{ item === 'lca' ? 'LCA' : 'RCA' }}
+            </button>
+          </div>
+        </div>
+        <div v-if="!hidden && mode === '3d'" class="flex flex-wrap justify-end gap-1">
+          <button
+            v-for="item in TOGGLES"
+            :key="item.key"
+            type="button"
+            :class="tool(toggles[item.key])"
+            :aria-pressed="toggles[item.key]"
+            :aria-label="t(item.title)"
+            :title="t(item.title)"
+            :data-testid="`cath-review-${item.key}`"
+            @click="emit('toggle', item.key)"
+          >
+            <SvgIcon :path="item.icon" :size="iconSize" />
+            {{ t(item.label) }}
+          </button>
+          <button
+            type="button"
+            :class="tool(false)"
+            :disabled="zoom >= ZOOM_RANGE[1]"
+            :aria-label="t('責任病変に近づける')"
+            :title="t('責任病変に近づける')"
+            data-testid="cath-review-zoom-in"
+            @click="emit('zoom', 1)"
+          >
+            <SvgIcon :path="mdiMagnifyPlusOutline" :size="iconSize" />
+            {{ t('拡大') }}
+          </button>
+          <button
+            type="button"
+            :class="tool(false)"
+            :disabled="zoom <= ZOOM_RANGE[0]"
+            :aria-label="t('離す')"
+            :title="t('離す')"
+            @click="emit('zoom', -1)"
+          >
+            <SvgIcon :path="mdiMagnifyMinusOutline" :size="iconSize" />
+            {{ t('縮小') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 画像の正方形(CathReview と同じ大きさ。足りなければ縮んで、操作が画像に重なる) -->
+    <div class="min-h-0 shrink basis-[min(100cqw,100cqh)]" />
+
+    <div class="flex shrink-0 grow basis-0 flex-col justify-start">
+      <div
+        v-if="!hidden"
+        class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
+        data-testid="cath-review-bottom"
+      >
+        <JoyPad
           class="pointer-events-auto"
-          :angles="angles"
-          @change="next => emit('angles', next)"
+          overlay
+          :size="padSize"
+          @move="(x, y) => emit('pad', x, y)"
         />
+        <div class="min-w-0 flex-1 space-y-1.5">
+          <p
+            v-if="note"
+            class="w-fit max-w-full rounded bg-black/55 px-1.5 py-0.5 text-[11px] text-yellow-100"
+            data-testid="cath-review-note"
+          >
+            {{ note }}
+          </p>
+          <ul
+            v-if="mode === '3d' && !hidden"
+            class="flex w-fit flex-wrap gap-x-2 gap-y-0.5 rounded-lg bg-slate-900/55 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm"
+            data-testid="cath-review-legend"
+          >
+            <li
+              v-for="item in LEGEND"
+              :key="item.label"
+              class="flex items-center gap-1"
+              :title="t(item.title)"
+            >
+              <span class="inline-block h-2 w-2 rounded-full" :style="{ background: item.color }" />
+              <span class="font-num">{{ t(item.label) }}</span>
+              <span class="sr-only">{{ t(item.title) }}</span>
+            </li>
+          </ul>
+          <div
+            :class="[
+              'flex gap-1',
+              full && wide ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]'
+            ]"
+            role="group"
+            :aria-label="t('角度を選ぶ')"
+          >
+            <button
+              v-for="(view, index) in views"
+              :key="`case-${index}`"
+              type="button"
+              :class="chip(atCaseView(view), true)"
+              :title="view.note"
+              data-testid="cath-review-view"
+              @click="emit('goTo', view)"
+            >
+              <span class="font-num"
+                >{{ view.mark ?? '★' }} {{ view.vessel === 'lca' ? 'LCA' : 'RCA' }}
+                {{ angleLabel(view) }}</span
+              >
+            </button>
+            <button
+              v-for="view in STANDARD_VIEWS"
+              :key="view.label"
+              type="button"
+              :class="chip(isAt(view.angles))"
+              @click="emit('goTo', view.angles)"
+            >
+              <span class="font-num">{{ view.label }}</span>
+            </button>
+          </div>
+          <AngleSliders
+            v-if="wide"
+            overlay
+            class="pointer-events-auto"
+            :angles="angles"
+            @change="next => emit('angles', next)"
+          />
+        </div>
       </div>
     </div>
   </div>
