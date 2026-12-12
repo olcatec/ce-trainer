@@ -60,7 +60,7 @@ describe('pacemakerGamification.score', () => {
       new URL('../../../../../../firestore.rules', import.meta.url),
       'utf8'
     )
-    expect(rules).toContain(`{'pacemaker': ${result.points}}`)
+    expect(rules).toContain(`'pacemaker': ${result.points},`)
   })
 
   it('所見を 1 問間違えると ★1 を失い、その 10 点だけ減る', () => {
@@ -114,7 +114,7 @@ describe('pacemakerGamification.score', () => {
   })
 
   it('登録表から引ける', () => {
-    expect(registeredSims()).toEqual(['pacemaker'])
+    expect(registeredSims()).toEqual(['pacemaker', 'cath'])
     expect(simGamification('pacemaker')).toBe(pacemakerGamification)
     expect(simGamification('ventilator')).toBeNull()
   })

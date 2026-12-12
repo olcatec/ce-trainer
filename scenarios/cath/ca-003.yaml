@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 監修待ち(臨床の監修を受けるまで、値と解説は仮)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-003
+version: 1
+sim: cath
+tier: 2
+patient:
+  age: 58
+  sex: female
+  presentation: 1 か月前から、階段を上ると胸が重くなる。
+  heart_rate_bpm: 74
+  breath: hold
+anatomy:
+  dominance: right
+  size_pct: { lad: 95, lcx: 105, rca: 95 }
+  tortuosity_pct: 35
+  variation_pct: 50
+  seed: 303
+  twigs_pct: 80
+  heart: { size_pct: 95, frontal_ddeg: -40, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '13'
+    kind: stenosis
+    position_pct: 50
+    severity_pct: 75
+    length_dmm: 90
+    eccentricity_pct: 30
+start: { vessel: lca, lao: 0, cranial: 0 }
+quiz:
+  segment: '13'
+  accept: ['13']
+  severity: 75
+  severity_accept: [75]
+debrief:
+  diagnosis: '労作性狭心症(左回旋枝 #13 の 75 % 狭窄)'
+  explanation: >-
+    左回旋枝の鈍縁枝より先(#13)に、75 % の狭窄があります。
+    回旋枝は尾側の角度(RAO 30 / CAU 25・LAO 45 / CAU 30)で、前下行枝と離れて見えます。
+    頭側の角度では、回旋枝が短縮して病変が分かりにくくなります。
+  views:
+    - { vessel: lca, lao: -30, cranial: -25, note: 回旋枝と鈍縁枝が離れて見える }
+    - { vessel: lca, lao: 45, cranial: -30, note: いわゆるスパイダービュー }
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

@@ -87,7 +87,7 @@ PubMed は https://pubmed.ncbi.nlm.nih.gov/PMID/
 - Glagov S, et al. N Engl J Med 1987;316:1371.
 - Huber MS, et al. Am J Cardiol 1991;68:467. PMID 1872273
 - NHLBI の解離の分類(Cardiology Journal の補足表に転記された定義)
-- Saw J, et al. J Am Coll Cardiol 2014. PMID 24227590
+- Saw J, et al. Catheter Cardiovasc Interv 2014;84:1115. PMID 24227590
 - Hayes SN, et al. AHA Scientific Statement on SCAD. Circulation 2018. PMC5957087
 - Mori R, et al. EuroIntervention 2021(SCAD の型ごとの長さ)
 - Gibson CM, et al. (TIMI の血栓の段階) 2001. PMID 11382722

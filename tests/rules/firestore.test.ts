@@ -103,6 +103,13 @@ describe('surveys', () => {
     await assertSucceeds(addDoc(collection(db, 'surveys'), survey()))
     await assertFails(addDoc(collection(db, 'surveys'), { ...survey(), usefulness: 0 }))
     await assertFails(addDoc(collection(db, 'surveys'), { ...survey(), mode: 'cheat' }))
+    await assertFails(addDoc(collection(db, 'surveys'), { ...survey(), sim: 'ventilator' }))
+  })
+  it('心カテのアンケートは、ペースメーカーだけの項目なしで作れる', async () => {
+    const db = env.unauthenticatedContext().firestore()
+    const cath = { ...survey(), sim: 'cath', scenarioId: 'ca-001' } as Record<string, unknown>
+    for (const key of ['rhythmCorrect', 'rhythmTotal', 'thresholdA', 'thresholdV']) delete cath[key]
+    await assertSucceeds(addDoc(collection(db, 'surveys'), cath))
   })
 })
 
@@ -147,6 +154,24 @@ describe('users/{uid}/attempts', () => {
     await assertFails(create({ items: 'all' }))
     await assertFails(create({ sim: 'ventilator' }))
     await assertSucceeds(create({ points: 145, stars: 3 }))
+  })
+  it('心カテの記録は、ペースメーカーだけの項目なしで作れる(点の上限は 60)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const cath = {
+      sim: 'cath',
+      scenarioId: 'ca-001',
+      mode: 'random',
+      ok: 4,
+      total: 5,
+      durationS: 90,
+      points: 60,
+      stars: 3,
+      items: { 'finding.segment': true, 'view.both_sides': true },
+      scoringVersion: 1,
+      createdAt: serverTimestamp()
+    }
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c1'), cath))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 61 }))
   })
   it('点の無い古い形の記録も作れる(ログインの前に預けた結果)', async () => {
     const alice = env.authenticatedContext('alice').firestore()

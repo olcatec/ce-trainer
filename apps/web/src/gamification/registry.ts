@@ -2,11 +2,13 @@
  * シミュレータごとのポイント・星の登録表。新しいシミュレータは、ここに 1 行足す
  * (Firestore のルールの `sim` の列挙にも足す。docs/specs/gamification.md「シミュレータを足す」)
  */
+import { cathGamification } from '@/sim/cath/quiz/gamification'
 import { pacemakerGamification } from '@/sim/pacemaker/gamification'
 import type { SimGamification, SimId } from './types'
 
 const _REGISTRY: Partial<Record<SimId, SimGamification<never>>> = {
-  pacemaker: pacemakerGamification
+  pacemaker: pacemakerGamification,
+  cath: cathGamification
 }
 
 /** 登録したシミュレータの一覧(記録のページ・共通のバッジが使う) */

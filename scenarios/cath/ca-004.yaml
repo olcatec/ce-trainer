@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 監修待ち(臨床の監修を受けるまで、値と解説は仮)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-004
+version: 1
+sim: cath
+tier: 2
+patient:
+  age: 66
+  sex: male
+  presentation: 2 時間前から、安静にしていても強い胸の痛みが続いている。
+  heart_rate_bpm: 88
+  breath: hold
+anatomy:
+  dominance: right
+  size_pct: { lad: 105, lcx: 95, rca: 100 }
+  tortuosity_pct: 30
+  variation_pct: 40
+  seed: 404
+  twigs_pct: 80
+  heart: { size_pct: 100, frontal_ddeg: 0, axial_ddeg: 30, roll_ddeg: 0 }
+lesions:
+  - segment: '7'
+    kind: stenosis
+    position_pct: 30
+    severity_pct: 99
+    length_dmm: 100
+    eccentricity_pct: 50
+    morphology: ulcerated
+    thrombus: 3
+wall:
+  infarcts:
+    - { segment: '7', position_pct: 30, transmural_pct: 50, phase: acute }
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '7'
+  accept: ['7']
+  severity: 99
+  severity_accept: [99]
+debrief:
+  diagnosis: '急性冠症候群(左前下行枝 #7 の 99 % 狭窄・血栓・潰瘍)'
+  explanation: >-
+    左前下行枝の中間部(#7。第 2 対角枝まで)に 99 % の狭窄があり、
+    内腔の中に造影剤が抜ける欠損(血栓)と、造影剤が入り込むくぼみ(潰瘍)があります。
+    狭窄の先は遅れて薄く染まり、前壁の動きが落ちています。
+  views:
+    - { vessel: lca, lao: -30, cranial: 30, note: 前下行枝の中間部が長く見える }
+    - { vessel: lca, lao: 50, cranial: 30, note: 対角枝との分かれ目が見える }
+  references:
+    - title: Gibson CM, et al. TIMI の血栓の段階(2001)
+      url: https://pubmed.ncbi.nlm.nih.gov/11382722/
+    - title: Ambrose JA, et al. 病変の形の分類(J Am Coll Cardiol 1985)
+      url: https://pubmed.ncbi.nlm.nih.gov/3973257/

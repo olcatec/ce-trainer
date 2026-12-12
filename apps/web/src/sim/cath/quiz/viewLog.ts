@@ -1,0 +1,50 @@
+/**
+ * どの冠動脈を、いくつの方向で見たか(採点の「左右の造影」「2 方向以上」に使う)。
+ * 角度を止めて DWELL_MS 以上見た方向を数える。前に数えた方向から、どちらかの軸で MIN_APART_DEG 以上離れていれば別の方向
+ */
+import type { VesselName } from '../aortaCore'
+import type { CarmAngles } from '../xray/carmCamera'
+
+export const DWELL_MS = 1500
+export const MIN_APART_DEG = 20
+
+export interface ViewSummary {
+  /** 造影した冠動脈 */
+  vessels: VesselName[]
+  /** 冠動脈ごとに、見た方向 */
+  views: Record<VesselName, CarmAngles[]>
+}
+
+export class ViewLog {
+  private _vessels = new Set<VesselName>()
+  private _views: Record<VesselName, CarmAngles[]> = { lca: [], rca: [] }
+  private _current: { vessel: VesselName; view: CarmAngles; since: number } | null = null
+
+  /** 描くたびに、いまの冠動脈と角度と時刻(ms)を渡す */
+  record(vessel: VesselName, view: CarmAngles, nowMs: number): void {
+    this._vessels.add(vessel)
+    const current = this._current
+    const same =
+      current !== null &&
+      current.vessel === vessel &&
+      current.view.lao === view.lao &&
+      current.view.cranial === view.cranial
+    if (!same) {
+      this._current = { vessel, view: { ...view }, since: nowMs }
+      return
+    }
+    if (nowMs - current.since < DWELL_MS) return
+    const seen = this._views[vessel]
+    const apart = (other: CarmAngles) =>
+      Math.abs(other.lao - view.lao) >= MIN_APART_DEG ||
+      Math.abs(other.cranial - view.cranial) >= MIN_APART_DEG
+    if (seen.every(apart)) seen.push({ ...view })
+  }
+
+  summary(): ViewSummary {
+    return {
+      vessels: [...this._vessels],
+      views: { lca: [...this._views.lca], rca: [...this._views.rca] }
+    }
+  }
+}
