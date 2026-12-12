@@ -2,7 +2,7 @@
 /**
  * 結果の画面の見直しの、画像に添える操作(全画面でも同じ)。
  * 画像は中央の正方形(CathReview)。上の操作はそのすぐ上、下の操作はすぐ下に置く(縦長のスマホで指が届きやすい)。
- * 上下に余白が足りないとき(PC・横向き)は、正方形が縮む代わりに操作が画像の上に重なる。
+ * 上下に余白が足りないとき(PC・横向き)は、操作が画像の上に重なる(正方形はいつも中央)。
  * 上: 冠動脈 3D と透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
  * 下: ジョイパッド・凡例(3D)・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
  * 重ねた層は指やマウスを通し(画像のドラッグのため)、ボタンなどだけが受ける
@@ -104,10 +104,13 @@ const chip = (on: boolean, caseView = false) => [
 
 <template>
   <div
-    class="pointer-events-none absolute inset-0 z-20 flex flex-col text-white [container-type:size]"
+    class="pointer-events-none absolute inset-0 z-20 text-white [container-type:size]"
     data-testid="cath-review-overlay"
   >
-    <div class="flex shrink-0 grow basis-0 flex-col justify-end">
+    <!-- 上下の余白はそれぞれ (高さ − 正方形) / 2。中身が多ければ画像に重なる(正方形は中央のまま) -->
+    <div
+      class="absolute inset-x-0 top-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-end"
+    >
       <div class="space-y-1.5 p-2" data-testid="cath-review-top">
         <div class="flex items-start gap-2">
           <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
@@ -219,10 +222,9 @@ const chip = (on: boolean, caseView = false) => [
       </div>
     </div>
 
-    <!-- 画像の正方形(CathReview と同じ大きさ。足りなければ縮んで、操作が画像に重なる) -->
-    <div class="min-h-0 shrink basis-[min(100cqw,100cqh)]" />
-
-    <div class="flex shrink-0 grow basis-0 flex-col justify-start">
+    <div
+      class="absolute inset-x-0 bottom-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-start"
+    >
       <div
         v-if="!hidden"
         class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"

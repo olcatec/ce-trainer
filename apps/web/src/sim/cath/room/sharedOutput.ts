@@ -2,11 +2,13 @@
  * ほかの WebGL のレンダラー(造影の)を借りて、場面を 2D のキャンバスに描く。
  * スマホは WebGL のコンテキストの数と GPU のメモリが少なく、2 つ目を作ると古い方(造影)が失われることがある。
  * 半精度の描画先(MSAA)に描く → トーンマップと sRGB の段で 8 ビットへ(上下を反転)→ 読み出して 2D に置く。
+ * 背景(何も描かなかった画素。透明度 0)はトーンマップを通さず、指定の色そのものにする。
  * 借りたレンダラーの状態(描画先・消す色・影)は元に戻す
  */
 import {
   Color,
   HalfFloatType,
+  SRGBColorSpace,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
@@ -17,6 +19,7 @@ import {
   type WebGLRenderer
 } from 'three'
 
+/** 端末の上限が小さければ、それに合わせる */
 const _MSAA_SAMPLES = 4
 
 const _VERTEX = /* glsl */ `
@@ -30,23 +33,24 @@ void main() {
 const _FRAGMENT = /* glsl */ `
 #include <tonemapping_pars_fragment>
 uniform sampler2D uScene;
+uniform vec3 uBackground;
 varying vec2 vUv;
 void main() {
-  vec3 color = texture2D(uScene, vec2(vUv.x, 1.0 - vUv.y)).rgb;
-  gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.0));
+  vec4 scene = texture2D(uScene, vec2(vUv.x, 1.0 - vUv.y));
+  vec3 mapped = sRGBTransferOETF(vec4(ACESFilmicToneMapping(scene.rgb), 1.0)).rgb;
+  gl_FragColor = vec4(mix(uBackground, mapped, clamp(scene.a, 0.0, 1.0)), 1.0);
 }`
 
 export class SharedCanvasOutput {
   private readonly _context: CanvasRenderingContext2D
-  private readonly _hdr = new WebGLRenderTarget(1, 1, {
-    type: HalfFloatType,
-    samples: _MSAA_SAMPLES
-  })
+  private readonly _hdr: WebGLRenderTarget
   private readonly _ldr = new WebGLRenderTarget(1, 1, { depthBuffer: false })
   private readonly _quadScene = new Scene()
   private readonly _quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly _quad: Mesh<PlaneGeometry, ShaderMaterial>
   private readonly _savedColor = new Color()
+  /** 背景の色(sRGB の値のまま渡す) */
+  private readonly _background = new Color()
   private _image: ImageData | null = null
 
   constructor(
@@ -56,12 +60,19 @@ export class SharedCanvasOutput {
     const context = _canvas.getContext('2d')
     if (!context) throw new Error('2D のキャンバスを使えません')
     this._context = context
+    this._hdr = new WebGLRenderTarget(1, 1, {
+      type: HalfFloatType,
+      samples: Math.min(_MSAA_SAMPLES, _renderer.capabilities.maxSamples)
+    })
     this._quad = new Mesh(
       new PlaneGeometry(2, 2),
       new ShaderMaterial({
         vertexShader: _VERTEX,
         fragmentShader: _FRAGMENT,
-        uniforms: { uScene: { value: this._hdr.texture } },
+        uniforms: {
+          uScene: { value: this._hdr.texture },
+          uBackground: { value: this._background }
+        },
         depthTest: false,
         depthWrite: false,
         toneMapped: false
@@ -94,10 +105,12 @@ export class SharedCanvasOutput {
     try {
       renderer.shadowMap.enabled = true
       renderer.setRenderTarget(this._hdr)
-      renderer.setClearColor(background, 1)
+      // 背景は透明度 0 で消しておき、トーンマップの段で指定の色(sRGB)に置き換える
+      renderer.setClearColor(background, 0)
       renderer.clear()
       renderer.render(scene, camera)
       renderer.shadowMap.enabled = shadows
+      background.getRGB(this._background, SRGBColorSpace)
       renderer.setRenderTarget(this._ldr)
       renderer.render(this._quadScene, this._quadCamera)
       const pixels = new Uint8Array(image.data.buffer)

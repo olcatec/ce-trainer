@@ -103,7 +103,10 @@ export function useCathScene(
   function _onLost(event: Event): void {
     // 既定の動き(戻さない)を止めて、戻るのを待つ
     event.preventDefault()
-    if (!_disposed) state.value = 'lost'
+    if (_disposed) return
+    state.value = 'lost'
+    // 借りて描く部品(C アーム)は捨てさせる(戻ったら作り直させる。環境光の描画先は戻らない)
+    renderer.value = null
   }
 
   function _onRestored(): void {
@@ -112,14 +115,16 @@ export function useCathScene(
     _calibratedView = ''
     _calibratedAt = -Infinity
     state.value = 'ready'
+    renderer.value = _scene.xray.renderer
   }
 
   /** 場面を作る(作り終わる前に画面が閉じたら、作ったものを捨てる) */
   async function _start(): Promise<void> {
     if (_started || !canvas.value) return
     _started = true
+    let made: SpikeScene | null = null
     try {
-      const scene = await createSpikeScene(canvas.value)
+      const scene = (made = await createSpikeScene(canvas.value))
       if (_disposed) {
         scene.xray.dispose()
         return
@@ -141,6 +146,8 @@ export function useCathScene(
       state.value = 'ready'
       _raf = requestAnimationFrame(_tick)
     } catch (error) {
+      // 作った後で失敗したら、コンテキストを残さない(C アームが自分のものを作るので 2 つになる)
+      if (made && made !== _scene) made.xray.dispose()
       if (_disposed) return
       reason.value = error instanceof Error ? error.message : String(error)
       state.value = 'failed'

@@ -67,8 +67,10 @@ export class CathRoom {
     // 影の種類は影の描き方だけに効く(造影の場面に影を落とす光は無い)
     this._renderer.shadowMap.type = PCFShadowMap
     const pmrem = new PMREMGenerator(this._renderer)
-    const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const room = new RoomEnvironment()
+    const environment = pmrem.fromScene(room, 0.04).texture
     pmrem.dispose()
+    room.dispose()
     this._scene.environment = environment
     this._disposables.push(environment)
 
@@ -83,6 +85,8 @@ export class CathRoom {
     sun.shadow.camera.top = 3
     sun.shadow.camera.bottom = -3
     sun.shadow.bias = -0.0005
+    // 影のテクスチャは借りたレンダラーに残るので、捨てるときに消す
+    this._disposables.push(sun.shadow)
     this._scene.add(sun, sun.target)
 
     const floorGeometry = new PlaneGeometry(12, 12)
