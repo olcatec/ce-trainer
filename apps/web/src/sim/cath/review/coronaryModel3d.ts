@@ -55,7 +55,8 @@ export class CoronaryModel3D {
     pmrem.dispose()
     this._disposables.push(environment)
     this._scene.environment = environment
-    this._scene.background = new Color(0x0f172a)
+    // 画面の地(slate-950)と同じ色にして、正方形の縁を見せない
+    this._scene.background = new Color(0x020617)
     this._camera.up.set(0, 0, 1)
     this._scene.add(new HemisphereLight(0xffffff, 0x1e293b, 0.6), this._light, this._light.target)
 
@@ -159,5 +160,6 @@ export class CoronaryModel3D {
   dispose(): void {
     for (const item of this._disposables) item.dispose()
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
   }
 }

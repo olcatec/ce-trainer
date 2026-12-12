@@ -1,6 +1,8 @@
 /**
  * カテ室の 3D(床置きの C アーム・寝台・覆布をかけた患者・X 線の範囲)。C アームの角度を変えたときだけ描く。
- * 見る位置は、患者の右・足側の術者の立つ所から
+ * 見る位置は、患者の右・足側の術者の立つ所から。
+ * 造影のレンダラーを渡すと、それを借りて 2D のキャンバスに描く(WebGL のコンテキストを 1 つに保つ)。
+ * 渡さないとき(造影を描けない端末)だけ、自分のレンダラーを作る
  */
 import {
   ACESFilmicToneMapping,
@@ -11,7 +13,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -25,6 +27,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { CarmAngles } from '../xray/carmCamera'
 import { createCarmModel, DETECTOR_ACTIVE, ISO } from './carmModel'
 import { createPatientModel } from './patientModel'
+import { SharedCanvasOutput } from './sharedOutput'
 
 /** 見る位置(患者の右・足側・少し高い所)と、見る点 */
 export const ROOM_CAMERA = {
@@ -33,9 +36,14 @@ export const ROOM_CAMERA = {
 }
 /** X 線の範囲の角錐の底(検出器の有効の面)の一辺の半分 */
 const FIELD = DETECTOR_ACTIVE / 2
+const BACKGROUND = new Color(0xdde3e8)
+/** 借りて描くときの画素の倍率の上限(読み出しの量を抑える) */
+const SHARED_PIXEL_RATIO = 1.5
 
 export class CathRoom {
-  readonly renderer: WebGLRenderer
+  private readonly _renderer: WebGLRenderer
+  /** 借りて描くときだけ */
+  private readonly _output: SharedCanvasOutput | null
   private readonly _scene = new Scene()
   private readonly _camera = new PerspectiveCamera(32, 4 / 3, 0.1, 30)
   private readonly _carm = createCarmModel()
@@ -43,18 +51,27 @@ export class CathRoom {
   private readonly _beam: Mesh
   private readonly _disposables: { dispose(): void }[] = []
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    this.renderer.outputColorSpace = SRGBColorSpace
-    this.renderer.toneMapping = ACESFilmicToneMapping
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = PCFSoftShadowMap
-    const pmrem = new PMREMGenerator(this.renderer)
-    const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  constructor(canvas: HTMLCanvasElement, shared: WebGLRenderer | null = null) {
+    if (shared) {
+      this._renderer = shared
+      this._output = new SharedCanvasOutput(shared, canvas)
+    } else {
+      this._renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false })
+      this._renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+      this._renderer.outputColorSpace = SRGBColorSpace
+      this._renderer.toneMapping = ACESFilmicToneMapping
+      this._renderer.shadowMap.enabled = true
+      this._renderer.setClearColor(BACKGROUND, 1)
+      this._output = null
+    }
+    // 影の種類は影の描き方だけに効く(造影の場面に影を落とす光は無い)
+    this._renderer.shadowMap.type = PCFShadowMap
+    const pmrem = new PMREMGenerator(this._renderer)
+    const room = new RoomEnvironment()
+    const environment = pmrem.fromScene(room, 0.04).texture
     pmrem.dispose()
+    room.dispose()
     this._scene.environment = environment
-    this._scene.background = new Color(0xdde3e8)
     this._disposables.push(environment)
 
     this._scene.add(new HemisphereLight(0xffffff, 0x8a939c, 0.9))
@@ -68,6 +85,8 @@ export class CathRoom {
     sun.shadow.camera.top = 3
     sun.shadow.camera.bottom = -3
     sun.shadow.bias = -0.0005
+    // 影のテクスチャは借りたレンダラーに残るので、捨てるときに消す
+    this._disposables.push(sun.shadow)
     this._scene.add(sun, sun.target)
 
     const floorGeometry = new PlaneGeometry(12, 12)
@@ -108,18 +127,29 @@ export class CathRoom {
     )
   }
 
+  /** CSS の大きさで */
   resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false)
+    if (this._output) {
+      const ratio = Math.min(window.devicePixelRatio, SHARED_PIXEL_RATIO)
+      this._output.setSize(width * ratio, height * ratio)
+    } else {
+      this._renderer.setSize(width, height, false)
+    }
     this._camera.aspect = width / Math.max(1, height)
     this._camera.updateProjectionMatrix()
   }
 
   render(): void {
-    this.renderer.render(this._scene, this._camera)
+    if (this._output) this._output.render(this._scene, this._camera, BACKGROUND)
+    else this._renderer.render(this._scene, this._camera)
   }
 
+  /** 借りたレンダラーは捨てない。自分のものは、コンテキストもすぐ手放す */
   dispose(): void {
     for (const item of this._disposables) item.dispose()
-    this.renderer.dispose()
+    this._output?.dispose()
+    if (this._output) return
+    this._renderer.dispose()
+    this._renderer.forceContextLoss()
   }
 }

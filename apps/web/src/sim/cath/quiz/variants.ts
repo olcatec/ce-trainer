@@ -11,6 +11,7 @@ import { applyExtremes } from './variantExtremes'
 import {
   DIAGONALS,
   DOMINANCE,
+  FEMALE_SHARE,
   HEART,
   LAD_REACH,
   LM_LENGTH_MM,
@@ -78,7 +79,9 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
   const allowed = allowedDominances(doc)
   const drawn = pick(DOMINANCE, next)
   const dominance = allowed.includes(drawn) ? drawn : anatomy.dominance
-  const female = doc.patient.sex === 'female'
+  // 症例は性別を持たない(背景は出さない)。パターンごとに中で決め、蛇行の割合と太さだけに使う(カテの患者は男性が多い)。
+  // 別の乱数の列から引く(ほかの項目の引き方を変えず、12-12 に見たパターンの形を保つ)
+  const female = _random(doc.anatomy.seed * 6007 + k * 92821)() < FEMALE_SHARE
   const tortuous = next() < TORTUOUS_SHARE[female ? 'female' : 'male']
   const size = (pct: number) =>
     _clamp(pct * (female ? SIZE.female : 1) * normal(next, 1, SIZE.sd), 60, 140)

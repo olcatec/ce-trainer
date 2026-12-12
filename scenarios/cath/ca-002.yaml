@@ -6,9 +6,6 @@ version: 1
 sim: cath
 tier: 1
 patient:
-  age: 70
-  sex: male
-  presentation: 半年前から、早歩きで胸の痛みが出る。糖尿病と高血圧で通院中。
   heart_rate_bpm: 64
   breath: hold
 anatomy:

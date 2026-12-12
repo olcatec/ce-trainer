@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
       @keydown="input.onKey"
     >
       <div
-        class="absolute inset-0 cursor-grab touch-none select-none active:cursor-grabbing"
+        class="absolute inset-0 cursor-grab touch-none select-none [container-type:size] active:cursor-grabbing"
         data-testid="cath-review-drag"
         @pointerdown="gestures.down"
         @pointermove="gestures.move"
@@ -139,25 +139,31 @@ onBeforeUnmount(() => {
         @pointercancel="gestures.up"
         @wheel="gestures.wheel"
       >
-        <canvas
-          v-show="mode === 'xray'"
-          ref="canvas"
-          width="512"
-          height="512"
-          class="absolute inset-0 block h-full w-full object-contain"
-          role="img"
-          :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
-        />
-        <CoronaryView
-          v-if="mode === '3d'"
-          class="absolute inset-0"
-          :doc="doc"
-          :angles="shown"
-          :zoom="zoom"
-          :heart="toggles.heart"
-          :numbers="toggles.numbers"
-          :main-only="toggles.mainOnly"
-        />
+        <!-- 透視も 3D も中央の正方形に描く(操作はそのすぐ上と下。ReviewOverlay) -->
+        <div
+          class="absolute top-1/2 left-1/2 aspect-square w-[min(100cqw,100cqh)] -translate-x-1/2 -translate-y-1/2"
+          data-testid="cath-review-square"
+        >
+          <canvas
+            v-show="mode === 'xray'"
+            ref="canvas"
+            width="512"
+            height="512"
+            class="absolute inset-0 block h-full w-full object-contain"
+            role="img"
+            :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
+          />
+          <CoronaryView
+            v-if="mode === '3d'"
+            class="absolute inset-0"
+            :doc="doc"
+            :angles="shown"
+            :zoom="zoom"
+            :heart="toggles.heart"
+            :numbers="toggles.numbers"
+            :main-only="toggles.mainOnly"
+          />
+        </div>
         <p
           v-if="mode === 'xray' && state !== 'ready'"
           class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
@@ -167,7 +173,9 @@ onBeforeUnmount(() => {
               ? t('準備しています…')
               : state === 'unsupported'
                 ? t('この端末では造影をその場で描けません。')
-                : t('造影を始められませんでした。')
+                : state === 'lost'
+                  ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
+                  : t('造影を始められませんでした。')
           }}
         </p>
       </div>

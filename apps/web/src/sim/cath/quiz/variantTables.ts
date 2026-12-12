@@ -55,6 +55,8 @@ export const LAD_REACH: Record<'right' | 'left', Table<readonly [number, number]
     [0.87, [60, 100]]
   ]
 }
+/** パターンの中で使う性別の割合(症例は性別を持たない。冠動脈造影を受ける人の約 3 割が女性とした目安) */
+export const FEMALE_SHARE = 0.3
 /** 蛇行あり(45° を超える曲がりが 3 つ以上)の人の割合: 男 20・女 45 %(Chiha 2016・Li 2011) */
 export const TORTUOUS_SHARE = { male: 0.2, female: 0.45 } as const
 /** 左主幹部の長さ(mm): 9 ± 4(2〜20)(Siriwiwattana 2022)。論文の木の左主幹部は約 13 mm */

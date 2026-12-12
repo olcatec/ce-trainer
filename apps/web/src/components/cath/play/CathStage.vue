@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 心カテのプレイの画面: 造影(その場で描く)・角度の操作・左右のカテーテル・よく使う角度・患者と C アームの 3D。
- * PC は横長(造影の右に 3D と操作)、スマホは縦長(造影の下にジョイパッドと操作。3D は「C アームを表示」を押したときだけ、操作の上に出す)。
+ * PC は横長(造影の右に 3D と操作)、スマホは縦長(造影の下にジョイパッドと操作。3D は「C アームを表示」を押したときだけ、
+ * ジョイパッドの横に出す。造影・3D・ジョイパッドが 1 画面に収まり、動かしながら両方を見られる)。
  * 角度: PC はドラッグか矢印キー、スマホはジョイパッド。実機に無い操作(所見入力に進む など)はキャンバスの外に置く
  */
 import { mdiClipboardTextOutline, mdiCubeOutline } from '@mdi/js'
@@ -24,14 +25,21 @@ const t = useT()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const scene = useCathScene(canvas, props.doc, toRef(props, 'active'))
-const { angles, vessel, state } = scene
+const { angles, vessel, state, renderer } = scene
 const shown = computed(() => roundAngles(angles))
 const showRoom = ref(false)
+/** スマホで 3D をジョイパッドの横に出しているか */
+const roomBesidePad = computed(() => !wide.value && showRoom.value)
 
 /** PC の幅(横に 3D を出す)か */
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
 const _onWide = () => (wide.value = _wideQuery.matches)
+const roomProps = computed(() => ({
+  angles: shown.value,
+  renderer: renderer.value,
+  standalone: state.value === 'unsupported' || state.value === 'failed'
+}))
 
 const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動脈)' }[] = [
   { value: 'lca', label: 'LCA(左冠動脈)' },
@@ -95,7 +103,9 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
               ? t('準備しています…')
               : state === 'unsupported'
                 ? t('この端末では造影をその場で描けません。')
-                : t('造影を始められませんでした。')
+                : state === 'lost'
+                  ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
+                  : t('造影を始められませんでした。')
           }}
         </p>
       </div>
@@ -105,7 +115,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
     </div>
 
     <aside class="space-y-4">
-      <CarmView v-if="wide || showRoom" :angles="shown" data-testid="cath-room-view" />
+      <CarmView v-if="wide" v-bind="roomProps" data-testid="cath-room-view" />
       <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="grid grid-cols-2 gap-2">
         <button
           v-for="item in VESSELS"
@@ -126,9 +136,21 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
         </button>
       </div>
       <AngleSliders v-if="wide" :angles="shown" @change="next => Object.assign(angles, next)" />
-      <div class="flex items-start gap-4">
+      <div class="flex flex-wrap items-start gap-4">
         <JoyPad v-if="!wide" @move="input.padMove" />
-        <div class="grid flex-1 grid-cols-2 gap-1.5" :aria-label="t('よく使う角度')" role="group">
+        <CarmView
+          v-if="roomBesidePad"
+          v-bind="roomProps"
+          compact
+          class="min-w-0 flex-1"
+          data-testid="cath-room-view"
+        />
+        <div
+          class="grid gap-1.5"
+          :class="roomBesidePad ? 'basis-full grid-cols-4' : 'flex-1 grid-cols-2'"
+          :aria-label="t('よく使う角度')"
+          role="group"
+        >
           <button
             v-for="view in STANDARD_VIEWS"
             :key="view.label"
