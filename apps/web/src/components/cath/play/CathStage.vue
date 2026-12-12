@@ -3,6 +3,7 @@
  * 心カテのプレイの画面: 造影(その場で描く)・角度の操作・左右のカテーテル・よく使う角度・患者と C アームの 3D。
  * PC は横長(造影の右に 3D と操作)、スマホは縦長(造影の下にジョイパッドと操作。3D は「C アームを表示」を押したときだけ、
  * ジョイパッドの横に出す。造影・3D・ジョイパッドが 1 画面に収まり、動かしながら両方を見られる)。
+ * スマホの 3D は、同時の表示が不安定なので当面出さない(ROOM_ON_PHONE。2026-12-13 オーナー指示)。
  * 角度: PC はドラッグか矢印キー、スマホはジョイパッド。実機に無い操作(所見入力に進む など)はキャンバスの外に置く
  */
 import { mdiClipboardTextOutline, mdiCubeOutline } from '@mdi/js'
@@ -27,6 +28,8 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const scene = useCathScene(canvas, props.doc, toRef(props, 'active'))
 const { angles, vessel, state, renderer } = scene
 const shown = computed(() => roundAngles(angles))
+/** スマホでも「C アームを表示」を出すか(同時の表示が不安定なので、当面は出さない。2026-12-13 オーナー指示) */
+const ROOM_ON_PHONE = false
 const showRoom = ref(false)
 /** スマホで 3D をジョイパッドの横に出しているか */
 const roomBesidePad = computed(() => !wide.value && showRoom.value)
@@ -170,7 +173,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
       </div>
       <div class="flex flex-wrap gap-2">
         <button
-          v-if="!wide"
+          v-if="!wide && ROOM_ON_PHONE"
           type="button"
           class="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           data-testid="cath-show-room"
