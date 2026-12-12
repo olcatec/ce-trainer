@@ -44,7 +44,10 @@ App Check の準備は、パソコンで 1 秒強、スマホで 3〜4 秒かか
 - **結果の画面からログインするとき**は、戻ったページで結果を記録するのに App Check が要る。
   ログインを促す欄(`LoginPrompt.vue`)を出している間に、App Check のトークンを取っておく(`warmAppCheck`)。
   トークンは IndexedDB に残るので、戻ったページは reCAPTCHA を待たずに使える。
-  戻ったページは、code を token にかえるのと並べて、記録に使う部品も読み込み始める(`preloadSavePending`)。
+  戻ったページは、code を token にかえるのと並べて、記録に使う部品の JS も読み込み始める(`preloadSavePending`)。
+  App Check はログインが済んでから始める(先に始めると、トークンを取り終える前のログインの通信がそれを待つ)。
+  預かった結果は 30 分より古ければ無いものとして扱い、App Check も始めない。
+- ログインしていない人が結果の画面を開くたびに reCAPTCHA を読み、App Check のトークンを取る(reCAPTCHA Enterprise の評価 1 回)。
 - ログインの後すぐ Firestore を使うページ(記録・結果)は、ログインの状態を確かめる間に App Check の準備を並べて始める(`preloadDb`)。
 - MANAMED の refresh token の撤回は、ページを離れても送り切る(`keepalive`)。
 
