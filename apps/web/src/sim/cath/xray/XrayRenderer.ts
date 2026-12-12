@@ -183,5 +183,7 @@ export class XrayRenderer {
     this._extras.dispose()
     this._passes.dispose()
     this.renderer.dispose()
+    // コンテキストもすぐ手放す(スマホは数の上限が小さく、残すと次に作ったものが失われる)
+    this.renderer.forceContextLoss()
   }
 }

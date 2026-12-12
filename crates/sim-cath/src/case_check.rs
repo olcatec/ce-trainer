@@ -86,7 +86,36 @@ impl Case {
         for lesion in &self.lesions {
             self.check_lesion(lesion)?;
         }
+        self.check_wall()?;
         self.check_quiz()
+    }
+
+    fn check_wall(&self) -> Result<(), CathError> {
+        for infarct in &self.wall.infarcts {
+            self.check_present(infarct.segment, "梗塞")?;
+            in_range(
+                "infarct.position_pct",
+                i64::from(infarct.position_pct),
+                0,
+                100,
+            )?;
+            in_range(
+                "infarct.transmural_pct",
+                i64::from(infarct.transmural_pct),
+                0,
+                100,
+            )?;
+        }
+        let mut seen = [false; 18];
+        for item in &self.wall.overrides {
+            in_range("wall.lv_segment", i64::from(item.lv_segment), 1, 17)?;
+            let slot = &mut seen[item.lv_segment as usize];
+            if *slot {
+                return fail("左室の同じ区域の上書きが 2 つあります");
+            }
+            *slot = true;
+        }
+        Ok(())
     }
 
     fn check_lesion(&self, lesion: &Lesion) -> Result<(), CathError> {
@@ -114,6 +143,25 @@ impl Case {
                 return fail("急性の閉塞は 100 % で、cto の指定は付けません");
             }
             (LesionKind::Cto, ..) => return fail("CTO は 100 % で、cto の指定が要ります"),
+        }
+        in_range("thrombus", i64::from(lesion.thrombus), 0, 5)?;
+        let blocked = lesion.thrombus >= 5 || lesion.dissection.is_some_and(|d| d.occludes());
+        match lesion.kind {
+            LesionKind::Stenosis if blocked => {
+                return fail(
+                    "TIMI 血栓 5・閉塞する解離(NHLBI F・SCAD 4)は、急性の閉塞(acute_occlusion)にしてください",
+                );
+            }
+            LesionKind::AcuteOcclusion if (1..=4).contains(&lesion.thrombus) => {
+                return fail("閉塞した血栓は TIMI 血栓 5 にしてください");
+            }
+            LesionKind::AcuteOcclusion if !blocked && lesion.dissection.is_some() => {
+                return fail("閉塞する解離は NHLBI F か SCAD 4 にしてください");
+            }
+            LesionKind::Cto if lesion.thrombus > 0 || lesion.dissection.is_some() => {
+                return fail("CTO には血栓・解離を付けません");
+            }
+            _ => {}
         }
         let injected = self.injection.vessel;
         let Some(cto) = &lesion.cto else {

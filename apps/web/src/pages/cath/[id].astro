@@ -1,0 +1,21 @@
+---
+/**
+ * 一覧から選んだ心カテの症例を遊ぶページ。検索エンジンには載せない。題(診断)は出さない。
+ * 造影と C アームの絵は Vue の部品(ブラウザだけで描く)
+ */
+import CathPlay from '@/components/cath/play/CathPlay.vue'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { readScenarioIndex } from '@/scenarios/buildIndex'
+
+export function getStaticPaths() {
+  return readScenarioIndex('cath').map(entry => ({ params: { id: entry.id }, props: { entry } }))
+}
+
+const { entry } = Astro.props
+---
+
+<BaseLayout title={t('心カテマスター')} noindex wide>
+  <h1 class="sr-only">{t('心カテマスター')}</h1>
+  <CathPlay client:only="vue" entry={entry} />
+</BaseLayout>

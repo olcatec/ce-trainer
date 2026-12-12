@@ -5,23 +5,12 @@
 import type { CoronaryShape } from '@/wasm/sim-cath/sim_cath'
 import type { HeartFrame } from './core'
 import { DEFAULT_POSE, type HeartPose } from './heartPose'
+import { readLesionFeatures, type LesionFeatures, type LesionSpec } from './lesionSpec'
+
+export type { LesionSpec } from './lesionSpec'
+import { readWall, type WallMap, type WallSpec } from './wallSpec'
 
 export type Dominance = 'right' | 'balanced' | 'left'
-
-/** 病変。コア(症例の形)の Lesion と同じ */
-export interface LesionSpec {
-  /** AHA の区域("1"〜"15"・"4AV"・"4PD") */
-  segment: string
-  kind: 'stenosis' | 'cto' | 'acute_occlusion'
-  /** 区域の中の位置(0〜100) */
-  position_pct: number
-  /** 狭窄度(25・50・75・90・99・100) */
-  severity_pct: number
-  /** 長さ(0.1 mm) */
-  length_dmm: number
-  /** 偏心(0〜100) */
-  eccentricity_pct: number
-}
 
 /** 木の指定。コアの TreeSpec と同じ */
 export interface TreeSpec {
@@ -36,8 +25,30 @@ export interface TreeSpec {
   lesions: LesionSpec[]
   /** 細い枝(論文の表に無い小枝)の多さ(0〜100) */
   twigs_pct: number
+  /** 走行のゆらぎの強さ(0〜100。省くと 0)。症例の走行のパターン(quiz/variants.ts)が使う */
+  course_pct?: number
+  /** 後下行枝が後室間溝を下りる割合(25: 1/4〜100: 心尖まで。省くと 75) */
+  pd_reach_pct?: number
+  /** 前下行枝の終わり方(0〜39: 心尖の手前・40〜59: 心尖まで・60〜100: 回り込む。省くと 100) */
+  lad_reach_pct?: number
+  /** 左主幹部の長さ(100 が平均。40〜200。省くと 100) */
+  lm_length_pct?: number
+  /** 枝の細かい蛇行の強さ(0〜100。省くと 0) */
+  branch_tortuosity_pct?: number
+  /** 対角枝の数(0〜3。省くと 3) */
+  diagonals?: number
+  /** 鈍縁枝の数(1〜3。省くと 3) */
+  marginals?: number
+  /** 右冠動脈の後側壁枝の数(0〜2。省くと 2) */
+  posterolaterals?: number
+  /** 中間枝の有無(0・1。省くと 0) */
+  ramus?: number
+  /** 羊飼いの杖型の右冠動脈の、近位が持ち上がる高さ(mm。0〜20。省くと 0) */
+  rca_crook_mm?: number
   /** 心臓の大きさと傾き。入口部は、同じ姿勢を当てた大動脈から渡す(heartPose.ts) */
   heart: HeartPose
+  /** 左室の壁運動(梗塞・区域ごとの上書き)。コアの木の指定には入れず、木から倍率を作るときに渡す */
+  wall?: WallSpec
 }
 
 /** AHA の区域の書き方。番号はコアの Segment::code(0 は番号の無い枝) */
@@ -66,6 +77,10 @@ export interface CoronaryTree {
   points: Float32Array
   /** 点ごとの、届く造影剤の濃さ(0〜1) */
   density: Float32Array
+  /** 点ごとに [反対側の造影で側副血行路から届くまでの時間(ms。届かなければ 1e9), その濃さ] */
+  cross: Float32Array
+  /** 病変のまわりの形 */
+  features: LesionFeatures
   /** 枝ごとの、最初の点の番号と点の数 */
   branches: { first: number; count: number }[]
   /** 枝の名前(論文の記号) */
@@ -77,6 +92,8 @@ export interface CoronaryTree {
   /** 木に合わせた心臓の向きと、房室間溝の半径(mm) */
   heart: { frame: HeartFrame; girthMm: number }
   veins: CoronaryVeins
+  /** 左室の壁運動の倍率(木の血流と、指定の梗塞・上書きから) */
+  wall: WallMap
 }
 
 /** 冠静脈(静脈相。コアの anatomy/veins.rs) */
@@ -90,7 +107,7 @@ export interface CoronaryVeins {
 }
 
 /** コアの形を読み、コアの側のものは捨てる */
-export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
+export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): CoronaryTree {
   try {
     const flat = shape.branches()
     const branches = []
@@ -102,8 +119,11 @@ export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
       list.push({ first: flatVeins[i]!, count: flatVeins[i + 1]!, drains: flatVeins[i + 2]! })
     return {
       veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
+      wall: readWall(shape, wall),
       points: shape.points(),
       density: shape.densities(),
+      cross: shape.cross(),
+      features: readLesionFeatures(shape),
       branches,
       names: shape.names().split(','),
       side: shape.sides(),

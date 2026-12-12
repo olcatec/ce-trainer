@@ -2,14 +2,14 @@
 /**
  * ログインした人の練習の記録: レベル・連続日数・今日の症例・バッジ・症例ごとの星・項目ごとの正答率・履歴。記録を消せる
  */
-import { onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { loginAvailable } from '@/auth/oidc'
 import { maybeSignedIn } from '@/auth/session'
 import { starText } from '@/share/shareResult'
-import type { Stars } from '@/gamification/types'
+import type { SimGamification, SimId, Stars } from '@/gamification/types'
+import { registeredSims, simGamification } from '@/gamification/registry'
 import { useT } from '@/i18n'
 import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTypes'
-import { pacemakerGamification as gamification } from '@/sim/pacemaker/gamification'
 import type { Attempt } from '@/records/attempts'
 import BadgeList from './BadgeList.vue'
 import ProfilePanel from './ProfilePanel.vue'
@@ -21,10 +21,22 @@ const t = useT()
 type State = 'loading' | 'signedOut' | 'ready' | 'failed'
 const state = ref<State>('loading')
 const attempts = shallowRef<Attempt[]>([])
-const cases = shallowRef<Record<string, { diagnosis: string; mode: string }>>({})
-const profile = shallowRef<{ user: UserProfile; simProfile: SimProfile } | null>(null)
-const caseList = shallowRef<CaseInfo[]>([])
-const dailyCaseId = ref<string | null>(null)
+const cases = shallowRef<Record<string, { diagnosis: string }>>({})
+const loadedProfile = shallowRef<{ user: UserProfile; sims: Record<string, SimProfile> } | null>(
+  null
+)
+const daily = shallowRef<Partial<Record<SimId, { id: string | null; cases: CaseInfo[] }>>>({})
+/** 星の地図・弱いところ・今日の症例を出すシミュレータ(履歴は全部) */
+const sims = registeredSims()
+const selected = ref<SimId>(sims[0]!)
+const gamification = computed(() => simGamification(selected.value) as SimGamification<never>)
+const profile = computed(() =>
+  loadedProfile.value
+    ? { user: loadedProfile.value.user, simProfile: loadedProfile.value.sims[selected.value]! }
+    : null
+)
+const caseList = computed(() => daily.value[selected.value]?.cases ?? [])
+const dailyCaseId = computed(() => daily.value[selected.value]?.id ?? null)
 const uid = ref('')
 const deleting = ref(false)
 const canLogin = loginAvailable()
@@ -51,20 +63,24 @@ async function load(): Promise<void> {
       return
     }
     uid.value = user.uid
-    const [list, response, loaded, daily] = await Promise.all([
+    const [list, responses, loaded, days] = await Promise.all([
       listAttempts(user.uid),
-      fetch('/pacemaker/cases.json'),
+      Promise.all(sims.map(sim => fetch(`/${sim}/cases.json`).catch(() => null))),
       // プロフィールを読めなくても、履歴は出す
       store.loadProfile(user.uid).catch(() => null),
-      store.todaysCase(gamification.sim)
+      Promise.all(sims.map(sim => store.todaysCase(sim)))
     ])
     attempts.value = list
-    cases.value = response.ok ? ((await response.json()) as typeof cases.value) : {}
-    profile.value = loaded
-      ? { user: loaded.user, simProfile: loaded.sims[gamification.sim]! }
-      : null
-    caseList.value = daily.cases
-    dailyCaseId.value = daily.id
+    const tables = await Promise.all(
+      responses.map(response =>
+        response?.ok
+          ? (response.json() as Promise<typeof cases.value>)
+          : Promise.resolve<typeof cases.value>({})
+      )
+    )
+    cases.value = Object.assign({}, ...tables) as typeof cases.value
+    loadedProfile.value = loaded
+    daily.value = Object.fromEntries(sims.map((sim, index) => [sim, days[index]]))
     state.value = 'ready'
   } catch {
     state.value = 'failed'
@@ -134,6 +150,30 @@ onMounted(load)
       >
         {{ t('ログインしました。さきほどの結果は記録できませんでした。') }}
       </p>
+      <div
+        v-if="sims.length > 1"
+        class="mb-6 flex flex-wrap gap-2"
+        role="tablist"
+        data-testid="records-sims"
+      >
+        <button
+          v-for="sim in sims"
+          :key="sim"
+          type="button"
+          role="tab"
+          :aria-selected="selected === sim"
+          :class="[
+            'rounded-xl border px-4 py-1.5 text-sm',
+            selected === sim
+              ? 'border-teal-600 bg-teal-50 font-bold text-teal-900'
+              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+          ]"
+          :data-testid="`records-sim-${sim}`"
+          @click="selected = sim"
+        >
+          {{ t(simGamification(sim)!.label) }}
+        </button>
+      </div>
       <div v-if="profile" class="mb-10 space-y-10">
         <ProfilePanel
           :user="profile.user"

@@ -201,3 +201,75 @@ fn the_heart_pose_is_optional_and_checked() {
     );
     assert!(heart(json!({ "size_pct": 100 })).is_err());
 }
+
+#[test]
+fn lesion_appearance_is_optional_and_checked() {
+    // 形・石灰化・血栓・解離は省ける(既定は滑らか・石灰化なし・血栓なし・解離なし)
+    let case = with(|_| {}).expect("正しい症例");
+    assert_eq!(case.lesions[0].thrombus, 0);
+    assert!(case.lesions[0].dissection.is_none());
+    let look = |v: &mut Value| {
+        let lesion = &mut v["lesions"][0];
+        lesion["morphology"] = json!("ulcerated");
+        lesion["calcification"] = json!("severe");
+        lesion["thrombus"] = json!(3);
+        lesion["dissection"] = json!("nhlbi_c");
+    };
+    assert!(with(look).is_ok());
+    assert!(with(|v| v["lesions"][0]["morphology"] = json!("lipid")).is_err());
+    assert!(with(|v| v["lesions"][0]["thrombus"] = json!(6)).is_err());
+    assert!(with(|v| v["lesions"][0]["dissection"] = json!("scad5")).is_err());
+    // 閉塞する血栓・解離は、急性の閉塞(100 %)にする
+    assert!(with(|v| v["lesions"][0]["thrombus"] = json!(5)).is_err());
+    assert!(with(|v| v["lesions"][0]["dissection"] = json!("nhlbi_f")).is_err());
+    let occlusion = |v: &mut Value, change: (&str, Value)| {
+        v["lesions"][0]["kind"] = json!("acute_occlusion");
+        v["lesions"][0]["severity_pct"] = json!(100);
+        v["lesions"][0][change.0] = change.1;
+    };
+    assert!(with(|v| occlusion(v, ("thrombus", json!(5)))).is_ok());
+    assert!(with(|v| occlusion(v, ("dissection", json!("scad4")))).is_ok());
+    assert!(with(|v| occlusion(v, ("thrombus", json!(3)))).is_err());
+    assert!(with(|v| occlusion(v, ("dissection", json!("nhlbi_b")))).is_err());
+    // 見た目の項目は、正解のハッシュに入れない
+    assert_eq!(
+        truth_hash(&with(|_| {}).unwrap()),
+        truth_hash(&with(look).unwrap())
+    );
+}
+
+#[test]
+fn wall_motion_is_optional_and_checked() {
+    // 省けば冠動脈の木からだけ。梗塞と区域ごとの上書きを書ける
+    let case = with(|_| {}).expect("正しい症例");
+    assert!(case.wall.infarcts.is_empty());
+    let wall = |v: &mut Value| {
+        v["wall"] = json!({
+            "infarcts": [{"segment": "7", "position_pct": 30, "transmural_pct": 80, "phase": "chronic"}],
+            "overrides": [{"lv_segment": 4, "motion": "dyskinesis"}]
+        });
+    };
+    assert!(with(wall).is_ok());
+    assert!(
+        with(|v| v["wall"] = json!({"overrides": [{"lv_segment": 18, "motion": "akinesis"}]}))
+            .is_err()
+    );
+    assert!(
+        with(|v| v["wall"] = json!({"overrides": [
+            {"lv_segment": 3, "motion": "akinesis"},
+            {"lv_segment": 3, "motion": "normal"}
+        ]}))
+        .is_err()
+    );
+    assert!(
+        with(|v| v["wall"] = json!({"infarcts": [
+            {"segment": "7", "position_pct": 30, "transmural_pct": 120, "phase": "acute"}
+        ]}))
+        .is_err()
+    );
+    // 見た目だけなので、正解のハッシュに入れない
+    assert_eq!(
+        truth_hash(&with(|_| {}).unwrap()),
+        truth_hash(&with(wall).unwrap())
+    );
+}

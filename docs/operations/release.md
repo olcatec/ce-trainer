@@ -72,6 +72,8 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 - [x] **臨床の監修**(2026-12-11 レビュー完了): 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
       直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
+- [x] **心カテマスターの症例のレビュー**(2026-12-12 完了・オーナー判断): 症例 8 本(`scenarios/cath/`)と解説。0.8.0 で公開し、`/cath/` と症例の一覧を検索に載せた。
+      0.8.0 は `firestore.rules` を変えた(心カテの 60 点)ので、本番でもルールを Hosting より先に配る。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。
 - [ ] 利用条件・個人情報の取り扱い(「このサイトについて」)の文を確かめた。
 - [ ] GA4 にカスタム ディメンション(`sim`・`scenario_id`・`placement`)を作った(イベントは下)。

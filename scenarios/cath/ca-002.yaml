@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 2026-12-12 症例レビュー済み(値と解説を変えたら、もう一度レビューする)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-002
+version: 1
+sim: cath
+tier: 1
+patient:
+  heart_rate_bpm: 64
+  breath: hold
+anatomy:
+  dominance: right
+  size_pct: { lad: 100, lcx: 90, rca: 110 }
+  tortuosity_pct: 45
+  variation_pct: 40
+  seed: 202
+  twigs_pct: 80
+  heart: { size_pct: 105, frontal_ddeg: 50, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '2'
+    kind: stenosis
+    position_pct: 50
+    severity_pct: 90
+    length_dmm: 120
+    eccentricity_pct: 60
+    calcification: mild
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '2'
+  accept: ['2']
+  severity: 90
+  severity_accept: [90]
+debrief:
+  diagnosis: '労作性狭心症(右冠動脈 #2 の 90 % 狭窄・中等度の石灰化)'
+  explanation: >-
+    右冠動脈の中間部(#2。右室枝から鋭縁枝まで)に、偏心性の 90 % の狭窄があります。
+    左冠動脈には病変が無いので、右冠動脈も造影しないと見つかりません。
+    中等度の石灰化は、造影の前に、拍動に合わせて動く淡い線として見えます。
+  views:
+    - { vessel: rca, lao: 45, cranial: 0, note: 右冠動脈の全体が C の字に見える }
+    - { vessel: rca, lao: -30, cranial: 0, note: 中間部が長く見える }
+  references:
+    - title: Mintz GS, et al. 造影と IVUS の石灰化(Circulation 1995)
+      url: https://pubmed.ncbi.nlm.nih.gov/7895353/

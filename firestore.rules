@@ -15,7 +15,7 @@ service cloud.firestore {
 
     // シミュレータと、1 回で取れる点の上限(apps/web/src/gamification/registry.ts。シミュレータを足すときはここにも)
     function maxPoints() {
-      return {'pacemaker': 145};
+      return {'pacemaker': 145, 'cath': 60};
     }
 
     function isOptionalInt(data, key, min, max) {
@@ -64,7 +64,7 @@ service cloud.firestore {
             || request.resource.data.role in
               ['student', 'ce_under_1', 'ce_1_4', 'ce_5_9', 'ce_10_plus', 'other'])
         && isString(request.resource.data.get('comment', ''), 0, 1000)
-        && request.resource.data.sim == 'pacemaker'
+        && request.resource.data.sim in maxPoints()
         && isString(request.resource.data.scenarioId, 1, 40)
         && request.resource.data.mode in ['random', 'pick']
         && request.resource.data.get('rhythmCorrect', 0) is int
