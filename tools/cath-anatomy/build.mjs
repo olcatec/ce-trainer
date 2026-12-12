@@ -39,9 +39,10 @@ if (!values.source) {
 const config = JSON.parse(readFileSync(join(import.meta.dirname, 'config.json'), 'utf8'))
 const [tx, ty, tz] = config.registration.translate
 const scaleY = config.registration.scaleY ?? { factor: 1, pivotY: 0 }
-// 平行移動のあと、前後(Y)を背骨の前の面を基準に広げる(胸郭を心臓に合わせる)
+const scaleX = config.registration.scaleX ?? { factor: 1, pivotX: 0 }
+// 平行移動のあと、前後(Y)を背骨の前の面を基準に、左右(X)を体の正中を基準に広げる(胸郭を心臓に合わせる)
 const move = p => [
-  p[0] + tx,
+  scaleX.pivotX + (p[0] + tx - scaleX.pivotX) * scaleX.factor,
   scaleY.pivotY + (p[1] + ty - scaleY.pivotY) * scaleY.factor,
   p[2] + tz
 ]

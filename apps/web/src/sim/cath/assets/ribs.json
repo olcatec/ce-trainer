@@ -17,6 +17,11 @@
     "scaleY": {
       "factor": 1.2,
       "pivotY": 51
+    },
+    "scaleX": {
+      "note": "2026-12-12 オーナー決定: 胸郭を横に広げる。標準の心臓(論文の平均の 0.85 倍)で心胸郭比が 0.53 になり、正常(50 % 以下)より大きかった。胸郭の内側の幅 244 mm は成人の目安より狭い。体の正中(pivotX)を基準に factor 倍する",
+      "factor": 1.1,
+      "pivotX": -10.8
     }
   },
   "kind": "bone",
@@ -27,7 +32,7 @@
   },
   "triangles": 19044,
   "bytes": 345172,
-  "sha256": "bf2c7c796b172b521feb9ccfacc99b0e1240fe574081871807f76b5ae3ccb3ce",
+  "sha256": "a1dbc58d6b71f162006c2d487cc9164e49bf9ad6c4efc55323d7b3a099094123",
   "parts": [
     {
       "concept": "FMA7987",

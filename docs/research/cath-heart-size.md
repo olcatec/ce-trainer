@@ -13,6 +13,26 @@
 - あおむけの AP は PA 立位より大きく出る(50 人で 0.48 → 0.52【抄録】[5]・上限 0.55 → 0.58 [6])。心カテ室の正面は管球が台の下で、PA に近い(推論)。
 - 冠動脈造影を受けた 1,005 人で、0.5 以上(7.3 %)を除いた中央値は 0.42 [7]。
 
+### 冠動脈の治療を受けた人(2026-12-12 オーナー依頼で追加)
+
+日本の PCI・CABG の患者の、治療前の CTR の平均を本文で読める形で載せた報告は見つからなかった(CREDO-Kyoto・J-PCI・JCVSD の公開の表にも CTR の項目は無い)。
+
+| 集団                                                          | 人数   | CTR                                                             | 出典 |
+| ------------------------------------------------------------- | ------ | --------------------------------------------------------------- | ---- |
+| 韓国の冠動脈疾患(冠動脈 CT を受けた人。PA 立位)               | 32,900 | 0.49 ± 0.06(同じ研究の正常は 0.48 ± 0.05)                       | [18] |
+| 英国の狭心症で冠動脈造影を受けた人                            | 1,005  | 中央値 0.42・0.5 以上 7.3 %                                     | [7]  |
+| 日本の循環器の入院患者(28.8 % が冠動脈疾患・撮り方の記載なし) | 5,765  | 男性 49.7 ± 6.6 %・女性 53.4 ± 7.5 %                            | [19] |
+| スペインの急性心筋梗塞の入院(最初の写真はほぼ AP)             | 7,644  | 0.50 以上が 17.7 %(その人たちの入院中の心不全 70.8 % 対 21.4 %) | [20] |
+| ドイツの小切開の CABG(CTR 50 未満で選んだ集団)                | 279    | 中央値 47.1 %(IQR 44.0〜50.9)                                   | [21] |
+
+心不全のない待機的 PCI・CABG の人は PA で平均 0.45〜0.49、0.5 以上は 7〜18 % で心不全・低心機能の人に偏る(推論)。
+
+### 日本人の値
+
+- 健常: 大学新入生 41.0 ± 3.6 %【抄録】[22]。年齢とともに上がり、女性のほうが大きい。韓国の健常の PA で男性 0.430 ± 0.041・女性 0.444 ± 0.035【抄録】[23]。
+- 胸郭の内側の横径(CT・肋骨の内側・健常 35 人): 24.7 ± 2.0 cm(立位)・25.0 ± 2.0 cm(仰臥位)[24]。PA の写真から実寸を推定すると、男性で約 26〜28.5 cm・女性で約 24〜26 cm(計算)。
+- 心臓の横径(CT): 11.6 ± 1.3 cm [25]。
+
 ## 寸法
 
 - 胸部写真(PA)の心臓の横径: 男性 14.0 ± 1.3 cm・女性 12.9 ± 1.2 cm。胸郭の内側の横径: 男性 30.0 ± 1.9 cm・女性 27.1 ± 2.0 cm(ガーナ)[1][2]。写真は 5〜10 % ほど拡大されるので、実寸の心臓の横径は男性でおよそ 13 cm(推論)。
@@ -37,11 +57,13 @@
 | **0.85(標準)**             | **130 mm**     | **0.53** | **147 mm**                        | **104 mm**    |
 | 0.80                       | 125 mm         | 0.51     | 139 mm                            | 98 mm         |
 
-胸郭の内側の横幅は、いちばん広い所で 244 mm(成人の目安 270〜280 mm より狭い)。
+胸郭の内側の横幅は、いちばん広い所で 244 mm(成人の目安 270〜280 mm より狭い)。胸郭を横に 1.1 倍にしたあとは 268 mm で、標準の心胸郭比は **0.48**(120 % で 0.54)。
 
 - **標準(`size_pct` 100)は論文の平均の 0.85 倍にした**(コアの `STANDARD_SCALE`)。心臓の影の横幅が実寸の男性の目安(およそ 13 cm)に、前下行枝の長さが CT の平均(149 mm)に合う。入口部から心尖までは Dodge の平均より 1.8 SD 短い。
-- 心胸郭比は 0.53 で、健常の 0.46〜0.48 よりまだ大きい。残りは胸郭が狭いことによる(心臓をさらに小さくすると、冠動脈が論文から離れすぎる)。胸郭を横に広げるかは、まだ決めていない。
-- 症例の大きさの範囲は 70〜140 %(140 % で心胸郭比 0.66。拡張型心筋症のような高度の心拡大)。傾きの範囲は ±30°(正面の傾きのばらつき 8〜13° の 2.5 倍ほど。肥満の 13° も入る)。
+- 心胸郭比は 0.53 で、健常の 0.46〜0.48 よりまだ大きい。残りは胸郭が狭いことによる(心臓をさらに小さくすると、冠動脈が論文から離れすぎる)。
+- 標準の患者の実寸の CTR の目安は 0.48(許容 0.46〜0.50。心カテ室の正面の幾何では見かけはおよそ 0.97 倍。計算)。
+- **胸郭を横に 1.1 倍にした**(2026-12-12 オーナー決定。オーナーの指摘: 心胸郭比は 50 % 以下が医学的な正常値)。標準の心胸郭比は 0.48 で、健常の成人の平均と、心不全のない冠動脈疾患の人の平均(0.45〜0.49)に入る。胸郭の内側の幅 268 mm は日本人の男性の推定(26〜28.5 cm)の中、心臓の影の横幅 130 mm は日本人の CT の平均の +1 SD ほど。
+- 症例の大きさの範囲は 70〜140 %(胸郭を広げた後、120 % で心胸郭比 0.54・140 % でおよそ 0.6。拡張型心筋症のような高度の心拡大)。傾きの範囲は ±30°(正面の傾きのばらつき 8〜13° の 2.5 倍ほど。肥満の 13° も入る)。
 
 ## 出典
 
@@ -62,3 +84,11 @@
 15. Tahara Y, et al. Evaluation of the electrocardiographic transitional zone by cardiac computed tomography. J Electrocardiol 1991;24:239-45.(二次資料で確かめただけ)
 16. Foster JE, Engblom H, et al. Determination of left ventricular long-axis orientation using MRI: changes during the respiratory and cardiac cycles in normal and diseased subjects. Clin Physiol Funct Imaging 2005;25:286-92. PMID 16117732.【抄録】
 17. Shechter G, et al. Respiratory motion of the heart from free breathing coronary angiograms. IEEE Trans Med Imaging 2004;23:1046-56.【抄録】
+18. Lee JG, et al. Automated, standardized, quantitative analysis of cardiovascular borders on chest X-rays using deep learning. JACC Adv 2025;4:101687. PMID 40286357.
+19. Shimozono K, et al. Sleep-disordered breathing profiles in patients with cardiovascular diseases: Kurume SDB-CVD study. Sci Rep 2025;15:16521. PMID 40360711.
+20. Jaulent-Huertas L, et al. Prognostic importance of cardiomegaly in patients with acute myocardial infarction. Emergencias 2015;27:294-300. PMID 29087053.
+21. Verevkin A, et al. Minimally invasive coronary artery bypass grafting via left anterior minithoracotomy: setup, results, and evolution. JTCVS Tech 2024;29:28-39. PMC11845358.
+22. 大学生における心胸比と身長・体重・血圧・脈拍との関連. 健康科学(九州大学健康科学センター)2002;24:17-22. DOI 10.15017/734.【抄録】
+23. Park SH, Kim JW, Lee YI. Comparative study on cardiac measurement between standard PA and supine AP views of the chest. J Korean Radiol Soc 1980;16:438-442. doi:10.3348/jkrs.1980.16.2.438.
+24. Suzuki T, et al. Thoracic posture-related morphological changes in patients with pectus excavatum versus healthy controls. Eur J Cardiothorac Surg 2024. PMID 39531286.
+25. Tomita H, et al. Changes in cross-sectional area and transverse diameter of the heart on inspiratory and expiratory chest CT. PLoS One 2015. PMID 26151361.
