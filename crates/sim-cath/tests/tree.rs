@@ -358,6 +358,19 @@ fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
     let ramus = tree.branches.iter().find(|b| b.name == "RM").unwrap();
     assert!(ramus.points.iter().all(|p| p.segment.is_none()));
     assert!(ramus.points.len() > 20);
+    // 太さは対角枝と鈍縁枝の起始くらい(左主幹部の太さで始まらない)
+    let lm = tree
+        .branches
+        .iter()
+        .find(|b| b.name == "LAD")
+        .unwrap()
+        .points[0]
+        .radius_mm;
+    assert!(
+        ramus.points[0].radius_mm < lm * 0.7,
+        "{} vs {lm}",
+        ramus.points[0].radius_mm
+    );
     // 細かい蛇行: 側枝の弧 ÷ 弦が大きくなる(主な幹の近位は変えない)
     let arc = |t: &CoronaryTree, name: &str| {
         let b = t.branches.iter().find(|b| b.name == name).unwrap();

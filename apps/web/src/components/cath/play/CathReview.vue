@@ -85,9 +85,11 @@ function toggleFullscreen(): void {
 }
 
 /** 病変がよく見える角度を、遊んだパターンの木から選ぶ。まだ角度を動かしていなければ、1 つ目へ移る */
+let _disposed = false
 async function _rankViews(): Promise<void> {
-  await loadCathCore()
   const start = { ...angles }
+  await loadCathCore()
+  if (_disposed) return
   const model = new AortaModel(posedAorta(caseAorta(props.doc), props.doc.anatomy.heart))
   try {
     best.value = bestViews(model.coronaryTree(caseTree(props.doc)), responsibleLesion(props.doc)!)
@@ -105,6 +107,7 @@ onMounted(() => {
   if (viewer.value) _observer.observe(viewer.value)
 })
 onBeforeUnmount(() => {
+  _disposed = true
   _wideQuery.removeEventListener('change', _onWide)
   _observer?.disconnect()
 })

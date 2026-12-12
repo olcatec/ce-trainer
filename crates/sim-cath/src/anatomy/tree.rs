@@ -263,7 +263,7 @@ fn keep_side(spec: &TreeSpec, name: &str) -> bool {
     }
 }
 
-/// 中間枝の表の点(起始は左主幹部の終わり・p と m は D1 と M1 の同じ点の真ん中・内径はその平均)
+/// 中間枝の表の点(起始は左主幹部の終わり・o・p・m の内径と p・m の位置は D1 と M1 の同じ点の真ん中)
 fn ramus_rows(main: &[Row], side: &[Row]) -> Vec<Row> {
     let find = |rows: &[Row], segment: &str, point: &str| {
         rows.iter()
@@ -273,18 +273,18 @@ fn ramus_rows(main: &[Row], side: &[Row]) -> Vec<Row> {
     let Some(fork) = find(main, "LM", "d") else {
         return vec![];
     };
-    let mut rows = vec![Row {
-        segment: "RM".into(),
-        point: "o".into(),
-        ..fork
-    }];
-    for point in ["p", "m"] {
+    let mut rows = vec![];
+    for point in ["o", "p", "m"] {
         let (Some(d), Some(m)) = (find(side, "D1", point), find(side, "M1", point)) else {
             return vec![];
         };
-        let position = match (d.position, m.position) {
-            (Some(a), Some(b)) => Some(lerp(a, b, 0.5)),
-            _ => None,
+        let position = if point == "o" {
+            fork.position
+        } else {
+            match (d.position, m.position) {
+                (Some(a), Some(b)) => Some(lerp(a, b, 0.5)),
+                _ => None,
+            }
         };
         let diameter_mm = d
             .diameter_mm
