@@ -73,6 +73,11 @@ export class HeartMotion {
     return this._beat.phases(ms)
   }
 
+  /** 左室の壁運動の倍率(CoronaryTree.wall.map)を当てる */
+  setWall(map: Float64Array): void {
+    this._beat.set_wall(map)
+  }
+
   /** 平均の 1 拍の長さ(ms) */
   get cycleMs(): number {
     return this._beat.cycle_ms()

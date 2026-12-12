@@ -16,6 +16,7 @@ import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/cath/xr
 import AnatomyPanel from './AnatomyPanel.vue'
 import CatheterPanel from './CatheterPanel.vue'
 import LesionPanel from './LesionPanel.vue'
+import WallPanel from './WallPanel.vue'
 import LabSlider from './LabSlider.vue'
 
 const FPS = 15
@@ -32,6 +33,7 @@ const anatomy = ref<TreeSpec>({ ...DEFAULT_TREE })
 const showSegments = ref(false)
 /** 両側同時の造影(CTO だけ) */
 const dual = ref(false)
+const wallSegments = ref<number[]>([])
 const marks = ref<{ label: string; x: number; y: number }[]>([])
 const playing = ref(true)
 const frame = ref(0)
@@ -124,6 +126,7 @@ watch(catheter, (spec, before) => {
 })
 watch(anatomy, spec => {
   scene.value?.setAnatomy(spec)
+  wallSegments.value = scene.value?.wallSegments() ?? []
   _needsCalibration = true
   _dirty = true
 })
@@ -201,6 +204,7 @@ onMounted(async () => {
       return
     }
     scene.value = created
+    wallSegments.value = created.wallSegments()
     _describeEngagement()
     status.value = `GPU: ${created.xray.capabilities.gpu || '(取れない)'}`
     _raf = requestAnimationFrame(_tick)
@@ -322,6 +326,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
       <AnatomyPanel v-model:spec="anatomy" v-model:show-segments="showSegments" />
 
       <LesionPanel v-model:spec="anatomy" v-model:dual="dual" />
+      <WallPanel v-model:spec="anatomy" :segments="wallSegments" />
 
       <CatheterPanel
         v-model:catheter="catheter"

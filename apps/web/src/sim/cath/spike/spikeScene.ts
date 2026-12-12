@@ -37,6 +37,8 @@ export interface SpikeScene {
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
   /** 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種) */
   setAnatomy(spec: TreeSpec): void
+  /** 左室の AHA 17 区域ごとの収縮の倍率(正常 1。木を作り直すと変わる) */
+  wallSegments(): number[]
   /** 反対側の冠動脈にも同時に造影するか(CTO の両側同時の造影) */
   setDual(on: boolean): void
   /** 肺紋理を入れるか(既定は入れる) */
@@ -165,6 +167,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     setLungMarkings(on) {
       thorax.setLungMarkings(on)
     },
+    wallSegments: () => coronary.wallSegments,
     setAnatomy(spec) {
       if (!samePose(spec.heart, pose)) {
         // 心臓の姿勢が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す

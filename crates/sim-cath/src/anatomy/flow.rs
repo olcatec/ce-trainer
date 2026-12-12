@@ -71,6 +71,7 @@ pub fn compute(branches: &mut [TreeBranch], marks: &[LesionMark]) -> f64 {
         for (i, point) in branch.points.iter_mut().enumerate() {
             point.arrival_ms = actual[b][i] * scale;
             point.density = density(factor[b][i]);
+            point.flow_fraction = factor[b][i];
         }
     }
     scale

@@ -14,10 +14,11 @@
 //!   径方向は、R 波で最小・収縮末期で最大・心房の収縮の前でその間(`Phases::atrial_size`)。
 //!   心房の収縮での壁の動きは 1 枚あたり約 2 mm(左房の横径 41 mm・前後径 32 mm の 約 14 %: Maceira 2010・NORRE 2018)
 
-use libm::{cos, sin, sqrt};
+use libm::{atan2, cos, sin, sqrt};
 
 use super::cycle::Phases;
 use super::rhythm::{Cycle, Rhythm};
+use super::wall::WallMap;
 use crate::carm::Vec3;
 
 /// 房室弁輪の下降の大きさ(mm): 右室の自由壁・中隔・左室の自由壁
@@ -80,16 +81,80 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// 拍動と呼吸の変位を計算する
-#[derive(Clone, Debug)]
-pub struct HeartMotion {
-    frame: HeartFrame,
-    cycle: Cycle,
+/// 心臓の座標の向き(心尖から弁輪への軸・左室の自由壁の向き・その 2 つに直交する向き)
+#[derive(Clone, Copy, Debug)]
+pub struct HeartAxes {
+    apex: Vec3,
     axis: Vec3,
     left: Vec3,
     /// 軸と left に直交する向き
     third: Vec3,
     length: f64,
+}
+
+/// 心臓の座標での点の位置
+#[derive(Clone, Copy, Debug)]
+pub struct HeartLocal {
+    /// 軸に沿った心尖からの距離(mm)
+    pub along: f64,
+    /// 高さ(0: 心尖・1: 房室弁輪)
+    pub h: f64,
+    /// left の向きの成分と、third の向きの成分(mm)
+    pub x: f64,
+    pub y: f64,
+    /// 軸からの距離(mm)
+    pub r: f64,
+    /// 軸のまわりの角度(ラジアン。0: left・π/2: third)
+    pub psi: f64,
+}
+
+impl HeartAxes {
+    pub fn new(frame: &HeartFrame) -> HeartAxes {
+        let along = sub(frame.base, frame.apex);
+        let length = sqrt(dot(along, along)).max(1e-6);
+        let axis = [along[0] / length, along[1] / length, along[2] / length];
+        // left を軸に直交させる
+        let raw = add_scaled(frame.left, axis, -dot(frame.left, axis));
+        let norm = sqrt(dot(raw, raw)).max(1e-9);
+        let left = [raw[0] / norm, raw[1] / norm, raw[2] / norm];
+        HeartAxes {
+            apex: frame.apex,
+            axis,
+            left,
+            third: cross(axis, left),
+            length,
+        }
+    }
+
+    /// 心尖から弁輪までの長さ(mm)
+    pub fn length(&self) -> f64 {
+        self.length
+    }
+
+    pub fn locate(&self, point: Vec3) -> HeartLocal {
+        let rel = sub(point, self.apex);
+        let along = dot(rel, self.axis);
+        let x = dot(rel, self.left);
+        let y = dot(rel, self.third);
+        HeartLocal {
+            along,
+            h: along / self.length,
+            x,
+            y,
+            r: sqrt(x * x + y * y),
+            psi: atan2(y, x),
+        }
+    }
+}
+
+/// 拍動と呼吸の変位を計算する
+#[derive(Clone, Debug)]
+pub struct HeartMotion {
+    frame: HeartFrame,
+    cycle: Cycle,
+    axes: HeartAxes,
+    /// 左室の壁運動(無ければどこも正常)
+    wall: Option<WallMap>,
 }
 
 impl HeartMotion {
@@ -103,21 +168,17 @@ impl HeartMotion {
     }
 
     fn with_cycle(frame: HeartFrame, cycle: Cycle) -> Self {
-        let along = sub(frame.base, frame.apex);
-        let length = sqrt(dot(along, along)).max(1e-6);
-        let axis = [along[0] / length, along[1] / length, along[2] / length];
-        // left を軸に直交させる
-        let raw = add_scaled(frame.left, axis, -dot(frame.left, axis));
-        let norm = sqrt(dot(raw, raw)).max(1e-9);
-        let left = [raw[0] / norm, raw[1] / norm, raw[2] / norm];
         HeartMotion {
             frame,
             cycle,
-            axis,
-            left,
-            third: cross(axis, left),
-            length,
+            axes: HeartAxes::new(&frame),
+            wall: None,
         }
+    }
+
+    /// 左室の壁運動の倍率の地図を当てる
+    pub fn set_wall(&mut self, wall: WallMap) {
+        self.wall = Some(wall);
     }
 
     pub fn cycle(&self) -> &Cycle {
@@ -135,12 +196,14 @@ impl HeartMotion {
 
     /// 時相を先に計算して使い回す(1 コマで多くの点を動かすとき)
     pub fn displace_with(&self, point: Vec3, phases: Phases) -> Vec3 {
-        let rel = sub(point, self.frame.apex);
-        let along = dot(rel, self.axis);
-        let h = along / self.length;
-        let x = dot(rel, self.left);
-        let y = dot(rel, self.third);
-        let r = sqrt(x * x + y * y);
+        let HeartLocal {
+            along,
+            h,
+            x,
+            y,
+            r,
+            psi,
+        } = self.axes.locate(point);
         // 左右(+1: 左室の自由壁・−1: 右室の自由壁)。軸の上では 0
         let side = if r > 1e-9 { x / r } else { 0.0 };
         let v = phases.ventricle;
@@ -158,7 +221,19 @@ impl HeartMotion {
         } else {
             ((roof - h) / (roof - 1.0)).clamp(0.0, 1.0)
         };
-        let new_along = along - descent * v * follow;
+        // 左室の壁運動: その場の倍率と、心尖からの倍率の積み上げ(倍率がどこも 1 なら follow のまま)
+        let (wall, shortening) = match &self.wall {
+            Some(map) => {
+                let total = if h <= 1.0 {
+                    map.cumulative(h, psi)
+                } else {
+                    map.cumulative(1.0, psi) * follow
+                };
+                (map.factor(h, psi), total)
+            }
+            None => (1.0, follow),
+        };
+        let new_along = along - descent * v * shortening;
 
         // 径方向: 心室の式と心房の式を、弁輪の上下でなめらかにつなぐ
         let profile = 0.6 + 0.4 * sin(core::f64::consts::PI * h.clamp(0.0, 1.0));
@@ -167,7 +242,7 @@ impl HeartMotion {
         } else {
             RADIAL_LV + (RADIAL_RV - RADIAL_LV) * -side
         };
-        let ventricular = 1.0 - radial_strength * v * profile;
+        let ventricular = 1.0 - radial_strength * v * profile * wall;
         let atrial = 1.0 + ATRIAL_RESERVOIR * phases.atrial_size;
         let atrial_weight = smoothstep(1.0, 1.0 + 2.0 * BLEND, h);
         let scale = ventricular + (atrial - ventricular) * atrial_weight;
@@ -179,13 +254,15 @@ impl HeartMotion {
         } else {
             -TWIST_BASE * follow
         };
-        let angle = v * lv_weight * twist_profile;
+        // 奇異性(倍率がマイナス)の壁は、ねじれを逆にせず、ねじれないだけにする
+        let angle = v * lv_weight * twist_profile * wall.max(0.0);
         let (c, s) = (cos(angle), sin(angle));
         let nx = (x * c - y * s) * scale;
         let ny = (x * s + y * c) * scale;
 
-        let on_axis = add_scaled(self.frame.apex, self.axis, new_along);
-        let beating = add_scaled(add_scaled(on_axis, self.left, nx), self.third, ny);
+        let axes = &self.axes;
+        let on_axis = add_scaled(axes.apex, axes.axis, new_along);
+        let beating = add_scaled(add_scaled(on_axis, axes.left, nx), axes.third, ny);
         self.breathe(beating, phases.breath_mm)
     }
 

@@ -9,6 +9,7 @@ pub mod tables;
 pub mod tree;
 pub mod twigs;
 pub mod veins;
+pub mod wall;
 
 pub use feature::{Feature, FeatureKind, FeaturePoint};
 pub use pose::{HeartPose, PoseTransform, pose_aorta};

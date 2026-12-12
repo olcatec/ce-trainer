@@ -24,6 +24,9 @@ pub struct Case {
     pub view: View,
     pub clip: Clip,
     pub lesions: Vec<Lesion>,
+    /// 左室の壁運動(省くと冠動脈の木から自動。見た目だけで、正解とハッシュには入れない)
+    #[serde(default)]
+    pub wall: Wall,
     pub quiz: Quiz,
     #[serde(default)]
     pub debrief: Option<serde_json::Value>,
@@ -241,6 +244,70 @@ pub struct Collateral {
     pub werner_cc: u32,
     /// Rentrop 分類(0〜3)
     pub rentrop: u32,
+}
+
+/// 左室の壁運動。倍率は冠動脈の木(病変の先の血流・側副血行路)から自動で決め、梗塞と区域ごとの上書きをここに書く
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wall {
+    #[serde(default)]
+    pub infarcts: Vec<Infarct>,
+    /// AHA 17 区域ごとの上書き(梗塞と血流からの値に代える)
+    #[serde(default)]
+    pub overrides: Vec<WallOverride>,
+}
+
+/// 心筋梗塞: 責任病変の冠動脈の区域の、その位置より先の灌流域
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Infarct {
+    pub segment: Segment,
+    /// 区域の中の位置(0: 始まり〜100: 終わり)
+    pub position_pct: u32,
+    /// 壁の厚さのうち梗塞の割合(%。0〜100)
+    pub transmural_pct: u32,
+    pub phase: InfarctPhase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InfarctPhase {
+    /// 急性期(梗塞でない領域が少し過収縮する)
+    Acute,
+    /// 慢性期
+    Chronic,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallOverride {
+    /// AHA 17 区域の番号(1〜17)
+    pub lv_segment: u32,
+    pub motion: WallMotion,
+}
+
+/// 壁運動の段階
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallMotion {
+    Normal,
+    Hypokinesis,
+    SevereHypokinesis,
+    Akinesis,
+    Dyskinesis,
+}
+
+impl WallMotion {
+    /// 収縮の倍率(正常 1・無収縮 0・奇異性はマイナス)。値は推定(監修待ち)
+    pub fn factor(self) -> f64 {
+        match self {
+            WallMotion::Normal => 1.0,
+            WallMotion::Hypokinesis => 0.6,
+            WallMotion::SevereHypokinesis => 0.3,
+            WallMotion::Akinesis => 0.0,
+            WallMotion::Dyskinesis => -0.3,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

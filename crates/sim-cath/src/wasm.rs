@@ -3,11 +3,14 @@
 use wasm_bindgen::prelude::*;
 
 use crate::anatomy::veins::{Vein, coronary_veins};
+use crate::anatomy::wall;
 use crate::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
+use crate::case::{Lesion, Wall};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
 use crate::geom::Vec3;
-use crate::motion::{Cycle, HeartFrame, HeartMotion, Rhythm};
+use crate::motion::wall::{COLS, ROWS};
+use crate::motion::{Cycle, HeartFrame, HeartMotion, Rhythm, WallMap};
 use crate::reflux::RefluxSpec;
 use crate::segment::Vessel;
 
@@ -77,6 +80,17 @@ impl HeartBeat {
             phases.atrial_size as f32,
             phases.breath_mm as f32,
         ]
+    }
+
+    /// 左室の壁運動を当てる。`data` は `CoronaryShape.wall` の返す値(先頭の [段の数 h, 段の数 ψ] と倍率の格子)。
+    /// 形が合わなければ何もしない(どこも正常のまま)
+    pub fn set_wall(&mut self, data: &[f64]) {
+        if data.len() < 2 + ROWS * COLS || data[0] as usize != ROWS || data[1] as usize != COLS {
+            return;
+        }
+        if let Some(map) = WallMap::from_factors(data[2..2 + ROWS * COLS].to_vec()) {
+            self.inner.set_wall(map);
+        }
     }
 
     /// 平均の 1 拍の長さ(ms)
@@ -166,7 +180,11 @@ impl AortaRoot {
         ];
         let inner = CoronaryTree::build(&spec, ostia);
         let veins = coronary_veins(&inner);
-        Ok(CoronaryShape { inner, veins })
+        Ok(CoronaryShape {
+            inner,
+            veins,
+            lesions: spec.lesions,
+        })
     }
 
     /// カテーテルの道筋を作る。`spec_json` はカテーテルの指定(CatheterSpec)
@@ -280,6 +298,7 @@ impl Injection {
 pub struct CoronaryShape {
     inner: CoronaryTree,
     veins: Vec<Vein>,
+    lesions: Vec<Lesion>,
 }
 
 #[wasm_bindgen]
@@ -463,6 +482,18 @@ impl CoronaryShape {
             first += count;
         }
         out
+    }
+
+    /// 左室の壁運動の倍率 [段の数 h, 段の数 ψ, 倍率の格子(h の段ごとに ψ), AHA 17 区域ごとの倍率の平均 17 個]。
+    /// `wall_json` は症例の wall(梗塞と区域ごとの上書き。空なら木の血流からだけ)
+    pub fn wall(&self, wall_json: &str) -> Result<Vec<f64>, JsError> {
+        let spec: Wall =
+            serde_json::from_str(wall_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let made = wall::build(&self.inner, &spec, &self.lesions);
+        let mut out = vec![ROWS as f64, COLS as f64];
+        out.extend_from_slice(made.map.factors());
+        out.extend(made.segments);
+        Ok(out)
     }
 
     /// 木に合わせた心臓 [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ, 房室間溝の半径 mm]

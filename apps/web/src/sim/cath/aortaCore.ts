@@ -143,7 +143,8 @@ export class AortaModel {
 
   /** 冠動脈の木(入口部はこの大動脈のもの) */
   coronaryTree(spec: TreeSpec): CoronaryTree {
-    return readCoronaryTree(this._root.tree(JSON.stringify(spec)))
+    const { wall, ...core } = spec
+    return readCoronaryTree(this._root.tree(JSON.stringify(core)), wall)
   }
 
   dispose(): void {

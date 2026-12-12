@@ -236,6 +236,7 @@ fn septal_sprout(parent: &TreeBranch, at: usize, axis: Vec3, rng: &mut Rng) -> T
             density: 1.0,
             cross_arrival_ms: f64::INFINITY,
             cross_density: 0.0,
+            flow_fraction: 1.0,
         });
         angle += 0.06 * (unit(rng) - 0.5);
         position = add_scaled(position, direction(angle), 1.0);
@@ -325,6 +326,7 @@ fn sprout(
             density: 1.0,
             cross_arrival_ms: f64::INFINITY,
             cross_density: 0.0,
+            flow_fraction: 1.0,
         });
         // 1 mm 進む。ゆるく揺れ、心尖の側(向き π)へ少しずつ曲がる
         wander = 0.8 * wander + 0.08 * (unit(rng) - 0.5);
