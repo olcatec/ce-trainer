@@ -125,6 +125,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-ventilator"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde",
+ "serde_json",
+ "sim-common",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"

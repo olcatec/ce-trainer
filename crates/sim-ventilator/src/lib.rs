@@ -1,0 +1,33 @@
+//! 人工呼吸器マスター(人工呼吸器の学習シミュレータ)のコア。
+//!
+//! 教育用であり、医療機器ではない。モデルの仕様は `docs/models/ventilator.md`。
+//!
+//! - 時計は整数の刻み(1 ms)だけ。力学は 1 刻みを 4 回(0.25 ms)に分けて解く。回数は固定。
+//! - 力学(肺・回路)は浮動小数で計算する。判定(相の切り替え・測定・打ち切り)は、毎刻み整数に丸めた測定値と整数の時刻だけで決める。
+//! - 指数・対数・べき乗は `libm` を通す(native と WebAssembly で同じ結果にするため)。
+//! - 同じ(シナリオ・seed・操作の記録)なら、必ず同じ結果になる。再現は、同じ `.wasm` でだけ約束する。
+//! - 波形(`wave`)は表示用で、採点にも状態のハッシュにも使わない。
+//!
+//! いまあるのは骨組み(手順 2): 肺・胸壁・気道・気管チューブ・回路と、VCV・PCV の時間で始まる呼吸。
+//! 吸気努力とトリガー・流量制限・リークと出来事・ガス交換・循環・検査の記録・ほかのモード・問いは、後の手順で足す。
+
+pub mod circuit;
+pub mod engine;
+pub mod error;
+pub mod lung;
+pub mod machine;
+pub mod plant;
+pub mod replay;
+pub mod scenario;
+pub mod units;
+pub mod wave;
+
+// 乱数とハッシュは、ほかのシミュレータと共有する(crates/sim-common)
+pub use sim_common::{hash, rng};
+
+#[cfg(target_arch = "wasm32")]
+mod wasm;
+
+pub use engine::{Command, ENGINE_VERSION, Event, Metrics, Sim, View, WARMUP_TICKS};
+pub use error::SimError;
+pub use replay::{ReplayCore, ReplayOutcome, run_replay};

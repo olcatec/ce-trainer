@@ -1,0 +1,361 @@
+//! 測定値(docs/models/ventilator.md「測定値」)。整数の測定値(`Sensed`)だけから、整数で積み上げる。
+//!
+//! 「直近 N 刻みの値の列」は持たない(状態が大きくなり、ハッシュに入れにくい)。
+//! PEEP(呼気の終わりの 50 ms の平均)は、呼気の始まりから 50 ms ごとの桶で数える。
+//! 分時換気量と呼吸回数は、終わった呼吸の記録(整数)の列から出す。
+
+use serde::Serialize;
+
+use crate::hash::Fnv;
+use crate::plant::Sensed;
+use crate::units::div_round;
+
+/// PEEP の桶の長さ(ms)
+const PEEP_BUCKET_MS: u32 = 50;
+/// 分時換気量と呼吸回数は、この時間(ms)の中に終わった呼吸から出す
+const TREND_WINDOW_MS: u64 = 30_000;
+/// 足りなければ、直近のこの数の呼吸から出す
+const TREND_MIN_BREATHS: usize = 4;
+/// 流量(mL/min)を 1 ms ずつ足した合計を mL に直す割る数
+const MLPM_MS_PER_ML: i64 = 60_000;
+
+/// 1 呼吸の測定値(吸気の始まりから、次の吸気の始まりまで)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct BreathMeasure {
+    /// ピーク圧: 1 呼吸の中の Y ピースの圧の最高(0.01 cmH2O)
+    pub peak_ccm: i32,
+    /// 平均気道内圧: 1 呼吸周期の平均(0.01 cmH2O)
+    pub mean_ccm: i32,
+    /// PEEP: 呼気の終わりの平均(0.01 cmH2O)。50 ms の桶で数えるので、終わりの 50〜99 ms の平均になる
+    pub peep_ccm: i32,
+    /// 吸気の 1 回換気量: Y ピースの流量を吸気相で積分(mL)
+    pub vti_ml: i32,
+    /// 呼気の 1 回換気量: Y ピースの流量を呼気相で積分(mL。吐いた量が正)
+    pub vte_ml: i32,
+    /// 吸気相の長さ(ms)
+    pub insp_ms: u32,
+    /// 呼気相の長さ(ms)
+    pub exp_ms: u32,
+    /// I:E の E 側(I を 1 としたときの E × 100。1:2 = 200)
+    pub ie_ratio_x100: u32,
+    /// 動的コンプライアンス: 呼気の 1 回換気量 ÷ (ピーク圧 − PEEP)(µL/cmH2O)。分母が 0 以下なら無い
+    pub cdyn_ulpc: Option<u32>,
+}
+
+/// 分時換気量と呼吸回数
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Trend {
+    /// 分時換気量(mL/min。呼気の量から)
+    pub minute_volume_mlpm: u32,
+    /// 呼吸回数(/分。総数)
+    pub rate_total_bpm: u32,
+    /// 呼吸回数(/分。自発の数)
+    pub rate_spont_bpm: u32,
+}
+
+/// 終わった呼吸の記録(分時換気量と呼吸回数に使う)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BreathRecord {
+    /// 呼吸が終わった刻み(機械の時計)
+    end_tick: u64,
+    duration_ms: u32,
+    /// 呼気相の流量の合計(mL/min × ms。吐いた量が正)
+    exp_sum_mlpm_ms: i64,
+    spontaneous: bool,
+}
+
+/// 測定の積み上げ
+#[derive(Clone, Debug)]
+pub struct Monitor {
+    /// いまの呼吸の、圧の最高・合計・刻みの数
+    peak_ccm: i32,
+    py_sum_ccm: i64,
+    ticks: u32,
+    insp_ticks: u32,
+    /// Y ピースの流量の合計(mL/min × ms)。吸気相と呼気相(呼気相は負になる)
+    insp_sum_mlpm_ms: i64,
+    exp_sum_mlpm_ms: i64,
+    /// PEEP の桶: いま数えている桶と、その前の満ちた桶
+    bucket_sum_ccm: i64,
+    bucket_ticks: u32,
+    full_bucket_sum_ccm: Option<i64>,
+    records: Vec<BreathRecord>,
+    last: Option<BreathMeasure>,
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Monitor {
+            peak_ccm: i32::MIN,
+            py_sum_ccm: 0,
+            ticks: 0,
+            insp_ticks: 0,
+            insp_sum_mlpm_ms: 0,
+            exp_sum_mlpm_ms: 0,
+            bucket_sum_ccm: 0,
+            bucket_ticks: 0,
+            full_bucket_sum_ccm: None,
+            records: Vec::new(),
+            last: None,
+        }
+    }
+}
+
+impl Monitor {
+    /// この刻みの測定値を足す。`inspiring` は、この刻みが吸気相だったか
+    pub fn accumulate(&mut self, inspiring: bool, sensed: &Sensed) {
+        self.peak_ccm = self.peak_ccm.max(sensed.py_ccm);
+        self.py_sum_ccm += i64::from(sensed.py_ccm);
+        self.ticks += 1;
+        if inspiring {
+            self.insp_ticks += 1;
+            self.insp_sum_mlpm_ms += i64::from(sensed.q_y_mlpm);
+            return;
+        }
+        self.exp_sum_mlpm_ms += i64::from(sensed.q_y_mlpm);
+        self.bucket_sum_ccm += i64::from(sensed.py_ccm);
+        self.bucket_ticks += 1;
+        if self.bucket_ticks == PEEP_BUCKET_MS {
+            self.full_bucket_sum_ccm = Some(self.bucket_sum_ccm);
+            self.bucket_sum_ccm = 0;
+            self.bucket_ticks = 0;
+        }
+    }
+
+    /// 吸気の始まりからの、Y ピースを通った正味の量(mL。換気量の波形)
+    pub fn volume_ml(&self) -> f32 {
+        (self.insp_sum_mlpm_ms + self.exp_sum_mlpm_ms) as f32 / MLPM_MS_PER_ML as f32
+    }
+
+    /// いまの吸気相で Y ピースを通った量(mL/min × ms)
+    pub fn insp_sum_mlpm_ms(&self) -> i64 {
+        self.insp_sum_mlpm_ms
+    }
+
+    /// 最後に終わった呼吸の測定値
+    pub fn last(&self) -> Option<BreathMeasure> {
+        self.last
+    }
+
+    fn peep_ccm(&self) -> i32 {
+        let (sum, ticks) = match self.full_bucket_sum_ccm {
+            Some(full) => (
+                full + self.bucket_sum_ccm,
+                PEEP_BUCKET_MS + self.bucket_ticks,
+            ),
+            None => (self.bucket_sum_ccm, self.bucket_ticks),
+        };
+        if ticks == 0 {
+            // 呼気相が 1 刻みも無い(設定の制約で起きないが、0 で割らない)
+            return self.peak_ccm;
+        }
+        to_i32(div_round(sum, i64::from(ticks)))
+    }
+
+    /// 呼吸を締めて、測定値を返す。`end_tick` は次の吸気が始まる刻み(機械の時計)
+    pub fn finish_breath(&mut self, end_tick: u64, spontaneous: bool) -> BreathMeasure {
+        let peep_ccm = self.peep_ccm();
+        let exp_ticks = self.ticks - self.insp_ticks;
+        let exhaled_mlpm_ms = -self.exp_sum_mlpm_ms;
+        let above_peep_ccm = i64::from(self.peak_ccm) - i64::from(peep_ccm);
+        // mL × 1000 ÷ (0.01 cmH2O ÷ 100) = µL/cmH2O。合計は mL/min × ms なので、さらに 60,000 で割る
+        let cdyn_ulpc = (above_peep_ccm > 0 && exhaled_mlpm_ms > 0)
+            .then(|| div_round(exhaled_mlpm_ms * 5, 3 * above_peep_ccm))
+            .and_then(|value| u32::try_from(value).ok());
+        let measure = BreathMeasure {
+            peak_ccm: self.peak_ccm,
+            mean_ccm: to_i32(div_round(self.py_sum_ccm, i64::from(self.ticks.max(1)))),
+            peep_ccm,
+            vti_ml: to_i32(div_round(self.insp_sum_mlpm_ms, MLPM_MS_PER_ML)),
+            vte_ml: to_i32(div_round(exhaled_mlpm_ms, MLPM_MS_PER_ML)),
+            insp_ms: self.insp_ticks,
+            exp_ms: exp_ticks,
+            ie_ratio_x100: u32::try_from(div_round(
+                i64::from(exp_ticks) * 100,
+                i64::from(self.insp_ticks.max(1)),
+            ))
+            .unwrap_or(0),
+            cdyn_ulpc,
+        };
+        self.records.push(BreathRecord {
+            end_tick,
+            duration_ms: self.ticks,
+            exp_sum_mlpm_ms: exhaled_mlpm_ms,
+            spontaneous,
+        });
+        // 古い記録を捨てる(足りないときに使う分は残す)
+        while self.records.len() > TREND_MIN_BREATHS
+            && self.records[0].end_tick + TREND_WINDOW_MS <= end_tick
+        {
+            self.records.remove(0);
+        }
+        let records = std::mem::take(&mut self.records);
+        *self = Monitor {
+            records,
+            last: Some(measure),
+            ..Monitor::default()
+        };
+        measure
+    }
+
+    /// 分時換気量と呼吸回数。直近 30 秒に終わった呼吸から(足りなければ直近 4 呼吸)。終わった呼吸が無ければ無い
+    pub fn trend(&self, now_tick: u64) -> Option<Trend> {
+        let in_window = self
+            .records
+            .iter()
+            .filter(|r| r.end_tick + TREND_WINDOW_MS > now_tick)
+            .count();
+        let used = in_window.max(TREND_MIN_BREATHS).min(self.records.len());
+        let recent = &self.records[self.records.len() - used..];
+        let duration_ms: i64 = recent.iter().map(|r| i64::from(r.duration_ms)).sum();
+        if duration_ms == 0 {
+            return None;
+        }
+        let exhaled: i64 = recent.iter().map(|r| r.exp_sum_mlpm_ms.max(0)).sum();
+        let spontaneous = recent.iter().filter(|r| r.spontaneous).count() as i64;
+        let per_minute =
+            |count: i64| u32::try_from(div_round(count * 60_000, duration_ms)).unwrap_or(0);
+        Some(Trend {
+            // (mL/min × ms) ÷ ms = mL/min
+            minute_volume_mlpm: u32::try_from(div_round(exhaled, duration_ms)).unwrap_or(0),
+            rate_total_bpm: per_minute(recent.len() as i64),
+            rate_spont_bpm: per_minute(spontaneous),
+        })
+    }
+
+    pub fn hash_into(&self, h: &mut Fnv) {
+        h.write_u64(i64::from(self.peak_ccm) as u64);
+        h.write_u64(self.py_sum_ccm as u64);
+        h.write_u64(self.ticks.into());
+        h.write_u64(self.insp_ticks.into());
+        h.write_u64(self.insp_sum_mlpm_ms as u64);
+        h.write_u64(self.exp_sum_mlpm_ms as u64);
+        h.write_u64(self.bucket_sum_ccm as u64);
+        h.write_u64(self.bucket_ticks.into());
+        h.write_opt(self.full_bucket_sum_ccm.map(|v| v as u64));
+        h.write_u64(self.records.len() as u64);
+        for record in &self.records {
+            h.write_u64(record.end_tick);
+            h.write_u64(record.duration_ms.into());
+            h.write_u64(record.exp_sum_mlpm_ms as u64);
+            h.write_bool(record.spontaneous);
+        }
+        h.write_bool(self.last.is_some());
+        if let Some(last) = &self.last {
+            h.write_u64(i64::from(last.peak_ccm) as u64);
+            h.write_u64(i64::from(last.mean_ccm) as u64);
+            h.write_u64(i64::from(last.peep_ccm) as u64);
+            h.write_u64(i64::from(last.vti_ml) as u64);
+            h.write_u64(i64::from(last.vte_ml) as u64);
+            h.write_u64(last.insp_ms.into());
+            h.write_u64(last.exp_ms.into());
+        }
+    }
+}
+
+fn to_i32(value: i64) -> i32 {
+    i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sensed(py_ccm: i32, q_y_mlpm: i32) -> Sensed {
+        Sensed {
+            py_ccm,
+            q_y_mlpm,
+            ..Sensed::default()
+        }
+    }
+
+    /// 吸気 1 秒(30 L/min・圧 20)と呼気 2 秒(最初の 1 秒に −30 L/min・圧 5)の呼吸を 1 つ足す
+    fn one_breath(monitor: &mut Monitor, end_tick: u64) -> BreathMeasure {
+        for _ in 0..1000 {
+            monitor.accumulate(true, &sensed(2000, 30_000));
+        }
+        for tick in 0..2000 {
+            let flow = if tick < 1000 { -30_000 } else { 0 };
+            monitor.accumulate(false, &sensed(500, flow));
+        }
+        monitor.finish_breath(end_tick, false)
+    }
+
+    #[test]
+    fn one_breath_measures() {
+        let mut monitor = Monitor::default();
+        let m = one_breath(&mut monitor, 3000);
+        assert_eq!(m.peak_ccm, 2000);
+        assert_eq!(m.mean_ccm, 1000);
+        assert_eq!(m.peep_ccm, 500);
+        assert_eq!((m.vti_ml, m.vte_ml), (500, 500));
+        assert_eq!((m.insp_ms, m.exp_ms, m.ie_ratio_x100), (1000, 2000, 200));
+        // 500 mL ÷ 15 cmH2O = 33.33 mL/cmH2O
+        assert_eq!(m.cdyn_ulpc, Some(33_333));
+        assert_eq!(monitor.last(), Some(m));
+        // 締めた後は、次の呼吸を 0 から数える
+        assert_eq!(monitor.volume_ml(), 0.0);
+    }
+
+    /// PEEP は、呼気の終わりの桶(満ちた桶 + 数えかけの桶)の平均
+    #[test]
+    fn peep_uses_the_last_buckets() {
+        let mut monitor = Monitor::default();
+        monitor.accumulate(true, &sensed(2000, 0));
+        // 呼気 230 ms: 終わりの 80 ms(150〜229)だけ 600、その前は 900
+        for tick in 0..230 {
+            let py = if tick < 150 { 900 } else { 600 };
+            monitor.accumulate(false, &sensed(py, 0));
+        }
+        assert_eq!(monitor.finish_breath(231, false).peep_ccm, 600);
+        // 呼気が 50 ms より短ければ、あるだけの平均
+        monitor.accumulate(true, &sensed(2000, 0));
+        for _ in 0..20 {
+            monitor.accumulate(false, &sensed(700, 0));
+        }
+        assert_eq!(monitor.finish_breath(252, false).peep_ccm, 700);
+    }
+
+    #[test]
+    fn volume_waveform_follows_net_flow() {
+        let mut monitor = Monitor::default();
+        for _ in 0..500 {
+            monitor.accumulate(true, &sensed(1500, 60_000));
+        }
+        assert_eq!(monitor.volume_ml(), 500.0);
+        for _ in 0..250 {
+            monitor.accumulate(false, &sensed(500, -60_000));
+        }
+        assert_eq!(monitor.volume_ml(), 250.0);
+    }
+
+    /// 分時換気量と呼吸回数: 3 秒の呼吸・500 mL なら 20 /分・10 L/min
+    #[test]
+    fn trend_from_finished_breaths() {
+        let mut monitor = Monitor::default();
+        assert_eq!(monitor.trend(0), None);
+        for n in 1..=12 {
+            one_breath(&mut monitor, n * 3000);
+        }
+        let trend = monitor
+            .trend(36_000)
+            .map(|t| (t.minute_volume_mlpm, t.rate_total_bpm, t.rate_spont_bpm));
+        assert_eq!(trend, Some((10_000, 20, 0)));
+        // 30 秒より古い記録は捨てている(4 つは残す)
+        assert!(monitor.records.len() <= 11);
+        // 30 秒の中に終わった呼吸が足りなければ、直近 4 呼吸から
+        let later = monitor.trend(200_000).map(|t| t.rate_total_bpm);
+        assert_eq!(later, Some(20));
+    }
+
+    /// ピーク圧が PEEP 以下・呼気の量が 0 以下なら、動的コンプライアンスは出さない
+    #[test]
+    fn no_dynamic_compliance_without_pressure_swing() {
+        let mut monitor = Monitor::default();
+        monitor.accumulate(true, &sensed(500, 0));
+        for _ in 0..100 {
+            monitor.accumulate(false, &sensed(500, 0));
+        }
+        assert_eq!(monitor.finish_breath(101, false).cdyn_ulpc, None);
+    }
+}

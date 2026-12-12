@@ -1,0 +1,225 @@
+//! 呼吸器系(肺・胸壁・気道)。肺は 1 区画か、並列の 2 区画(右と左)。
+//!
+//! 区画の量 `V_i`(L)は、気道を大気に開いて力を抜いたときの量を 0 とする(PEEP 0 の呼気終末)。
+//! 内因性 PEEP は入力にせず、吐ききれずに残った量の結果として出る。
+//!
+//! 1 区画の係数を区画に分ける決まり: `b_i = w_i · b`・`Rin_i = Rin / w_i`・`Rex_i = Rex / w_i`・`Ecw_i = Ecw / w_i`。
+//! 左右が同じ状態なら、1 区画と同じ結果になる。
+
+pub mod airway;
+pub mod chest;
+pub mod curve;
+
+use crate::scenario::Scenario;
+use crate::units::{ccm_to_cmh2o, cres_to_cpls, ml_to_l, pct_to_ratio, ulpc_to_lpc};
+use airway::Airway;
+use chest::ChestWall;
+use curve::Curve;
+
+/// 区画の数の上限(右と左)
+pub const MAX_COMPARTMENTS: usize = 2;
+
+/// 1 つの区画(肺・胸壁・気道)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Compartment {
+    /// 区画の取り分(0〜1)
+    pub w: f64,
+    pub curve: Curve,
+    pub chest: ChestWall,
+    pub airway: Airway,
+}
+
+impl Compartment {
+    /// 経肺圧(cmH2O)
+    pub fn pl_cmh2o(&self, volume_l: f64) -> f64 {
+        self.curve.pl_cmh2o(volume_l)
+    }
+
+    /// 胸腔内圧(cmH2O)。気胸はまだ無いので、胸腔の空気と反対側からの押しは 0
+    pub fn ppl_cmh2o(&self, volume_l: f64, pmus_cmh2o: f64) -> f64 {
+        self.chest.ppl_cmh2o(volume_l, 0.0, pmus_cmh2o, 0.0)
+    }
+
+    /// 肺胞内圧(cmH2O)= 経肺圧 + 胸腔内圧
+    pub fn palv_cmh2o(&self, volume_l: f64, pmus_cmh2o: f64) -> f64 {
+        self.pl_cmh2o(volume_l) + self.ppl_cmh2o(volume_l, pmus_cmh2o)
+    }
+
+    /// 気道内圧 `paw_cmh2o` で流量が無く、努力も無いときの量(L)。
+    /// 肺胞内圧は量について単調に増えるので、二分法で解く(始めの状態を作るときと、テストで使う)
+    pub fn static_volume_l(&self, paw_cmh2o: f64) -> f64 {
+        let mut low_l = -self.curve.b_l;
+        let mut high_l = self.curve.b_l;
+        // 幅が足りなければ倍々に広げる(回数は固定の上限つき)
+        for _ in 0..60 {
+            if self.palv_cmh2o(low_l, 0.0) <= paw_cmh2o {
+                break;
+            }
+            low_l *= 2.0;
+        }
+        for _ in 0..60 {
+            if self.palv_cmh2o(high_l, 0.0) >= paw_cmh2o {
+                break;
+            }
+            high_l *= 2.0;
+        }
+        for _ in 0..80 {
+            let mid_l = 0.5 * (low_l + high_l);
+            if self.palv_cmh2o(mid_l, 0.0) < paw_cmh2o {
+                low_l = mid_l;
+            } else {
+                high_l = mid_l;
+            }
+        }
+        0.5 * (low_l + high_l)
+    }
+
+    /// その量での、肺と胸壁を合わせたコンプライアンス(L/cmH2O)
+    pub fn compliance_lpc(&self, volume_l: f64) -> f64 {
+        let lung_lpc = self.curve.compliance_lpc(self.pl_cmh2o(volume_l));
+        1.0 / (1.0 / lung_lpc + self.chest.ecw_cpl)
+    }
+}
+
+/// 呼吸器系の全体
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lung {
+    /// 区画(1 つか 2 つ)
+    pub compartments: Vec<Compartment>,
+    /// 力を抜いたときに肺の中にある気体の量(L)
+    pub frc_l: f64,
+}
+
+impl Lung {
+    /// 検査を通った症例から作る
+    pub fn from_scenario(scenario: &Scenario) -> Self {
+        let config = &scenario.lung;
+        let b_l = ml_to_l(to_i32(config.b_ml));
+        let c_cmh2o = ccm_to_cmh2o(config.c_ccm);
+        let d_cmh2o = ccm_to_cmh2o(to_i32(config.d_ccm));
+        let pl0_cmh2o = ccm_to_cmh2o(config.pl0_ccm);
+        let ecw_cpl = 1.0 / ulpc_to_lpc(to_i32(scenario.chest_wall.compliance_ulpc));
+        let rin_cpls = cres_to_cpls(to_i32(scenario.airway.rin_cres));
+        let rex_cpls = cres_to_cpls(to_i32(scenario.airway.rex_cres));
+        let compartments = config
+            .compartments
+            .iter()
+            .map(|compartment| {
+                let w = pct_to_ratio(to_i32(compartment.w_pct));
+                Compartment {
+                    w,
+                    curve: Curve::new(w * b_l, c_cmh2o, d_cmh2o, pl0_cmh2o),
+                    chest: ChestWall::new(ecw_cpl, w, pl0_cmh2o),
+                    airway: Airway::new(rin_cpls, rex_cpls, w),
+                }
+            })
+            .collect();
+        Lung {
+            compartments,
+            frc_l: ml_to_l(to_i32(scenario.frc_ml())),
+        }
+    }
+
+    /// 気道内圧 `paw_cmh2o` での、呼吸器系のコンプライアンス(L/cmH2O。その点の傾き)
+    pub fn compliance_rs_lpc(&self, paw_cmh2o: f64) -> f64 {
+        self.compartments
+            .iter()
+            .map(|c| c.compliance_lpc(c.static_volume_l(paw_cmh2o)))
+            .sum()
+    }
+
+    /// 肺胞内圧の、取り分で重み付けした平均(cmH2O。表示用)
+    pub fn mean_palv_cmh2o(&self, volumes_l: &[f64], pmus_cmh2o: f64) -> f64 {
+        self.compartments
+            .iter()
+            .zip(volumes_l)
+            .map(|(c, &v)| c.w * c.palv_cmh2o(v, pmus_cmh2o))
+            .sum()
+    }
+
+    /// 胸腔内圧の、取り分で重み付けした平均(cmH2O)。食道内圧として見せる
+    pub fn mean_ppl_cmh2o(&self, volumes_l: &[f64], pmus_cmh2o: f64) -> f64 {
+        self.compartments
+            .iter()
+            .zip(volumes_l)
+            .map(|(c, &v)| c.w * c.ppl_cmh2o(v, pmus_cmh2o))
+            .sum()
+    }
+}
+
+/// 症例の検査で範囲を見た後の値なので、`i32` に収まる
+fn to_i32(value: u32) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lung(b_l: f64, c: f64, d: f64, pl0: f64, ccw_lpc: f64, weights: &[f64]) -> Lung {
+        Lung {
+            compartments: weights
+                .iter()
+                .map(|&w| Compartment {
+                    w,
+                    curve: Curve::new(w * b_l, c, d, pl0),
+                    chest: ChestWall::new(1.0 / ccw_lpc, w, pl0),
+                    airway: Airway::new(1.0, 1.0, w),
+                })
+                .collect(),
+            frc_l: 2.0,
+        }
+    }
+
+    /// 仕様書の例: 正常肺(b 4.0 L・c 8・d 7・PL0 3・胸壁 200)は PEEP 0 で 77.3 mL/cmH2O
+    #[test]
+    fn normal_lung_compliance() {
+        let lung = lung(4.0, 8.0, 7.0, 3.0, 0.2, &[1.0]);
+        let ml = lung.compliance_rs_lpc(0.0) * 1000.0;
+        assert!((ml - 77.3).abs() < 0.05, "{ml}");
+    }
+
+    /// 仕様書の例: ARDS(b 1.6 L・c 14・d 6・PL0 2・胸壁 170)は PEEP 0 / 5 / 10 で 24.0 / 35.3 / 44.1
+    #[test]
+    fn ards_lung_compliance() {
+        let lung = lung(1.6, 14.0, 6.0, 2.0, 0.17, &[1.0]);
+        for (peep, expected) in [(0.0, 24.0), (5.0, 35.3), (10.0, 44.1)] {
+            let ml = lung.compliance_rs_lpc(peep) * 1000.0;
+            assert!((ml - expected).abs() < 0.05, "PEEP {peep}: {ml}");
+        }
+    }
+
+    /// 2 区画に分けても、同じ気道内圧でのコンプライアンスと量の合計は 1 区画と同じ
+    #[test]
+    fn split_keeps_statics() {
+        let one = lung(1.6, 14.0, 6.0, 2.0, 0.17, &[1.0]);
+        let two = lung(1.6, 14.0, 6.0, 2.0, 0.17, &[0.55, 0.45]);
+        for paw in [0.0, 5.0, 12.0, 30.0] {
+            let a = one.compliance_rs_lpc(paw);
+            let b = two.compliance_rs_lpc(paw);
+            assert!((a - b).abs() < 1e-9, "{a} {b}");
+            let volume_one = one.compartments[0].static_volume_l(paw);
+            let volume_two: f64 = two
+                .compartments
+                .iter()
+                .map(|c| c.static_volume_l(paw))
+                .sum();
+            assert!((volume_one - volume_two).abs() < 1e-9);
+        }
+    }
+
+    /// 力を抜いたとき(量 0・努力なし)の肺胞内圧は 0。量の逆算も合う
+    #[test]
+    fn relaxed_state_and_static_volume() {
+        let lung = lung(4.0, 8.0, 7.0, 3.0, 0.2, &[1.0]);
+        let c = &lung.compartments[0];
+        assert!(c.palv_cmh2o(0.0, 0.0).abs() < 1e-9);
+        assert!(c.static_volume_l(0.0).abs() < 1e-9);
+        for paw in [-5.0, 5.0, 20.0, 60.0] {
+            let volume = c.static_volume_l(paw);
+            assert!((c.palv_cmh2o(volume, 0.0) - paw).abs() < 1e-8);
+        }
+        // 吸気筋の圧は、その分だけ肺胞内圧を下げる
+        assert!((c.palv_cmh2o(0.3, 4.0) - (c.palv_cmh2o(0.3, 0.0) - 4.0)).abs() < 1e-12);
+    }
+}

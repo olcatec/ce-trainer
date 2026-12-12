@@ -1,0 +1,21 @@
+{
+  "id": "vent-test-ards-pcv",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "drill",
+  "patient": { "sex": "female", "height_cm": 158 },
+  "lung": {
+    "b_ml": 1600, "c_ccm": 1400, "d_ccm": 600, "pl0_ccm": 200, "frc_ml": 1100,
+    "compartments": [{ "w_pct": 100 }]
+  },
+  "chest_wall": { "compliance_ulpc": 170000 },
+  "airway": { "rin_cres": 300, "rex_cres": 400 },
+  "tube": { "id_dmm": 70, "deff_dmm": 70, "humidifier": { "type": "hme", "rhme_cres": 200 } },
+  "machine": {
+    "settings": {
+      "mode": "PCV", "rate_bpm": 20, "ti_ms": 900, "peep_ccm": 1000, "pinsp_ccm": 1500,
+      "fio2_pct": 60, "rise_ms": 100
+    },
+    "alarm_limits": { "paw_high_ccm": 4000 }
+  }
+}
