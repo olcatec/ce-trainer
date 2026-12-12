@@ -16,6 +16,8 @@ export function useSaveAttempt(summary: () => AttemptSummary) {
     if (!maybeSignedIn()) return
     state.value = 'saving'
     try {
+      // ログインの状態を確かめる間に、Firestore と App Check の準備を並べて始める
+      void import('@/firebase/client').then(module => module.preloadDb()).catch(() => {})
       const [{ currentUser }, { recordResult }, { trackProgress }] = await Promise.all([
         import('@/auth/session'),
         import('@/gamification/profileStore'),

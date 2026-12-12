@@ -1,7 +1,8 @@
 ---
 /**
  * MANAMED ID から戻るページ(redirect URI)。code を token にかえて Firebase にログインし、元のページへ戻る。
- * 時間がかかるので、段階ごとに読み込みの印と文を出す。Firebase の部品は、token にかえるのと並べて先に読み込む
+ * 時間がかかるので、段階ごとに読み込みの印と文を出す。Firebase の部品は、token にかえるのと並べて先に読み込む。
+ * App Check(reCAPTCHA)は、預かった結果を記録するときだけ始める(ログインだけなら待たない。firebase/app.ts)
  */
 import { mdiCheckCircle } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
@@ -63,7 +64,7 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
 <script>
   import { completeLogin } from '@/auth/oidc'
   import { getAuthInstance, signInWithManamed } from '@/auth/session'
-  import { savePendingAttempt } from '@/records/savePending'
+  import { preloadSavePending, savePendingAttempt } from '@/records/savePending'
   import { track } from '@/scripts/analytics'
 
   type StepState = 'waiting' | 'active' | 'done'
@@ -74,8 +75,11 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
   }
 
   async function run(): Promise<void> {
-    // Firebase の部品(App Check・Auth)の読み込みを、token にかえるのと並べて先に始める
+    // Firebase の部品(Auth)の読み込みを、token にかえるのと並べて先に始める
     const authReady = getAuthInstance().catch(() => null)
+    // 結果の画面から来たなら、記録に使う部品(Firestore)の JS も並べて読む。
+    // App Check はログインが済んでから始める(ログインの通信が reCAPTCHA を待たないように)
+    preloadSavePending()
     try {
       step('token', 'active')
       const result = await completeLogin(location.search)

@@ -10,6 +10,7 @@ const _FLAG = 'cet:signed-in'
 let _auth: Promise<Auth> | null = null
 
 async function _init(): Promise<Auth> {
+  // App Check は始めない(ログインは App Check が必須ではない。始めると、ログインの通信が reCAPTCHA の準備を待つ。firebase/app.ts)
   const [app, auth] = await Promise.all([getFirebaseApp(), import('firebase/auth')])
   // ポップアップ・リダイレクトは使わない(iframe を読まない)。ログインの状態は IndexedDB に置く
   const instance = auth.initializeAuth(app, { persistence: auth.indexedDBLocalPersistence })

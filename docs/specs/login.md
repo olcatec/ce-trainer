@@ -31,6 +31,28 @@ MANAMED ID は OpenID Connect のプロバイダです。このサイトは、�
 以後のログインの状態は Firebase Authentication(Identity Platform)が IndexedDB に持ちます。MANAMED の token はサイトに残しません。
 ページを開くたびに Auth の SDK を読まないよう、ログイン中かを `localStorage` の `cet:signed-in` でも持ちます(ヘッダーの表示だけに使う)。
 
+## 速さ
+
+ログインにかかる時間のほとんどは、関数の起動(MANAMED の側)と、App Check(reCAPTCHA Enterprise)の準備です(2026-12-12 に測った)。
+App Check の準備は、パソコンで 1 秒強、スマホで 3〜4 秒かかります。このサイトの側では、次のようにしています。
+
+- **ログインは App Check を待たない。** App Check が必須なのは Firestore だけで、ログイン(Authentication)は必須にしていない。
+  ただし、App Check を始めた後のログインの通信は、トークンが取れるまで待つ。そこで、アプリと App Check を別々に始める
+  (`firebase/app.ts` の `getFirebaseApp` と `ensureAppCheck`)。ログイン(`auth/session.ts`)はアプリだけを使い、
+  Firestore(`firebase/client.ts` の `getDb`)が App Check を始める。
+- **ヘッダーのログインから戻ったとき**(預かった結果が無い)は、App Check を始めずにログインし、すぐ元のページへ戻る。
+- **結果の画面からログインするとき**は、戻ったページで結果を記録するのに App Check が要る。
+  ログインを促す欄(`LoginPrompt.vue`)を出している間に、App Check のトークンを取っておく(`warmAppCheck`)。
+  トークンは IndexedDB に残るので、戻ったページは reCAPTCHA を待たずに使える。
+  戻ったページは、code を token にかえるのと並べて、記録に使う部品の JS も読み込み始める(`preloadSavePending`)。
+  App Check はログインが済んでから始める(先に始めると、トークンを取り終える前のログインの通信がそれを待つ)。
+  預かった結果は 30 分より古ければ無いものとして扱い、App Check も始めない。
+- ログインしていない人が結果の画面を開くたびに reCAPTCHA を読み、App Check のトークンを取る(reCAPTCHA Enterprise の評価 1 回)。
+- ログインの後すぐ Firestore を使うページ(記録・結果)は、ログインの状態を確かめる間に App Check の準備を並べて始める(`preloadDb`)。
+- MANAMED の refresh token の撤回は、ページを離れても送り切る(`keepalive`)。
+
+**Authentication に App Check の強制を入れるときは、この作りを見直す**(強制すると、ログインの通信にもトークンが要る)。
+
 ## 設定
 
 | 項目                     | テスト系                                                                                      | 本番                                              |

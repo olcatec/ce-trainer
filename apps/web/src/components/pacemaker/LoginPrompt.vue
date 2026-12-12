@@ -4,7 +4,7 @@
  * 押すと、この結果を預けてから MANAMED ID のログインへ。戻ったら記録に残し、練習の記録のページを開く
  */
 import { mdiChartLine, mdiHistory } from '@mdi/js'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 import type { AttemptSummary } from '@/records/attempts'
@@ -49,6 +49,16 @@ async function login(): Promise<void> {
     loading.value = false
   }
 }
+
+// ログインして戻ったページは、この結果を記録するのに App Check(reCAPTCHA)のトークンが要る。
+// 準備に数秒かかるので、この欄を出している間に取っておく(トークンは次のページでも使える。firebase/app.ts)
+onMounted(() => {
+  if (props.compact) return
+  const warm = () =>
+    void import('@/firebase/app').then(module => module.warmAppCheck()).catch(() => {})
+  if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 3000 })
+  else setTimeout(warm, 1500)
+})
 
 const BENEFITS = [
   { icon: mdiHistory, text: 'この結果と、これからの練習の記録が残る' },
