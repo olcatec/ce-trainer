@@ -1,9 +1,21 @@
 /**
  * 心カテのプレイの、造影の場面を 15 fps で描き続ける(造影は繰り返し流したまま、角度とカテーテルを変えられる)。
  * 角度が変わったら明るさを測り直す(自動露出。動かしている間は 0.35 秒に 1 回まで)。
- * どの冠動脈を、どの方向で見たかを ViewLog に残す(採点に使う)
+ * どの冠動脈を、どの方向で見たかを ViewLog に残す(採点に使う)。
+ * WebGL のコンテキストを失ったら止めて知らせ、戻ったら描き直す。
+ * renderer は、ほかの 3D(C アーム)が借りて描くためのもの(コンテキストを増やさない)
  */
-import { onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
+import {
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+  type Ref
+} from 'vue'
+import type { WebGLRenderer } from 'three'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import {
@@ -27,7 +39,7 @@ export const PLAY_CATHETERS: Record<VesselName, CatheterSpec> = {
   rca: { ...DEFAULT_CATHETER, kind: 'jr', vessel: 'rca' }
 }
 
-export type SceneState = 'loading' | 'ready' | 'unsupported' | 'failed'
+export type SceneState = 'loading' | 'ready' | 'unsupported' | 'failed' | 'lost'
 
 /** start は、始めの角度と冠動脈(省くと症例の始め) */
 export function useCathScene(
@@ -40,6 +52,7 @@ export function useCathScene(
   const vessel = ref<VesselName>(start.vessel)
   const state = ref<SceneState>('loading')
   const reason = ref('')
+  const renderer = shallowRef<WebGLRenderer | null>(null)
   const log = new ViewLog()
   let _scene: SpikeScene | null = null
   let _raf = 0
@@ -64,7 +77,7 @@ export function useCathScene(
 
   function _tick(now: number): void {
     _raf = requestAnimationFrame(_tick)
-    if (!_scene || !active.value) return
+    if (!_scene || !active.value || state.value !== 'ready') return
     if (now - _lastFrameAt < 1000 / FPS - 1) return
     _lastFrameAt = now
     _frame++
@@ -85,6 +98,22 @@ export function useCathScene(
 
   let _started = false
   let _disposed = false
+  let _canvas: HTMLCanvasElement | null = null
+
+  function _onLost(event: Event): void {
+    // 既定の動き(戻さない)を止めて、戻るのを待つ
+    event.preventDefault()
+    if (!_disposed) state.value = 'lost'
+  }
+
+  function _onRestored(): void {
+    if (_disposed || !_scene) return
+    _scene.xray.resetTemporal()
+    _calibratedView = ''
+    _calibratedAt = -Infinity
+    state.value = 'ready'
+  }
+
   /** 場面を作る(作り終わる前に画面が閉じたら、作ったものを捨てる) */
   async function _start(): Promise<void> {
     if (_started || !canvas.value) return
@@ -105,6 +134,10 @@ export function useCathScene(
       scene.setRhythm(caseRhythm(doc))
       if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
       _scene = scene
+      _canvas = canvas.value
+      _canvas.addEventListener('webglcontextlost', _onLost)
+      _canvas.addEventListener('webglcontextrestored', _onRestored)
+      renderer.value = scene.xray.renderer
       state.value = 'ready'
       _raf = requestAnimationFrame(_tick)
     } catch (error) {
@@ -129,9 +162,23 @@ export function useCathScene(
   onBeforeUnmount(() => {
     _disposed = true
     cancelAnimationFrame(_raf)
+    _canvas?.removeEventListener('webglcontextlost', _onLost)
+    _canvas?.removeEventListener('webglcontextrestored', _onRestored)
+  })
+  // 借りて描く部品(子)が片付いてから捨てる
+  onUnmounted(() => {
+    renderer.value = null
     _scene?.xray.dispose()
     _scene = null
   })
 
-  return { angles, vessel, state, reason, setVessel, summary: () => log.summary() }
+  return {
+    angles,
+    vessel,
+    state,
+    reason,
+    renderer,
+    setVessel,
+    summary: () => log.summary()
+  }
 }

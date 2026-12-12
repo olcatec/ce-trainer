@@ -159,5 +159,6 @@ export class CoronaryModel3D {
   dispose(): void {
     for (const item of this._disposables) item.dispose()
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
   }
 }
