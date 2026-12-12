@@ -21,6 +21,15 @@ export function stashPendingAttempt(summary: AttemptSummary, now = Date.now()): 
   }
 }
 
+/** 預かっている結果があるか(取り出さない。古いかどうかは見ない) */
+export function hasPendingAttempt(): boolean {
+  try {
+    return sessionStorage.getItem(_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 /** 預かった結果を取り出して消す。無い・古いときは null */
 export function takePendingAttempt(now = Date.now()): AttemptSummary | null {
   return takePendingEntry(now)?.summary ?? null

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AttemptSummary } from '../attempts'
-import { stashPendingAttempt, takePendingAttempt, takePendingEntry } from '../pendingAttempt'
+import {
+  hasPendingAttempt,
+  stashPendingAttempt,
+  takePendingAttempt,
+  takePendingEntry
+} from '../pendingAttempt'
 
 const _summary: AttemptSummary = {
   sim: 'pacemaker',
@@ -38,6 +43,15 @@ describe('ログインまで預ける結果', () => {
     stashPendingAttempt(_summary, 1000)
     expect(takePendingAttempt(2000)).toEqual(_summary)
     expect(takePendingAttempt(3000)).toBeNull()
+  })
+
+  it('預かっているかは、取り出さずに確かめられる', () => {
+    expect(hasPendingAttempt()).toBe(false)
+    stashPendingAttempt(_summary, 1000)
+    expect(hasPendingAttempt()).toBe(true)
+    expect(hasPendingAttempt()).toBe(true)
+    expect(takePendingAttempt(2000)).toEqual(_summary)
+    expect(hasPendingAttempt()).toBe(false)
   })
 
   it('30 分より古い結果は捨てる', () => {
