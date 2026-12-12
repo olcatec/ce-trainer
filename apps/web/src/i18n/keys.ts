@@ -2,6 +2,8 @@
  * 画面の文言の一覧。キーは日本語の文そのもの。
  * 日本語はキーをそのまま表示する。ほかの言語を足すときは、このキーに対する訳を書く。
  */
+import { CATH_MESSAGE_KEYS } from './keysCath'
+
 export const MESSAGE_KEYS = [
   '臨床工学技士の学習シミュレータ',
   'このサイトについて',
@@ -605,7 +607,8 @@ export const MESSAGE_KEYS = [
   '終えると XP ×1.5',
   'テスト用ログイン',
   'テスト用ログインで記録する(テスト系だけ)',
-  'PVAB(心室の後の心房ブランキング)'
+  'PVAB(心室の後の心房ブランキング)',
+  ...CATH_MESSAGE_KEYS
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

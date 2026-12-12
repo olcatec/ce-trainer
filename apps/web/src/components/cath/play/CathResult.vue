@@ -1,0 +1,238 @@
+<script setup lang="ts">
+/**
+ * 心カテの結果: 点と星・項目ごとの答え合わせとコメント(答えに応じた決まった規則)・症例の解説・記録・アンケート。
+ * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
+ */
+import { computed } from 'vue'
+import SurveyForm from '@/components/feedback/SurveyForm.vue'
+import ScoreCard from '@/components/gamification/ScoreCard.vue'
+import ShareResult from '@/components/gamification/ShareResult.vue'
+import RewardPanel from '@/components/gamification/RewardPanel.vue'
+import LoginPrompt from '@/components/pacemaker/LoginPrompt.vue'
+import ResultItem from '@/components/pacemaker/result/ResultItem.vue'
+import { useSaveAttempt } from '@/components/pacemaker/useSaveAttempt'
+import { loginAvailable } from '@/auth/oidc'
+import { maybeSignedIn } from '@/auth/session'
+import type { SurveyContext } from '@/feedback/validate'
+import { itemOutcomes } from '@/gamification/types'
+import { useT, type MessageKey } from '@/i18n'
+import { MESSAGE_KEYS } from '@/i18n/keys'
+import type { AttemptSummary } from '@/records/attempts'
+import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
+import { FINDING_LABELS, type FindingKey } from '@/sim/cath/quiz/findings'
+import { cathGamification } from '@/sim/cath/quiz/gamification'
+import type { CathJudgment, Comment } from '@/sim/cath/quiz/judge'
+import CathReview from './CathReview.vue'
+
+const props = defineProps<{
+  judgment: CathJudgment
+  doc: CathCaseDoc
+  random?: boolean
+  scenarioId: string
+  durationS: number
+}>()
+const emit = defineEmits<{ retry: []; next: [] }>()
+const t = useT()
+
+const score = computed(() => cathGamification.score({ judgment: props.judgment }))
+const surveyContext = computed<SurveyContext>(() => ({
+  sim: 'cath',
+  scenarioId: props.scenarioId,
+  mode: props.random ? 'random' : 'pick'
+}))
+
+const _KEYS = new Set<string>(MESSAGE_KEYS)
+/** コメントの文(差し込む値が画面の文言なら、それも訳す) */
+function say(comment: Comment): string {
+  const params = Object.fromEntries(
+    Object.entries(comment.params ?? {}).map(([name, value]) => [
+      name,
+      typeof value === 'string' && _KEYS.has(value) ? t(value as MessageKey) : value
+    ])
+  )
+  return t(comment.key, params)
+}
+
+const list = (keys: FindingKey[] | null) =>
+  keys === null
+    ? '—'
+    : keys.length === 0
+      ? t('特になし')
+      : keys.map(key => t(FINDING_LABELS[key])).join('・')
+const mark = (ok: boolean) => (ok ? t('正解') : t('不正解'))
+
+const rows = computed(() => {
+  const j = props.judgment
+  return [
+    {
+      id: 'segment',
+      ok: j.segment.ok,
+      title: t('責任病変の区域'),
+      detail: t('あなたの答え {yours}(正解 {truth})', {
+        yours: j.segment.yours ? `#${j.segment.yours}` : '—',
+        truth: `#${j.segment.truth}`
+      }),
+      comments: j.segment.comments
+    },
+    {
+      id: 'severity',
+      ok: j.severity.ok,
+      title: t('狭窄度'),
+      detail: t('あなたの答え {yours}(正解 {truth})', {
+        yours: j.severity.yours === null ? '—' : `${j.severity.yours} %`,
+        truth: `${j.severity.truth} %`
+      }),
+      comments: j.severity.comments
+    },
+    {
+      id: 'lesion',
+      ok: j.findings.ok,
+      title: t('病変の所見'),
+      detail: t('あなたの答え {yours}(正解 {truth})', {
+        yours: list(j.findings.yours),
+        truth: list(j.findings.truth)
+      }),
+      comments: j.findings.comments
+    }
+  ]
+})
+
+const attemptSummary = (): AttemptSummary => ({
+  sim: 'cath',
+  scenarioId: props.scenarioId,
+  mode: props.random ? 'random' : 'pick',
+  ok: score.value.items.filter(item => item.ok === true).length,
+  total: score.value.items.length,
+  durationS: props.durationS,
+  points: score.value.points,
+  stars: score.value.stars,
+  items: itemOutcomes(score.value.items),
+  scoringVersion: cathGamification.scoringVersion
+})
+const { state: saved, outcome } = useSaveAttempt(attemptSummary)
+const promptLogin = loginAvailable() && !maybeSignedIn()
+</script>
+
+<template>
+  <div class="mx-auto max-w-3xl space-y-4">
+    <section class="rounded-2xl border border-slate-200" data-testid="cath-result">
+      <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+      <div class="px-6 pt-4">
+        <ScoreCard :result="score" :star-labels="cathGamification.starLabels">
+          <template #actions>
+            <ShareResult :gamification="cathGamification" :case-id="scenarioId" :result="score" />
+          </template>
+        </ScoreCard>
+        <RewardPanel v-if="outcome" :outcome="outcome" class="mt-3" />
+      </div>
+      <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
+      <div class="space-y-3 px-6 pt-4 pb-5">
+        <h3 class="text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
+        <p v-if="!judgment.answered" class="text-sm text-slate-500">
+          {{ t('所見を記録しなかったので、点になりません。') }}
+        </p>
+        <ResultItem
+          v-for="row in rows"
+          :id="row.id"
+          :key="row.id"
+          :ok="row.ok"
+          :neutral="false"
+          :title="row.title"
+          :status="mark(row.ok)"
+        >
+          <p class="text-sm text-slate-700">{{ row.detail }}</p>
+          <ul
+            v-if="row.comments.length"
+            class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+          >
+            <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
+          </ul>
+        </ResultItem>
+        <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
+        <ResultItem
+          id="viewing"
+          :ok="judgment.bothSides && judgment.views >= 2"
+          :neutral="false"
+          :title="t('左右の造影と、病変を見た方向')"
+          :status="t('{count} 方向', { count: judgment.views })"
+        >
+          <p class="text-sm text-slate-700">
+            {{
+              judgment.bothSides ? t('左右の冠動脈を造影しました。') : t('片側だけ造影しました。')
+            }}
+          </p>
+          <ul
+            v-if="judgment.viewingComments.length"
+            class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+          >
+            <li v-for="(comment, index) in judgment.viewingComments" :key="index">
+              {{ say(comment) }}
+            </li>
+          </ul>
+        </ResultItem>
+        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="cath-result-saved">
+          {{
+            saved === 'saved'
+              ? t('この結果を記録しました。')
+              : saved === 'failed'
+                ? t('記録できませんでした。')
+                : t('記録しています…')
+          }}
+        </p>
+      </div>
+      <div class="border-t border-slate-200 px-6 py-5" data-testid="cath-result-debrief">
+        <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
+        <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
+        <p class="mt-2 text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
+        <CathReview :doc="doc" />
+        <template v-if="doc.debrief.references?.length">
+          <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
+          <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">
+            <li v-for="reference in doc.debrief.references" :key="reference.url">
+              <a
+                :href="reference.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-teal-700 underline"
+                >{{ reference.title }}</a
+              >
+            </li>
+          </ul>
+        </template>
+        <p class="mt-4 text-xs text-amber-700">
+          {{ t('この症例と解説は、臨床の監修を受ける前の仮のものです。') }}
+        </p>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
+        <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
+        <a
+          :href="random ? '/cath/' : '/cath/cases/'"
+          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+          >{{ random ? t('心カテマスターのトップへ') : t('症例の一覧へ') }}</a
+        >
+        <button
+          type="button"
+          :class="
+            random
+              ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
+              : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+          "
+          data-testid="cath-retry"
+          @click="emit('retry')"
+        >
+          {{ t('もう一度') }}
+        </button>
+        <button
+          v-if="random"
+          type="button"
+          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          data-testid="cath-next"
+          @click="emit('next')"
+        >
+          {{ t('次の症例(ランダム)') }}
+        </button>
+      </div>
+    </section>
+    <SurveyForm :context="surveyContext" />
+  </div>
+</template>

@@ -12,6 +12,7 @@ import {
   type Scale,
   type SurveyRole
 } from './limits'
+import type { SimulatorId } from '@/simulators'
 
 export interface InquiryInput {
   category: InquiryCategory
@@ -50,15 +51,15 @@ export interface SurveyAnswers {
 
 /** 答えと一緒に残す、練習の概要(診断は入れない。症例は番号だけ) */
 export interface SurveyContext {
-  sim: 'pacemaker'
+  sim: SimulatorId
   scenarioId: string
   mode: 'random' | 'pick'
   /** 所見の正解の数と問いの数 */
-  rhythmCorrect: number
-  rhythmTotal: number
+  rhythmCorrect?: number
+  rhythmTotal?: number
   /** 閾値の判定(心房は無ければ null) */
-  thresholdA: string | null
-  thresholdV: string
+  thresholdA?: string | null
+  thresholdV?: string
 }
 
 export function hasAnswer(answers: SurveyAnswers): boolean {

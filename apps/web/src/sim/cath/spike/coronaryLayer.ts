@@ -48,8 +48,8 @@ export interface CoronaryLayer {
   dispose(): void
 }
 
-/** 区域ごとに、最初に見つかる枝の中ほどの点の番号 */
-function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
+/** 区域(SEGMENT_LABELS の番号)ごとに、最初に見つかる枝の、その区域のひと続きの点の番号 */
+export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<number, number[]> {
   const found = new Map<number, number[]>()
   for (const branch of tree.branches) {
     for (let i = branch.first; i < branch.first + branch.count; i++) {
@@ -61,7 +61,12 @@ function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
       else if (list[list.length - 1] === i - 1) list.push(i)
     }
   }
-  return [...found].map(([code, list]) => ({
+  return found
+}
+
+/** 区域ごとに、最初に見つかる枝の中ほどの点の番号 */
+function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
+  return [...segmentRuns(tree)].map(([code, list]) => ({
     label: SEGMENT_LABELS[code]!,
     index: list[Math.floor(list.length / 2)]!
   }))

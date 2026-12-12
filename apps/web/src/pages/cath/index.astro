@@ -1,0 +1,84 @@
+---
+/**
+ * 心カテマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタン(ペースメーカーと同じ形)。
+ * 症例は監修待ちなので、監修が済むまで検索エンジンには載せない
+ */
+import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant } from '@mdi/js'
+import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
+import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t, type MessageKey } from '@/i18n'
+
+const CHOICES: readonly {
+  href: string
+  icon: string
+  title: MessageKey
+  body: MessageKey
+  style: string
+  track: string
+  testid: string
+}[] = [
+  {
+    href: '/cath/random/',
+    icon: mdiShuffleVariant,
+    title: 'ランダムに出題',
+    body: '症例は終わるまで伏せて出題します',
+    style: 'bg-teal-600 text-white hover:bg-teal-500 focus-visible:outline-teal-300',
+    track: 'choose_random',
+    testid: 'choose-random'
+  },
+  {
+    href: '/cath/cases/',
+    icon: mdiFormatListChecks,
+    title: '症例を選ぶ',
+    body: '内容を見て症例を選びます',
+    style: 'bg-white text-ink-900 hover:bg-teal-50 focus-visible:outline-white',
+    track: 'choose_list',
+    testid: 'choose-list'
+  }
+]
+const title = t('心カテマスター')
+---
+
+<BaseLayout title={title} noindex>
+  <section class="bg-gradient-to-b from-ink-900 to-ink-800 text-white">
+    <div class="mx-auto max-w-5xl px-4 py-12">
+      <p class="text-sm font-medium text-teal-300">{t('カテ室で働く技士向け')}</p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
+      <p class="mt-4 max-w-3xl leading-relaxed text-slate-200">
+        {t(
+          '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。'
+        )}
+      </p>
+      <p class="mt-2 text-sm text-amber-200">
+        {t('開発中です。症例は臨床の監修を受ける前の仮のものです。')}
+      </p>
+      <nav class="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t('練習を始める')}>
+        {CHOICES.map(choice => (
+          <a
+            href={choice.href}
+            class={`group flex items-center gap-4 rounded-2xl px-6 py-5 shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 ${choice.style}`}
+            data-track={choice.track}
+            data-testid={choice.testid}
+          >
+            <SvgIcon path={choice.icon} size={32} class="shrink-0" />
+            <span class="flex-1">
+              <span class="block text-xl font-bold">{t(choice.title)}</span>
+              <span class="mt-1 block text-sm opacity-90">{t(choice.body)}</span>
+            </span>
+            <SvgIcon
+              path={mdiArrowRight}
+              size={24}
+              class="shrink-0 transition group-hover:translate-x-1"
+            />
+          </a>
+        ))}
+      </nav>
+    </div>
+  </section>
+  <div class="mx-auto max-w-5xl px-4 py-8">
+    <DisclaimerBanner />
+    <AnatomyCredit />
+  </div>
+</BaseLayout>

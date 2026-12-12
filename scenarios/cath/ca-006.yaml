@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 監修待ち(臨床の監修を受けるまで、値と解説は仮)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-006
+version: 1
+sim: cath
+tier: 3
+patient:
+  age: 67
+  sex: male
+  presentation: 1 年前から、坂道で息切れと胸の重さが出る。以前の心電図で異常を指摘された。
+  heart_rate_bpm: 66
+  breath: hold
+anatomy:
+  dominance: right
+  size_pct: { lad: 105, lcx: 95, rca: 105 }
+  tortuosity_pct: 40
+  variation_pct: 40
+  seed: 606
+  twigs_pct: 80
+  heart: { size_pct: 105, frontal_ddeg: 0, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '2'
+    kind: cto
+    position_pct: 40
+    severity_pct: 100
+    length_dmm: 250
+    eccentricity_pct: 0
+    cto:
+      stump: blunt
+      calcification: severe
+      bend_gt45: false
+      bridging: 0
+      collaterals:
+        - { kind: septal, donor: '7', recipient: 4PD, werner_cc: 1, rentrop: 3 }
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '2'
+  accept: ['2']
+  severity: 100
+  severity_accept: [100]
+debrief:
+  diagnosis: '右冠動脈 #2 の慢性完全閉塞(CTO)。左前下行枝の中隔枝から側副血行路'
+  explanation: >-
+    右冠動脈の中間部(#2)が閉塞し、断端は鈍く、造影の前から石灰化が見えます。
+    左冠動脈を造影すると、前下行枝の中隔枝から細い側副血行路を通って、後下行枝(#4PD)が遅れて逆向きに染まります(Rentrop 3)。
+    CTO では、閉塞の先がどこまで染まるかを見るために、反対側の冠動脈の造影が欠かせません。
+  views:
+    - { vessel: lca, lao: -30, cranial: 30, note: 中隔枝の側副血行路が見える }
+    - { vessel: rca, lao: 45, cranial: 0, note: 断端と石灰化が見える }
+  references:
+    - title: Rentrop KP, et al. 側副血行路の染まりの分類(J Am Coll Cardiol 1985)
+      url: https://pubmed.ncbi.nlm.nih.gov/3156171/
+    - title: Werner GS, et al. 側副血行路の太さの分類(Circulation 2003)
+      url: https://pubmed.ncbi.nlm.nih.gov/12665484/
+    - title: Morino Y, et al. J-CTO スコア(JACC Cardiovasc Interv 2011)
+      url: https://pubmed.ncbi.nlm.nih.gov/21349461/

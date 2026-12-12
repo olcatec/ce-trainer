@@ -1,0 +1,171 @@
+<script setup lang="ts">
+/**
+ * 心カテマスターの 1 回: 始める → 造影を見る(角度・左右を変える)→ 所見入力に進む → 所見 → 結果と解説 → 記録。
+ * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)
+ */
+import { nextTick, onMounted, ref, shallowRef } from 'vue'
+import ErrorToast from '@/components/ui/ErrorToast.vue'
+import { pickRandomEntry } from '@/components/pacemaker/randomCase'
+import { useT } from '@/i18n'
+import { track } from '@/scripts/analytics'
+import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
+import { parseCathCase, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
+import { judgeCath, type CathAnswer, type CathJudgment } from '@/sim/cath/quiz/judge'
+import type { ViewSummary } from '@/sim/cath/quiz/viewLog'
+import CathFindingsForm from './CathFindingsForm.vue'
+import CathResult from './CathResult.vue'
+import CathStage from './CathStage.vue'
+
+const props = defineProps<{ entry?: ScenarioEntry }>()
+const t = useT()
+const toast = ref<{ show: (text: string) => void } | null>(null)
+
+type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
+const phase = ref<Phase>('loading')
+const doc = shallowRef<CathCaseDoc | null>(null)
+const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
+const random = props.entry === undefined
+const stage = ref<{ summary: () => ViewSummary } | null>(null)
+const judgment = shallowRef<CathJudgment | null>(null)
+/** 始めるたびに増やして、造影の場面を作り直す */
+const round = ref(0)
+const durationS = ref(0)
+let _startedAt = 0
+
+const _mode = () => (random ? 'random' : 'pick')
+
+async function start(): Promise<void> {
+  judgment.value = null
+  round.value++
+  phase.value = 'playing'
+  _startedAt = performance.now()
+  track('sim_start', { sim: 'cath', scenario_id: current.value?.id ?? '', mode: _mode() })
+  await nextTick()
+  window.scrollTo({ top: 0 })
+}
+
+function toFindings(): void {
+  phase.value = 'findings'
+  window.scrollTo({ top: 0 })
+}
+
+function backToPlay(): void {
+  phase.value = 'playing'
+}
+
+function finish(answer: CathAnswer | null): void {
+  if (!doc.value) return
+  const summary = stage.value?.summary() ?? { vessels: [], views: { lca: [], rca: [] } }
+  judgment.value = judgeCath(doc.value, answer, summary)
+  durationS.value = Math.round((performance.now() - _startedAt) / 1000)
+  track('sim_finish', {
+    sim: 'cath',
+    scenario_id: current.value?.id ?? '',
+    mode: _mode(),
+    duration_s: durationS.value
+  })
+  phase.value = 'result'
+  window.scrollTo({ top: 0 })
+}
+
+async function load(): Promise<void> {
+  phase.value = 'loading'
+  doc.value = null
+  judgment.value = null
+  try {
+    if (random)
+      current.value = pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '')
+    if (!current.value) throw new Error('no scenario')
+    doc.value = parseCathCase(await loadScenarioJson(current.value))
+    phase.value = 'intro'
+  } catch (error) {
+    phase.value = 'failed'
+    toast.value?.show(error instanceof Error ? error.message : String(error))
+  }
+}
+
+onMounted(() => void load())
+
+const SEX = { male: '男性', female: '女性' } as const
+</script>
+
+<template>
+  <div>
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
+      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+    </div>
+    <p
+      v-else-if="phase === 'failed'"
+      class="rounded-xl bg-red-50 px-4 py-3 text-red-800"
+      data-testid="cath-failed"
+    >
+      {{ t('シミュレータを始められませんでした。') }}
+    </p>
+
+    <section
+      v-if="doc && phase === 'intro'"
+      class="mx-auto mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
+      data-testid="cath-intro"
+    >
+      <p class="text-sm leading-relaxed">
+        {{
+          t(
+            '冠動脈造影の検査です。C アームの角度と、造影する冠動脈(左・右)を変えながら見て、責任病変を見つけてください。'
+          )
+        }}
+      </p>
+      <h2 class="mt-4 text-sm font-bold">{{ t('患者') }}</h2>
+      <p class="mt-1 text-sm" data-testid="cath-patient">
+        {{ t('{age} 歳・{sex}', { age: doc.patient.age, sex: t(SEX[doc.patient.sex]) }) }}
+        {{ doc.patient.presentation }}
+      </p>
+      <h2 class="mt-4 text-sm font-bold">{{ t('目標') }}</h2>
+      <ul class="mt-2 list-disc space-y-1 pl-6 text-sm">
+        <li>{{ t('左右の冠動脈を造影する') }}</li>
+        <li>{{ t('病変のある冠動脈を 2 方向以上で見る') }}</li>
+        <li>{{ t('責任病変の区域・狭窄度・病変の所見を答える') }}</li>
+      </ul>
+      <div class="mt-6 flex justify-end">
+        <button
+          type="button"
+          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+          data-testid="cath-start"
+          @click="start"
+        >
+          {{ t('始める') }}
+        </button>
+      </div>
+    </section>
+
+    <!-- 所見のページでは造影を止めて残す(造影に戻れる) -->
+    <CathStage
+      v-if="doc && (phase === 'playing' || phase === 'findings')"
+      v-show="phase === 'playing'"
+      ref="stage"
+      :key="round"
+      :doc="doc"
+      :active="phase === 'playing'"
+      @finish="toFindings"
+    />
+
+    <CathFindingsForm
+      v-if="phase === 'findings'"
+      @submit="answer => finish(answer)"
+      @skip="finish(null)"
+      @back="backToPlay"
+    />
+
+    <CathResult
+      v-if="doc && judgment && phase === 'result'"
+      :judgment="judgment"
+      :doc="doc"
+      :random="random"
+      :scenario-id="current?.id ?? ''"
+      :duration-s="durationS"
+      @retry="start"
+      @next="load"
+    />
+
+    <ErrorToast ref="toast" />
+  </div>
+</template>
