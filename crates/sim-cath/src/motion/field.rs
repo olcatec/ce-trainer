@@ -81,7 +81,6 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// 拍動と呼吸の変位を計算する
 /// 心臓の座標の向き(心尖から弁輪への軸・左室の自由壁の向き・その 2 つに直交する向き)
 #[derive(Clone, Copy, Debug)]
 pub struct HeartAxes {
@@ -148,6 +147,7 @@ impl HeartAxes {
     }
 }
 
+/// 拍動と呼吸の変位を計算する
 #[derive(Clone, Debug)]
 pub struct HeartMotion {
     frame: HeartFrame,
@@ -181,10 +181,6 @@ impl HeartMotion {
         self.wall = Some(wall);
     }
 
-    pub fn axes(&self) -> &HeartAxes {
-        &self.axes
-    }
-
     pub fn cycle(&self) -> &Cycle {
         &self.cycle
     }
@@ -201,7 +197,12 @@ impl HeartMotion {
     /// 時相を先に計算して使い回す(1 コマで多くの点を動かすとき)
     pub fn displace_with(&self, point: Vec3, phases: Phases) -> Vec3 {
         let HeartLocal {
-            along, h, x, y, r, ..
+            along,
+            h,
+            x,
+            y,
+            r,
+            psi,
         } = self.axes.locate(point);
         // 左右(+1: 左室の自由壁・−1: 右室の自由壁)。軸の上では 0
         let side = if r > 1e-9 { x / r } else { 0.0 };
@@ -223,7 +224,6 @@ impl HeartMotion {
         // 左室の壁運動: その場の倍率と、心尖からの倍率の積み上げ(倍率がどこも 1 なら follow のまま)
         let (wall, shortening) = match &self.wall {
             Some(map) => {
-                let psi = atan2(y, x);
                 let total = if h <= 1.0 {
                     map.cumulative(h, psi)
                 } else {
@@ -254,7 +254,8 @@ impl HeartMotion {
         } else {
             -TWIST_BASE * follow
         };
-        let angle = v * lv_weight * twist_profile * wall;
+        // 奇異性(倍率がマイナス)の壁は、ねじれを逆にせず、ねじれないだけにする
+        let angle = v * lv_weight * twist_profile * wall.max(0.0);
         let (c, s) = (cos(angle), sin(angle));
         let nx = (x * c - y * s) * scale;
         let ny = (x * s + y * c) * scale;

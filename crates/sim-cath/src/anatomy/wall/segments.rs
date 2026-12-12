@@ -16,7 +16,7 @@ pub struct Grooves {
 }
 
 impl Grooves {
-    /// 溝が見つからないときの目安(ψ = 0 が左室の自由壁。前は +、下は −)
+    /// 溝が見つからないか取り違えていそうなときの目安(ψ = 0 が左室の自由壁。どちらが前かは心臓の向きによるので、区域の名前は目安)
     pub const FALLBACK: Grooves = Grooves {
         anterior: 2.0 * PI / 3.0,
         inferior: -2.0 * PI / 3.0,
