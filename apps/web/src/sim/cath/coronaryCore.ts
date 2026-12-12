@@ -5,23 +5,11 @@
 import type { CoronaryShape } from '@/wasm/sim-cath/sim_cath'
 import type { HeartFrame } from './core'
 import { DEFAULT_POSE, type HeartPose } from './heartPose'
+import { readLesionFeatures, type LesionFeatures, type LesionSpec } from './lesionSpec'
+
+export type { LesionSpec } from './lesionSpec'
 
 export type Dominance = 'right' | 'balanced' | 'left'
-
-/** 病変。コア(症例の形)の Lesion と同じ */
-export interface LesionSpec {
-  /** AHA の区域("1"〜"15"・"4AV"・"4PD") */
-  segment: string
-  kind: 'stenosis' | 'cto' | 'acute_occlusion'
-  /** 区域の中の位置(0〜100) */
-  position_pct: number
-  /** 狭窄度(25・50・75・90・99・100) */
-  severity_pct: number
-  /** 長さ(0.1 mm) */
-  length_dmm: number
-  /** 偏心(0〜100) */
-  eccentricity_pct: number
-}
 
 /** 木の指定。コアの TreeSpec と同じ */
 export interface TreeSpec {
@@ -66,6 +54,10 @@ export interface CoronaryTree {
   points: Float32Array
   /** 点ごとの、届く造影剤の濃さ(0〜1) */
   density: Float32Array
+  /** 点ごとに [反対側の造影で側副血行路から届くまでの時間(ms。届かなければ 1e9), その濃さ] */
+  cross: Float32Array
+  /** 病変のまわりの形 */
+  features: LesionFeatures
   /** 枝ごとの、最初の点の番号と点の数 */
   branches: { first: number; count: number }[]
   /** 枝の名前(論文の記号) */
@@ -104,6 +96,8 @@ export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
       veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
       points: shape.points(),
       density: shape.densities(),
+      cross: shape.cross(),
+      features: readLesionFeatures(shape),
       branches,
       names: shape.names().split(','),
       side: shape.sides(),

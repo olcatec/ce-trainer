@@ -12,8 +12,9 @@ use serde::Deserialize;
 use super::pose::{HeartPose, multiply};
 use sim_common::rng::Rng;
 
+use super::feature::{self, Feature};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
-use super::{flow, lesion, twigs};
+use super::{collateral, flow, lesion, twigs};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
     Curve, Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, sub,
@@ -62,6 +63,9 @@ pub struct TreePoint {
     pub arrival_ms: f64,
     /// 届く造影剤の濃さ(0〜1。遅い流れでは薄い)
     pub density: f64,
+    /// 反対側の冠動脈の造影で、側副血行路から届くまでの時間(ms。届かなければ無限大)と濃さ
+    pub cross_arrival_ms: f64,
+    pub cross_density: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +90,8 @@ pub struct HeartFit {
 pub struct CoronaryTree {
     pub branches: Vec<TreeBranch>,
     pub heart: HeartFit,
+    /// 病変のまわりの、枝ではない形(石灰化・潰瘍・血栓・解離・側副血行路)
+    pub features: Vec<Feature>,
 }
 
 /// 主な枝の区域: 論文の記号と AHA の番号(左主幹部は前下行枝の枝に含める)
@@ -348,6 +354,8 @@ fn trace(
                 normal_radius_mm: radius_mm,
                 arrival_ms: 0.0,
                 density: 1.0,
+                cross_arrival_ms: f64::INFINITY,
+                cross_density: 0.0,
             }
         })
         .collect();
@@ -642,28 +650,46 @@ impl CoronaryTree {
         }
         let heart = fit_heart(&context);
         twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
-        let marks = lesion::apply(&mut branches, &spec.lesions, spec.seed);
-        flow::compute(&mut branches, &marks);
-        CoronaryTree { heart, branches }
+        let (marks, mut features) = lesion::apply(&mut branches, &spec.lesions, spec.seed);
+        let scale = flow::compute(&mut branches, &marks);
+        features.extend(collateral::apply(
+            &mut branches,
+            &heart,
+            &spec.lesions,
+            &marks,
+            scale,
+            spec.seed,
+        ));
+        feature::settle(&mut features, &branches);
+        CoronaryTree {
+            heart,
+            branches,
+            features,
+        }
     }
 
     /// その区域の点がある枝と、点の番号(区域の中ほど)
     pub fn segment_middle(&self, segment: Segment) -> Option<(usize, usize)> {
-        let mut found = vec![];
-        for (b, branch) in self.branches.iter().enumerate() {
-            for (i, point) in branch.points.iter().enumerate() {
-                if point.segment == Some(segment) {
-                    found.push((b, i));
-                }
+        segment_middle(&self.branches, segment)
+    }
+}
+
+/// その区域の点がある枝と、点の番号(区域の中ほど。主な枝の区域を優先する)
+pub fn segment_middle(branches: &[TreeBranch], segment: Segment) -> Option<(usize, usize)> {
+    let mut found = vec![];
+    for (b, branch) in branches.iter().enumerate() {
+        for (i, point) in branch.points.iter().enumerate() {
+            if point.segment == Some(segment) {
+                found.push((b, i));
             }
         }
-        // 主な枝の区域を優先し(最初に見つかった枝)、その中ほど
-        let branch = found.first()?.0;
-        let in_branch: Vec<usize> = found
-            .iter()
-            .filter(|(b, _)| *b == branch)
-            .map(|(_, i)| *i)
-            .collect();
-        Some((branch, in_branch[in_branch.len() / 2]))
     }
+    // 主な枝の区域を優先し(最初に見つかった枝)、その中ほど
+    let branch = found.first()?.0;
+    let in_branch: Vec<usize> = found
+        .iter()
+        .filter(|(b, _)| *b == branch)
+        .map(|(_, i)| *i)
+        .collect();
+    Some((branch, in_branch[in_branch.len() / 2]))
 }

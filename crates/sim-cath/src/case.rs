@@ -125,6 +125,70 @@ pub struct Lesion {
     pub eccentricity_pct: u32,
     #[serde(default)]
     pub cto: Option<Cto>,
+    /// 内腔の形(Ambrose。プラークの中身は造影では分からないので、形で表す)
+    #[serde(default)]
+    pub morphology: Morphology,
+    /// 石灰化(CTO では cto.calcification と強い方を使う)
+    #[serde(default)]
+    pub calcification: Calcification,
+    /// TIMI の血栓の分類(0: なし〜5: 閉塞)
+    #[serde(default)]
+    pub thrombus: u32,
+    /// 解離(NHLBI の A〜F・SCAD の 1〜4)
+    #[serde(default)]
+    pub dissection: Option<Dissection>,
+}
+
+/// 病変の内腔の形(Ambrose 1985 の分類と、その後の造影の形の分類から)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Morphology {
+    /// 滑らか(同心・偏心の I 型)
+    #[default]
+    Smooth,
+    /// ふちが不整(II 型)
+    Irregular,
+    /// 潰瘍(くぼみに造影剤が入る)
+    Ulcerated,
+    /// 張り出した縁(近位の肩が切り立ち、その下に造影剤が回る)
+    Overhanging,
+    /// 多発の不整(III 型)
+    Multiple,
+}
+
+/// 解離の型。NHLBI の A〜F(主にカテーテル・バルーンによる)と、SCAD(特発性冠動脈解離)の 1〜4(Saw の分類)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Dissection {
+    /// 内腔の中の細い透亮線。造影剤の残りは無い
+    NhlbiA,
+    /// 透亮線で隔てた二重の内腔
+    NhlbiB,
+    /// 内腔の外の帽子状の造影剤。流れ去った後も残る
+    NhlbiC,
+    /// らせん状の欠損
+    NhlbiD,
+    /// 新しく出て、残る欠損
+    NhlbiE,
+    /// 閉塞
+    NhlbiF,
+    /// 1 型: 複数の内腔・壁の染まり
+    Scad1,
+    /// 2A 型: 20 mm を超える長い滑らかな狭窄(先は正常)
+    Scad2a,
+    /// 2B 型: 長い滑らかな狭窄が、枝の先まで続く
+    Scad2b,
+    /// 3 型: 20 mm 未満の限局した狭窄(動脈硬化と見分けにくい)
+    Scad3,
+    /// 4 型: 閉塞
+    Scad4,
+}
+
+impl Dissection {
+    /// 閉塞する型か
+    pub fn occludes(self) -> bool {
+        matches!(self, Dissection::NhlbiF | Dissection::Scad4)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,11 +198,14 @@ pub enum Stump {
     Blunt,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Calcification {
+    #[default]
     None,
+    /// 中等度: 拍動で動くときだけ見える
     Mild,
+    /// 高度: 造影の前から、血管の両側に平行な 2 本の線(tram track)
     Severe,
 }
 

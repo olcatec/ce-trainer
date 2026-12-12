@@ -4,13 +4,7 @@
  * 拍動は、心臓の影の頂点・冠動脈の点・大動脈の基部(入口部)に、コアの同じ式(HeartMotion)を当てる。
  * 造影されるのは、カテーテルをかけた側の冠動脈だけ(左右が同時に造影されることは、基本ない)
  */
-import {
-  AortaModel,
-  InjectionModel,
-  type CatheterSpec,
-  type RefluxSpec,
-  type VesselName
-} from '../aortaCore'
+import { AortaModel, type CatheterSpec, type RefluxSpec, type VesselName } from '../aortaCore'
 import { Vector3 } from 'three'
 import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
@@ -21,7 +15,8 @@ import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
 import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
-import { INLET_STEP_MS, LOOP_SECONDS } from './testTree'
+import { LOOP_SECONDS, type ContrastSources } from './testTree'
+import { contrastSource, createSecondInjection, type SecondInjection } from './dualInjection'
 
 export interface SpikeScene {
   xray: XrayRenderer
@@ -42,6 +37,8 @@ export interface SpikeScene {
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
   /** 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種) */
   setAnatomy(spec: TreeSpec): void
+  /** 反対側の冠動脈にも同時に造影するか(CTO の両側同時の造影) */
+  setDual(on: boolean): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
   /** 最後に描いたコマの、造影している冠動脈の AHA の区域の番号の位置(画面の左上を 0、右下を 1。表示の左右の反転も入れた値) */
@@ -69,28 +66,39 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let catheterSpec = DEFAULT_CATHETER
   let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
-  let injection = new InjectionModel(injectionSpec, rhythm)
-  let inlet: Float32Array = new Float32Array(0)
-  let flowTime: Float32Array = new Float32Array(0)
+  let { model: injection, source } = contrastSource(injectionSpec, rhythm)
   const refreshInjection = () => {
     injection.dispose()
-    injection = new InjectionModel(injectionSpec, rhythm)
-    const count = Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS)
-    inlet = injection.inletCurve(INLET_STEP_MS, count)
-    flowTime = injection.flowTimeCurve(INLET_STEP_MS, count)
+    ;({ model: injection, source } = contrastSource(injectionSpec, rhythm))
   }
-  refreshInjection()
+  // 両側同時の造影の、反対側のカテーテルと注入(無ければ null)
+  let second: SecondInjection | null = null
+  const refreshSecond = (on: boolean) => {
+    second?.dispose()
+    second = on
+      ? createSecondInjection(
+          xray.scene,
+          aorta,
+          { ...catheterSpec, vessel: engaged.shape.vessel },
+          reference,
+          rhythm
+        )
+      : null
+  }
 
   /** 時刻(秒)の位置と濃さを、層に入れる */
   const update = (seconds: number) => {
     const ms = seconds * 1000
     const vessel = engaged.shape.vessel
+    const sources: ContrastSources = { [vessel]: source }
+    if (second) sources[second.vessel] = second.source
     // 心臓の影と冠動脈を、同じ式で動かす。肺と横隔膜は呼吸に合わせる
-    coronary.update(ms, seconds, vessel, inlet, flowTime)
+    coronary.update(ms, seconds, vessel, sources)
     thorax.breathe(coronary.breathAt(ms))
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
     engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
+    second?.update(seconds, coronary.shiftAt(ostia[second.vessel].position, ms))
   }
   return {
     xray,
@@ -115,6 +123,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       rhythm = { ...next }
       coronary.setRhythm(rhythm)
       refreshInjection()
+      refreshSecond(second !== null)
     },
     setCatheter(spec) {
       // 先に作ってみる(かけられない組み合わせなら、いまの形を残したまま例外になる)
@@ -127,6 +136,10 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         injectionSpec = defaultInjection(next.shape.vessel)
         refreshInjection()
       }
+      refreshSecond(second !== null)
+    },
+    setDual(on) {
+      refreshSecond(on)
     },
     setInjection(spec) {
       injectionSpec = { ...spec }
@@ -163,6 +176,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         aortaRoot = aortaRootSpheres(aortaSpec)
         engaged.dispose()
         engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+        refreshSecond(second !== null)
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)

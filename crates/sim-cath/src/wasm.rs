@@ -89,6 +89,11 @@ fn vessel(right: bool) -> Vessel {
     if right { Vessel::Rca } else { Vessel::Lca }
 }
 
+/// 届かない時間を、描く側の約束の 1e9 にする
+fn finite_or_never(ms: f64) -> f32 {
+    if ms.is_finite() { ms as f32 } else { 1e9 }
+}
+
 fn flat(points: &[Vec3]) -> Vec<f32> {
     points
         .iter()
@@ -291,11 +296,7 @@ impl CoronaryShape {
                     p.position[1] as f32,
                     p.position[2] as f32,
                     p.radius_mm as f32,
-                    if p.arrival_ms.is_finite() {
-                        p.arrival_ms as f32
-                    } else {
-                        1e9
-                    },
+                    finite_or_never(p.arrival_ms),
                 ]
             })
             .collect()
@@ -308,6 +309,78 @@ impl CoronaryShape {
             .iter()
             .flat_map(|b| b.points.iter().map(|p| p.density as f32))
             .collect()
+    }
+
+    /// 点ごとに [反対側の冠動脈の造影で、側副血行路から届くまでの時間(ms。届かなければ 1e9), その濃さ]
+    pub fn cross(&self) -> Vec<f32> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter())
+            .flat_map(|p| [finite_or_never(p.cross_arrival_ms), p.cross_density as f32])
+            .collect()
+    }
+
+    /// 病変のまわりの形の点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。届かなければ 1e9)]。形の順に並ぶ
+    pub fn feature_points(&self) -> Vec<f32> {
+        self.inner
+            .features
+            .iter()
+            .flat_map(|f| f.points.iter())
+            .flat_map(|p| {
+                [
+                    p.position[0] as f32,
+                    p.position[1] as f32,
+                    p.position[2] as f32,
+                    p.radius_mm as f32,
+                    finite_or_never(p.arrival_ms),
+                ]
+            })
+            .collect()
+    }
+
+    /// 病変のまわりの形の点ごとの濃さ(石灰化では骨に対する濃さ・欠損では引く割合)
+    pub fn feature_densities(&self) -> Vec<f32> {
+        self.inner
+            .features
+            .iter()
+            .flat_map(|f| f.points.iter().map(|p| p.density as f32))
+            .collect()
+    }
+
+    /// 病変のまわりの形の点ごとの、濃さを借りる木の点の番号(points の並びの番号。無ければ -1)
+    pub fn feature_anchors(&self) -> Vec<i32> {
+        let mut first = vec![];
+        let mut total = 0usize;
+        for branch in &self.inner.branches {
+            first.push(total);
+            total += branch.points.len();
+        }
+        self.inner
+            .features
+            .iter()
+            .flat_map(|f| f.points.iter())
+            .map(|p| p.anchor.map_or(-1, |(b, i)| (first[b] + i) as i32))
+            .collect()
+    }
+
+    /// 病変のまわりの形ごとに [最初の点の番号, 点の数, 種類(0: 石灰化・1: 内腔・2: 欠損・3: 染まり・4: 止まった内腔),
+    /// どちらの造影で写るか(0: 左・1: 右), 流れ去る時定数(ms)]
+    pub fn features(&self) -> Vec<u32> {
+        let mut first = 0u32;
+        let mut out = vec![];
+        for feature in &self.inner.features {
+            let count = feature.points.len() as u32;
+            out.extend([
+                first,
+                count,
+                feature.kind.code(),
+                u32::from(feature.vessel == Vessel::Rca),
+                feature.washout_ms.round() as u32,
+            ]);
+            first += count;
+        }
+        out
     }
 
     /// 枝ごとに [最初の点の番号, 点の数]

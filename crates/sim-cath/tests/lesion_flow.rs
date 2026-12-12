@@ -3,7 +3,7 @@
 use sim_cath::anatomy::flow::LAD_TRANSIT_MS;
 use sim_cath::anatomy::lesion::flow_fraction;
 use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeBranch, TreeSpec};
-use sim_cath::case::{Calcification, Cto, Lesion, LesionKind, Stump, VesselSizes};
+use sim_cath::case::{Calcification, Cto, Lesion, LesionKind, Morphology, Stump, VesselSizes};
 use sim_cath::geom::{Vec3, distance};
 use sim_cath::segment::{Dominance, Segment};
 
@@ -22,6 +22,10 @@ fn stenosis(segment: Segment, severity_pct: u32) -> Lesion {
         length_dmm: 80,
         eccentricity_pct: 0,
         cto: None,
+        morphology: Morphology::Smooth,
+        calcification: Calcification::None,
+        thrombus: 0,
+        dissection: None,
     }
 }
 
