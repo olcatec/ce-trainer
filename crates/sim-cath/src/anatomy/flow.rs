@@ -25,8 +25,9 @@ fn density(flow: f64) -> f64 {
     }
 }
 
-/// 点ごとの `arrival_ms` と `density` を書く。枝は親より後に並んでいること(木を作る順のまま)
-pub fn compute(branches: &mut [TreeBranch], marks: &[LesionMark]) {
+/// 点ごとの `arrival_ms` と `density` を書く。枝は親より後に並んでいること(木を作る順のまま)。
+/// 返す値は、「距離 ÷ 正常な半径」を流れで進む時間(ms)にする掛け目(側副血行路の充盈に使う)
+pub fn compute(branches: &mut [TreeBranch], marks: &[LesionMark]) -> f64 {
     // [枝][点] の、合わせる前の時間(病変あり・病変なし)と血流の割合
     let mut actual: Vec<Vec<f64>> = vec![];
     let mut normal: Vec<Vec<f64>> = vec![];
@@ -72,4 +73,5 @@ pub fn compute(branches: &mut [TreeBranch], marks: &[LesionMark]) {
             point.density = density(factor[b][i]);
         }
     }
+    scale
 }

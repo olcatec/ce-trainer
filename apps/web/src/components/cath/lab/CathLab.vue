@@ -15,6 +15,7 @@ import { angleLabel } from '@/sim/cath/xray/carmCamera'
 import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/cath/xray/params'
 import AnatomyPanel from './AnatomyPanel.vue'
 import CatheterPanel from './CatheterPanel.vue'
+import LesionPanel from './LesionPanel.vue'
 import LabSlider from './LabSlider.vue'
 
 const FPS = 15
@@ -29,6 +30,8 @@ const injection = ref<RefluxSpec>(defaultInjection(DEFAULT_CATHETER.vessel))
 const engagementNote = ref('')
 const anatomy = ref<TreeSpec>({ ...DEFAULT_TREE })
 const showSegments = ref(false)
+/** 両側同時の造影(CTO だけ) */
+const dual = ref(false)
 const marks = ref<{ label: string; x: number; y: number }[]>([])
 const playing = ref(true)
 const frame = ref(0)
@@ -125,6 +128,10 @@ watch(anatomy, spec => {
   _dirty = true
 })
 watch(showSegments, () => (_dirty = true))
+watch(dual, on => {
+  scene.value?.setDual(on)
+  _dirty = true
+})
 watch(lungMarkings, on => {
   scene.value?.setLungMarkings(on)
   _needsCalibration = true
@@ -313,6 +320,8 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
       </section>
 
       <AnatomyPanel v-model:spec="anatomy" v-model:show-segments="showSegments" />
+
+      <LesionPanel v-model:spec="anatomy" v-model:dual="dual" />
 
       <CatheterPanel
         v-model:catheter="catheter"

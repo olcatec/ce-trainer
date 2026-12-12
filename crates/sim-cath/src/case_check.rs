@@ -115,6 +115,25 @@ impl Case {
             }
             (LesionKind::Cto, ..) => return fail("CTO は 100 % で、cto の指定が要ります"),
         }
+        in_range("thrombus", i64::from(lesion.thrombus), 0, 5)?;
+        let blocked = lesion.thrombus >= 5 || lesion.dissection.is_some_and(|d| d.occludes());
+        match lesion.kind {
+            LesionKind::Stenosis if blocked => {
+                return fail(
+                    "TIMI 血栓 5・閉塞する解離(NHLBI F・SCAD 4)は、急性の閉塞(acute_occlusion)にしてください",
+                );
+            }
+            LesionKind::AcuteOcclusion if (1..=4).contains(&lesion.thrombus) => {
+                return fail("閉塞した血栓は TIMI 血栓 5 にしてください");
+            }
+            LesionKind::AcuteOcclusion if !blocked && lesion.dissection.is_some() => {
+                return fail("閉塞する解離は NHLBI F か SCAD 4 にしてください");
+            }
+            LesionKind::Cto if lesion.thrombus > 0 || lesion.dissection.is_some() => {
+                return fail("CTO には血栓・解離を付けません");
+            }
+            _ => {}
+        }
         let injected = self.injection.vessel;
         let Some(cto) = &lesion.cto else {
             if segment.vessel() != injected {
