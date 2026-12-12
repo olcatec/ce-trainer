@@ -25,7 +25,8 @@ use crate::segment::Vessel;
 /// 論文の平均のままでは、この胸郭(BodyParts3D)で心胸郭比が 0.59 になり、健常の成人(PA 立位で 0.46〜0.48)・
 /// 心拡大の基準(0.50)より大きく見えた(2026-12-12 オーナー指摘)。0.85 倍で、心臓の影の横幅 130 mm
 /// (健常の男性の実寸の横径およそ 13 cm)・前下行枝の長さ 147 mm(CT で 149 ± 25 mm)・心胸郭比 0.53 になる。
-/// 残る差は、胸郭の内側の幅(244 mm)が成人の目安(270〜280 mm)より狭いことによる。出典は docs/research/cath-heart-size.md
+/// 残る差は胸郭の内側の幅(244 mm)が成人の目安(270〜280 mm)より狭いことによるので、胸郭を横に 1.1 倍にして
+/// 心胸郭比 0.48 にした(tools/cath-anatomy/config.json の registration.scaleX)。出典は docs/research/cath-heart-size.md
 pub const STANDARD_SCALE: f64 = 0.85;
 
 /// 3×3 の行列(行ごと)
