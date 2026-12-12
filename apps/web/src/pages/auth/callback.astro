@@ -77,8 +77,8 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
   async function run(): Promise<void> {
     // Firebase の部品(Auth)の読み込みを、token にかえるのと並べて先に始める
     const authReady = getAuthInstance().catch(() => null)
-    // 結果の画面から来たなら、記録に使う部品(Firestore・App Check)も並べて始める。
-    // ヘッダーのログインから来たとき(預かった結果が無い)は App Check を始めず、ログインが済んだらすぐ戻る
+    // 結果の画面から来たなら、記録に使う部品(Firestore)の JS も並べて読む。
+    // App Check はログインが済んでから始める(ログインの通信が reCAPTCHA を待たないように)
     preloadSavePending()
     try {
       step('token', 'active')

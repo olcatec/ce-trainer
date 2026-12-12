@@ -38,7 +38,8 @@ const date = (value: Date | null) =>
 async function load(): Promise<void> {
   try {
     // ログインの状態を確かめる間に、Firestore と App Check の準備を並べて始める
-    if (maybeSignedIn()) void import('@/firebase/client').then(module => module.preloadDb())
+    if (maybeSignedIn())
+      void import('@/firebase/client').then(module => module.preloadDb()).catch(() => {})
     const [{ currentUser }, { listAttempts }, store] = await Promise.all([
       import('@/auth/session'),
       import('@/records/attempts'),

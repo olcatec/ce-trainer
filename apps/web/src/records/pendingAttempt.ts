@@ -21,10 +21,11 @@ export function stashPendingAttempt(summary: AttemptSummary, now = Date.now()): 
   }
 }
 
-/** 預かっている結果があるか(取り出さない。古いかどうかは見ない) */
-export function hasPendingAttempt(): boolean {
+/** 記録に残せる(30 分以内の)結果を預かっているか(取り出さない) */
+export function hasPendingAttempt(now = Date.now()): boolean {
   try {
-    return sessionStorage.getItem(_KEY) !== null
+    const text = sessionStorage.getItem(_KEY)
+    return text !== null && _parse(text, now) !== null
   } catch {
     return false
   }
@@ -40,7 +41,15 @@ export function takePendingEntry(now = Date.now()): Stored | null {
   try {
     const text = sessionStorage.getItem(_KEY)
     sessionStorage.removeItem(_KEY)
-    if (!text) return null
+    return text ? _parse(text, now) : null
+  } catch {
+    return null
+  }
+}
+
+/** 預けた中身を読む。形が違う・古いときは null */
+function _parse(text: string, now: number): Stored | null {
+  try {
     const stored = JSON.parse(text) as Partial<Stored>
     if (!stored.summary || typeof stored.storedAt !== 'number') return null
     if (now - stored.storedAt > _MAX_AGE_MS || now < stored.storedAt) return null

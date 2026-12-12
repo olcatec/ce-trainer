@@ -54,7 +54,8 @@ async function login(): Promise<void> {
 // 準備に数秒かかるので、この欄を出している間に取っておく(トークンは次のページでも使える。firebase/app.ts)
 onMounted(() => {
   if (props.compact) return
-  const warm = () => void import('@/firebase/app').then(module => module.warmAppCheck())
+  const warm = () =>
+    void import('@/firebase/app').then(module => module.warmAppCheck()).catch(() => {})
   if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 3000 })
   else setTimeout(warm, 1500)
 })
