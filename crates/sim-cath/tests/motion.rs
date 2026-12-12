@@ -82,15 +82,41 @@ fn atria_lengthen_during_ventricular_systole_and_shrink_at_atrial_systole() {
     assert!(distance(m.displace(roof, end_systole), roof) < 1e-9);
     let floor = m.displace([20.0, 0.0, 90.0], end_systole);
     assert!(floor[2] < 85.0);
-    // 心房の壁: 心室の収縮の間は外へ、心房の収縮では内へ
-    let wall = [30.0, 0.0, 115.0];
+    // 心房の壁(軸から 40 mm): 収縮末期で最大・心房の収縮の前でその間・R 波で元の位置(最小)
+    let wall = [40.0, 0.0, 120.0];
     let radius = |t: f64| {
         let q = m.displace(wall, t);
         (q[0] * q[0] + q[1] * q[1]).sqrt()
     };
-    assert!(radius(end_systole) > 30.0);
-    let atrial_peak = m.cycle().length_ms - 160.0 + 75.0;
-    assert!(radius(atrial_peak) < 30.0 - 2.0);
+    let pre_a = m.cycle().length_ms - 161.0;
+    let reservoir = radius(end_systole) - 40.0;
+    let booster = radius(pre_a) - radius(m.cycle().length_ms - 0.5);
+    assert!(
+        (3.0..=5.0).contains(&reservoir),
+        "最大までの広がり {reservoir} mm"
+    );
+    // 心房の収縮での壁の動きは 1 枚あたり 約 2 mm(文献 2〜2.5 mm)。縮みすぎて跳ね返らない
+    assert!((1.2..=2.5).contains(&booster), "心房の収縮 {booster} mm");
+    let mut t = pre_a;
+    let mut previous = radius(t);
+    while t < m.cycle().length_ms {
+        let now = radius(t);
+        assert!(now <= previous + 1e-9 && now >= 40.0 - 1e-9);
+        previous = now;
+        t += 1.0;
+    }
+}
+
+#[test]
+fn atrial_contraction_brings_the_annulus_back_by_about_a_third() {
+    let m = motion();
+    let descent = |x: f64, t: f64| 90.0 - m.displace([x, 0.0, 90.0], t)[2];
+    let pre_a = m.cycle().length_ms - 161.0;
+    // 心房の収縮で戻る弁輪: 左室の側 約 4〜5 mm(僧帽弁輪 4.6〜5.4 mm: Peverill 2019)・右室の側 約 7 mm
+    let lv = descent(40.0, pre_a);
+    let rv = descent(-40.0, pre_a);
+    assert!((3.8..=5.6).contains(&lv), "左室の側 {lv}");
+    assert!((6.0..=8.5).contains(&rv), "右室の側 {rv}");
 }
 
 #[test]

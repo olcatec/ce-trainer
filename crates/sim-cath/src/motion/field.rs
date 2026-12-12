@@ -7,7 +7,9 @@
 //! - 房室弁輪の下降: 心尖はほぼ動かず、弁輪が心尖の側へ。右室の自由壁の側で大きく(TAPSE)、左室の側で小さい(MAPSE)
 //! - 径方向: 右室の自由壁は中隔へ寄る(ふいごの動き)、左室の外側の縮みは小さい
 //! - ねじれ: 左室だけ。心尖と心基部が逆向きに回る
-//! - 心房: 心室の収縮の間は弁輪に引かれて伸び(充満)、心室の収縮の直前に短く縮む
+//! - 心房: 長さは弁輪の動きで変わる(天井は動かず、床 = 弁輪が下がると伸び、心房の収縮で弁輪が戻ると縮む)。
+//!   径方向は、R 波で最小・収縮末期で最大・心房の収縮の前でその間(`Phases::atrial_size`)。
+//!   心房の収縮での壁の動きは 1 枚あたり約 2 mm(左房の横径 41 mm・前後径 32 mm の 約 14 %: Maceira 2010・NORRE 2018)
 
 use libm::{cos, sin, sqrt};
 
@@ -24,10 +26,12 @@ const RADIAL_LV: f64 = 0.07;
 /// 左室のねじれ(ラジアン): 心尖と心基部(逆向き)
 const TWIST_APEX: f64 = 0.17;
 const TWIST_BASE: f64 = 0.07;
-/// 心房: 心室の収縮の間の広がりと、心房の収縮での縮み(割合)
-const ATRIAL_FILLING: f64 = 0.04;
-const ATRIAL_CONTRACTION: f64 = 0.11;
-/// 房室弁輪の上下で、心室の式と心房の式をなめらかにつなぐ幅(h)
+/// 心房の径方向の広がり(最小からの割合)。最大のとき。心房の影は左右の心房を合わせた形で軸のまわりにあり、
+/// 軸からの距離 約 37〜45 mm で、壁 1 枚あたり 4〜4.5 mm 動く。心房の収縮(pre-A → 最小)では その 0.45 倍の 約 2 mm。
+/// 文献: 左房の横径 41 mm・前後径 32 mm(最大。Maceira 2010)、容積の立方根で最大は最小の 1.33 倍
+/// → 壁 1 枚あたり 最大まで 約 5 mm・心房の収縮で 2〜2.5 mm。その少し下にした
+const ATRIAL_RESERVOIR: f64 = 0.10;
+/// 房室弁輪から上で、心室の式から心房の式へなめらかに移る幅(h)。弁輪の上の房室間溝の血管は心室の式で動く
 const BLEND: f64 = 0.1;
 
 /// 心臓の向きと大きさ
@@ -146,8 +150,8 @@ impl HeartMotion {
             RADIAL_LV + (RADIAL_RV - RADIAL_LV) * -side
         };
         let ventricular = 1.0 - radial_strength * v * profile;
-        let atrial = 1.0 + ATRIAL_FILLING * v - ATRIAL_CONTRACTION * phases.atrium;
-        let atrial_weight = smoothstep(1.0 - BLEND, 1.0 + BLEND, h);
+        let atrial = 1.0 + ATRIAL_RESERVOIR * phases.atrial_size;
+        let atrial_weight = smoothstep(1.0, 1.0 + 2.0 * BLEND, h);
         let scale = ventricular + (atrial - ventricular) * atrial_weight;
 
         // ねじれ: 左室の側で強く、右室の自由壁ではほぼ無い。心房へ向けて消える

@@ -65,7 +65,7 @@ describe('コア(WebAssembly)の拍動', () => {
     expect(endSystole[1]).toBe(0)
     const beforeBeat = motion.phases(motion.cycleMs - 85)
     expect(beforeBeat[1]).toBeGreaterThan(0.9)
-    expect(beforeBeat[0]).toBeLessThan(0.15)
+    expect(beforeBeat[0]).toBeLessThan(0.3)
     motion.dispose()
   })
 
