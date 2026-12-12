@@ -6,9 +6,6 @@ version: 1
 sim: cath
 tier: 2
 patient:
-  age: 72
-  sex: male
-  presentation: 1 時間前から、冷や汗を伴う胸の痛み。脈が遅い。
   heart_rate_bpm: 52
   breath: hold
 anatomy:

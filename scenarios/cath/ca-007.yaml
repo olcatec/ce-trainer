@@ -6,9 +6,6 @@ version: 1
 sim: cath
 tier: 3
 patient:
-  age: 75
-  sex: male
-  presentation: 2 か月前から、少し歩くと胸が苦しく、ふらつくことがある。
   heart_rate_bpm: 70
   breath: hold
 anatomy:

@@ -6,9 +6,6 @@ version: 1
 sim: cath
 tier: 3
 patient:
-  age: 41
-  sex: female
-  presentation: 出産から 2 か月。今朝から胸の痛みが続いている。冠危険因子は無い。
   heart_rate_bpm: 82
   breath: hold
 anatomy:

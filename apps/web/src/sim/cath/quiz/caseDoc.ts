@@ -32,11 +32,8 @@ export interface CathCaseDoc {
   version: number
   sim: 'cath'
   tier: 1 | 2 | 3
+  /** 造影の動きの値(画面には出さない)。年齢・性別・経過などの背景は持たない(2026-12-13 オーナー指示) */
   patient: {
-    age: number
-    sex: 'male' | 'female'
-    /** 始める前に出す(診断は書かない) */
-    presentation: string
     heart_rate_bpm: number
     breath: 'hold' | 'quiet'
   }

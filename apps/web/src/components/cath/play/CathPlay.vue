@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 心カテマスターの 1 回: 始める → 造影を見る(角度・左右を変える)→ 所見入力に進む → 所見 → 結果と解説 → 記録。
+ * 心カテマスターの 1 回: 始める(患者の年齢・経過などの背景は出さない)→ 造影を見る(角度・左右を変える)→ 所見入力に進む → 所見 → 結果と解説 → 記録。
  * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)。
  * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)
  */
@@ -95,8 +95,6 @@ async function load(): Promise<void> {
 }
 
 onMounted(() => void load())
-
-const SEX = { male: '男性', female: '女性' } as const
 </script>
 
 <template>
@@ -123,11 +121,6 @@ const SEX = { male: '男性', female: '女性' } as const
             '冠動脈造影の検査です。C アームの角度と、造影する冠動脈(左・右)を変えながら見て、責任病変を見つけてください。'
           )
         }}
-      </p>
-      <h2 class="mt-4 text-sm font-bold">{{ t('患者') }}</h2>
-      <p class="mt-1 text-sm" data-testid="cath-patient">
-        {{ t('{age} 歳・{sex}', { age: doc.patient.age, sex: t(SEX[doc.patient.sex]) }) }}
-        {{ doc.patient.presentation }}
       </p>
       <h2 class="mt-4 text-sm font-bold">{{ t('目標') }}</h2>
       <ul class="mt-2 list-disc space-y-1 pl-6 text-sm">

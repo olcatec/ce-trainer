@@ -32,14 +32,11 @@
       "maximum": 3
     },
     "patient": {
-      "description": "始める前に出す患者の情報(診断・責任病変の手がかりになる心電図の誘導は書かない)",
+      "description": "造影の動きの値(心拍・呼吸。画面には出さない)。年齢・性別・経過などの背景は書かない(2026-12-13 オーナー指示)",
       "type": "object",
       "additionalProperties": false,
-      "required": ["age", "sex", "presentation", "heart_rate_bpm", "breath"],
+      "required": ["heart_rate_bpm", "breath"],
       "properties": {
-        "age": { "type": "integer", "minimum": 18, "maximum": 100 },
-        "sex": { "enum": ["male", "female"] },
-        "presentation": { "type": "string", "minLength": 1, "maxLength": 120 },
         "heart_rate_bpm": { "type": "integer", "minimum": 45, "maximum": 120 },
         "breath": { "enum": ["hold", "quiet"] }
       }

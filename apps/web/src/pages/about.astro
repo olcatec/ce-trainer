@@ -24,6 +24,24 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     <h2 class="mt-8 mb-3 text-lg font-bold">{t('利用上の注意')}</h2>
     <DisclaimerBanner />
 
+    <section class="mt-8 scroll-mt-20" id="environment" data-testid="environment">
+      <h2 class="mb-3 text-lg font-bold">{t('使える環境')}</h2>
+      <ul class="list-disc space-y-1.5 pl-6 text-sm">
+        <li>
+          <span class="font-bold">{t('ペースメーカーマスター')}</span>:
+          {t(
+            'パソコンかタブレットの新しいブラウザ(Chrome・Edge・Safari・Firefox)で動きます。機器の画面が大きいので、幅の広い画面をおすすめします。'
+          )}
+        </li>
+        <li>
+          <span class="font-bold">{t('心カテマスター')}</span>:
+          {t(
+            'パソコン・タブレット・スマホの新しいブラウザ(Chrome・Edge・Safari・Firefox)で動きます。造影はその場で 3D から描くので、WebGL2 が使える端末が要ります。'
+          )}
+        </li>
+      </ul>
+    </section>
+
     {POLICY_SECTIONS.map(section => (
       <section class="mt-8" id={section.title === '個人情報の取り扱い' ? 'privacy' : undefined}>
         <h2 class="mb-3 text-lg font-bold">{t(section.title)}</h2>
