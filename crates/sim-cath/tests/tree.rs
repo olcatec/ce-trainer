@@ -29,6 +29,12 @@ fn spec(dominance: Dominance) -> TreeSpec {
         pd_reach_pct: None,
         lad_reach_pct: None,
         lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     }
 }
@@ -127,8 +133,8 @@ fn the_main_arteries_pass_through_the_published_points() {
             .flat_map(|b| b.points.iter())
             .map(|p| distance(p.position, target))
             .fold(f64::MAX, f64::min);
-        // C4 は右優位には無い
-        if row.segment == "C4" {
+        // C4 は右優位には無い。R4 の中・遠位は使わない(十字から房室弁輪の側へ戻って U 字に見えるので、房室間溝に沿って延ばす)
+        if row.segment == "C4" || (row.segment == "R4" && row.point != "p") {
             continue;
         }
         assert!(
@@ -319,6 +325,78 @@ fn the_pd_and_lad_territories_and_the_left_main_vary() {
         stubby < normal * 0.75 && long_lm > normal * 1.5,
         "{stubby} {normal} {long_lm}"
     );
+}
+
+#[test]
+fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
+    let names = |s: &TreeSpec| -> Vec<&'static str> {
+        CoronaryTree::build(s, OSTIA)
+            .branches
+            .iter()
+            .map(|b| b.name)
+            .filter(|n| !n.starts_with("twig") && !n.starts_with("septal"))
+            .collect()
+    };
+    let mut s = spec(Dominance::Right);
+    let all = names(&s);
+    for name in ["D1", "D2", "D3", "M1", "M2", "M3", "RI", "RP"] {
+        assert!(all.contains(&name), "{name}");
+    }
+    assert!(!all.contains(&"RM"));
+    // 対角枝 1・鈍縁枝 2・後側壁枝 0・中間枝あり
+    s.diagonals = Some(1);
+    s.marginals = Some(2);
+    s.posterolaterals = Some(0);
+    s.ramus = Some(1);
+    let some = names(&s);
+    assert!(some.contains(&"D1") && !some.contains(&"D2") && !some.contains(&"D3"));
+    assert!(some.contains(&"M2") && !some.contains(&"M3"));
+    assert!(!some.contains(&"RI") && !some.contains(&"RP"));
+    assert!(some.contains(&"RM"));
+    // 中間枝は左主幹部の分岐から出て、番号は無い
+    let tree = CoronaryTree::build(&s, OSTIA);
+    let ramus = tree.branches.iter().find(|b| b.name == "RM").unwrap();
+    assert!(ramus.points.iter().all(|p| p.segment.is_none()));
+    assert!(ramus.points.len() > 20);
+    // 細かい蛇行: 側枝の弧 ÷ 弦が大きくなる(主な幹の近位は変えない)
+    let arc = |t: &CoronaryTree, name: &str| {
+        let b = t.branches.iter().find(|b| b.name == name).unwrap();
+        let length: f64 = b
+            .points
+            .windows(2)
+            .map(|w| distance(w[0].position, w[1].position))
+            .sum();
+        length / distance(b.points[0].position, b.points.last().unwrap().position)
+    };
+    let mut wavy = spec(Dominance::Right);
+    wavy.branch_tortuosity_pct = Some(100);
+    let (plain, bent) = (build(Dominance::Right), CoronaryTree::build(&wavy, OSTIA));
+    let gain: f64 = ["D1", "D2", "M1", "M2", "RD"]
+        .iter()
+        .map(|n| arc(&bent, n) - arc(&plain, n))
+        .sum();
+    assert!(gain > 0.1, "{gain}");
+    let lad =
+        |t: &CoronaryTree| t.branches.iter().find(|b| b.name == "LAD").unwrap().points[30].position;
+    assert!(distance(lad(&plain), lad(&bent)) < 1e-9);
+}
+
+#[test]
+fn a_shepherds_crook_rca_rises_before_it_descends() {
+    let top = |t: &CoronaryTree| {
+        let rca = t.branches.iter().find(|b| b.name == "RCA").unwrap();
+        rca.points
+            .iter()
+            .take(40)
+            .map(|p| p.position[2])
+            .fold(f64::MIN, f64::max)
+    };
+    let mut s = spec(Dominance::Right);
+    s.rca_crook_mm = Some(12);
+    let (plain, crook) = (build(Dominance::Right), CoronaryTree::build(&s, OSTIA));
+    // 近位が入口部より頭側へ持ち上がる(ふつうは入口部からすぐ下りる)
+    assert!(top(&crook) > OSTIA[1][2] + 4.0, "{}", top(&crook));
+    assert!(top(&crook) > top(&plain) + 5.0);
 }
 
 #[test]

@@ -28,7 +28,9 @@ import { segmentRuns, vesselSpheres } from '../spike/coronaryLayer'
 import { createHeartShape } from '../spike/heartShape'
 import { aortaRootSpheres } from '../spike/testAorta'
 import { treeFromCore } from '../spike/testTree'
-import { caseVariant, pickVariant, VARIANT_COUNT } from '../quiz/variants'
+import { allowedDominances, caseVariant, pickVariant, VARIANT_COUNT } from '../quiz/variants'
+import { applyExtremes, EXTREME_EVERY } from '../quiz/variantExtremes'
+import { bestViews } from '../quiz/bestViews'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 import { SEGMENT_LABELS } from '../coronaryCore'
 import { TEST_AORTA } from '../spike/testAorta'
@@ -111,7 +113,8 @@ describe('心カテの症例', () => {
         // 答え・病変・優位の型は変えない
         expect(variant.quiz).toEqual(doc.quiz)
         expect(variant.lesions).toEqual(doc.lesions)
-        expect(variant.anatomy.dominance).toBe(doc.anatomy.dominance)
+        // 優位の型は、症例に要る区域がどの型にもあるときだけ変わる
+        expect(allowedDominances(doc), `${doc.id} #${k}`).toContain(variant.anatomy.dominance)
         const spec = posedAorta(caseAorta(variant), variant.anatomy.heart)
         const aorta = new AortaModel(spec)
         try {
@@ -125,6 +128,11 @@ describe('心カテの症例', () => {
           const shape = createHeartShape(tree.heart.frame, tree.heart.girthMm, contain)
           const outside = contain.filter(sphere => !shape.contains(sphere.center, sphere.radius))
           expect(outside, `${doc.id} #${k}`).toHaveLength(0)
+          // パターンの形で選んだよく見える角度: 病変の側の造影で、病変がほとんど短縮しない
+          const views = bestViews(tree, lesion)
+          expect(views.length, `${doc.id} #${k}`).toBeGreaterThanOrEqual(1)
+          expect(views[0]!.foreshortening, `${doc.id} #${k}`).toBeGreaterThanOrEqual(0.7)
+          expect(views[0]!.vessel).toBe(injectedSide(lesion.segment))
           const lad = tree.branches[tree.names.indexOf('LAD')]!
           const at = (lad.first + lad.count - 1) * POINT_STRIDE
           tips.add([0, 1, 2].map(i => tree.points[at + i]!.toFixed(0)).join(','))
@@ -147,5 +155,19 @@ describe('心カテの症例', () => {
         expect(k).toBeLessThan(VARIANT_COUNT)
       }
     }
+  })
+
+  it('30 パターンのうち 6 つは、やや極端な特徴を 2 つ重ねる', () => {
+    const doc = cases[0]!
+    let extreme = 0
+    for (let k = 0; k < VARIANT_COUNT; k++) {
+      const anatomy = structuredClone(doc.anatomy)
+      const ids = applyExtremes(k, anatomy, {}, () => (k * 0.137) % 1)
+      if (k % EXTREME_EVERY === EXTREME_EVERY - 1) {
+        extreme++
+        expect(new Set(ids).size, `#${k}`).toBe(2)
+      } else expect(ids).toHaveLength(0)
+    }
+    expect(extreme).toBe(6)
   })
 })

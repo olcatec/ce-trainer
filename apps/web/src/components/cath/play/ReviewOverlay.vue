@@ -35,7 +35,8 @@ const props = defineProps<{
   mode: ReviewMode
   angles: CarmAngles
   vessel: VesselName
-  views: (CathView & { note?: string })[]
+  /** 病変がよく見える角度(mark は印。省くと ★) */
+  views: (CathView & { note?: string; mark?: string })[]
   zoom: number
   toggles: Record<ReviewToggle, boolean>
   full: boolean
@@ -263,7 +264,8 @@ const chip = (on: boolean, caseView = false) => [
             @click="emit('goTo', view)"
           >
             <span class="font-num"
-              >★ {{ view.vessel === 'lca' ? 'LCA' : 'RCA' }} {{ angleLabel(view) }}</span
+              >{{ view.mark ?? '★' }} {{ view.vessel === 'lca' ? 'LCA' : 'RCA' }}
+              {{ angleLabel(view) }}</span
             >
           </button>
           <button

@@ -48,6 +48,12 @@ fn build(lesions: Vec<Lesion>) -> CoronaryTree {
         pd_reach_pct: None,
         lad_reach_pct: None,
         lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     };
     CoronaryTree::build(&spec, OSTIA)
