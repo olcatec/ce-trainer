@@ -8,6 +8,7 @@
  */
 import { BufferAttribute, BufferGeometry } from 'three'
 import { appendLayer, emptyLayer, settleEmpty, type Grid, type Layer } from './heightfield'
+import { mediastinumColumns } from './mediastinumCut'
 import type { Ball } from './tubes'
 
 export interface Cavity extends Grid {
@@ -21,6 +22,44 @@ export type HeartColumns = (i: number, j: number) => readonly [number, number] |
 
 /** これより薄い肺の区間は捨てる(mm) */
 const _MIN_MM = 2
+/** 肺のふちを細らせる回数(1 回で柱 1 本ぶん。柱の格子に沿ったまっすぐな段の線を消す) */
+const _TAPER_PASSES = 2
+
+/**
+ * 肺のふちを細らせる: 肺の無い柱から n 本目(n ≤ _TAPER_PASSES)の柱の肺を、厚みの n / (_TAPER_PASSES + 1) にする
+ * (2 枚の層とも、中ほどの高さを保って薄くする。肺の有る無しは 2 枚の層の和で見る)。
+ * 柱の格子のままだと、肺の厚みが柱 1 本(4 mm)で 0 から全部に変わり、透視で格子に沿ったまっすぐな線になる
+ */
+function taperEdges(grid: Grid, layers: readonly Layer[]): void {
+  const { nx, ny } = grid
+  const n = nx * ny
+  const reach = new Uint8Array(n).fill(_TAPER_PASSES + 1)
+  for (let k = 0; k < n; k++) if (!layers.some(layer => layer.filled[k])) reach[k] = 0
+  // 肺の無い柱からの近さ(8 方向に 1 本ずつ)
+  for (let pass = 1; pass <= _TAPER_PASSES; pass++) {
+    const before = new Uint8Array(reach)
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i
+        if (before[k]! <= pass) continue
+        let near = i === 0 || j === 0 || i === nx - 1 || j === ny - 1
+        for (let dj = -1; dj <= 1 && !near; dj++)
+          for (let di = -1; di <= 1; di++) if (before[k + dj * nx + di] === pass - 1) near = true
+        if (near) reach[k] = pass
+      }
+    }
+  }
+  for (const { top, bottom, filled } of layers) {
+    for (let k = 0; k < n; k++) {
+      if (!filled[k] || reach[k]! > _TAPER_PASSES) continue
+      const ratio = reach[k]! / (_TAPER_PASSES + 1)
+      const mid = (top[k]! + bottom[k]!) / 2
+      const half = ((top[k]! - bottom[k]!) * ratio) / 2
+      top[k] = mid + half
+      bottom[k] = mid - half
+    }
+  }
+}
 
 /** 心臓の頂点から、柱ごとの心臓の高さの範囲を作る(となりの柱にも広げる) */
 export function heartColumns(cavity: Grid, vertices: Float32Array): HeartColumns {
@@ -45,58 +84,6 @@ export function heartColumns(cavity: Grid, vertices: Float32Array): HeartColumns
     const k = j * nx + i
     return Number.isFinite(low[k]!) ? [low[k]!, high[k]!] : null
   }
-}
-
-/** 縦隔を輪切りにする間隔(mm) */
-const _SLICE_MM = 2
-
-/**
- * 柱ごとの、縦隔が占める高さの区間 [下, 上] の並び。輪切りごとに、球の断面(円)を前後の行 (y) ごとに見て、
- * 同じ行の円の左端から右端までを縦隔にする(縦隔は胸膜に包まれた 1 つのかたまりで、構造の間に肺は入らない)。
- * 肺が入るのは、縦隔の左右と、構造の無い行(前と後ろの肺の合わさる所)だけ
- */
-export function mediastinumColumns(
-  grid: Grid,
-  balls: readonly Ball[]
-): Map<number, [number, number][]> {
-  const { x0, y0, nx, ny, stepMm } = grid
-  const columns = new Map<number, [number, number][]>()
-  if (!balls.length) return columns
-  const zMin = Math.min(...balls.map(b => b[2] - b[3]))
-  const zMax = Math.max(...balls.map(b => b[2] + b[3]))
-  const left = new Float32Array(ny)
-  const right = new Float32Array(ny)
-  for (let z = zMin; z <= zMax; z += _SLICE_MM) {
-    left.fill(-Infinity)
-    right.fill(Infinity)
-    for (const [cx, cy, cz, r] of balls) {
-      const r2 = r * r - (z - cz) ** 2
-      if (r2 <= 0) continue
-      const rz = Math.sqrt(r2)
-      const j0 = Math.max(0, Math.ceil((cy - rz - y0) / stepMm))
-      const j1 = Math.min(ny - 1, Math.floor((cy + rz - y0) / stepMm))
-      for (let j = j0; j <= j1; j++) {
-        const half = Math.sqrt(Math.max(0, r2 - (y0 + j * stepMm - cy) ** 2))
-        left[j] = Math.max(left[j]!, cx + half)
-        right[j] = Math.min(right[j]!, cx - half)
-      }
-    }
-    for (let j = 0; j < ny; j++) {
-      if (right[j]! > left[j]!) continue
-      const i0 = Math.max(0, Math.ceil((right[j]! - x0) / stepMm))
-      const i1 = Math.min(nx - 1, Math.floor((left[j]! - x0) / stepMm))
-      for (let i = i0; i <= i1; i++) {
-        const k = j * nx + i
-        const list = columns.get(k) ?? []
-        const last = list.at(-1)
-        // 続いている輪切りは 1 つの区間にまとめる
-        if (last && last[1] >= z - _SLICE_MM / 2 - 1e-6) last[1] = z + _SLICE_MM / 2
-        else list.push([z - _SLICE_MM / 2, z + _SLICE_MM / 2])
-        columns.set(k, list)
-      }
-    }
-  }
-  return columns
 }
 
 /** [lo, hi] から、cuts(心臓の範囲 keep の所は抜かない)を抜いた区間の並び(下から) */
@@ -166,6 +153,7 @@ export function lungLayers(
       })
     }
   }
+  taperEdges(cavity, [lower, upper])
   settleEmpty(cavity, lower)
   // 上の層の空の柱は、下の層の上の面にそろえる(上の層が、下の層と重ならないように)
   for (let k = 0; k < nx * ny; k++) {

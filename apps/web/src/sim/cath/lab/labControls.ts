@@ -45,6 +45,7 @@ export const PARAM_GROUPS: ParamGroup[] = [
       { key: 'blurSigma', label: '検出器のぼけ(画素)', min: 0.3, max: 2.5, step: 0.05 },
       { key: 'lag', label: 'コマの残像', min: 0, max: 0.8, step: 0.01 },
       { key: 'sharpen', label: '輪郭の強調', min: 0, max: 3, step: 0.05 },
+      { key: 'sharpenRadius', label: '輪郭の強調の幅(画素)', min: 1, max: 8, step: 0.1 },
       { key: 'rangeCompression', label: '明暗の圧縮', min: 0, max: 1, step: 0.01 }
     ]
   },

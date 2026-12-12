@@ -47,7 +47,7 @@ export function createPipelineMaterials(): PipelineMaterials {
       uMap: { value: null },
       uLow: { value: null },
       uCompress: { value: 0 },
-      uTexel: { value: [0, 0] },
+      uAround: { value: null },
       uSharpen: { value: 0 },
       uCenter: { value: 0.2 },
       uContrast: { value: 1 },
