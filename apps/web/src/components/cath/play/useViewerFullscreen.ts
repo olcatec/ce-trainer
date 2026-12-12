@@ -29,7 +29,10 @@ export function useViewerFullscreen() {
         _native = true
       }
       // 待っている間に終えていたら、入った全画面を戻す
-      if (!active.value && document.fullscreenElement) await document.exitFullscreen()
+      if (!active.value) {
+        _native = false
+        if (document.fullscreenElement) await document.exitFullscreen()
+      }
     } catch {
       // 全画面にできない端末では、重ねた層だけで出す
     }
@@ -52,9 +55,20 @@ export function useViewerFullscreen() {
     if (_native && !document.fullscreenElement) void exit()
   }
 
-  onMounted(() => document.addEventListener('fullscreenchange', _onFullscreenChange))
+  /** 重ねた層だけの全画面(iPhone など)でも、どこにフォーカスがあっても Esc で戻る */
+  function _onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !active.value) return
+    event.preventDefault()
+    void exit()
+  }
+
+  onMounted(() => {
+    document.addEventListener('fullscreenchange', _onFullscreenChange)
+    document.addEventListener('keydown', _onKey)
+  })
   onBeforeUnmount(() => {
     document.removeEventListener('fullscreenchange', _onFullscreenChange)
+    document.removeEventListener('keydown', _onKey)
     void exit()
   })
 

@@ -63,17 +63,23 @@ export function useViewerGestures(angles: CarmAngles, zoom: () => ZoomControl | 
   function up(event: PointerEvent): void {
     if (!_points.delete(event.pointerId)) return
     _pinch = null
-    if (_points.size === 1) _restartDrag()
+    // 3 本目の指を離したときは、残った 2 本でピンチを続ける
+    if (_points.size === 2) _startPinch()
+    else if (_points.size === 1) _restartDrag()
     else if (_points.size === 0) _drag = null
   }
 
-  /** PC のホイール(近づけられるときだけページのスクロールを止める) */
+  /**
+   * PC のホイール。倍率が変わるときだけページのスクロールを止める
+   * (いっぱいまで近づけた・離したときは、ページのスクロールに渡す)
+   */
   function wheel(event: WheelEvent): void {
     const control = zoom()
     if (!control) return
-    event.preventDefault()
     const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1)
-    control.set(control.get() * Math.exp(-pixels * WHEEL_RATE))
+    const before = control.get()
+    control.set(before * Math.exp(-pixels * WHEEL_RATE))
+    if (control.get() !== before) event.preventDefault()
   }
 
   return { down, move, up, wheel }

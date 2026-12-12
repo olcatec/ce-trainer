@@ -62,15 +62,6 @@ function goTo(view: CarmAngles & { vessel?: VesselName }): void {
 /** ボタンは 1.5 倍ずつ */
 const step = (delta: number) => _zoomControl.set(zoom.value * 1.5 ** delta)
 
-function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && fullscreen.active.value) {
-    event.preventDefault()
-    void fullscreen.exit()
-    return
-  }
-  input.onKey(event)
-}
-
 function toggleFullscreen(): void {
   fullscreen.toggle()
   // 全画面でも矢印キーが効くよう、画像に入力を向ける
@@ -103,7 +94,7 @@ onBeforeUnmount(() => {
       role="region"
       :aria-label="t('冠動脈の 3D と透視')"
       data-testid="cath-review-viewer"
-      @keydown="onKey"
+      @keydown="input.onKey"
     >
       <div
         class="absolute inset-0 cursor-grab touch-none select-none active:cursor-grabbing"
