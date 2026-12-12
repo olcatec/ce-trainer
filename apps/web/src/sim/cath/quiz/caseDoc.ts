@@ -6,7 +6,8 @@ import type { Rhythm } from '../core'
 import type { TreeSpec } from '../coronaryCore'
 import type { HeartPose } from '../heartPose'
 import type { LesionSpec } from '../lesionSpec'
-import type { VesselName } from '../aortaCore'
+import type { AortaSpec, VesselName } from '../aortaCore'
+import { TEST_AORTA } from '../spike/testAorta'
 import { EMPTY_WALL, type WallSpec } from '../wallSpec'
 import type { CarmAngles } from '../xray/carmCamera'
 
@@ -16,6 +17,15 @@ export type Severity = (typeof SEVERITIES)[number]
 export interface CathView extends CarmAngles {
   vessel: VesselName
 }
+
+/** 大動脈の、入口部の高さ(弁輪から mm)・右の入口部の向き・左右の開き(度) */
+export type OstiaSpec = Pick<
+  AortaSpec,
+  | 'left_ostium_height_mm'
+  | 'right_ostium_height_mm'
+  | 'right_ostium_angle_deg'
+  | 'ostia_separation_deg'
+>
 
 export interface CathCaseDoc {
   id: string
@@ -32,6 +42,8 @@ export interface CathCaseDoc {
   }
   anatomy: Omit<TreeSpec, 'lesions' | 'wall' | 'heart'> & { heart: HeartPose }
   lesions: LesionSpec[]
+  /** 入口部の高さ・向き・開き(症例の走行のパターンで変える。省くと標準の大動脈) */
+  aorta?: Partial<OstiaSpec>
   wall?: WallSpec
   start: CathView
   quiz: {
@@ -78,4 +90,9 @@ export function caseRhythm(doc: CathCaseDoc): Rhythm {
     breath: doc.patient.breath,
     seed: doc.anatomy.seed
   }
+}
+
+/** 症例の大動脈(姿勢を当てる前。入口部は症例のパターンの値) */
+export function caseAorta(doc: CathCaseDoc): AortaSpec {
+  return { ...TEST_AORTA, ...doc.aorta }
 }

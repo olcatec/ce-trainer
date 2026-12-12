@@ -20,6 +20,10 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         seed,
         lesions,
         twigs_pct,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
         heart: HeartPose::default(),
     };
     CoronaryTree::build(&spec, OSTIA)

@@ -25,6 +25,14 @@ export interface TreeSpec {
   lesions: LesionSpec[]
   /** 細い枝(論文の表に無い小枝)の多さ(0〜100) */
   twigs_pct: number
+  /** 走行のゆらぎの強さ(0〜100。省くと 0)。症例の走行のパターン(quiz/variants.ts)が使う */
+  course_pct?: number
+  /** 後下行枝が後室間溝を下りる割合(25: 1/4〜100: 心尖まで。省くと 75) */
+  pd_reach_pct?: number
+  /** 前下行枝の終わり方(0〜39: 心尖の手前・40〜59: 心尖まで・60〜100: 回り込む。省くと 100) */
+  lad_reach_pct?: number
+  /** 左主幹部の長さ(100 が平均。40〜200。省くと 100) */
+  lm_length_pct?: number
   /** 心臓の大きさと傾き。入口部は、同じ姿勢を当てた大動脈から渡す(heartPose.ts) */
   heart: HeartPose
   /** 左室の壁運動(梗塞・区域ごとの上書き)。コアの木の指定には入れず、木から倍率を作るときに渡す */

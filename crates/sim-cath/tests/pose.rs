@@ -36,6 +36,10 @@ fn tree(heart: HeartPose) -> CoronaryTree {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
         heart,
     };
     let ostia = [
