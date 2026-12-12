@@ -120,10 +120,12 @@ export interface LungLayers {
   upper: Layer
 }
 
+/** bottom は柱ごとの肺の下の高さ(省くと胸腔の表のまま。横隔膜を心臓に合わせたもの: diaphragm.ts) */
 export function lungLayers(
   cavity: Cavity,
   heart: HeartColumns,
-  balls: readonly Ball[]
+  balls: readonly Ball[],
+  bottom: ArrayLike<number> = cavity.bottom
 ): LungLayers {
   const { nx, ny } = cavity
   const cuts = mediastinumColumns(cavity, balls)
@@ -132,7 +134,7 @@ export function lungLayers(
   for (let j = 1; j < ny - 1; j++) {
     for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i
-      let lo = cavity.bottom[k]!
+      let lo = bottom[k]!
       const hi = cavity.top[k]!
       if (hi - lo <= 1) continue
       const range = heart(i, j)

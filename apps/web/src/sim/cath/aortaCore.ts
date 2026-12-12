@@ -1,6 +1,7 @@
 /** コア(WebAssembly)の、大動脈の基部・カテーテル・注入と逆流の薄い包み。項目名はコアの型と同じ(JSON で渡す) */
 import { AortaRoot, Injection } from '@/wasm/sim-cath/sim_cath'
 import { readCoronaryTree, type CoronaryTree, type TreeSpec } from './coronaryCore'
+import { rhythmJson, type Rhythm } from './core'
 
 export type Vec3 = [number, number, number]
 
@@ -167,8 +168,9 @@ export interface InjectionState {
 export class InjectionModel {
   private readonly _injection: Injection
 
-  constructor(spec: RefluxSpec, heartRateBpm: number) {
-    this._injection = new Injection(JSON.stringify(spec), heartRateBpm)
+  /** rhythm は拍動と同じもの(RR のゆらぎがあれば、流れの拡張期・収縮期も拍ごとに変わる) */
+  constructor(spec: RefluxSpec, rhythm: Rhythm | number) {
+    this._injection = new Injection(JSON.stringify(spec), rhythmJson(rhythm))
   }
 
   state(ms: number): InjectionState {
