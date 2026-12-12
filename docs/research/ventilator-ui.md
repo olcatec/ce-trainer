@@ -4,6 +4,8 @@
 
 **多くの機種に共通する作法**は取り入れ、**1 社だけの特徴**は組にして写しません。
 
+関連する調査(2026-12-12): 機械の動き(トリガー・吸気の終了・アラーム・測定値の定義)は [ventilator-machine-behavior.md](ventilator-machine-behavior.md)、力学とガス交換の式と数値は [ventilator-mechanics.md](ventilator-mechanics.md)、症例の型と目標の数値は [ventilator-cases.md](ventilator-cases.md)。
+
 ## 調べた機種
 
 | メーカー  | 機種                | 根拠                                         |
