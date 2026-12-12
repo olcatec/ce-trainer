@@ -51,6 +51,7 @@ npm run cath:render -- --only sample-ap-hr95 --force
 
 - `view`: 角度(度)。LAO が正・RAO が負、頭側が正・尾側が負。
 - `params`: レンダラーの数値の上書き。調整の画面(`/cath/lab/`)の「設定をコピー」で書き出したものを入れられる。
+- `lungMarkings`: `false` にすると、肺紋理(肺の中の血管と細い枝)を入れない(既定は入れる)。
 - `autoExposure`: `false` にすると、明るさの基準を自動で合わせない(`params.windowCenter` をそのまま使う)。
 
 ## 出るもの(動画ごと)

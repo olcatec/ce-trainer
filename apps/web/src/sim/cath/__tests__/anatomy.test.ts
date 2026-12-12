@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { buildLungGeometry, heartColumns, subtract, type Cavity } from '../anatomy/lungs'
+import {
+  buildLungGeometry,
+  heartColumns,
+  lungLayers,
+  subtract,
+  type Cavity
+} from '../anatomy/lungs'
 import cavityData from '../assets/cavity.json'
 
 const _file = (name: string) => fileURLToPath(new URL(`../assets/${name}`, import.meta.url))
@@ -108,7 +114,10 @@ describe('肺(胸腔の表から作る)', () => {
       [-10, 0, 10, 12],
       [-10, -40, -10, 40]
     ] as const
-    const geometry = buildLungGeometry(cavity, heartColumns(cavity, heart), balls)
+    const geometry = buildLungGeometry(
+      cavity,
+      lungLayers(cavity, heartColumns(cavity, heart), balls)
+    )
     expect(_closed(geometry.index!.array)).toBe(true)
     const z = geometry.getAttribute('position').array
     const n = nx * ny

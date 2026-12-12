@@ -1,7 +1,7 @@
 //! 冠静脈(静脈相)のテスト
 
 use sim_cath::anatomy::veins::{Vein, coronary_veins};
-use sim_cath::anatomy::{CoronaryTree, TreeSpec};
+use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use sim_cath::case::VesselSizes;
 use sim_cath::geom::{Vec3, distance};
 use sim_cath::segment::Dominance;
@@ -22,6 +22,7 @@ fn build(dominance: Dominance) -> (CoronaryTree, Vec<Vein>) {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        heart: HeartPose::default(),
     };
     let tree = CoronaryTree::build(&spec, OSTIA);
     let veins = coronary_veins(&tree);

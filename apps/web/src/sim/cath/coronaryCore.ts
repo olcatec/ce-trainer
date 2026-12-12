@@ -4,6 +4,7 @@
  */
 import type { CoronaryShape } from '@/wasm/sim-cath/sim_cath'
 import type { HeartFrame } from './core'
+import { DEFAULT_POSE, type HeartPose } from './heartPose'
 
 export type Dominance = 'right' | 'balanced' | 'left'
 
@@ -35,6 +36,8 @@ export interface TreeSpec {
   lesions: LesionSpec[]
   /** 細い枝(論文の表に無い小枝)の多さ(0〜100) */
   twigs_pct: number
+  /** 心臓の大きさと傾き。入口部は、同じ姿勢を当てた大動脈から渡す(heartPose.ts) */
+  heart: HeartPose
 }
 
 /** AHA の区域の書き方。番号はコアの Segment::code(0 は番号の無い枝) */
@@ -127,6 +130,7 @@ export const DEFAULT_TREE: TreeSpec = {
   variation_pct: 0,
   seed: 1,
   twigs_pct: 80,
+  heart: { ...DEFAULT_POSE },
   // 見え方の確かめのための、#7 の 75 % 狭窄
   lesions: [
     {

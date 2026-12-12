@@ -3,7 +3,7 @@
 use wasm_bindgen::prelude::*;
 
 use crate::anatomy::veins::{Vein, coronary_veins};
-use crate::anatomy::{CoronaryTree, TreeSpec};
+use crate::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
 use crate::geom::Vec3;
@@ -90,6 +90,19 @@ fn flat(points: &[Vec3]) -> Vec<f32> {
 }
 
 /// 大動脈の基部(入口部・カスプ)と、そこへかかるカテーテルの道筋
+/// 心臓の姿勢(HeartPose の JSON)を当てた大動脈の指定(AortaSpec の JSON)を返す。
+/// 冠動脈の木・心臓の影・縦隔は、この大動脈から作る
+#[wasm_bindgen]
+pub fn pose_aorta(spec_json: &str, pose_json: &str) -> Result<String, JsError> {
+    let spec: AortaSpec =
+        serde_json::from_str(spec_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let pose: HeartPose =
+        serde_json::from_str(pose_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let posed =
+        crate::anatomy::pose_aorta(&spec, &pose).map_err(|e| JsError::new(&e.to_string()))?;
+    serde_json::to_string(&posed).map_err(|e| JsError::new(&e.to_string()))
+}
+
 #[wasm_bindgen]
 pub struct AortaRoot {
     inner: Aorta,

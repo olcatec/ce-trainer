@@ -292,6 +292,40 @@
       ]
     },
     {
+      "id": "lungVessels",
+      "kind": "soft",
+      "out": "apps/web/src/sim/cath/assets/lung-vessels.glb",
+      "simplifyMm": 2,
+      "tips": true,
+      "note": "肺紋理(肺の血管)。肺の中の部分だけ(肺門より外の肺動脈幹・肺動脈と、心房に入る肺静脈の端は、縦隔の管と論文の心臓に重なるので入れない)。描く側が、肺の空気を軟部に戻す重みで足す。気管支は、壁が薄く中が空気で肺とほぼ同じ濃さなので入れない",
+      "partsOf": [
+        {
+          "concept": "FMA67994",
+          "name": "右肺動脈の肺内の部分"
+        },
+        {
+          "concept": "FMA67995",
+          "name": "左肺動脈の肺内の部分"
+        },
+        {
+          "concept": "FMA68002",
+          "name": "右上肺静脈の肺内の部分"
+        },
+        {
+          "concept": "FMA68003",
+          "name": "右下肺静脈の肺内の部分"
+        },
+        {
+          "concept": "FMA68004",
+          "name": "左上肺静脈の肺内の部分"
+        },
+        {
+          "concept": "FMA68005",
+          "name": "左下肺静脈の肺内の部分"
+        }
+      ]
+    },
+    {
       "id": "cartilage",
       "kind": "points",
       "parts": [

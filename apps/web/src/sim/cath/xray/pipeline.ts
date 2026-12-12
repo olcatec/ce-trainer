@@ -34,6 +34,7 @@ export function createPipelineMaterials(): PipelineMaterials {
       uScatterRatio: { value: 0 },
       uQuantum: { value: 0 },
       uRead: { value: 0 },
+      uExposure: { value: 0.1 },
       uFrame: { value: 0 },
       uSeed: { value: 1 }
     }),
@@ -44,6 +45,8 @@ export function createPipelineMaterials(): PipelineMaterials {
     }),
     display: createPassMaterial(DISPLAY_FRAGMENT, {
       uMap: { value: null },
+      uLow: { value: null },
+      uCompress: { value: 0 },
       uTexel: { value: [0, 0] },
       uSharpen: { value: 0 },
       uCenter: { value: 0.2 },

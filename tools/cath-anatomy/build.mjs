@@ -6,6 +6,8 @@
  * 素材の種類(config.json の assets[].kind):
  * - bone: 骨。「外の面(皮質の外)」と「内の面(海綿骨。皮質の厚みだけ内側)」の 2 枚(描く側が、外を足し・内の分を引いて殻にする)
  * - air: 空気(気管)。外の面だけ
+ * - soft: 肺の中の軟部(肺の血管)。外の面だけ。部品が多いものは partsOf(概念)から配布元の表で引く。
+ *   tips を付けると、部品ごとの末端(肺門からいちばん遠い点)を .json に書く(肺紋理の細い枝の根)
  * - points: 描かない。胸腔の壁や横隔膜の点として、胸腔の高さの表(cavity)を作るのに使う
  * 閉じていない部品は止める(厚みの計算で筋が出るため。points は除く)。面は短い辺からつぶして軽くする(閉じたまま)。
  * 入力の OBJ のハッシュを、出力の横の .json に残す
@@ -26,6 +28,7 @@ import {
   weld
 } from './lib/mesh.mjs'
 import { simplify } from './lib/simplify.mjs'
+import { vesselTips } from './lib/tips.mjs'
 
 const root = resolve(import.meta.dirname, '..', '..')
 const { values } = parseArgs({ options: { source: { type: 'string' } } })
@@ -47,13 +50,28 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 /** 素材ごとの、位置合わせ後の点(胸腔の表に使う) */
 const pointsById = {}
 
+/** 概念(FMA…)の部品を、配布元の partof_element_parts.txt から引く(部品の多い肺の血管など) */
+const partsOf = concepts => {
+  const lines = readFileSync(join(values.source, 'partof_element_parts.txt'), 'utf8').split('\n')
+  const files = new Map(concepts.map(c => [c.concept, new Set()]))
+  for (const line of lines) {
+    const [concept, , file] = line.trim().split('\t')
+    files.get(concept)?.add(file)
+  }
+  return concepts.flatMap(c => [...files.get(c.concept)].sort().map(file => ({ ...c, file })))
+}
+
 for (const asset of config.assets) {
   const outer = []
   const inner = []
   const indices = []
   const inputs = []
   pointsById[asset.id] = []
-  for (const part of asset.parts) {
+  const parts = asset.parts ?? partsOf(asset.partsOf)
+  let simplifiedFaces = 0
+  /** 部品ごとの頂点(位置合わせ後。末端を求める素材だけ) */
+  const partPoints = []
+  for (const part of parts) {
     const path = join(values.source, `${part.file}.obj`)
     const text = readFileSync(path)
     inputs.push({ ...part, sha256: sha(text) })
@@ -68,7 +86,11 @@ for (const asset of config.assets) {
     }
     const edge = part.simplifyMm ?? asset.simplifyMm
     const before = mesh.faces.length
-    if (edge) mesh = simplify(mesh, edge)
+    if (edge) {
+      // 細い部品(肺の小さな血管)は、つぶすと面が 2 枚に潰れることがある。そのときは元のまま
+      const light = simplify(mesh, edge)
+      if (volume(light) > volume(mesh) / 2) mesh = light
+    }
     if (!checkClosed(mesh).closed) throw new Error(`${part.name}: 軽くしたら閉じなくなりました`)
     if (volume(mesh) <= 0) throw new Error(`${part.name}(${part.file})の面が内向きです`)
     // 前の端を薄くする部品(肋骨): 前の端(いちばん前の頂点)のくぼみをならし、端に近いほど皮質を薄くする
@@ -97,6 +119,7 @@ for (const asset of config.assets) {
           )
         : null
     const base = outer.length / 3
+    if (asset.tips) partPoints.push(mesh.positions.map(move))
     mesh.positions.forEach((p, i) => {
       const moved = move(p)
       outer.push(...moved)
@@ -104,10 +127,13 @@ for (const asset of config.assets) {
       if (insides) inner.push(...move(insides[i]))
     })
     for (const face of mesh.faces) indices.push(base + face[0], base + face[1], base + face[2])
-    console.log(
-      `${part.name}: 面 ${before} → ${mesh.faces.length}・${(volume(mesh) / 1000).toFixed(1)} cm³`
-    )
+    simplifiedFaces += before - mesh.faces.length
+    if (!asset.partsOf)
+      console.log(
+        `${part.name}: 面 ${before} → ${mesh.faces.length}・${(volume(mesh) / 1000).toFixed(1)} cm³`
+      )
   }
+  if (asset.partsOf) console.log(`${asset.id}: 部品 ${parts.length}・つぶした面 ${simplifiedFaces}`)
   if (asset.kind === 'points') continue
   const count = outer.length / 3
   const indexArray = count < 65536 ? new Uint16Array(indices) : new Uint32Array(indices)
@@ -127,10 +153,18 @@ for (const asset of config.assets) {
     triangles: indices.length / 3,
     bytes: glb.length,
     sha256: sha(glb),
+    // 部品ごとの末端(肺紋理の細い枝の根)と、左右の肺門
+    ...(asset.tips ? vesselTips(partPoints, _midline()) : {}),
     parts: inputs
   }
   writeFileSync(out.replace(/\.glb$/, '.json'), JSON.stringify(record, null, 2) + '\n')
   console.log(`${asset.out}: 三角形 ${indices.length / 3}・${(glb.length / 1024).toFixed(0)} KB`)
+}
+
+/** 脊椎の頂点の x の平均(正中の目安) */
+function _midline() {
+  const spine = pointsById.spine
+  return spine.reduce((s, p) => s + p[0], 0) / spine.length
 }
 
 // 胸腔(肺の入る所)の高さの表
@@ -160,7 +194,7 @@ const cavityRecord = {
   bottom: [...cavity.bottom].map(round),
   // 胸郭の外の大きさ(体幹の目安)と、脊椎の中心の x(縦隔の真ん中の目安)
   ribBounds: [0, 1, 2].map(range),
-  midlineX: round(spine.reduce((s, p) => s + p[0], 0) / spine.length)
+  midlineX: round(_midline())
 }
 writeFileSync(join(root, c.out), JSON.stringify(cavityRecord) + '\n')
 const filled = cavity.top.filter((t, k) => t > cavity.bottom[k]).length

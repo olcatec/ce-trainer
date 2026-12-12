@@ -1,11 +1,15 @@
 /**
  * 胸部の背景: BodyParts3D の骨(胸椎・肋骨・胸骨・鎖骨・肩甲骨)と気管、胸郭に合わせた体幹(軟部)、
  * 胸腔の表から作る肺(空気)。肺は縦隔の構造(mediastinum.ts)を抜き、心臓の影に合わせて作り直す(lungs.ts)。
+ * 肺紋理: BodyParts3D の肺の中の血管(肺動脈・肺静脈)と、その先に伸ばした細い枝(lungTree.ts)を、肺の空気を軟部に戻す重みで足す。
+ * 肺紋理は切り替えられる(setLungMarkings。切っている間は細い枝を伸ばさない)。
  * 出典の表示: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
  */
 import { SphereGeometry, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import airwayUrl from '../assets/airway.glb?url'
 import cavityData from '../assets/cavity.json'
+import lungVesselsUrl from '../assets/lung-vessels.glb?url'
+import vesselInfo from '../assets/lung-vessels.json'
 import ribsUrl from '../assets/ribs.glb?url'
 import shoulderUrl from '../assets/shoulder.glb?url'
 import spineUrl from '../assets/spine.glb?url'
@@ -13,7 +17,9 @@ import spineInfo from '../assets/spine.json'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { addBone, loadBoneAsset } from './boneLayer'
 import type { AortaSpec } from '../aortaCore'
-import { buildLungGeometry, heartColumns, type Cavity } from './lungs'
+import { VesselLayer } from '../xray/vesselLayer'
+import { buildLungGeometry, heartColumns, lungLayers, type Cavity } from './lungs'
+import { growLungTree, insideLung, type Inside } from './lungTree'
 import { mediastinumBalls } from './mediastinum'
 import type { Ball } from './tubes'
 
@@ -23,16 +29,27 @@ export const AIR_FRACTION = 0.82
 const _BODY_WALL_MM = [18, 25, 0]
 
 const _cavity = cavityData as unknown as Cavity & { ribBounds: [number, number][] }
+/** 胸腔の表の範囲 [最小, 最大](肺紋理の誘いの点をばらまく所) */
+const _box = [
+  [_cavity.x0, _cavity.y0, Math.min(..._cavity.bottom)],
+  [
+    _cavity.x0 + (_cavity.nx - 1) * _cavity.stepMm,
+    _cavity.y0 + (_cavity.ny - 1) * _cavity.stepMm,
+    Math.max(..._cavity.top)
+  ]
+] as const
 
 export interface Thorax {
   triangles: number
   /** 心臓の影の頂点(拡張末期)と大動脈の形から、肺を作り直す */
   rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec): void
+  /** 肺紋理を入れるか(既定は入れる) */
+  setLungMarkings(on: boolean): void
 }
 
 export async function addThorax(scene: Scene, reference: number): Promise<Thorax> {
-  const [spine, ribs, shoulder, airway] = await Promise.all(
-    [spineUrl, ribsUrl, shoulderUrl, airwayUrl].map(loadBoneAsset)
+  const [spine, ribs, shoulder, airway, vessels] = await Promise.all(
+    [spineUrl, ribsUrl, shoulderUrl, airwayUrl, lungVesselsUrl].map(loadBoneAsset)
   )
   const cancellous = spineInfo.bone.cancellous
   let triangles = 0
@@ -40,6 +57,10 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
     triangles += addBone(scene, bone, reference, cancellous)
   // 気管の空気
   scene.add(createThicknessMesh(airway!.outer, 'soft', reference, -1))
+  // 肺紋理: 血管のある所は空気ではなく軟部(血液)
+  const vesselMesh = createThicknessMesh(vessels!.outer, 'soft', reference, AIR_FRACTION)
+  scene.add(vesselMesh)
+  const vesselTriangles = vessels!.outer.index!.count / 3
   // 体幹(軟部): 胸郭の外まわりに合わせた楕円体
   const torso = createThicknessMesh(new SphereGeometry(1, 64, 40), 'soft', reference)
   const bounds = _cavity.ribBounds
@@ -56,9 +77,34 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   torso.updateMatrixWorld()
   scene.add(torso)
   let lungs: Mesh | null = null
+  let twigs: VesselLayer | null = null
   let balls: { aorta: AortaSpec; list: Ball[] } | null = null
+  let markings = true
+  /** いまの肺の中(細い枝を伸ばす所)。切っている間に作り直しても、入れたときに伸ばせるように残す */
+  let inside: Inside | null = null
+  const removeTwigs = () => {
+    if (!twigs) return
+    scene.remove(twigs.mesh)
+    twigs.dispose()
+    twigs = null
+  }
+  // 肺紋理の細い枝(心臓に合わせて伸ばし直す)
+  const growTwigs = () => {
+    removeTwigs()
+    if (!markings || !inside) return
+    const tree = growLungTree(
+      inside,
+      _box,
+      vesselInfo.tips,
+      vessels!.outer.getAttribute('position').array,
+      AIR_FRACTION
+    )
+    twigs = new VesselLayer(tree.branches, 'soft')
+    twigs.update(tree.points)
+    scene.add(twigs.mesh)
+  }
   return {
-    triangles: triangles * 2 + 600 + 64 * 40 * 2,
+    triangles: triangles * 2 + 600 + vesselTriangles + 64 * 40 * 2,
     rebuildLungs(heartVertices, aorta) {
       if (lungs) {
         scene.remove(lungs)
@@ -73,9 +119,23 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
           list: mediastinumBalls(aorta, airwayPoints, spinePoints, _cavity.midlineX)
         }
       }
-      const geometry = buildLungGeometry(_cavity, heartColumns(_cavity, heartVertices), balls.list)
-      lungs = createThicknessMesh(geometry, 'soft', reference, -AIR_FRACTION)
+      const heart = heartColumns(_cavity, heartVertices)
+      const layers = lungLayers(_cavity, heart, balls.list)
+      lungs = createThicknessMesh(
+        buildLungGeometry(_cavity, layers),
+        'soft',
+        reference,
+        -AIR_FRACTION
+      )
       scene.add(lungs)
+      inside = insideLung(_cavity, layers, heart)
+      growTwigs()
+    },
+    setLungMarkings(on) {
+      if (on === markings) return
+      markings = on
+      vesselMesh.visible = on
+      growTwigs()
     }
   }
 }

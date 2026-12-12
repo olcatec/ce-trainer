@@ -80,10 +80,14 @@ export class XrayRenderer {
       uScatterRatio: params.scatterRatio,
       uQuantum: params.quantumNoise,
       uRead: params.readNoise,
+      uExposure: params.windowCenter,
       uFrame: frame >>> 0,
       uSeed: seed >>> 0
     })
     this._passes.run(renderer, this._m.noise, this._b)
+    // 明暗の圧縮に使う、さらに広くぼかした透過(幅およそ 2 cm。散乱のかすみはもう使わないので上書きする)
+    this._blurInto(this._small[1], this._small[0], [4 / _SCATTER_SIZE, 0], 1.6)
+    this._blurInto(this._small[0], this._small[1], [0, 4 / _SCATTER_SIZE], 1.6)
     // 5. 検出器のぼけ(ノイズの後にかけて、粒をなじませる)
     this._blurInto(this._b, this._a, [texel, 0], params.blurSigma)
     this._blurInto(this._a, this._b, [0, texel], params.blurSigma)
@@ -100,6 +104,8 @@ export class XrayRenderer {
     // 7. 表示
     this._set(this._m.display, {
       uMap: next.texture,
+      uLow: this._small[1].texture,
+      uCompress: params.rangeCompression,
       uTexel: [texel, texel],
       uSharpen: params.sharpen,
       uCenter: params.windowCenter,

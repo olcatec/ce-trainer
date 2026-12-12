@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use sim_cath::anatomy::tables::{main_rows, polar_to_patient};
-use sim_cath::anatomy::{CoronaryTree, TreeSpec};
+use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use sim_cath::case::VesselSizes;
 use sim_cath::geom::{Vec3, add, distance, dot, sub};
 use sim_cath::segment::{Dominance, Segment, Vessel};
@@ -24,6 +24,7 @@ fn spec(dominance: Dominance) -> TreeSpec {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        heart: HeartPose::default(),
     }
 }
 

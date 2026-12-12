@@ -19,7 +19,7 @@ export interface XrayParams {
   muCatheter: number
   /** 散乱のかすみの割合(一次線に対して) */
   scatterRatio: number
-  /** 量子ノイズの強さ(大きいほど粒が粗い)と、読み出しノイズ */
+  /** 量子ノイズの強さ(大きいほど粒が粗い)と、読み出しノイズ。どちらも明るさの基準(windowCenter)に対する割合 */
   quantumNoise: number
   readNoise: number
   /** 検出器のぼけ(画素) */
@@ -28,6 +28,11 @@ export interface XrayParams {
   lag: number
   /** 輪郭の強調の強さ */
   sharpen: number
+  /**
+   * 大きな明暗の差を縮める割合(0: なし〜1)。対数の値から、縮めてぼかした画像(幅およそ 2 cm)の明暗を
+   * この割合だけ引く。実機の画像処理(ダイナミックレンジの圧縮)にあたり、細い構造は本来の濃さのまま残る
+   */
+  rangeCompression: number
   /** 表示の階調: 明るさの基準(対数の中心)とコントラスト */
   windowCenter: number
   windowContrast: number
@@ -50,16 +55,17 @@ export const DEFAULT_PARAMS: XrayParams = {
   fieldOfView: 160,
   muIodine: 0.28,
   muBone: 0.025,
-  muSoft: 0.011,
+  muSoft: 0.02,
   muCatheter: 0.35,
   scatterRatio: 0.55,
-  quantumNoise: 0.01,
-  readNoise: 0.002,
+  quantumNoise: 0.032,
+  readNoise: 0.02,
   blurSigma: 0.7,
   lag: 0.25,
   sharpen: 1.0,
+  rangeCompression: 0.5,
   windowCenter: 0.17,
-  windowContrast: 2.2,
+  windowContrast: 2.0,
   blackLevel: 0.22,
   whiteLevel: 0.93,
   displayNoise: 0.018,

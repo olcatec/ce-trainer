@@ -37,6 +37,15 @@ impl Case {
             0,
             100,
         )?;
+        let heart = &self.anatomy.heart;
+        in_range("heart.size_pct", i64::from(heart.size_pct), 70, 140)?;
+        for (name, value) in [
+            ("frontal_ddeg", heart.frontal_ddeg),
+            ("axial_ddeg", heart.axial_ddeg),
+            ("roll_ddeg", heart.roll_ddeg),
+        ] {
+            in_range(&format!("heart.{name}"), i64::from(value), -300, 300)?;
+        }
         in_range(
             "heart_rate_bpm",
             i64::from(self.patient.heart_rate_bpm),

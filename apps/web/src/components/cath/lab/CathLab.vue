@@ -33,6 +33,8 @@ const playing = ref(true)
 const frame = ref(0)
 const autoExposure = ref(true)
 const noNoise = ref(false)
+/** 肺紋理を入れるか */
+const lungMarkings = ref(true)
 const display = ref<ChannelName | 'normal'>('normal')
 const fps = ref(0)
 const pasted = ref('')
@@ -114,6 +116,11 @@ watch(anatomy, spec => {
   _dirty = true
 })
 watch(showSegments, () => (_dirty = true))
+watch(lungMarkings, on => {
+  scene.value?.setLungMarkings(on)
+  _needsCalibration = true
+  _dirty = true
+})
 watch(injection, spec => {
   scene.value?.setInjection(spec)
   _dirty = true
@@ -144,7 +151,8 @@ async function copyParams(): Promise<void> {
       heartRate: heartRate.value,
       catheter: catheter.value,
       injection: injection.value,
-      anatomy: anatomy.value
+      anatomy: anatomy.value,
+      lungMarkings: lungMarkings.value
     },
     null,
     2
@@ -294,6 +302,14 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           </select>
           <label class="flex items-center gap-1.5">
             <input v-model="noNoise" type="checkbox" class="accent-teal-700" />ノイズなし
+          </label>
+          <label class="flex items-center gap-1.5">
+            <input
+              v-model="lungMarkings"
+              type="checkbox"
+              class="accent-teal-700"
+              data-testid="cath-lab-lung-markings"
+            />肺紋理
           </label>
           <label class="flex items-center gap-1.5">
             <input v-model="autoExposure" type="checkbox" class="accent-teal-700" />

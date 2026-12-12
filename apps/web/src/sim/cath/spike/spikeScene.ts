@@ -14,6 +14,7 @@ import {
 import { Vector3 } from 'three'
 import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
+import { posedAorta, samePose } from '../heartPose'
 import { loadCathCore } from '../core'
 import type { CarmAngles } from '../xray/carmCamera'
 import { XrayRenderer } from '../xray/XrayRenderer'
@@ -40,6 +41,8 @@ export interface SpikeScene {
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
   /** 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種) */
   setAnatomy(spec: TreeSpec): void
+  /** 肺紋理を入れるか(既定は入れる) */
+  setLungMarkings(on: boolean): void
   /** 最後に描いたコマの、造影している冠動脈の AHA の区域の番号の位置(画面の左上を 0、右下を 1。表示の左右の反転も入れた値) */
   segmentMarks(): { label: string; x: number; y: number }[]
 }
@@ -49,9 +52,12 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   const reference = xray.params.sourceToIso
   const [thorax] = await Promise.all([addThorax(xray.scene, reference), loadCathCore()])
   const background = thorax.triangles
-  const aorta = new AortaModel(TEST_AORTA)
-  const ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
-  const aortaRoot = aortaRootSpheres(TEST_AORTA)
+  // 大動脈の基部は、心臓の姿勢を当てたもの(姿勢が変わると作り直す)
+  let pose = DEFAULT_TREE.heart
+  let aortaSpec = posedAorta(TEST_AORTA, pose)
+  let aorta = new AortaModel(aortaSpec)
+  let ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
+  let aortaRoot = aortaRootSpheres(aortaSpec)
 
   let heartRate = 70
   let coronary = createCoronaryLayer(
@@ -62,8 +68,9 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     reference,
     heartRate
   )
-  thorax.rebuildLungs(coronary.heartVertices, TEST_AORTA)
-  let engaged = createEngagement(xray.scene, aorta, DEFAULT_CATHETER, reference)
+  thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
+  let catheterSpec = DEFAULT_CATHETER
+  let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
   let injection = new InjectionModel(injectionSpec, heartRate)
   let inlet: Float32Array = new Float32Array(0)
@@ -117,6 +124,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       const changedVessel = next.shape.vessel !== engaged.shape.vessel
       engaged.dispose()
       engaged = next
+      catheterSpec = spec
       if (changedVessel) {
         injectionSpec = defaultInjection(next.shape.vessel)
         refreshInjection()
@@ -143,10 +151,24 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
           return { label, x: (1 - v.x) / 2, y: (1 - v.y) / 2 }
         })
     },
+    setLungMarkings(on) {
+      thorax.setLungMarkings(on)
+    },
     setAnatomy(spec) {
+      if (!samePose(spec.heart, pose)) {
+        // 心臓の姿勢が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す
+        pose = { ...spec.heart }
+        aortaSpec = posedAorta(TEST_AORTA, pose)
+        aorta.dispose()
+        aorta = new AortaModel(aortaSpec)
+        ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
+        aortaRoot = aortaRootSpheres(aortaSpec)
+        engaged.dispose()
+        engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+      }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, heartRate)
-      thorax.rebuildLungs(coronary.heartVertices, TEST_AORTA)
+      thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
     }
   }
 }

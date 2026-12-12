@@ -164,6 +164,13 @@ fn truth_hash_depends_only_on_scored_values() {
         a,
         truth_hash(&with(|v| v["anatomy"]["tortuosity_pct"] = json!(60)).expect("症例"))
     );
+    // 心臓の大きさと傾きも見た目だけ
+    let posed =
+        json!({ "size_pct": 120, "frontal_ddeg": 150, "axial_ddeg": -100, "roll_ddeg": 50 });
+    assert_eq!(
+        a,
+        truth_hash(&with(|v| v["anatomy"]["heart"] = posed).expect("症例"))
+    );
     // 採点に関わる値(狭窄度・角度)を変えると変わる
     assert_ne!(
         a,
@@ -173,4 +180,24 @@ fn truth_hash_depends_only_on_scored_values() {
         a,
         truth_hash(&with(|v| v["view"]["lao_ddeg"] = json!(500)).expect("症例"))
     );
+}
+
+#[test]
+fn the_heart_pose_is_optional_and_checked() {
+    let case = with(|_| {}).expect("症例");
+    assert_eq!(case.anatomy.heart.size_pct, 100);
+    let heart = |value: Value| with(|v| v["anatomy"]["heart"] = value);
+    assert!(
+        heart(json!({ "size_pct": 130, "frontal_ddeg": -250, "axial_ddeg": 0, "roll_ddeg": 0 }))
+            .is_ok()
+    );
+    assert!(
+        heart(json!({ "size_pct": 150, "frontal_ddeg": 0, "axial_ddeg": 0, "roll_ddeg": 0 }))
+            .is_err()
+    );
+    assert!(
+        heart(json!({ "size_pct": 100, "frontal_ddeg": 0, "axial_ddeg": 400, "roll_ddeg": 0 }))
+            .is_err()
+    );
+    assert!(heart(json!({ "size_pct": 100 })).is_err());
 }
