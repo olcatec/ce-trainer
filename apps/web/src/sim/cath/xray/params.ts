@@ -1,5 +1,6 @@
 /**
- * X 線レンダラーの調整できる数値(docs/models/cath.md に式と根拠を書く予定。いまは測定用の仮の値)。
+ * X 線レンダラーの調整できる数値。既定の値は、実際の造影(ARCADE の 120 コマ)の質感の数値に合わせた
+ * (docs/research/cath-cine-realism.md。2026-12-12)。
  * 厚みは mm、減弱は 1/mm。C アームの幾何は実機の目安(線源–アイソセンター 780 mm・線源–検出器 1150 mm)
  */
 export interface XrayParams {
@@ -30,6 +31,11 @@ export interface XrayParams {
   /** 表示の階調: 明るさの基準(対数の中心)とコントラスト */
   windowCenter: number
   windowContrast: number
+  /** 表示の黒と白の明るさ(0〜1。実際の造影は、黒も白も飛ばない中ほどの帯に収まる) */
+  blackLevel: number
+  whiteLevel: number
+  /** 表示の段の粒(0〜1 の明るさの標準偏差)。実際の造影は、画像処理の後の粒が明るさによらずほぼ一定 */
+  displayNoise: number
   /** コリメータの開き(画像の半分に対する割合)と、ふちのぼけ */
   collimator: number
   collimatorSoftness: number
@@ -41,22 +47,25 @@ export const DEFAULT_PARAMS: XrayParams = {
   size: 512,
   sourceToIso: 780,
   sourceToDetector: 1150,
-  fieldOfView: 180,
+  fieldOfView: 160,
   muIodine: 0.28,
-  muBone: 0.03,
+  muBone: 0.025,
   muSoft: 0.011,
   muCatheter: 0.35,
-  scatterRatio: 0.35,
-  quantumNoise: 0.02,
+  scatterRatio: 0.55,
+  quantumNoise: 0.01,
   readNoise: 0.002,
-  blurSigma: 0.8,
+  blurSigma: 0.7,
   lag: 0.25,
-  sharpen: 0.6,
+  sharpen: 1.0,
   windowCenter: 0.17,
-  windowContrast: 2.6,
-  collimator: 0.94,
+  windowContrast: 2.2,
+  blackLevel: 0.22,
+  whiteLevel: 0.93,
+  displayNoise: 0.018,
+  collimator: 1.04,
   collimatorSoftness: 0.02,
-  vignette: 0.25
+  vignette: 0.12
 }
 
 /** 厚みの描画先のチャンネル(R: 造影剤 × 通る長さ・G: 骨・B: 軟部・A: カテーテル) */

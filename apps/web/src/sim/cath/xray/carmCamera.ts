@@ -45,19 +45,23 @@ export function createCarmCamera(params: XrayParams): PerspectiveCamera {
   return camera
 }
 
+/**
+ * target は、アイソセンターに置く点(寝台を動かして、見たい所を視野の中ほどに入れることにあたる)。省くと原点
+ */
 export function aimCarmCamera(
   camera: PerspectiveCamera,
   angles: CarmAngles,
-  params: XrayParams
+  params: XrayParams,
+  target: readonly [number, number, number] = [0, 0, 0]
 ): void {
   // 視野を変えたときのために、画角も入れ直す
   camera.fov = fieldAngle(params)
   camera.updateProjectionMatrix()
-  camera.position.copy(sourcePosition(angles, params))
+  camera.position.copy(sourcePosition(angles, params)).add(new Vector3(...target))
   // 真上・真下から見るときに、上の向きがビームと重ならないようにする
   const steep = Math.abs(angles.cranial) > 80
   camera.up.set(0, steep ? -1 : 0, steep ? 0 : 1)
-  camera.lookAt(0, 0, 0)
+  camera.lookAt(...target)
   camera.updateMatrixWorld()
 }
 

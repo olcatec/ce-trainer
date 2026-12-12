@@ -59,8 +59,9 @@ export class XrayRenderer {
     this._primed = false
   }
 
-  setView(angles: CarmAngles): void {
-    aimCarmCamera(this.camera, angles, this.params)
+  /** target は、アイソセンターに置く点(寝台の位置。省くと原点) */
+  setView(angles: CarmAngles, target?: readonly [number, number, number]): void {
+    aimCarmCamera(this.camera, angles, this.params, target)
   }
 
   /** コマ frame を描く(ノイズの乱数はコマの番号と seed から決まる) */
@@ -105,7 +106,12 @@ export class XrayRenderer {
       uContrast: params.windowContrast,
       uCollimator: params.collimator,
       uSoftness: params.collimatorSoftness,
-      uVignette: params.vignette
+      uVignette: params.vignette,
+      uBlack: params.blackLevel,
+      uWhite: params.whiteLevel,
+      uDisplayNoise: params.displayNoise,
+      uFrame: frame >>> 0,
+      uSeed: (seed ^ 0x5bd1e995) >>> 0
     })
     this._passes.run(renderer, this._m.display, null)
   }

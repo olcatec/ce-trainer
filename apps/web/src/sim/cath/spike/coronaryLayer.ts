@@ -1,6 +1,6 @@
 /**
  * 冠動脈の木と、木に合わせた心臓の影の層。木の指定(優位の型・種など)を変えたら、作り直す。
- * 拍動は、心臓の影の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てる
+ * 拍動は、心臓の影の頂点と冠動脈・冠静脈の点に、コアの同じ式(HeartMotion)を当てる
  */
 import type { BufferAttribute, Mesh, Scene, ShaderMaterial } from 'three'
 import type { AortaModel, VesselName } from '../aortaCore'
@@ -9,21 +9,30 @@ import { HeartMotion, type HeartFrame } from '../core'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { createHeartShape } from './heartShape'
-import { AIR_FRACTION } from './testBackground'
-import { fillContrast, narrowSegment, treeFromCore, type TestTree } from './testTree'
-
-/** 見え方の確かめのための仮の狭窄: #7 の 75 % */
-const _DEMO_STENOSIS = { segment: 8, percent: 75 }
+import type { Sphere } from './pericardium'
+import { AIR_FRACTION } from '../anatomy/thorax'
+import { fillContrast, INLET_STEP_MS, LOOP_SECONDS, treeFromCore, type TestTree } from './testTree'
+import { createVeinLayer, venousCurve } from './veinLayer'
 
 export interface CoronaryLayer {
   tree: TestTree
   frame: HeartFrame
+  /** 心臓の影の頂点(拡張末期)。肺を心臓に合わせて作るのに使う */
+  heartVertices: Float32Array
   triangles: { vessels: number; heart: number }
-  /** 時刻 ms の位置と、入口の濃さ inlet から造影剤を入れる */
-  update(ms: number, seconds: number, vessel: VesselName, inlet: Float32Array): void
+  /** 時刻 ms の位置と、入口の濃さ inlet・流れで進む時間 flowTime から造影剤を入れる */
+  update(
+    ms: number,
+    seconds: number,
+    vessel: VesselName,
+    inlet: Float32Array,
+    flowTime: Float32Array
+  ): void
   /** 時刻 ms の、点 position の拍動による動き(mm) */
   shiftAt(position: readonly number[], ms: number): number[]
   setHeartRate(bpm: number): void
+  /** 冠動脈(0: 左・1: 右)の点の中心(拡張末期)。寝台の位置にあたる、視野の中ほどに置く点 */
+  center(side: number): [number, number, number]
   /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
   segmentMarks(): { label: string; position: number[] }[]
   dispose(): void
@@ -48,21 +57,38 @@ function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
   }))
 }
 
+/** 木の点を、心膜の中に入れる球にする */
+export function vesselSpheres(tree: TestTree): Sphere[] {
+  const spheres: Sphere[] = []
+  for (let i = 0; i < tree.points; i++) {
+    const at = i * POINT_STRIDE
+    spheres.push({ center: [...tree.base.subarray(at, at + 3)], radius: tree.base[at + 3]! })
+  }
+  return spheres
+}
+
+/** aortaRoot は、心膜の中に入れる大動脈の基部(aortaRootSpheres) */
 export function createCoronaryLayer(
   scene: Scene,
   aorta: AortaModel,
+  aortaRoot: readonly Sphere[],
   spec: TreeSpec,
   reference: number,
   heartRate: number
 ): CoronaryLayer {
   const coronary = aorta.coronaryTree(spec)
   const tree = treeFromCore(coronary)
-  narrowSegment(tree, _DEMO_STENOSIS.segment, _DEMO_STENOSIS.percent)
   const frame = coronary.heart.frame
-  const heart = createHeartShape(frame, coronary.heart.girthMm).buildGeometry()
+  const contain = [...vesselSpheres(tree), ...aortaRoot]
+  const heart = createHeartShape(frame, coronary.heart.girthMm, contain).buildGeometry()
   const heartMesh: Mesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
   const vessels = new VesselLayer(tree.branches, 'iodine')
   scene.add(heartMesh, vessels.mesh)
+  const veins = createVeinLayer(scene, coronary.veins)
+  let venous: { inlet: Float32Array; curve: Float32Array } = {
+    inlet: new Float32Array(0),
+    curve: new Float32Array(0)
+  }
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(tree.base.length)
   let motion = new HeartMotion(frame, heartRate)
@@ -72,13 +98,19 @@ export function createCoronaryLayer(
   return {
     tree,
     frame,
-    triangles: { vessels: vessels.segments * 12, heart: heart.geometry.index!.count / 3 },
-    update(ms, seconds, vessel, inlet) {
+    heartVertices: heart.base,
+    triangles: {
+      vessels: (vessels.segments + coronary.veins.points.length / POINT_STRIDE) * 12,
+      heart: heart.geometry.index!.count / 3
+    },
+    update(ms, seconds, vessel, inlet, flowTime) {
       motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
       heartPositions.needsUpdate = true
       motion.displace(tree.base, POINT_STRIDE, ms, points)
-      fillContrast(tree, vessel, inlet, seconds, points)
+      fillContrast(tree, vessel, inlet, flowTime, seconds, points)
       vessels.update(points)
+      if (venous.inlet !== inlet) venous = { inlet, curve: venousCurve(inlet, INLET_STEP_MS) }
+      veins.update(motion, ms, seconds % LOOP_SECONDS, vessel, venous.curve, INLET_STEP_MS)
     },
     shiftAt(position, ms) {
       from.set(position.slice(0, 3))
@@ -89,6 +121,16 @@ export function createCoronaryLayer(
       motion.dispose()
       motion = new HeartMotion(frame, bpm)
     },
+    center(side) {
+      const sum = [0, 0, 0]
+      let count = 0
+      for (let i = 0; i < tree.points; i++) {
+        if (tree.side[i] !== side) continue
+        for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
+        count++
+      }
+      return sum.map(v => v / Math.max(1, count)) as [number, number, number]
+    },
     segmentMarks() {
       return middles.map(({ label, index }) => ({
         label,
@@ -97,6 +139,7 @@ export function createCoronaryLayer(
     },
     dispose() {
       scene.remove(heartMesh, vessels.mesh)
+      veins.dispose()
       motion.dispose()
       vessels.dispose()
       heart.geometry.dispose()

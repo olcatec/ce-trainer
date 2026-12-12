@@ -1,6 +1,6 @@
 {
   "fps": 15,
-  "seconds": 7,
+  "seconds": 10,
   "jobs": [
     { "name": "sample-rao30-cau25", "view": { "lao": -30, "cranial": -25 }, "heartRate": 70 },
     { "name": "sample-rao30-cra30", "view": { "lao": -30, "cranial": 30 }, "heartRate": 70 },
@@ -37,6 +37,41 @@
       "heartRate": 70,
       "anatomy": { "dominance": "left", "seed": 3, "variation_pct": 60 },
       "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 }
+    },
+    {
+      "name": "sample-lad7-99-rao30-cra30",
+      "view": { "lao": -30, "cranial": 30 },
+      "heartRate": 70,
+      "anatomy": {
+        "lesions": [
+          {
+            "segment": "7",
+            "kind": "stenosis",
+            "position_pct": 50,
+            "severity_pct": 99,
+            "length_dmm": 80,
+            "eccentricity_pct": 30
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample-rca2-100-lao50",
+      "view": { "lao": 50, "cranial": 0 },
+      "heartRate": 70,
+      "catheter": { "kind": "jr", "approach": "femoral", "vessel": "rca", "size": 4 },
+      "anatomy": {
+        "lesions": [
+          {
+            "segment": "2",
+            "kind": "acute_occlusion",
+            "position_pct": 50,
+            "severity_pct": 100,
+            "length_dmm": 60,
+            "eccentricity_pct": 0
+          }
+        ]
+      }
     },
     {
       "name": "sample-jr-right-rao30-reflux",

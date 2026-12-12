@@ -1,84 +1,167 @@
 /**
- * BodyParts3D の OBJ から、X 線レンダラーの背景の素材(glb)を作る。
+ * BodyParts3D の OBJ から、X 線レンダラーの背景の素材を作る。
  *
- *   node tools/cath-anatomy/build.mjs --source <OBJ を展開した場所>
+ *   npm run cath:anatomy -- --source <OBJ を展開した場所>
  *
- * 骨は「外の面(皮質の外)」と「内の面(海綿骨。皮質の厚みだけ内側)」の 2 枚にする(描く側が、外を足し・内の分を引いて殻にする)。
- * 閉じていない部品は止める(厚みの計算で筋が出るため)。入力の OBJ のハッシュを、出力の横の .json に残す
+ * 素材の種類(config.json の assets[].kind):
+ * - bone: 骨。「外の面(皮質の外)」と「内の面(海綿骨。皮質の厚みだけ内側)」の 2 枚(描く側が、外を足し・内の分を引いて殻にする)
+ * - air: 空気(気管)。外の面だけ
+ * - points: 描かない。胸腔の壁や横隔膜の点として、胸腔の高さの表(cavity)を作るのに使う
+ * 閉じていない部品は止める(厚みの計算で筋が出るため。points は除く)。面は短い辺からつぶして軽くする(閉じたまま)。
+ * 入力の OBJ のハッシュを、出力の横の .json に残す
  */
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { buildCavity } from './lib/cavity.mjs'
 import { writeGlb } from './lib/glb.mjs'
-import { checkClosed, innerSurface, readObj, vertexNormals, volume, weld } from './lib/mesh.mjs'
+import {
+  checkClosed,
+  innerSurface,
+  readObj,
+  smoothTip,
+  vertexNormals,
+  volume,
+  weld
+} from './lib/mesh.mjs'
+import { simplify } from './lib/simplify.mjs'
 
 const root = resolve(import.meta.dirname, '..', '..')
 const { values } = parseArgs({ options: { source: { type: 'string' } } })
 if (!values.source) {
-  console.error(
-    '使い方: node tools/cath-anatomy/build.mjs --source <OBJ を展開した場所>(README を見る)'
-  )
+  console.error('使い方: npm run cath:anatomy -- --source <OBJ を展開した場所>(README を見る)')
   process.exit(1)
 }
 const config = JSON.parse(readFileSync(join(import.meta.dirname, 'config.json'), 'utf8'))
 const [tx, ty, tz] = config.registration.translate
+const scaleY = config.registration.scaleY ?? { factor: 1, pivotY: 0 }
+// 平行移動のあと、前後(Y)を背骨の前の面を基準に広げる(胸郭を心臓に合わせる)
+const move = p => [
+  p[0] + tx,
+  scaleY.pivotY + (p[1] + ty - scaleY.pivotY) * scaleY.factor,
+  p[2] + tz
+]
+const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+
+/** 素材ごとの、位置合わせ後の点(胸腔の表に使う) */
+const pointsById = {}
 
 for (const asset of config.assets) {
   const outer = []
   const inner = []
   const indices = []
   const inputs = []
+  pointsById[asset.id] = []
   for (const part of asset.parts) {
     const path = join(values.source, `${part.file}.obj`)
     const text = readFileSync(path)
-    inputs.push({ ...part, sha256: createHash('sha256').update(text).digest('hex') })
-    const mesh = weld(readObj(path))
-    const closed = checkClosed(mesh)
-    if (!closed.closed)
-      throw new Error(`${part.name}(${part.file})が閉じていません: ${JSON.stringify(closed)}`)
-    if (volume(mesh) <= 0) throw new Error(`${part.name}(${part.file})の面が内向きです`)
-    const normals = vertexNormals(mesh)
-    const insides = innerSurface(mesh, normals, config.bone.cortexMm, config.bone.maxInsetFraction)
-    const base = outer.length / 3
-    for (let i = 0; i < mesh.positions.length; i++) {
-      const p = mesh.positions[i]
-      const q = insides[i]
-      outer.push(p[0] + tx, p[1] + ty, p[2] + tz)
-      inner.push(q[0] + tx, q[1] + ty, q[2] + tz)
+    inputs.push({ ...part, sha256: sha(text) })
+    let mesh = weld(readObj(path))
+    if (asset.kind === 'points') {
+      pointsById[asset.id].push(...mesh.positions.map(move))
+      continue
     }
+    const closed = checkClosed(mesh)
+    if (!closed.closed) {
+      throw new Error(`${part.name}(${part.file})が閉じていません: ${JSON.stringify(closed)}`)
+    }
+    const edge = part.simplifyMm ?? asset.simplifyMm
+    const before = mesh.faces.length
+    if (edge) mesh = simplify(mesh, edge)
+    if (!checkClosed(mesh).closed) throw new Error(`${part.name}: 軽くしたら閉じなくなりました`)
+    if (volume(mesh) <= 0) throw new Error(`${part.name}(${part.file})の面が内向きです`)
+    // 前の端を薄くする部品(肋骨): 前の端(いちばん前の頂点)のくぼみをならし、端に近いほど皮質を薄くする
+    const fade = part.anteriorFadeMm ?? asset.anteriorFadeMm
+    let scaleAt
+    if (fade) {
+      const tip = mesh.positions.reduce((best, p) => (p[1] < best[1] ? p : best))
+      const smooth = asset.anteriorSmooth
+      if (smooth) mesh = smoothTip(mesh, tip, smooth.radiusMm, smooth.iterations)
+      if (!checkClosed(mesh).closed || volume(mesh) <= 0)
+        throw new Error(`${part.name}: 端をならしたら壊れました`)
+      scaleAt = p => {
+        const d = Math.hypot(p[0] - tip[0], p[1] - tip[1], p[2] - tip[2])
+        const t = Math.min(1, Math.max(0, (d - fade[0]) / (fade[1] - fade[0])))
+        return t * t * (3 - 2 * t)
+      }
+    }
+    const insides =
+      asset.kind === 'bone'
+        ? innerSurface(
+            mesh,
+            vertexNormals(mesh),
+            config.bone.cortexMm,
+            config.bone.maxInsetFraction,
+            scaleAt
+          )
+        : null
+    const base = outer.length / 3
+    mesh.positions.forEach((p, i) => {
+      const moved = move(p)
+      outer.push(...moved)
+      pointsById[asset.id].push(moved)
+      if (insides) inner.push(...move(insides[i]))
+    })
     for (const face of mesh.faces) indices.push(base + face[0], base + face[1], base + face[2])
     console.log(
-      `${part.name}: 頂点 ${mesh.positions.length}・面 ${mesh.faces.length}・${(volume(mesh) / 1000).toFixed(1)} cm³`
+      `${part.name}: 面 ${before} → ${mesh.faces.length}・${(volume(mesh) / 1000).toFixed(1)} cm³`
     )
   }
+  if (asset.kind === 'points') continue
   const count = outer.length / 3
   const indexArray = count < 65536 ? new Uint16Array(indices) : new Uint32Array(indices)
-  const glb = writeGlb(
-    [
-      { name: 'outer', positions: new Float32Array(outer) },
-      { name: 'inner', positions: new Float32Array(inner) }
-    ],
-    indexArray,
-    { credit: config.source.credit, license: config.source.license }
-  )
+  const meshes = [{ name: 'outer', positions: new Float32Array(outer) }]
+  if (asset.kind === 'bone') meshes.push({ name: 'inner', positions: new Float32Array(inner) })
+  const glb = writeGlb(meshes, indexArray, {
+    credit: config.source.credit,
+    license: config.source.license
+  })
   const out = join(root, asset.out)
   writeFileSync(out, glb)
-  writeFileSync(
-    out.replace(/\.glb$/, '.json'),
-    JSON.stringify(
-      {
-        source: config.source,
-        registration: config.registration,
-        bone: config.bone,
-        triangles: indices.length / 3,
-        bytes: glb.length,
-        sha256: createHash('sha256').update(glb).digest('hex'),
-        parts: inputs
-      },
-      null,
-      2
-    ) + '\n'
-  )
+  const record = {
+    source: config.source,
+    registration: config.registration,
+    kind: asset.kind,
+    ...(asset.kind === 'bone' ? { bone: config.bone } : {}),
+    triangles: indices.length / 3,
+    bytes: glb.length,
+    sha256: sha(glb),
+    parts: inputs
+  }
+  writeFileSync(out.replace(/\.glb$/, '.json'), JSON.stringify(record, null, 2) + '\n')
   console.log(`${asset.out}: 三角形 ${indices.length / 3}・${(glb.length / 1024).toFixed(0)} KB`)
 }
+
+// 胸腔(肺の入る所)の高さの表
+const c = config.cavity
+const cavity = buildCavity(
+  {
+    ribs: pointsById[c.ribs],
+    walls: c.walls.flatMap(id => pointsById[id]),
+    diaphragm: pointsById[c.diaphragm]
+  },
+  c
+)
+const ribs = pointsById[c.ribs]
+const spine = pointsById.spine
+const round = v => Math.round(v * 10) / 10
+const range = k => [Math.min(...ribs.map(p => p[k])), Math.max(...ribs.map(p => p[k]))].map(round)
+const cavityRecord = {
+  source: config.source,
+  registration: config.registration,
+  note: '胸腔の高さの表。柱 (x0 + i·step, y0 + j·step) ごとに、肺の入る高さの上と下(mm)。上 = 下の柱は空',
+  x0: cavity.x0,
+  y0: cavity.y0,
+  nx: cavity.nx,
+  ny: cavity.ny,
+  stepMm: cavity.stepMm,
+  top: [...cavity.top].map(round),
+  bottom: [...cavity.bottom].map(round),
+  // 胸郭の外の大きさ(体幹の目安)と、脊椎の中心の x(縦隔の真ん中の目安)
+  ribBounds: [0, 1, 2].map(range),
+  midlineX: round(spine.reduce((s, p) => s + p[0], 0) / spine.length)
+}
+writeFileSync(join(root, c.out), JSON.stringify(cavityRecord) + '\n')
+const filled = cavity.top.filter((t, k) => t > cavity.bottom[k]).length
+console.log(`${c.out}: 柱 ${cavity.nx}×${cavity.ny}(肺のある柱 ${filled})・輪切り ${cavity.slices}`)

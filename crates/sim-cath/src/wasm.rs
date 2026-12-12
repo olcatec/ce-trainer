@@ -2,6 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
+use crate::anatomy::veins::{Vein, coronary_veins};
 use crate::anatomy::{CoronaryTree, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
@@ -138,9 +139,9 @@ impl AortaRoot {
             self.inner.ostium(Vessel::Lca).position,
             self.inner.ostium(Vessel::Rca).position,
         ];
-        Ok(CoronaryShape {
-            inner: CoronaryTree::build(&spec, ostia),
-        })
+        let inner = CoronaryTree::build(&spec, ostia);
+        let veins = coronary_veins(&inner);
+        Ok(CoronaryShape { inner, veins })
     }
 
     /// カテーテルの道筋を作る。`spec_json` はカテーテルの指定(CatheterSpec)
@@ -219,6 +220,23 @@ impl Injection {
             .collect()
     }
 
+    /// 冠動脈の流れで進む時間(ms)を、時刻 0 から `step_ms` ごとに `count` 個(増え続ける)。
+    /// 点に届くまでの時間(CoronaryShape の点の 5 番目)は、この時間で数える
+    pub fn flow_time_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
+        let mut out = Vec::with_capacity(count);
+        let mut total = 0.0;
+        let mut previous = 0.0;
+        for i in 0..count {
+            let t = step_ms * i as f64;
+            // 区間ごとに足す(毎回はじめから積分しない)
+            total +=
+                self.spec.flow_time(&self.cycle, t) - self.spec.flow_time(&self.cycle, previous);
+            previous = t;
+            out.push(total as f32);
+        }
+        out
+    }
+
     /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒]
     pub fn state(&self, t_ms: f64) -> Vec<f32> {
         let state = self.spec.at(&self.cycle, t_ms);
@@ -236,11 +254,12 @@ impl Injection {
 #[wasm_bindgen]
 pub struct CoronaryShape {
     inner: CoronaryTree,
+    veins: Vec<Vein>,
 }
 
 #[wasm_bindgen]
 impl CoronaryShape {
-    /// 点ごとに [x, y, z, 半径, 入口部からの距離](mm)。枝の順に並ぶ
+    /// 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)]。枝の順に並ぶ
     pub fn points(&self) -> Vec<f32> {
         self.inner
             .branches
@@ -252,9 +271,22 @@ impl CoronaryShape {
                     p.position[1] as f32,
                     p.position[2] as f32,
                     p.radius_mm as f32,
-                    p.from_ostium_mm as f32,
+                    if p.arrival_ms.is_finite() {
+                        p.arrival_ms as f32
+                    } else {
+                        1e9
+                    },
                 ]
             })
+            .collect()
+    }
+
+    /// 点ごとの、届く造影剤の濃さ(0〜1。病変の先の遅い流れでは薄い)
+    pub fn densities(&self) -> Vec<f32> {
+        self.inner
+            .branches
+            .iter()
+            .flat_map(|b| b.points.iter().map(|p| p.density as f32))
             .collect()
     }
 
@@ -297,6 +329,47 @@ impl CoronaryShape {
             .flat_map(|b| b.points.iter())
             .map(|p| p.segment.map_or(0, |s| s.code() as u8))
             .collect()
+    }
+
+    /// 冠静脈の点ごとに [x, y, z, 半径(mm), 静脈の始まりから届くまでの時間(ms)]。静脈の順に並ぶ
+    pub fn vein_points(&self) -> Vec<f32> {
+        self.veins
+            .iter()
+            .flat_map(|v| v.points.iter())
+            .flat_map(|p| {
+                [
+                    p.position[0] as f32,
+                    p.position[1] as f32,
+                    p.position[2] as f32,
+                    p.radius_mm as f32,
+                    p.delay_ms as f32,
+                ]
+            })
+            .collect()
+    }
+
+    /// 冠静脈の点ごとの濃さ(静脈の入口の濃さに掛ける)
+    pub fn vein_densities(&self) -> Vec<f32> {
+        self.veins
+            .iter()
+            .flat_map(|v| v.points.iter().map(|p| p.density as f32))
+            .collect()
+    }
+
+    /// 冠静脈ごとに [最初の点の番号, 点の数, どちらの造影で染まるか(1: 左・2: 右・3: 両方)]
+    pub fn veins(&self) -> Vec<u32> {
+        let mut first = 0u32;
+        let mut out = vec![];
+        for vein in &self.veins {
+            let count = vein.points.len() as u32;
+            out.extend([
+                first,
+                count,
+                u32::from(vein.drains[0]) | (u32::from(vein.drains[1]) << 1),
+            ]);
+            first += count;
+        }
+        out
     }
 
     /// 木に合わせた心臓 [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ, 房室間溝の半径 mm]

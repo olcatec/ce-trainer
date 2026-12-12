@@ -1,0 +1,34 @@
+{
+  "source": {
+    "name": "BodyParts3D 4.0(PART-OF・ポリゴン 99% 削減)",
+    "archive": "partof_BP3D_4.0_obj_99.zip",
+    "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+    "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11",
+    "license": "CC BY 4.0",
+    "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
+  },
+  "registration": {
+    "note": "BodyParts3D の座標(+X 左・+Y 背中側・+Z 頭側。向きは同じ)から、仮の場面の座標へ。胸郭を、論文の平均の心臓(冠動脈の木)に合わせる(2026-12-12 オーナー決定: 心臓は論文のまま、胸郭を前後に広げる)。平行移動のあと、前後(Y)を背骨の前の面(pivotY)を基準に factor 倍する。もとは上行大動脈の根元をそろえていたが、冠動脈が胸壁の内側より最大 24 mm 前・横隔膜より約 15 mm 下に出たため、左へ 15 mm・下へ 20 mm 動かし、前後を 1.2 倍にした(はみ出すのは 1,028 点のうち 3 点・最大 7 mm)",
+    "translate": [
+      -10,
+      120,
+      -1246
+    ],
+    "scaleY": {
+      "factor": 1.2,
+      "pivotY": 51
+    }
+  },
+  "kind": "air",
+  "triangles": 600,
+  "bytes": 8072,
+  "sha256": "c53cf2a342515e89325a1f4a4372bed30e4678cbc37fe929d71354d0a6ef24bc",
+  "parts": [
+    {
+      "concept": "FMA7394",
+      "name": "気管",
+      "file": "FJ2541",
+      "sha256": "52c8835575fd24c8edf2f5730b4feeb227d90b6e408b6787bfe1577e8de59b60"
+    }
+  ]
+}

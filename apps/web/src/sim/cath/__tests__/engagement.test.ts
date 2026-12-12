@@ -32,9 +32,13 @@ const _ostia = () => ({ lca: aorta.ostium('lca'), rca: aorta.ostium('rca') })
 const _tree = () => treeFromCore(aorta.coronaryTree(DEFAULT_TREE))
 const _inlet = (vessel: VesselName) => {
   const injection = new InjectionModel(defaultInjection(vessel), 70)
-  const curve = injection.inletCurve(INLET_STEP_MS, (LOOP_SECONDS * 1000) / INLET_STEP_MS)
+  const count = (LOOP_SECONDS * 1000) / INLET_STEP_MS
+  const curves = {
+    inlet: injection.inletCurve(INLET_STEP_MS, count),
+    flowTime: injection.flowTimeCurve(INLET_STEP_MS, count)
+  }
   injection.dispose()
-  return curve
+  return curves
 }
 
 describe('測定用の仮の大動脈', () => {
@@ -96,11 +100,11 @@ describe('カテーテルの道筋', () => {
 })
 
 describe('冠動脈の木(コア)を描く形にしたもの', () => {
-  it('点の数は見込み(約 1,200 点)に近く、値はすべて有限。左右の本幹は入口部から始まり、なめらかにつながる', () => {
+  it('点の数は見込み(小枝を入れて 3,000 点まで)に収まり、値はすべて有限。左右の本幹は入口部から始まり、なめらかにつながる', () => {
     const ostia = _ostia()
     const tree = _tree()
     expect(tree.points).toBeGreaterThan(700)
-    expect(tree.points).toBeLessThan(1600)
+    expect(tree.points).toBeLessThan(3000)
     expect(tree.branches.reduce((sum, branch) => sum + branch.count, 0)).toBe(tree.points)
     expect(tree.base.every(Number.isFinite)).toBe(true)
     expect(tree.side.length).toBe(tree.points)
@@ -124,9 +128,9 @@ describe('冠動脈の木(コア)を描く形にしたもの', () => {
     const out = tree.base.slice()
     const lad = tree.branches[0]!
     const at = (index: number) => out[index * POINT_STRIDE + 4]!
-    fillContrast(tree, 'lca', _inlet('lca'), 1.1, out)
+    fillContrast(tree, 'lca', _inlet('lca').inlet, _inlet('lca').flowTime, 1.1, out)
     expect(at(lad.first + 5)).toBeGreaterThan(at(lad.first + lad.count - 5))
-    fillContrast(tree, 'lca', _inlet('lca'), 0.2, out)
+    fillContrast(tree, 'lca', _inlet('lca').inlet, _inlet('lca').flowTime, 0.2, out)
     expect(at(lad.first + 5)).toBe(0)
   })
 
@@ -139,10 +143,10 @@ describe('冠動脈の木(コア)を描く形にしたもの', () => {
         if (tree.side[i] === side) sum += out[i * POINT_STRIDE + 4]!
       return sum
     }
-    fillContrast(tree, 'lca', _inlet('lca'), 3, out)
+    fillContrast(tree, 'lca', _inlet('lca').inlet, _inlet('lca').flowTime, 3, out)
     expect(total(0)).toBeGreaterThan(100)
     expect(total(1)).toBe(0)
-    fillContrast(tree, 'rca', _inlet('rca'), 3, out)
+    fillContrast(tree, 'rca', _inlet('rca').inlet, _inlet('rca').flowTime, 3, out)
     expect(total(0)).toBe(0)
     expect(total(1)).toBeGreaterThan(50)
   })
