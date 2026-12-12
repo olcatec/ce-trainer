@@ -94,15 +94,15 @@ describe('答え合わせ', () => {
     expect(judgment.viewingComments).toHaveLength(2)
   })
 
-  it('片側だけ・1 方向だけなら ★3 にならない。記録しなければ所見の点は 0', () => {
+  it('片側だけ・1 方向だけなら ★3 にならない。記録しなければ見方も含めて 0 点', () => {
     expect(score(right, { vessels: ['lca'], views: thorough.views }).starsMet).toEqual([
       true,
       true,
       false
     ])
     const skipped = score(null)
-    expect(skipped.starsMet).toEqual([false, false, true])
-    expect(skipped.points).toBe(CATH_POINTS.bothSides + CATH_POINTS.twoViews)
+    expect(skipped.starsMet).toEqual([false, false, false])
+    expect(skipped.points).toBe(0)
   })
 })
 
@@ -118,13 +118,16 @@ describe('見た方向の記録', () => {
     log.record('lca', { lao: 50, cranial: 30 }, 4100)
     log.record('lca', { lao: 50, cranial: 30 }, 6000)
     log.record('rca', { lao: 45, cranial: 0 }, 6100)
+    // 右をすぐ戻した(1.5 秒より短い)だけでは、右を造影したことにならない
+    expect(log.summary().vessels).toEqual(['lca'])
+    log.record('rca', { lao: 45, cranial: 0 }, 7700)
     const summary = log.summary()
     expect(summary.views.lca).toEqual([
       { lao: -30, cranial: -25 },
       { lao: 50, cranial: 30 }
     ])
     expect(summary.vessels).toEqual(['lca', 'rca'])
-    expect(summary.views.rca).toHaveLength(0)
+    expect(summary.views.rca).toEqual([{ lao: 45, cranial: 0 }])
   })
 })
 

@@ -3,7 +3,7 @@
  * 角度が変わったら明るさを測り直す(自動露出。動かしている間は 0.35 秒に 1 回まで)。
  * どの冠動脈を、どの方向で見たかを ViewLog に残す(採点に使う)
  */
-import { onBeforeUnmount, onMounted, reactive, ref, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import { caseRhythm, caseTree, type CathCaseDoc, type CathView } from '@/sim/cath/quiz/caseDoc'
@@ -67,21 +67,32 @@ export function useCathScene(
 
   /** カテーテルをかけ替える(造影は初めから) */
   function setVessel(next: VesselName): void {
-    if (!_scene || next === vessel.value) return
-    _scene.setCatheter(PLAY_CATHETERS[next])
+    if (next === vessel.value) return
     vessel.value = next
+    // まだ場面が無ければ、作るときにかける
+    if (!_scene) return
+    _scene.setCatheter(PLAY_CATHETERS[next])
     _frame = 0
     _calibratedView = ''
     _calibratedAt = -Infinity
   }
 
-  onMounted(async () => {
-    if (!canvas.value) return
+  let _started = false
+  let _disposed = false
+  /** 場面を作る(作り終わる前に画面が閉じたら、作ったものを捨てる) */
+  async function _start(): Promise<void> {
+    if (_started || !canvas.value) return
+    _started = true
     try {
       const scene = await createSpikeScene(canvas.value)
+      if (_disposed) {
+        scene.xray.dispose()
+        return
+      }
       if (!scene.xray.capabilities.ok) {
         reason.value = scene.xray.capabilities.reason ?? ''
         state.value = 'unsupported'
+        scene.xray.dispose()
         return
       }
       scene.setAnatomy(caseTree(doc))
@@ -91,12 +102,26 @@ export function useCathScene(
       state.value = 'ready'
       _raf = requestAnimationFrame(_tick)
     } catch (error) {
+      if (_disposed) return
       reason.value = error instanceof Error ? error.message : String(error)
       state.value = 'failed'
+    }
+  }
+
+  // 初めて描くときに作る(結果の画面では、透視に切り替えたときに初めて作る)
+  onMounted(() => {
+    if (active.value) void _start()
+    else {
+      const stop = watch(active, now => {
+        if (!now) return
+        stop()
+        void _start()
+      })
     }
   })
 
   onBeforeUnmount(() => {
+    _disposed = true
     cancelAnimationFrame(_raf)
     _scene?.xray.dispose()
     _scene = null

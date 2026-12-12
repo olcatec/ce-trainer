@@ -63,14 +63,15 @@ function _score({ judgment }: CathScoreInput): ScoreResult {
       group: 'bonus',
       label: _LABELS['view.both_sides'],
       max: CATH_POINTS.bothSides,
-      ok: judgment.bothSides
+      // 所見を記録しなかったときは、見方の点も入れない(結果の画面の「点になりません」と合わせる)
+      ok: judgment.answered && judgment.bothSides
     }),
     scoreItem({
       key: 'view.two_views',
       group: 'bonus',
       label: _LABELS['view.two_views'],
       max: CATH_POINTS.twoViews,
-      ok: judgment.views >= 2
+      ok: judgment.answered && judgment.views >= 2
     })
   ]
   return scoreResult(

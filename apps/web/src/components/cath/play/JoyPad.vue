@@ -3,7 +3,7 @@
  * 自前のジョイパッド(スマホで C アームの角度を変える)。倒した量(x: 右・y: 上が正。−1〜1)を知らせ、離すと 0 に戻る。
  * 速さへの直し方は sim/cath/quiz/angleControl.ts の joypadAngles
  */
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useT } from '@/i18n'
 
 const emit = defineEmits<{ move: [x: number, y: number] }>()
@@ -51,6 +51,9 @@ function up(event: PointerEvent): void {
   knob.value = { x: 0, y: 0 }
   emit('move', 0, 0)
 }
+
+// 倒したまま消えたとき(画面の幅が変わったときなど)に、動き続けないよう戻す
+onBeforeUnmount(() => emit('move', 0, 0))
 </script>
 
 <template>
