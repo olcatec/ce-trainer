@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { buildLungGeometry, heartColumns, MEDIASTINUM_HALF_MM, type Cavity } from '../anatomy/lungs'
+import { buildLungGeometry, heartColumns, subtract, type Cavity } from '../anatomy/lungs'
 import cavityData from '../assets/cavity.json'
 
 const _file = (name: string) => fileURLToPath(new URL(`../assets/${name}`, import.meta.url))
@@ -98,22 +98,58 @@ describe('肺(胸腔の表から作る)', () => {
     expect(Math.max(...cavity.top)).toBeGreaterThan(Math.max(...cavity.bottom) + 50)
   })
 
-  it('肺のメッシュは閉じていて、心臓の無い縦隔の真ん中は空、心臓のある柱は心臓の高さだけ', () => {
-    // 縦隔の真ん中の柱に、高さ −40〜20 の心臓がある
-    const heart = new Float32Array([cavity.midlineX + 4, -40, -40, cavity.midlineX + 4, -40, 20])
-    const geometry = buildLungGeometry(cavity, heartColumns(cavity, heart))
-    const index = geometry.index!.array
-    expect(_closed(index)).toBe(true)
-    const positions = geometry.getAttribute('position').array
-    const half = cavity.nx * cavity.ny
-    for (let k = 0; k < half; k++) {
-      const x = positions[k * 3]!
-      const y = positions[k * 3 + 1]!
-      const thick = positions[k * 3 + 2]! - positions[(half + k) * 3 + 2]!
-      expect(thick).toBeGreaterThanOrEqual(-1e-3)
-      if (Math.abs(x - cavity.midlineX) < MEDIASTINUM_HALF_MM && Math.abs(y + 40) > 12) {
-        expect(thick).toBeLessThan(1e-3)
-      }
+  it('肺のメッシュは 2 層とも閉じていて、縦隔の球の所は空。球の上と下に肺が分かれ、心臓の高さは抜かない', () => {
+    const { nx, ny, x0, y0, stepMm } = cavity
+    const column = (x: number, y: number) =>
+      Math.round((y - y0) / stepMm) * nx + Math.round((x - x0) / stepMm)
+    // 胸腔の高さ −62〜84 の柱 (−10, 0) に、高さ 10 の球。柱 (−10, −40) には心臓(高さ −40〜20)と、それを包む球
+    const heart = new Float32Array([-10, -40, -40, -10, -40, 20])
+    const balls = [
+      [-10, 0, 10, 12],
+      [-10, -40, -10, 40]
+    ] as const
+    const geometry = buildLungGeometry(cavity, heartColumns(cavity, heart), balls)
+    expect(_closed(geometry.index!.array)).toBe(true)
+    const z = geometry.getAttribute('position').array
+    const n = nx * ny
+    const at = (sheet: number, k: number) => z[(sheet * n + k) * 3 + 2]!
+    for (let k = 0; k < n; k++) {
+      expect(at(0, k) - at(1, k)).toBeGreaterThanOrEqual(-1e-3)
+      expect(at(2, k) - at(3, k)).toBeGreaterThanOrEqual(-1e-3)
+      // 上の層は下の層より上
+      expect(at(3, k)).toBeGreaterThanOrEqual(at(0, k) - 1e-3)
     }
+    const split = column(-10, 0)
+    // 輪切りの間隔(2 mm)の誤差まで
+    expect(Math.abs(at(0, split) + 2)).toBeLessThanOrEqual(2)
+    expect(Math.abs(at(3, split) - 22)).toBeLessThanOrEqual(2)
+    expect(at(2, split)).toBeCloseTo(cavity.top[split]!, 0)
+    const kept = column(-10, -40)
+    // 球が心臓を包んでも、心臓の高さ(となりの柱へ広げた分を含む)の肺は残る
+    const covers = (top: number, bottom: number) => bottom <= -40 + 1e-3 && top >= 20 - 1e-3
+    expect(covers(at(0, kept), at(1, kept)) || covers(at(2, kept), at(3, kept))).toBe(true)
+  })
+
+  it('区間の引き算: 心臓の範囲は抜かず、薄い区間は捨てる', () => {
+    expect(subtract(0, 100, [[20, 30]], null)).toEqual([
+      [0, 20],
+      [30, 100]
+    ])
+    expect(subtract(0, 100, [[20, 30]], [25, 60])).toEqual([
+      [0, 20],
+      [25, 100]
+    ])
+    expect(subtract(0, 100, [[-10, 99]], null)).toEqual([])
+    expect(
+      subtract(
+        0,
+        100,
+        [
+          [10, 40],
+          [30, 99]
+        ],
+        null
+      )
+    ).toEqual([[0, 10]])
   })
 })

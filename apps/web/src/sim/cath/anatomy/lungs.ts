@@ -1,31 +1,29 @@
 /**
  * 肺(空気の入る所)のメッシュ。BodyParts3D には肺の表面が無いので、胸郭の内側と横隔膜のドームから作った胸腔の高さの表
- * (tools/cath-anatomy の cavity.json)から作る。縦の柱 (x, y) ごとに、肺の入る高さ [下, 上] を持つ 2 枚の面(上と下)を
- * つないだ閉じた面。肺の無い柱は上と下を同じ高さにする(厚み 0)。
- * 縦隔の真ん中の帯(脊椎の中心 ± MEDIASTINUM_HALF_MM)は、心臓のある高さだけを残す(心臓の影は、肺の空気を足し戻すので、
- * そこは軟部になる)。大血管・気管の高さ(心臓より上)は肺にしない。心臓が横隔膜より下へ出る柱は、肺の下を心臓の下まで下げる
+ * (tools/cath-anatomy の cavity.json)から作る。縦の柱 (x, y) ごとに、肺の入る高さを持つ。
+ * 縦隔は、構造(大血管・気管・食道など。mediastinum.ts の球)と、その間を柱から抜く。抜いた後に肺が上と下に分かれる柱
+ * (大動脈弓の上と下など)があるので、層を 2 枚(下と上)持つ。
+ * 心臓の所は抜かない(心臓の影は、肺の空気を足し戻すので、そこは軟部になる)。心臓が横隔膜より下へ出る柱は、
+ * 肺の下を心臓の下まで下げる(心臓の影の足し戻しが、肺の中で打ち消し合うように)
  */
 import { BufferAttribute, BufferGeometry } from 'three'
+import { appendLayer, emptyLayer, settleEmpty, type Grid } from './heightfield'
+import type { Ball } from './tubes'
 
-export interface Cavity {
-  x0: number
-  y0: number
-  nx: number
-  ny: number
-  stepMm: number
+export interface Cavity extends Grid {
   top: number[]
   bottom: number[]
   midlineX: number
 }
 
-/** 縦隔の帯の半分の幅(mm) */
-export const MEDIASTINUM_HALF_MM = 28
-
 /** 柱 (i, j) の、心臓のある高さ [下, 上](無ければ null) */
 export type HeartColumns = (i: number, j: number) => readonly [number, number] | null
 
+/** これより薄い肺の区間は捨てる(mm) */
+const _MIN_MM = 2
+
 /** 心臓の頂点から、柱ごとの心臓の高さの範囲を作る(となりの柱にも広げる) */
-export function heartColumns(cavity: Cavity, vertices: Float32Array): HeartColumns {
+export function heartColumns(cavity: Grid, vertices: Float32Array): HeartColumns {
   const { x0, y0, nx, ny, stepMm } = cavity
   const low = new Float32Array(nx * ny).fill(Infinity)
   const high = new Float32Array(nx * ny).fill(-Infinity)
@@ -49,97 +47,136 @@ export function heartColumns(cavity: Cavity, vertices: Float32Array): HeartColum
   }
 }
 
-/** 肺のメッシュ(患者の座標・mm) */
-export function buildLungGeometry(cavity: Cavity, heart: HeartColumns): BufferGeometry {
-  const { x0, y0, nx, ny, stepMm, midlineX } = cavity
-  const top = new Float32Array(nx * ny)
-  const bottom = new Float32Array(nx * ny)
-  const filled = new Uint8Array(nx * ny)
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
+/** 縦隔を輪切りにする間隔(mm) */
+const _SLICE_MM = 2
+
+/**
+ * 柱ごとの、縦隔が占める高さの区間 [下, 上] の並び。輪切りごとに、球の断面(円)を前後の行 (y) ごとに見て、
+ * 同じ行の円の左端から右端までを縦隔にする(縦隔は胸膜に包まれた 1 つのかたまりで、構造の間に肺は入らない)。
+ * 肺が入るのは、縦隔の左右と、構造の無い行(前と後ろの肺の合わさる所)だけ
+ */
+export function mediastinumColumns(
+  grid: Grid,
+  balls: readonly Ball[]
+): Map<number, [number, number][]> {
+  const { x0, y0, nx, ny, stepMm } = grid
+  const columns = new Map<number, [number, number][]>()
+  if (!balls.length) return columns
+  const zMin = Math.min(...balls.map(b => b[2] - b[3]))
+  const zMax = Math.max(...balls.map(b => b[2] + b[3]))
+  const left = new Float32Array(ny)
+  const right = new Float32Array(ny)
+  for (let z = zMin; z <= zMax; z += _SLICE_MM) {
+    left.fill(-Infinity)
+    right.fill(Infinity)
+    for (const [cx, cy, cz, r] of balls) {
+      const r2 = r * r - (z - cz) ** 2
+      if (r2 <= 0) continue
+      const rz = Math.sqrt(r2)
+      const j0 = Math.max(0, Math.ceil((cy - rz - y0) / stepMm))
+      const j1 = Math.min(ny - 1, Math.floor((cy + rz - y0) / stepMm))
+      for (let j = j0; j <= j1; j++) {
+        const half = Math.sqrt(Math.max(0, r2 - (y0 + j * stepMm - cy) ** 2))
+        left[j] = Math.max(left[j]!, cx + half)
+        right[j] = Math.min(right[j]!, cx - half)
+      }
+    }
+    for (let j = 0; j < ny; j++) {
+      if (right[j]! > left[j]!) continue
+      const i0 = Math.max(0, Math.ceil((right[j]! - x0) / stepMm))
+      const i1 = Math.min(nx - 1, Math.floor((left[j]! - x0) / stepMm))
+      for (let i = i0; i <= i1; i++) {
+        const k = j * nx + i
+        const list = columns.get(k) ?? []
+        const last = list.at(-1)
+        // 続いている輪切りは 1 つの区間にまとめる
+        if (last && last[1] >= z - _SLICE_MM / 2 - 1e-6) last[1] = z + _SLICE_MM / 2
+        else list.push([z - _SLICE_MM / 2, z + _SLICE_MM / 2])
+        columns.set(k, list)
+      }
+    }
+  }
+  return columns
+}
+
+/** [lo, hi] から、cuts(心臓の範囲 keep の所は抜かない)を抜いた区間の並び(下から) */
+export function subtract(
+  lo: number,
+  hi: number,
+  cuts: readonly (readonly [number, number])[],
+  keep: readonly [number, number] | null
+): [number, number][] {
+  const pieces: [number, number][] = []
+  for (const [a, b] of cuts) {
+    if (!keep || b <= keep[0] || a >= keep[1]) pieces.push([a, b])
+    else {
+      if (a < keep[0]) pieces.push([a, keep[0]])
+      if (b > keep[1]) pieces.push([keep[1], b])
+    }
+  }
+  pieces.sort((p, q) => p[0] - q[0])
+  const out: [number, number][] = []
+  let z = lo
+  for (const [a, b] of pieces) {
+    if (b <= z) continue
+    if (a >= hi) break
+    if (a - z >= _MIN_MM) out.push([z, a])
+    z = Math.max(z, b)
+  }
+  if (hi - z >= _MIN_MM) out.push([z, hi])
+  return out
+}
+
+/** 肺のメッシュ(患者の座標・mm)。balls は縦隔の構造 */
+export function buildLungGeometry(
+  cavity: Cavity,
+  heart: HeartColumns,
+  balls: readonly Ball[]
+): BufferGeometry {
+  const { nx, ny } = cavity
+  const cuts = mediastinumColumns(cavity, balls)
+  const lower = emptyLayer(cavity)
+  const upper = emptyLayer(cavity)
+  for (let j = 1; j < ny - 1; j++) {
+    for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i
       let lo = cavity.bottom[k]!
-      let hi = cavity.top[k]!
-      const edge = i === 0 || j === 0 || i === nx - 1 || j === ny - 1
+      const hi = cavity.top[k]!
+      if (hi - lo <= 1) continue
       const range = heart(i, j)
-      if (Math.abs(x0 + i * stepMm - midlineX) < MEDIASTINUM_HALF_MM) {
-        if (range) {
-          lo = Math.max(lo, range[0])
-          hi = Math.min(hi, range[1])
-        } else {
-          hi = lo
-        }
-      } else if (range && hi > lo) {
-        // 心臓が横隔膜より下へ出る柱は、肺の下を心臓の下まで下げる(心臓の影の足し戻しが、肺の中で打ち消し合うように)
-        lo = Math.min(lo, range[0])
+      if (range) lo = Math.min(lo, range[0])
+      let parts = subtract(lo, hi, cuts.get(k) ?? [], range)
+      if (parts.length > 2) {
+        // 長い 2 つだけ残す(下から並べ直す)
+        parts = parts
+          .sort((p, q) => q[1] - q[0] - (p[1] - p[0]))
+          .slice(0, 2)
+          .sort((p, q) => p[0] - q[0])
       }
-      if (!edge && hi - lo > 1) {
-        top[k] = hi
-        bottom[k] = lo
-        filled[k] = 1
+      const [first, second] = parts
+      if (first) {
+        lower.bottom[k] = first[0]
+        lower.top[k] = first[1]
+        lower.filled[k] = 1
       }
-    }
-  }
-  // 空の柱は、となりの肺の柱の中ほどの高さにそろえる(上と下が同じ。厚み 0)
-  for (let pass = 0; pass < 4; pass++) {
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        const k = j * nx + i
-        if (filled[k]) continue
-        let sum = 0
-        let n = 0
-        for (const [di, dj] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1]
-        ] as const) {
-          const ii = i + di
-          const jj = j + dj
-          if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue
-          const kk = jj * nx + ii
-          if (filled[kk] || top[kk] !== 0) {
-            sum += (top[kk]! + bottom[kk]!) / 2
-            n++
-          }
-        }
-        if (n) top[k] = bottom[k] = sum / n
+      if (second) {
+        upper.bottom[k] = second[0]
+        upper.top[k] = second[1]
+        upper.filled[k] = 1
       }
     }
   }
-  const positions = new Float32Array(nx * ny * 2 * 3)
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const k = j * nx + i
-      const x = x0 + i * stepMm
-      const y = y0 + j * stepMm
-      positions.set([x, y, top[k]!], k * 3)
-      positions.set([x, y, bottom[k]!], (nx * ny + k) * 3)
-    }
+  settleEmpty(cavity, lower)
+  // 上の層の空の柱は、下の層の上の面にそろえる(上の層が、下の層と重ならないように)
+  for (let k = 0; k < nx * ny; k++) {
+    if (!upper.filled[k]) upper.top[k] = upper.bottom[k] = lower.top[k]!
   }
+  const positions: number[] = []
   const index: number[] = []
-  const t = (i: number, j: number) => j * nx + i
-  const b = (i: number, j: number) => nx * ny + j * nx + i
-  for (let j = 0; j < ny - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      // 上の面は上(+Z)向き、下の面は下向き
-      index.push(t(i, j), t(i + 1, j), t(i + 1, j + 1), t(i, j), t(i + 1, j + 1), t(i, j + 1))
-      index.push(b(i, j), b(i + 1, j + 1), b(i + 1, j), b(i, j), b(i, j + 1), b(i + 1, j + 1))
-    }
-  }
-  // 表のふちで、上と下の面をつなぐ(ふちの柱は空なので、壁は厚み 0)
-  const ring: [number, number][] = []
-  for (let i = 0; i < nx - 1; i++) ring.push([i, 0])
-  for (let j = 0; j < ny - 1; j++) ring.push([nx - 1, j])
-  for (let i = nx - 1; i > 0; i--) ring.push([i, ny - 1])
-  for (let j = ny - 1; j > 0; j--) ring.push([0, j])
-  for (let r = 0; r < ring.length; r++) {
-    const [i0, j0] = ring[r]!
-    const [i1, j1] = ring[(r + 1) % ring.length]!
-    index.push(t(i0, j0), b(i0, j0), b(i1, j1), t(i0, j0), b(i1, j1), t(i1, j1))
-  }
+  appendLayer(cavity, lower, positions, index)
+  appendLayer(cavity, upper, positions, index)
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setIndex(index)
   return geometry
 }

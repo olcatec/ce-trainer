@@ -30,8 +30,8 @@ export function treeFromCore(tree: CoronaryTree): TestTree {
   }
 }
 
-/** 1 回の造影の長さ(秒) */
-export const LOOP_SECONDS = 7
+/** 1 回の造影の長さ(秒)。冠静脈が染まって右心房へ抜けるまで(静脈相。veinLayer.ts) */
+export const LOOP_SECONDS = 10
 /** 入口の濃さの表と、流れで進む時間の表(コアの inletCurve・flowTimeCurve)の刻み(ms) */
 export const INLET_STEP_MS = 10
 

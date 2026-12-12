@@ -62,7 +62,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     reference,
     heartRate
   )
-  thorax.rebuildLungs(coronary.heartVertices)
+  thorax.rebuildLungs(coronary.heartVertices, TEST_AORTA)
   let engaged = createEngagement(xray.scene, aorta, DEFAULT_CATHETER, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
   let injection = new InjectionModel(injectionSpec, heartRate)
@@ -146,7 +146,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     setAnatomy(spec) {
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, heartRate)
-      thorax.rebuildLungs(coronary.heartVertices)
+      thorax.rebuildLungs(coronary.heartVertices, TEST_AORTA)
     }
   }
 }

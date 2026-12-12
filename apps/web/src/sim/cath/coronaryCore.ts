@@ -73,6 +73,17 @@ export interface CoronaryTree {
   segments: Uint8Array
   /** 木に合わせた心臓の向きと、房室間溝の半径(mm) */
   heart: { frame: HeartFrame; girthMm: number }
+  veins: CoronaryVeins
+}
+
+/** 冠静脈(静脈相。コアの anatomy/veins.rs) */
+export interface CoronaryVeins {
+  /** 点ごとに [x, y, z, 半径(mm), 静脈の始まりから届くまでの時間(ms)] */
+  points: Float32Array
+  /** 点ごとの濃さ(静脈の入口の濃さに掛ける) */
+  density: Float32Array
+  /** 静脈ごとの点の範囲と、どちらの造影で染まるか(1: 左・2: 右・3: 両方) */
+  list: { first: number; count: number; drains: number }[]
 }
 
 /** コアの形を読み、コアの側のものは捨てる */
@@ -82,7 +93,12 @@ export function readCoronaryTree(shape: CoronaryShape): CoronaryTree {
     const branches = []
     for (let i = 0; i < flat.length; i += 2) branches.push({ first: flat[i]!, count: flat[i + 1]! })
     const h = shape.heart()
+    const flatVeins = shape.veins()
+    const list = []
+    for (let i = 0; i < flatVeins.length; i += 3)
+      list.push({ first: flatVeins[i]!, count: flatVeins[i + 1]!, drains: flatVeins[i + 2]! })
     return {
+      veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
       points: shape.points(),
       density: shape.densities(),
       branches,

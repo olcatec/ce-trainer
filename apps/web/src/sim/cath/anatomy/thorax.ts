@@ -1,6 +1,6 @@
 /**
  * 胸部の背景: BodyParts3D の骨(胸椎・肋骨・胸骨・鎖骨・肩甲骨)と気管、胸郭に合わせた体幹(軟部)、
- * 胸腔の表から作る肺(空気)。肺は心臓の影に合わせて作り直す(lungs.ts)。
+ * 胸腔の表から作る肺(空気)。肺は縦隔の構造(mediastinum.ts)を抜き、心臓の影に合わせて作り直す(lungs.ts)。
  * 出典の表示: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
  */
 import { SphereGeometry, type Mesh, type Scene, type ShaderMaterial } from 'three'
@@ -12,7 +12,10 @@ import spineUrl from '../assets/spine.glb?url'
 import spineInfo from '../assets/spine.json'
 import { createThicknessMesh } from '../xray/backgroundLayer'
 import { addBone, loadBoneAsset } from './boneLayer'
+import type { AortaSpec } from '../aortaCore'
 import { buildLungGeometry, heartColumns, type Cavity } from './lungs'
+import { mediastinumBalls } from './mediastinum'
+import type { Ball } from './tubes'
 
 /** 肺の空気の割合(肺の密度は軟部の 2 割ほど)。心臓の影は、同じ割合を足し戻す */
 export const AIR_FRACTION = 0.82
@@ -23,8 +26,8 @@ const _cavity = cavityData as unknown as Cavity & { ribBounds: [number, number][
 
 export interface Thorax {
   triangles: number
-  /** 心臓の影の頂点(拡張末期)から、肺を作り直す */
-  rebuildLungs(heartVertices: Float32Array): void
+  /** 心臓の影の頂点(拡張末期)と大動脈の形から、肺を作り直す */
+  rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec): void
 }
 
 export async function addThorax(scene: Scene, reference: number): Promise<Thorax> {
@@ -53,15 +56,24 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   torso.updateMatrixWorld()
   scene.add(torso)
   let lungs: Mesh | null = null
+  let balls: { aorta: AortaSpec; list: Ball[] } | null = null
   return {
     triangles: triangles * 2 + 600 + 64 * 40 * 2,
-    rebuildLungs(heartVertices) {
+    rebuildLungs(heartVertices, aorta) {
       if (lungs) {
         scene.remove(lungs)
         lungs.geometry.dispose()
         ;(lungs.material as ShaderMaterial).dispose()
       }
-      const geometry = buildLungGeometry(_cavity, heartColumns(_cavity, heartVertices))
+      if (balls?.aorta !== aorta) {
+        const airwayPoints = airway!.outer.getAttribute('position').array
+        const spinePoints = spine!.outer.getAttribute('position').array
+        balls = {
+          aorta,
+          list: mediastinumBalls(aorta, airwayPoints, spinePoints, _cavity.midlineX)
+        }
+      }
+      const geometry = buildLungGeometry(_cavity, heartColumns(_cavity, heartVertices), balls.list)
       lungs = createThicknessMesh(geometry, 'soft', reference, -AIR_FRACTION)
       scene.add(lungs)
     }

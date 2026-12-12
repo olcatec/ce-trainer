@@ -2,6 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
+use crate::anatomy::veins::{Vein, coronary_veins};
 use crate::anatomy::{CoronaryTree, TreeSpec};
 use crate::aorta::{Aorta, AortaSpec};
 use crate::catheter::{CatheterPath, CatheterSpec, build};
@@ -138,9 +139,9 @@ impl AortaRoot {
             self.inner.ostium(Vessel::Lca).position,
             self.inner.ostium(Vessel::Rca).position,
         ];
-        Ok(CoronaryShape {
-            inner: CoronaryTree::build(&spec, ostia),
-        })
+        let inner = CoronaryTree::build(&spec, ostia);
+        let veins = coronary_veins(&inner);
+        Ok(CoronaryShape { inner, veins })
     }
 
     /// カテーテルの道筋を作る。`spec_json` はカテーテルの指定(CatheterSpec)
@@ -253,6 +254,7 @@ impl Injection {
 #[wasm_bindgen]
 pub struct CoronaryShape {
     inner: CoronaryTree,
+    veins: Vec<Vein>,
 }
 
 #[wasm_bindgen]
@@ -327,6 +329,47 @@ impl CoronaryShape {
             .flat_map(|b| b.points.iter())
             .map(|p| p.segment.map_or(0, |s| s.code() as u8))
             .collect()
+    }
+
+    /// 冠静脈の点ごとに [x, y, z, 半径(mm), 静脈の始まりから届くまでの時間(ms)]。静脈の順に並ぶ
+    pub fn vein_points(&self) -> Vec<f32> {
+        self.veins
+            .iter()
+            .flat_map(|v| v.points.iter())
+            .flat_map(|p| {
+                [
+                    p.position[0] as f32,
+                    p.position[1] as f32,
+                    p.position[2] as f32,
+                    p.radius_mm as f32,
+                    p.delay_ms as f32,
+                ]
+            })
+            .collect()
+    }
+
+    /// 冠静脈の点ごとの濃さ(静脈の入口の濃さに掛ける)
+    pub fn vein_densities(&self) -> Vec<f32> {
+        self.veins
+            .iter()
+            .flat_map(|v| v.points.iter().map(|p| p.density as f32))
+            .collect()
+    }
+
+    /// 冠静脈ごとに [最初の点の番号, 点の数, どちらの造影で染まるか(1: 左・2: 右・3: 両方)]
+    pub fn veins(&self) -> Vec<u32> {
+        let mut first = 0u32;
+        let mut out = vec![];
+        for vein in &self.veins {
+            let count = vein.points.len() as u32;
+            out.extend([
+                first,
+                count,
+                u32::from(vein.drains[0]) | (u32::from(vein.drains[1]) << 1),
+            ]);
+            first += count;
+        }
+        out
     }
 
     /// 木に合わせた心臓 [心尖 xyz, 房室弁輪の中心 xyz, 左室の自由壁の向き xyz, 心房の天井の高さ, 房室間溝の半径 mm]

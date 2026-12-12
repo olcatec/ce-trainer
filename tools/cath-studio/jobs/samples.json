@@ -1,6 +1,6 @@
 {
   "fps": 15,
-  "seconds": 7,
+  "seconds": 10,
   "jobs": [
     { "name": "sample-rao30-cau25", "view": { "lao": -30, "cranial": -25 }, "heartRate": 70 },
     { "name": "sample-rao30-cra30", "view": { "lao": -30, "cranial": 30 }, "heartRate": 70 },

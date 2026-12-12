@@ -2,7 +2,7 @@
 import { AortaRoot, Injection } from '@/wasm/sim-cath/sim_cath'
 import { readCoronaryTree, type CoronaryTree, type TreeSpec } from './coronaryCore'
 
-type Vec3 = [number, number, number]
+export type Vec3 = [number, number, number]
 
 /** 大動脈の形の指定(患者の座標・mm)。コアの AortaSpec と同じ */
 export interface AortaSpec {
