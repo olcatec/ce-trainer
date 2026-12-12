@@ -4,7 +4,13 @@
  * 拍動は、心臓の影の頂点・冠動脈の点・大動脈の基部(入口部)に、コアの同じ式(HeartMotion)を当てる。
  * 造影されるのは、カテーテルをかけた側の冠動脈だけ(左右が同時に造影されることは、基本ない)
  */
-import { AortaModel, type CatheterSpec, type RefluxSpec, type VesselName } from '../aortaCore'
+import {
+  AortaModel,
+  type AortaSpec,
+  type CatheterSpec,
+  type RefluxSpec,
+  type VesselName
+} from '../aortaCore'
 import { Vector3 } from 'three'
 import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
@@ -35,8 +41,11 @@ export interface SpikeScene {
   setInjection(spec: RefluxSpec): void
   /** いまのカテーテルの、かかっている冠動脈と、腕と対側の壁の角度(度。JR には無い) */
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
-  /** 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種) */
-  setAnatomy(spec: TreeSpec): void
+  /**
+   * 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種)。base は姿勢を当てる前の大動脈
+   * (入口部の高さ・向きを症例のパターンで変えるとき。省くと TEST_AORTA)
+   */
+  setAnatomy(spec: TreeSpec, base?: AortaSpec): void
   /** 左室の AHA 17 区域ごとの収縮の倍率(正常 1。木を作り直すと変わる) */
   wallSegments(): number[]
   /** 反対側の冠動脈にも同時に造影するか(CTO の両側同時の造影) */
@@ -50,6 +59,16 @@ export interface SpikeScene {
 /** 既定: 心拍 70・息止め(2026-12-12 オーナー決定)・RR のゆらぎ ±15 ms */
 export const DEFAULT_RHYTHM: Rhythm = { heartRateBpm: 70, rrJitterMs: 15, breath: 'hold', seed: 1 }
 
+/** 入口部の高さ・向き・開きが同じか(症例のパターンで変える所) */
+function _sameOstia(a: AortaSpec, b: AortaSpec): boolean {
+  return (
+    a.left_ostium_height_mm === b.left_ostium_height_mm &&
+    a.right_ostium_height_mm === b.right_ostium_height_mm &&
+    a.right_ostium_angle_deg === b.right_ostium_angle_deg &&
+    a.ostia_separation_deg === b.ostia_separation_deg
+  )
+}
+
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
   const xray = new XrayRenderer(canvas)
   const reference = xray.params.sourceToIso
@@ -57,7 +76,8 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   const background = thorax.triangles
   // 大動脈の基部は、心臓の姿勢を当てたもの(姿勢が変わると作り直す)
   let pose = DEFAULT_TREE.heart
-  let aortaSpec = posedAorta(TEST_AORTA, pose)
+  let aortaBase: AortaSpec = TEST_AORTA
+  let aortaSpec = posedAorta(aortaBase, pose)
   let aorta = new AortaModel(aortaSpec)
   let ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
   let aortaRoot = aortaRootSpheres(aortaSpec)
@@ -168,11 +188,12 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       thorax.setLungMarkings(on)
     },
     wallSegments: () => coronary.wallSegments,
-    setAnatomy(spec) {
-      if (!samePose(spec.heart, pose)) {
-        // 心臓の姿勢が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す
+    setAnatomy(spec, base = TEST_AORTA) {
+      if (!samePose(spec.heart, pose) || !_sameOstia(base, aortaBase)) {
+        // 心臓の姿勢か入口部が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す
         pose = { ...spec.heart }
-        aortaSpec = posedAorta(TEST_AORTA, pose)
+        aortaBase = base
+        aortaSpec = posedAorta(base, pose)
         aorta.dispose()
         aorta = new AortaModel(aortaSpec)
         ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }

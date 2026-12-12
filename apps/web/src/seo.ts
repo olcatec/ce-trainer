@@ -3,9 +3,9 @@ import { OPERATOR } from '@/site'
 
 export const SITE_NAME = '臨床工学技士の学習シミュレータ'
 export const SITE_DESCRIPTION =
-  '臨床工学技士のための無料の学習シミュレータ。ペースメーカーチェックを、未知の症例で何度でも練習できます。登録不要・ブラウザだけで動きます。教育用で、医療機器ではありません。'
-/** 1200×630 の画像(public/og.png) */
-export const OG_IMAGE = '/og.png'
+  '臨床工学技士のための無料の学習シミュレータ。ペースメーカーチェックと心カテの冠動脈造影の読影を、未知の症例で何度でも練習できます。登録不要・ブラウザだけで動きます。教育用で、医療機器ではありません。'
+/** 1200×630 の画像(public/og-2.png。変えたら名前も変える: SNS が URL ごとに覚えるため) */
+export const OG_IMAGE = '/og-2.png'
 
 /** SNS で共有したときの画像(1200×630)と、その代替テキスト */
 export interface OgImage {
@@ -17,6 +17,12 @@ export interface OgImage {
 export const PACEMAKER_OG_IMAGE: OgImage = {
   path: '/images/pacemaker/og-pacemaker-2.png',
   alt: 'ペースメーカーマスター: 心内心電図・マーカー、リードの測定値、電池、イベントを出す練習用のプログラマの画面'
+}
+
+/** 心カテマスターのページの画像(題・造影の画面・臨床工学技士.com のロゴ。public/images/cath/og-cath.png。変えたら名前も変える) */
+export const CATH_OG_IMAGE: OgImage = {
+  path: '/images/cath/og-cath.png',
+  alt: '心カテマスター: C アームの角度を変えながら見る冠動脈造影と、冠動脈を強調した 3D の練習用の画面'
 }
 
 export type JsonLd = Record<string, unknown>

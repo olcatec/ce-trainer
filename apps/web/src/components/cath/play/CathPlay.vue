@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 心カテマスターの 1 回: 始める → 造影を見る(角度・左右を変える)→ 所見入力に進む → 所見 → 結果と解説 → 記録。
- * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)
+ * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)。
+ * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)
  */
 import { nextTick, onMounted, ref, shallowRef } from 'vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
@@ -11,6 +12,7 @@ import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { parseCathCase, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { judgeCath, type CathAnswer, type CathJudgment } from '@/sim/cath/quiz/judge'
+import { caseVariant, pickVariant } from '@/sim/cath/quiz/variants'
 import type { ViewSummary } from '@/sim/cath/quiz/viewLog'
 import CathFindingsForm from './CathFindingsForm.vue'
 import CathResult from './CathResult.vue'
@@ -23,6 +25,9 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
 const doc = shallowRef<CathCaseDoc | null>(null)
+/** いま遊んでいるパターンの症例(冠動脈の走行と心臓の形を変えたもの。結果の 3D も同じ形) */
+const played = shallowRef<CathCaseDoc | null>(null)
+let _variant: number | null = null
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
 const stage = ref<{ summary: () => ViewSummary } | null>(null)
@@ -36,6 +41,9 @@ const _mode = () => (random ? 'random' : 'pick')
 
 async function start(): Promise<void> {
   judgment.value = null
+  if (!doc.value) return
+  _variant = pickVariant(_variant)
+  played.value = caseVariant(doc.value, _variant)
   round.value++
   phase.value = 'playing'
   _startedAt = performance.now()
@@ -71,6 +79,8 @@ function finish(answer: CathAnswer | null): void {
 async function load(): Promise<void> {
   phase.value = 'loading'
   doc.value = null
+  played.value = null
+  _variant = null
   judgment.value = null
   try {
     if (random)
@@ -139,11 +149,11 @@ const SEX = { male: '男性', female: '女性' } as const
 
     <!-- 所見のページでは造影を止めて残す(造影に戻れる) -->
     <CathStage
-      v-if="doc && (phase === 'playing' || phase === 'findings')"
+      v-if="played && (phase === 'playing' || phase === 'findings')"
       v-show="phase === 'playing'"
       ref="stage"
       :key="round"
-      :doc="doc"
+      :doc="played"
       :active="phase === 'playing'"
       @finish="toFindings"
     />
@@ -156,9 +166,9 @@ const SEX = { male: '男性', female: '女性' } as const
     />
 
     <CathResult
-      v-if="doc && judgment && phase === 'result'"
+      v-if="played && judgment && phase === 'result'"
       :judgment="judgment"
-      :doc="doc"
+      :doc="played"
       :random="random"
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"

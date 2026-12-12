@@ -16,10 +16,10 @@ import {
 } from 'three'
 import { AortaModel, type AortaSpec } from '../aortaCore'
 import { posedAorta } from '../heartPose'
-import { caseTree, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
+import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
 import { vesselSpheres } from '../spike/coronaryLayer'
 import { createHeartShape } from '../spike/heartShape'
-import { aortaRootSpheres, TEST_AORTA } from '../spike/testAorta'
+import { aortaRootSpheres } from '../spike/testAorta'
 import { treeFromCore } from '../spike/testTree'
 import {
   buildVesselGeometry,
@@ -73,7 +73,7 @@ function _glass(color: number, opacity: number): Material {
 }
 
 export function buildReviewMeshes(doc: CathCaseDoc): ReviewMeshes {
-  const aortaSpec = posedAorta(TEST_AORTA, doc.anatomy.heart)
+  const aortaSpec = posedAorta(caseAorta(doc), doc.anatomy.heart)
   const model = new AortaModel(aortaSpec)
   const coronary = model.coronaryTree(caseTree(doc))
   model.dispose()

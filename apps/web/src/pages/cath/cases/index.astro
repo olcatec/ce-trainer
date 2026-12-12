@@ -1,22 +1,36 @@
 ---
 /**
  * 心カテの「症例を選ぶ」の一覧。選ぶときは症例の内容(診断・難しさ)を出す(2026-12-11 オーナー決定)。
- * 症例は監修待ちなので、検索エンジンには載せない
+ * 症例のレビューが済んだので、検索エンジンに載せる(2026-12-12)
  */
 import { mdiPlayCircleOutline, mdiShuffleVariant } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { readCathCases } from '@/scenarios/cathIndex'
+import { breadcrumbLd, CATH_OG_IMAGE } from '@/seo'
 import { CATH_CATEGORIES, CATH_CATEGORY_BY_CASE } from '@/sim/cath/quiz/caseCategories'
 
+const site = Astro.site!
 const cases = readCathCases()
 const title = t('心カテの症例を選ぶ')
 const categoryLabel = (id: string) =>
   t(CATH_CATEGORIES.find(item => item.id === CATH_CATEGORY_BY_CASE[id])?.label ?? '症例')
 ---
 
-<BaseLayout title={title} noindex>
+<BaseLayout
+  title={title}
+  ogImage={CATH_OG_IMAGE}
+  description={t(
+    '心カテマスターの練習用の症例の一覧。安定した狭窄・急性冠症候群・CTO・左主幹部・特発性冠動脈解離などの冠動脈造影の症例を選んで練習できます。'
+  )}
+  jsonLd={[
+    breadcrumbLd(site, [
+      { name: t('心カテマスター'), path: '/cath/' },
+      { name: title, path: '/cath/cases/' }
+    ])
+  ]}
+>
   <div class="mx-auto max-w-5xl px-4 py-10">
     <a href="/cath/" class="text-sm text-teal-700 hover:underline">
       ← {t('心カテマスター')}

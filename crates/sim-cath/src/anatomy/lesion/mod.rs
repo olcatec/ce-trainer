@@ -25,14 +25,16 @@ pub struct LesionMark {
     pub branch: usize,
     /// 病変の中ほどの点の番号
     pub center: usize,
-    /// 病変の先へ流れる血流の割合(0〜1)
+    /// 病変の先へ流れる安静時の血流の割合(0〜1。壁運動と側副血行路に使う)
     pub flow: f64,
+    /// 病変の先で、造影剤が進む速さの割合(0〜1。届くまでの時間・濃さ・写る太さに使う)
+    pub transit: f64,
     /// 症例の病変の並びの中の番号
     pub lesion: usize,
 }
 
-/// 狭窄度(直径の %)と、安静時に病変の先へ流れる血流の割合の目安。
-/// 安静時は自己調節で 85 % くらいまでは保たれ、90 % で少し、99 % で大きく減る(TIMI 2 の遅い流れ)。100 % は順行性に流れない
+/// 狭窄度(直径の %)と、安静時に病変の先へ流れる血流の割合の目安(壁運動に使う)。
+/// 安静時は自己調節で 85 % くらいまでは保たれ(Gould 1974)、90 % で少し、99 % で大きく減る。100 % は順行性に流れない
 const FLOW_BY_SEVERITY: [(f64, f64); 6] = [
     (0.0, 1.0),
     (50.0, 1.0),
@@ -42,9 +44,30 @@ const FLOW_BY_SEVERITY: [(f64, f64); 6] = [
     (100.0, 0.0),
 ];
 
+/// 狭窄度と、病変の先で造影剤が進む速さの割合の目安(届くまでの時間に使う)。
+/// 75 % 以下の補正 TIMI フレームカウントはほぼ正常(Li 2021)。90 % は病変の先が遅れ、前下行枝の終わりまで約 1.1〜1.2 秒
+/// (補正 TIMI フレームカウント約 35。Ozdemir 2003 のステント前 35.3)。99 % は TIMI 2 の遅い流れで約 2 秒以上(60 台。Gibson 1996)。
+/// 安静時の血流(FLOW_BY_SEVERITY)より遅くする: 造影剤の注入の勢いが狭窄で止まり、病変の先は自分の流れだけで満たされるため(推定)
+const TRANSIT_BY_SEVERITY: [(f64, f64); 6] = [
+    (0.0, 1.0),
+    (50.0, 1.0),
+    (75.0, 0.97),
+    (90.0, 0.55),
+    (99.0, 0.2),
+    (100.0, 0.0),
+];
+
 pub fn flow_fraction(severity_pct: u32) -> f64 {
+    _interpolate(&FLOW_BY_SEVERITY, severity_pct)
+}
+
+pub fn transit_fraction(severity_pct: u32) -> f64 {
+    _interpolate(&TRANSIT_BY_SEVERITY, severity_pct)
+}
+
+fn _interpolate(table: &[(f64, f64)], severity_pct: u32) -> f64 {
     let x = f64::from(severity_pct.min(100));
-    for pair in FLOW_BY_SEVERITY.windows(2) {
+    for pair in table.windows(2) {
         let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
         if x <= x1 {
             return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
@@ -199,15 +222,19 @@ pub fn apply(
         features.extend(calcium::shell(branch, &site, lesion, &mut local));
         features.extend(thrombus::add(branch, &site, lesion));
         features.extend(dissection::add(branch, &site, lesion));
-        let flow = if occluded {
-            0.0
+        let (flow, transit) = if occluded {
+            (0.0, 0.0)
         } else {
-            flow_fraction(lesion.severity_pct)
+            (
+                flow_fraction(lesion.severity_pct),
+                transit_fraction(lesion.severity_pct),
+            )
         };
         marks.push(LesionMark {
             branch: b,
             center,
             flow,
+            transit,
             lesion: n,
         });
     }

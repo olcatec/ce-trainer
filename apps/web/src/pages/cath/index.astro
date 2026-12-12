@@ -1,15 +1,21 @@
 ---
 /**
  * 心カテマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタン(ペースメーカーと同じ形)。
- * 症例は監修待ちなので、監修が済むまで検索エンジンには載せない
+ * 症例のレビューが済んだので、検索エンジンに載せる(2026-12-12 オーナー判断)
  */
 import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant } from '@mdi/js'
 import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import DailyCase from '@/components/landing/DailyCase.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
+import { readScenarioIndex } from '@/scenarios/buildIndex'
+import { breadcrumbLd, CATH_OG_IMAGE, SITE_NAME } from '@/seo'
+import { CE_SITE_URL } from '@/site'
 
+const caseIds = readScenarioIndex('cath').map(entry => entry.id)
+const site = Astro.site!
 const CHOICES: readonly {
   href: string
   icon: string
@@ -39,21 +45,79 @@ const CHOICES: readonly {
   }
 ]
 const title = t('心カテマスター')
+const description = t(
+  '冠動脈造影の読影の練習用シミュレータ。C アームの角度と左右のカテーテルを変えながら造影を見て、責任病変の区域・狭窄度・病変の所見を答えます。結果では冠動脈の 3D で見直せます。無料・登録不要。'
+)
+
+/** 上部に置くアプリの画面(プレイの画面。public/images/cath/angio.jpg・1232×725) */
+const SCREEN = { src: '/images/cath/angio.jpg', width: 1232, height: 725 }
+const screenAlt = t(
+  '心カテマスターの画面。冠動脈造影の透視と、患者と C アームの 3D、C アームの角度と左右のカテーテルの操作'
+)
+
+const appLd = {
+  '@type': 'WebApplication',
+  name: `${title}(${SITE_NAME})`,
+  url: new URL('/cath/', site).href,
+  description,
+  applicationCategory: 'EducationalApplication',
+  operatingSystem: 'Web ブラウザ',
+  inLanguage: 'ja',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
+  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
+  image: new URL(CATH_OG_IMAGE.path, site).href,
+  screenshot: new URL(SCREEN.src, site).href,
+  publisher: { '@id': new URL('/#organization', site).href }
+}
 ---
 
-<BaseLayout title={title} noindex>
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/cath/' }])]}
+  ogImage={CATH_OG_IMAGE}
+>
   <section class="bg-gradient-to-b from-ink-900 to-ink-800 text-white">
     <div class="mx-auto max-w-5xl px-4 py-12">
-      <p class="text-sm font-medium text-teal-300">{t('カテ室で働く技士向け')}</p>
-      <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
-      <p class="mt-4 max-w-3xl leading-relaxed text-slate-200">
-        {t(
-          '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。'
-        )}
-      </p>
-      <p class="mt-2 text-sm text-amber-200">
-        {t('開発中です。症例は臨床の監修を受ける前の仮のものです。')}
-      </p>
+      <div class="grid items-center gap-8 lg:grid-cols-[2fr_3fr]">
+        <div>
+          <a
+            href={CE_SITE_URL}
+            target="_blank"
+            rel="noopener"
+            class="mb-5 inline-flex items-center gap-2 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            data-track="ce_logo"
+            data-testid="ce-logo-link"
+          >
+            <img
+              src="/images/brand/cecom-white.webp"
+              width="640"
+              height="116"
+              alt={t('臨床工学技士.com')}
+              class="h-7 w-auto"
+              decoding="async"
+            />
+          </a>
+          <p class="text-sm font-medium text-teal-300">{t('カテ室で働く技士向け')}</p>
+          <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
+          <p class="mt-4 leading-relaxed text-slate-200">
+            {t(
+              '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。'
+            )}
+          </p>
+        </div>
+        <img
+          src={SCREEN.src}
+          width={SCREEN.width}
+          height={SCREEN.height}
+          alt={screenAlt}
+          class="w-full rounded-xl shadow-2xl ring-1 ring-white/10"
+          fetchpriority="high"
+          decoding="async"
+          data-testid="cath-screen"
+        />
+      </div>
       <nav class="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t('練習を始める')}>
         {CHOICES.map(choice => (
           <a
@@ -75,10 +139,19 @@ const title = t('心カテマスター')
           </a>
         ))}
       </nav>
+      <DailyCase sim="cath" base="/cath/" caseIds={caseIds} />
     </div>
   </section>
   <div class="mx-auto max-w-5xl px-4 py-8">
     <DisclaimerBanner />
+    <section class="mt-10 rounded-xl bg-slate-50 p-5 text-sm leading-relaxed text-slate-700">
+      <h2 class="font-bold text-slate-900">{t('使える環境')}</h2>
+      <p class="mt-2">
+        {t(
+          'パソコン・タブレット・スマホの新しいブラウザ(Chrome・Edge・Safari・Firefox)で動きます。造影はその場で 3D から描くので、WebGL2 が使える端末が要ります。'
+        )}
+      </p>
+    </section>
     <AnatomyCredit />
   </div>
 </BaseLayout>

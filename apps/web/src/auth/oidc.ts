@@ -61,11 +61,16 @@ function _takePending(): Pending | null {
   return raw ? (JSON.parse(raw) as Pending) : null
 }
 
-async function _post(url: string, body: Record<string, string>): Promise<Response> {
+async function _post(
+  url: string,
+  body: Record<string, string>,
+  options: { keepalive?: boolean } = {}
+): Promise<Response> {
   return fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body)
+    body: new URLSearchParams(body),
+    ...options
   })
 }
 
@@ -91,12 +96,17 @@ export async function completeLogin(search: string): Promise<LoginResult> {
   const tokens = (await response.json()) as { id_token?: string; refresh_token?: string }
   if (!tokens.id_token) throw new Error('no_id_token')
   if (tokens.refresh_token) {
-    // MANAMED の API は使わないので、すぐ撤回する(失敗してもログインは続ける)
-    void _post(new URL('/oauth/revoke', env.issuer).href, {
-      token: tokens.refresh_token,
-      token_type_hint: 'refresh_token',
-      client_id: env.clientId
-    }).catch(() => {})
+    // MANAMED の API は使わないので、すぐ撤回する(失敗してもログインは続ける)。
+    // ログインが済むとすぐ元のページへ移るので、ページを離れても送り切る(keepalive)
+    void _post(
+      new URL('/oauth/revoke', env.issuer).href,
+      {
+        token: tokens.refresh_token,
+        token_type_hint: 'refresh_token',
+        client_id: env.clientId
+      },
+      { keepalive: true }
+    ).catch(() => {})
   }
   return { idToken: tokens.id_token, nonce: pending.nonce, returnTo: pending.returnTo }
 }

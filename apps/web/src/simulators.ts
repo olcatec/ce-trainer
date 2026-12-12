@@ -32,7 +32,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     audience: 'カテ室で働く技士向け',
     summary:
       '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。',
-    status: 'dev',
+    status: 'open',
     icon: mdiRadiologyBox,
     route: '/cath/'
   },

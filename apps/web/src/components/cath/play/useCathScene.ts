@@ -6,7 +6,13 @@
 import { onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
-import { caseRhythm, caseTree, type CathCaseDoc, type CathView } from '@/sim/cath/quiz/caseDoc'
+import {
+  caseAorta,
+  caseRhythm,
+  caseTree,
+  type CathCaseDoc,
+  type CathView
+} from '@/sim/cath/quiz/caseDoc'
 import { ViewLog } from '@/sim/cath/quiz/viewLog'
 import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER } from '@/sim/cath/spike/testAorta'
@@ -95,7 +101,7 @@ export function useCathScene(
         scene.xray.dispose()
         return
       }
-      scene.setAnatomy(caseTree(doc))
+      scene.setAnatomy(caseTree(doc), caseAorta(doc))
       scene.setRhythm(caseRhythm(doc))
       if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
       _scene = scene

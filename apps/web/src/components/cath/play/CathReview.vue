@@ -6,11 +6,9 @@
  * 3D はピンチと PC のホイールで近づける・離す
  * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視にしたときに作る)
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useT } from '@/i18n'
-import type { VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
-import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
 import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
 import CoronaryView from './CoronaryView.vue'
@@ -19,6 +17,11 @@ import { useAngleInput } from './useAngleInput'
 import { useCathScene } from './useCathScene'
 import { useViewerFullscreen } from './useViewerFullscreen'
 import { useViewerGestures } from './useViewerGestures'
+import { AortaModel, type VesselName } from '@/sim/cath/aortaCore'
+import { loadCathCore } from '@/sim/cath/core'
+import { posedAorta } from '@/sim/cath/heartPose'
+import { bestViews, type RankedView } from '@/sim/cath/quiz/bestViews'
+import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 
 const props = defineProps<{ doc: CathCaseDoc }>()
 const t = useT()
@@ -49,6 +52,19 @@ const toggles = reactive<Record<ReviewToggle, boolean>>({
   heart: true
 })
 const hidden = ref(false)
+/** 遊んだパターンの形で選んだ、病変がよく見える角度(症例に書いた角度は「解説」として後ろに残す) */
+const best = shallowRef<RankedView[]>([])
+const views = computed(() => [
+  ...best.value.map(view => ({
+    vessel: view.vessel,
+    lao: view.lao,
+    cranial: view.cranial,
+    note: t('この形で病変がよく見える角度(病変の写る長さ {pct} %)', {
+      pct: Math.round(view.foreshortening * 100)
+    })
+  })),
+  ...props.doc.debrief.views.map(view => ({ ...view, mark: t('解説') }))
+])
 
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
@@ -68,12 +84,30 @@ function toggleFullscreen(): void {
   viewer.value?.focus({ preventScroll: true })
 }
 
+/** 病変がよく見える角度を、遊んだパターンの木から選ぶ。まだ角度を動かしていなければ、1 つ目へ移る */
+let _disposed = false
+async function _rankViews(): Promise<void> {
+  const start = { ...angles }
+  await loadCathCore()
+  if (_disposed) return
+  const model = new AortaModel(posedAorta(caseAorta(props.doc), props.doc.anatomy.heart))
+  try {
+    best.value = bestViews(model.coronaryTree(caseTree(props.doc)), responsibleLesion(props.doc)!)
+  } finally {
+    model.dispose()
+  }
+  const first = best.value[0]
+  if (first && angles.lao === start.lao && angles.cranial === start.cranial) goTo(first)
+}
+
 onMounted(() => {
+  void _rankViews()
   _wideQuery.addEventListener('change', _onWide)
   _observer = new IntersectionObserver(([entry]) => (visible.value = !!entry?.isIntersecting))
   if (viewer.value) _observer.observe(viewer.value)
 })
 onBeforeUnmount(() => {
+  _disposed = true
   _wideQuery.removeEventListener('change', _onWide)
   _observer?.disconnect()
 })
@@ -141,7 +175,7 @@ onBeforeUnmount(() => {
         :mode="mode"
         :angles="shown"
         :vessel="vessel"
-        :views="doc.debrief.views"
+        :views="views"
         :zoom="zoom"
         :toggles="toggles"
         :full="fullscreen.active.value"

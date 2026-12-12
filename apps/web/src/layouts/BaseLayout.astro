@@ -3,11 +3,12 @@
  * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
  * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
  */
-import { mdiGithub, mdiHeartPulse } from '@mdi/js'
+import { mdiChevronDown, mdiGithub, mdiHeartPulse, mdiMenu } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import { t } from '@/i18n'
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd, type OgImage } from '@/seo'
 import { CE_SITE_URL, OPERATOR, REPOSITORY_URL } from '@/site'
+import { SIMULATORS } from '@/simulators'
 import '@/styles/global.css'
 
 interface Props {
@@ -40,10 +41,11 @@ const graph = jsonLd.length
   ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
   : ''
 const path = Astro.url.pathname
-const nav = [
-  { href: '/pacemaker/', label: t('ペースメーカーマスター') },
-  { href: '/about/', label: t('このサイトについて') }
-]
+/** メニューに出すシミュレータ(開けるものだけ。予定のものは「シミュレータ」の一覧に出す) */
+const sims = SIMULATORS.filter(sim => sim.route && sim.status === 'open')
+const inSim = sims.some(sim => path.startsWith(sim.route!))
+const menuItem =
+  'flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-white/10 focus-visible:bg-white/10'
 ---
 
 <!doctype html>
@@ -80,33 +82,74 @@ const nav = [
   </head>
   <body class="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
     <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
-      <div class="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+      <div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
         <a
           href="/"
-          class="flex items-center gap-2 font-bold tracking-tight"
+          class="flex min-w-0 shrink items-center gap-2 font-bold tracking-tight"
           data-testid="home-link"
         >
-          <span class="grid size-8 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
+          <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
             <SvgIcon path={mdiHeartPulse} size={20} />
           </span>
-          <span class="whitespace-nowrap sm:hidden">{t('学習シミュレータ')}</span>
-          <span class="hidden whitespace-nowrap sm:inline">{SITE_NAME}</span>
+          <span class="truncate sm:hidden">{t('学習シミュレータ')}</span>
+          <span class="hidden truncate sm:inline">{SITE_NAME}</span>
         </a>
-        <nav class="ml-auto flex items-center gap-1 text-sm" aria-label={t('メニュー')}>
-          {nav.map(item => (
-            <a
-              href={item.href}
+        <nav class="ml-auto flex shrink-0 items-center gap-1 text-sm" aria-label={t('メニュー')}>
+          <!-- PC・タブレット: シミュレータの一覧(開く・閉じるは scripts/headerMenu.ts) -->
+          <details class="relative max-sm:hidden" data-header-menu>
+            <summary
               class:list={[
-                'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10',
-                item.href === '/about/' && 'hidden sm:inline-block',
-                path.startsWith(item.href) ? 'text-teal-300' : 'text-slate-200'
+                'flex cursor-pointer list-none items-center gap-0.5 rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 [&::-webkit-details-marker]:hidden',
+                inSim ? 'text-teal-300' : 'text-slate-200'
               ]}
-              aria-current={path.startsWith(item.href) ? 'page' : undefined}
-              data-testid={item.href === '/about/' ? 'about-link' : undefined}
+              data-testid="sims-menu"
             >
-              {item.label}
-            </a>
-          ))}
+              {t('シミュレータ')}
+              <SvgIcon path={mdiChevronDown} size={18} />
+            </summary>
+            <div class="absolute right-0 mt-2 w-80 rounded-xl border border-white/10 bg-ink-900 p-1.5 shadow-2xl">
+              {SIMULATORS.map(sim =>
+                sim.route && sim.status === 'open' ? (
+                  <a
+                    href={sim.route}
+                    class:list={[
+                      menuItem,
+                      path.startsWith(sim.route) ? 'text-teal-300' : 'text-slate-100'
+                    ]}
+                    aria-current={path.startsWith(sim.route) ? 'page' : undefined}
+                    data-testid={`menu-sim-${sim.id}`}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
+                    <span>
+                      <span class="block font-bold">{t(sim.title)}</span>
+                      <span class="block text-xs text-slate-400">{t(sim.audience)}</span>
+                    </span>
+                  </a>
+                ) : (
+                  <span
+                    class:list={[menuItem, 'cursor-default text-slate-500 hover:bg-transparent']}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0" />
+                    <span>
+                      <span class="block font-bold">{t(sim.title)}</span>
+                      <span class="block text-xs">{t('予定')}</span>
+                    </span>
+                  </span>
+                )
+              )}
+            </div>
+          </details>
+          <a
+            href="/about/"
+            class:list={[
+              'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 max-sm:hidden',
+              path.startsWith('/about/') ? 'text-teal-300' : 'text-slate-200'
+            ]}
+            aria-current={path.startsWith('/about/') ? 'page' : undefined}
+            data-testid="about-link"
+          >
+            {t('このサイトについて')}
+          </a>
           <!-- ログイン・記録・ログアウト(scripts/userMenu.ts が出す。登録前は隠したまま) -->
           <span data-user-menu hidden class="flex items-center gap-1">
             <button
@@ -150,16 +193,69 @@ const nav = [
               ></span>
               {t('記録')}
             </a>
+            <!-- ログアウトは、スマホではメニューの中に置く -->
             <button
               type="button"
               data-when="in"
               data-logout
-              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-300 hover:bg-white/10"
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-300 hover:bg-white/10 max-sm:!hidden"
               data-testid="logout-button"
             >
               {t('ログアウト')}
             </button>
           </span>
+          <!-- スマホ: メニュー(シミュレータ・このサイトについて・お問い合わせ・ログアウト) -->
+          <details class="sm:hidden" data-header-menu>
+            <summary
+              class="grid size-10 cursor-pointer list-none place-items-center rounded-md text-slate-100 hover:bg-white/10 [&::-webkit-details-marker]:hidden"
+              aria-label={t('メニュー')}
+              data-testid="phone-menu"
+            >
+              <SvgIcon path={mdiMenu} size={24} />
+            </summary>
+            <div class="fixed inset-x-0 top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-white/10 bg-ink-900 px-3 pt-2 pb-4 shadow-2xl">
+              <p class="px-3 pt-1 pb-1 text-xs text-slate-400">{t('シミュレータ')}</p>
+              {SIMULATORS.map(sim =>
+                sim.route && sim.status === 'open' ? (
+                  <a
+                    href={sim.route}
+                    class:list={[
+                      menuItem,
+                      path.startsWith(sim.route) ? 'text-teal-300' : 'text-slate-100'
+                    ]}
+                    data-testid={`phone-menu-sim-${sim.id}`}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
+                    <span class="font-bold">{t(sim.title)}</span>
+                  </a>
+                ) : (
+                  <span class:list={[menuItem, 'text-slate-500']}>
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0" />
+                    <span class="font-bold">{t(sim.title)}</span>
+                    <span class="ml-auto text-xs">{t('予定')}</span>
+                  </span>
+                )
+              )}
+              <div class="my-2 border-t border-white/10"></div>
+              <a href="/about/" class:list={[menuItem, 'text-slate-100']}>
+                {t('このサイトについて')}
+              </a>
+              <a href="/contact/" class:list={[menuItem, 'text-slate-100']}>
+                {t('お問い合わせ')}
+              </a>
+              <span data-user-menu hidden>
+                <button
+                  type="button"
+                  data-when="in"
+                  data-logout
+                  class:list={[menuItem, 'w-full text-left text-slate-300']}
+                  data-testid="phone-logout"
+                >
+                  {t('ログアウト')}
+                </button>
+              </span>
+            </div>
+          </details>
         </nav>
       </div>
     </header>
@@ -211,9 +307,11 @@ const nav = [
 
     <script>
       import { startAnalytics } from '@/scripts/analytics'
+      import { startHeaderMenu } from '@/scripts/headerMenu'
       import { startUserMenu } from '@/scripts/userMenu'
       startAnalytics()
       startUserMenu()
+      startHeaderMenu()
     </script>
   </body>
 </html>

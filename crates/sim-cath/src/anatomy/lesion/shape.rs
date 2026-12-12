@@ -1,5 +1,9 @@
 //! 内腔の形。狭窄度と偏心で狭め、形(Ambrose)に合わせて、ふちを不整にし、潰瘍のくぼみ・張り出した縁の下の回り込みを足す。
 //!
+//! 狭窄は病変の長さの中で一様ではなく、狭まりが強まったり弱まったりしながら、一番狭い 1 か所(最小内腔径)で症例の狭窄度になる
+//! (狭窄度は最小内腔径と参照径の比。QCA の定義)。起伏(Relief)は一番狭い所から離れるほど狭まりを弱め、
+//! 最後に、病変の中の一番強い狭まりが狭窄度にちょうど合うように割り戻す。SCAD の長い滑らかな狭窄と閉塞には起伏を入れない。
+//!
 //! 造影は内腔の影だけを写すので、繊維性か脂質性かは形からは分からない。破綻したプラーク(多くは脂質に富む)は、
 //! 不整・偏心・潰瘍・張り出した縁になりやすい(Ambrose 1985 の II 型)。値は目安(監修の前)。
 
@@ -10,7 +14,7 @@ use sim_common::rng::Rng;
 use super::Site;
 use crate::anatomy::feature::{Feature, FeatureKind, FeaturePoint};
 use crate::anatomy::tree::TreeBranch;
-use crate::case::{Lesion, Morphology};
+use crate::case::{Dissection, Lesion, Morphology};
 use crate::geom::add_scaled;
 
 /// ふちのゆらぎ。波長の違う 2 つの正弦波の和(-1〜1)
@@ -48,7 +52,61 @@ impl Ripple {
     }
 }
 
-/// 内腔を狭める(狭窄度・偏心・ふちの不整)
+/// 狭窄の起伏: 一番狭い所(中ほどから shift_mm)で 0、離れると波打ちながら 0〜1。
+/// 狭まりは `1 − depth × 起伏` 倍になる(一番狭い所では弱めない)
+struct Relief {
+    depth: f64,
+    shift_mm: f64,
+    /// 2 つの波の(波長 mm・重み)
+    waves: [(f64, f64); 2],
+}
+
+impl Relief {
+    /// SCAD の長い滑らかな狭窄・閉塞には入れない
+    fn new(lesion: &Lesion, site: &Site, occluded: bool, rng: &mut Rng) -> Option<Relief> {
+        let scad = matches!(
+            lesion.dissection,
+            Some(
+                Dissection::Scad1
+                    | Dissection::Scad2a
+                    | Dissection::Scad2b
+                    | Dissection::Scad3
+                    | Dissection::Scad4
+            )
+        );
+        if occluded || scad {
+            return None;
+        }
+        let mut unit = || f64::from(rng.below(1_001)) / 1_000.0;
+        let depth = 0.4 + 0.2 * unit();
+        // 一番狭い所は、平らな所の中で中ほどから少しずれる
+        let flat = site.profile.flat_proximal.min(site.profile.flat_distal);
+        let shift_mm = (unit() - 0.5) * flat;
+        let first = 3.0 + 2.0 * unit();
+        let second = 5.5 + 3.0 * unit();
+        let share = 0.5 + 0.3 * unit();
+        Some(Relief {
+            depth,
+            shift_mm,
+            waves: [(first, share), (second, 1.0 - share)],
+        })
+    }
+
+    /// 狭まりに掛ける倍率(1 − depth 〜 1)
+    fn factor(&self, offset_mm: f64) -> f64 {
+        let s = offset_mm - self.shift_mm;
+        let rise: f64 = self
+            .waves
+            .iter()
+            .map(|&(length, weight)| weight * 0.5 * (1.0 - libm::cos(TAU * s / length)))
+            .sum();
+        // 一番狭い所のすぐ近くは、波の始まりで狭まりが急に弱まらないよう、なだらかにする
+        let near = (s.abs() / 1.2).min(1.0);
+        1.0 - self.depth * rise * near
+    }
+}
+
+/// 内腔を狭める(狭窄度・起伏・偏心・ふちの不整)
 pub(super) fn narrow(
     branch: &mut TreeBranch,
     site: &Site,
@@ -59,23 +117,48 @@ pub(super) fn narrow(
     let severity = f64::from(lesion.severity_pct.min(100)) / 100.0;
     let eccentric = f64::from(lesion.eccentricity_pct.min(100)) / 100.0;
     let ripple = Ripple::new(lesion.morphology, rng);
+    let relief = Relief::new(lesion, site, occluded, rng);
     let side_angle = site.angle;
+    // 点ごとの、病変の狭まり(狭窄度に掛ける割合。起伏とふちの不整を入れたもの)と、多発の不整の広がり
+    let shares: Vec<(f64, f64, f64)> = site
+        .frames
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let offset = branch.points[i].from_ostium_mm - site.at_mm;
+            let w = site.profile.weight(offset);
+            let shaped = relief.as_ref().map_or(1.0, |r| r.factor(offset));
+            let share = w * shaped * (1.0 + ripple.amount * ripple.at(offset, 0));
+            // 多発の不整は、病変の倍ほどの長さに広がる
+            let wide = if ripple.wide > 0.0 {
+                let u = offset.abs() / (2.2 * site.profile.half);
+                if u < 1.0 { 1.0 - u * u } else { 0.0 }
+            } else {
+                0.0
+            };
+            (w, share, wide)
+        })
+        .collect();
+    // 一番強い狭まりが、ちょうど狭窄度になるように割り戻す(閉塞は中ほどを 0 にするので割り戻さない)
+    let peak = shares
+        .iter()
+        .filter(|&&(w, _, _)| w > 0.0)
+        .map(|&(_, share, _)| share)
+        .fold(0.0, f64::max);
+    let norm = if occluded || peak <= 0.0 {
+        1.0
+    } else {
+        1.0 / peak
+    };
     for (i, frame) in site.frames.iter().enumerate() {
         let offset = branch.points[i].from_ostium_mm - site.at_mm;
-        let w = site.profile.weight(offset);
-        // 多発の不整は、病変の倍ほどの長さに広がる
-        let wide = if ripple.wide > 0.0 {
-            let u = offset.abs() / (2.2 * site.profile.half);
-            if u < 1.0 { 1.0 - u * u } else { 0.0 }
-        } else {
-            0.0
-        };
+        let (w, share, wide) = shares[i];
         if w <= 0.0 && wide <= 0.0 {
             continue;
         }
         let point = &mut branch.points[i];
         let r = point.radius_mm;
-        let mut plaque = r * severity * w * (1.0 + ripple.amount * ripple.at(offset, 0));
+        let mut plaque = r * severity * share * norm;
         plaque += r * ripple.wide * wide * ripple.at(offset * 0.7, 1);
         let narrowed = (r - plaque).clamp(r * 0.01, r * 1.1);
         if occluded && w >= 0.999 {

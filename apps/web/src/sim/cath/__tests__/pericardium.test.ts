@@ -76,4 +76,34 @@ describe('心膜の包み(心臓の影)', () => {
     for (let i = 2; i < positions.length; i += 3) lowest = Math.min(lowest, positions[i]!)
     expect(lowest).toBeGreaterThan(shape.envelope.floorZ - 15)
   })
+
+  it('心尖は丸く閉じ、前下行枝が心尖に届く(平らな円盤にならない)', () => {
+    for (const dominance of ['right', 'balanced', 'left'] as const) {
+      const coronary = aorta.coronaryTree({ ...DEFAULT_TREE, dominance })
+      const tree = treeFromCore(coronary)
+      const contain = [...vesselSpheres(tree), ...aortaRootSpheres(TEST_AORTA)]
+      const shape = createHeartShape(coronary.heart.frame, coronary.heart.girthMm, contain)
+      const { basis, envelope } = shape
+      const widest = (mm: number) =>
+        Math.max(
+          ...Array.from(
+            { length: 12 },
+            (_, k) => basis.toLocal(shape.point(envelope.hMin + mm / basis.length, k * 30)).distance
+          )
+        )
+      // 先端から 2 mm・8 mm・20 mm の所の太さ(軸から)が、なめらかに太る
+      expect(widest(2), dominance).toBeLessThan(12)
+      expect(widest(8), dominance).toBeLessThan(25)
+      expect(widest(20), dominance).toBeGreaterThan(widest(8))
+      // 前下行枝のいちばん心尖の側の点は、心臓の影の先端から 1 cm 以内
+      const tip = basis.toWorld(envelope.hMin, 0, 0)
+      const lad = tree.branches[coronary.names.indexOf('LAD')]!
+      let nearest = Infinity
+      for (let i = lad.first; i < lad.first + lad.count; i++) {
+        const at = i * 5
+        nearest = Math.min(nearest, Math.hypot(...[0, 1, 2].map(k => tree.base[at + k]! - tip[k]!)))
+      }
+      expect(nearest, dominance).toBeLessThan(10)
+    }
+  })
 })
