@@ -8,7 +8,8 @@ import { useT, type MessageKey } from '@/i18n'
 import { ANGLE_LIMITS, clampAngles } from '@/sim/cath/quiz/angleControl'
 import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
 
-const props = defineProps<{ angles: CarmAngles }>()
+/** overlay は画像の上に重ねる、1 行ずつの小さな見た目 */
+const props = defineProps<{ angles: CarmAngles; overlay?: boolean }>()
 const emit = defineEmits<{ change: [angles: CarmAngles] }>()
 const t = useT()
 
@@ -39,7 +40,30 @@ function change(key: keyof CarmAngles, event: Event): void {
 </script>
 
 <template>
+  <div v-if="overlay" class="space-y-1.5" data-testid="cath-sliders">
+    <label
+      v-for="slider in SLIDERS"
+      :key="slider.key"
+      class="flex items-center gap-2 text-[11px] font-bold text-white/80"
+    >
+      <span class="font-num w-8 text-right">{{ slider.low }}</span>
+      <input
+        type="range"
+        class="block h-1.5 min-w-0 flex-1 cursor-pointer accent-teal-400"
+        :min="slider.limits[0]"
+        :max="slider.limits[1]"
+        step="1"
+        :value="values[slider.key]"
+        :aria-label="t(slider.label)"
+        :aria-valuetext="shown(slider.key, slider.low, slider.high)"
+        :data-testid="`cath-slider-${slider.key}`"
+        @input="change(slider.key, $event)"
+      />
+      <span class="font-num w-8">{{ slider.high }}</span>
+    </label>
+  </div>
   <fieldset
+    v-else
     class="space-y-2 rounded-xl border border-slate-200 px-4 pt-2 pb-3"
     data-testid="cath-sliders"
   >

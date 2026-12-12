@@ -31,6 +31,8 @@ import {
 
 export interface ReviewMeshes {
   vessels: Mesh
+  /** 主要な血管だけの管(「主要血管のみ」のとき vessels の代わりに出す) */
+  mainVessels: Mesh
   heart: Mesh
   aorta: Mesh
   /** 責任病変の印(黄色の輪。区域が木に無ければ null) */
@@ -87,6 +89,8 @@ export function buildReviewMeshes(doc: CathCaseDoc): ReviewMeshes {
     buildVesselGeometry(coronary),
     new MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05 })
   )
+  const mainVessels = new Mesh(buildVesselGeometry(coronary, true), vessels.material)
+  mainVessels.visible = false
   const heart = new Mesh(heartGeometry, _glass(0xe8a0a0, 0.2))
   const aorta = new Mesh(_aortaRootGeometry(aortaSpec), _glass(0xd9b8b8, 0.16))
   heart.renderOrder = 1
@@ -116,6 +120,7 @@ export function buildReviewMeshes(doc: CathCaseDoc): ReviewMeshes {
   }
   return {
     vessels,
+    mainVessels,
     heart,
     aorta,
     halo,

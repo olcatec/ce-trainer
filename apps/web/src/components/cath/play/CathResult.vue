@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 心カテの結果: 点と星・項目ごとの答え合わせとコメント(答えに応じた決まった規則)・症例の解説・記録・アンケート。
+ * スマホでは左右の余白を詰める(枠を画面の端まで広げ、3D は端から端まで)。
  * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
  */
 import { computed } from 'vue'
@@ -115,9 +116,12 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
 
 <template>
   <div class="mx-auto max-w-3xl space-y-4">
-    <section class="rounded-2xl border border-slate-200" data-testid="cath-result">
-      <h2 class="px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
-      <div class="px-6 pt-4">
+    <section
+      class="rounded-2xl border border-slate-200 max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0"
+      data-testid="cath-result"
+    >
+      <h2 class="px-3 sm:px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
+      <div class="px-3 sm:px-6 pt-4">
         <ScoreCard :result="score" :star-labels="cathGamification.starLabels">
           <template #actions>
             <ShareResult :gamification="cathGamification" :case-id="scenarioId" :result="score" />
@@ -125,8 +129,8 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         </ScoreCard>
         <RewardPanel v-if="outcome" :outcome="outcome" class="mt-3" />
       </div>
-      <LoginPrompt v-if="promptLogin" :summary="attemptSummary" />
-      <div class="space-y-3 px-6 pt-4 pb-5">
+      <LoginPrompt v-if="promptLogin" :summary="attemptSummary" class="max-sm:mx-3" />
+      <div class="space-y-3 px-3 sm:px-6 pt-4 pb-5">
         <h3 class="text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
         <p v-if="!judgment.answered" class="text-sm text-slate-500">
           {{ t('所見を記録しなかったので、点になりません。') }}
@@ -180,11 +184,11 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           }}
         </p>
       </div>
-      <div class="border-t border-slate-200 px-6 py-5" data-testid="cath-result-debrief">
+      <div class="border-t border-slate-200 px-3 sm:px-6 py-5" data-testid="cath-result-debrief">
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
         <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
         <p class="mt-2 text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
-        <CathReview :doc="doc" />
+        <CathReview :doc="doc" class="max-sm:-mx-3" />
         <template v-if="doc.debrief.references?.length">
           <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">
@@ -203,7 +207,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           {{ t('この症例と解説は、臨床の監修を受ける前の仮のものです。') }}
         </p>
       </div>
-      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
+      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4">
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           :href="random ? '/cath/' : '/cath/cases/'"
@@ -233,6 +237,9 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         </button>
       </div>
     </section>
-    <SurveyForm :context="surveyContext" />
+    <SurveyForm
+      :context="surveyContext"
+      class="max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-3"
+    />
   </div>
 </template>
