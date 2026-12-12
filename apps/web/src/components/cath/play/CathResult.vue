@@ -203,9 +203,6 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
             </li>
           </ul>
         </template>
-        <p class="mt-4 text-xs text-amber-700">
-          {{ t('この症例と解説は、臨床の監修を受ける前の仮のものです。') }}
-        </p>
       </div>
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4">
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />

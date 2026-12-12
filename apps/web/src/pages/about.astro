@@ -1,4 +1,5 @@
 ---
+import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
@@ -73,6 +74,7 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
         {REPOSITORY_URL}
       </a>
     </p>
+    <AnatomyCredit />
 
     <p class="mt-10 text-xs text-slate-500">{t('最終更新日: {date}', { date: POLICY_UPDATED })}</p>
   </article>
