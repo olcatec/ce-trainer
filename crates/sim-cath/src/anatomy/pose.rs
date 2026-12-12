@@ -1,6 +1,6 @@
 //! 心臓の大きさと傾き(症例ごと)。冠動脈の木・心臓の影・大動脈の基部を、まとめて 1 つの相似変換で動かす。
 //!
-//! - 大きさ(`size_pct`): 心臓の下面(右冠動脈の区域 3 の中ほど。横隔膜に載る所)を基点に拡大・縮小する。
+//! - 大きさ(`size_pct`): 100 が標準の大きさ(論文の平均の 0.85 倍。`STANDARD_SCALE` の理由を見る)。心臓の下面(右冠動脈の区域 3 の中ほど。横隔膜に載る所)を基点に拡大・縮小する。
 //!   心臓は横隔膜に載ったままで、大動脈の基部が上下に動く。
 //! - 傾き: 心臓の基部(大動脈の弁輪)を基点に回す。基部は大血管に吊られてあまり動かず、心尖が振れる。
 //!   - `frontal_ddeg`: 正面での傾き。+ で心臓が横に寝る(心尖が上がる)。− で立つ(やせ型の「滴状心」の向き)
@@ -20,13 +20,21 @@ use crate::error::CathError;
 use crate::geom::{Vec3, add, scale, sub, unit_or};
 use crate::segment::Vessel;
 
+/// 標準(`size_pct` 100)の心臓の、論文の平均(Dodge 1988 の冠動脈の位置)に対する大きさ。
+///
+/// 論文の平均のままでは、この胸郭(BodyParts3D)で心胸郭比が 0.59 になり、健常の成人(PA 立位で 0.46〜0.48)・
+/// 心拡大の基準(0.50)より大きく見えた(2026-12-12 オーナー指摘)。0.85 倍で、心臓の影の横幅 130 mm
+/// (健常の男性の実寸の横径およそ 13 cm)・前下行枝の長さ 147 mm(CT で 149 ± 25 mm)・心胸郭比 0.53 になる。
+/// 残る差は、胸郭の内側の幅(244 mm)が成人の目安(270〜280 mm)より狭いことによる。出典は docs/research/cath-heart-size.md
+pub const STANDARD_SCALE: f64 = 0.85;
+
 /// 3×3 の行列(行ごと)
 pub type Mat3 = [[f64; 3]; 3];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeartPose {
-    /// 心臓の大きさ(100 が標準の成人)
+    /// 心臓の大きさ(100 が標準。論文の平均は約 118)
     pub size_pct: u32,
     /// 正面での傾き(0.1 度。+ で横に寝る)
     pub frontal_ddeg: i32,
@@ -48,8 +56,9 @@ impl Default for HeartPose {
 }
 
 impl HeartPose {
+    /// 論文の平均に対する大きさ
     pub fn scale(&self) -> f64 {
-        f64::from(self.size_pct) / 100.0
+        f64::from(self.size_pct) / 100.0 * STANDARD_SCALE
     }
 
     /// 向きの回転(長軸のまわり → 正面での傾き → 体の軸のまわり の順に当てる)
@@ -72,8 +81,9 @@ impl HeartPose {
         multiply(&axial, &frontal)
     }
 
+    /// 論文の平均の形のまま(動かさない)か
     pub fn is_identity(&self) -> bool {
-        *self == HeartPose::default()
+        self.scale() == 1.0 && self.frontal_ddeg == 0 && self.axial_ddeg == 0 && self.roll_ddeg == 0
     }
 }
 

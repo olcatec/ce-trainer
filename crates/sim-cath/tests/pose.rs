@@ -1,5 +1,6 @@
 //! 心臓の大きさと傾き(症例ごとの姿勢)のテスト
 
+use sim_cath::anatomy::pose::STANDARD_SCALE;
 use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec, pose_aorta};
 use sim_cath::aorta::{Aorta, AortaSpec};
 use sim_cath::case::VesselSizes;
@@ -51,12 +52,17 @@ fn point(tree: &CoronaryTree, name: &str, fraction: f64) -> Vec3 {
 }
 
 #[test]
-fn the_standard_pose_changes_nothing() {
+fn the_standard_heart_is_smaller_than_the_paper_average() {
+    assert_eq!(HeartPose::default().scale(), STANDARD_SCALE);
     let spec = base_spec();
     let posed = pose_aorta(&spec, &HeartPose::default()).expect("姿勢");
-    assert_eq!(posed.annulus, spec.annulus);
-    assert_eq!(posed.centerline, spec.centerline);
-    // 0 度・100 % を明示しても同じ
+    // 心臓の下面を基点に小さくするので、基部が下がる。弓から先は同じ
+    assert!(posed.annulus[2] < spec.annulus[2]);
+    assert_eq!(
+        posed.centerline[spec.arch_start..],
+        spec.centerline[spec.arch_start..]
+    );
+    // 省いたときと、100 %・0 度を書いたときは同じ
     let a = tree(HeartPose::default());
     let b = tree(pose(100, 0, 0, 0));
     assert_eq!(point(&a, "LAD", 1.0), point(&b, "LAD", 1.0));
@@ -65,7 +71,7 @@ fn the_standard_pose_changes_nothing() {
 #[test]
 fn size_scales_the_tree_and_keeps_the_arch() {
     let spec = base_spec();
-    let posed = pose_aorta(&spec, &pose(120, 0, 0, 0)).expect("姿勢");
+    let posed = pose_aorta(&spec, &pose(140, 0, 0, 0)).expect("姿勢");
     // 弓から先は胸郭に固定
     assert_eq!(
         posed.centerline[spec.arch_start..],
@@ -74,8 +80,8 @@ fn size_scales_the_tree_and_keeps_the_arch() {
     // 心臓の下面を基点にするので、大きいと基部が上がる
     assert!(posed.annulus[2] > spec.annulus[2]);
     let span = |t: &CoronaryTree| distance(point(t, "LAD", 0.0), point(t, "LAD", 1.0));
-    let ratio = span(&tree(pose(120, 0, 0, 0))) / span(&tree(HeartPose::default()));
-    assert!((ratio - 1.2).abs() < 0.03, "{ratio}");
+    let ratio = span(&tree(pose(140, 0, 0, 0))) / span(&tree(HeartPose::default()));
+    assert!((ratio - 1.4).abs() < 0.03, "{ratio}");
 }
 
 #[test]
