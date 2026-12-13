@@ -14,7 +14,7 @@ runs:
     commands:
       - { at_ms: 30000, command: { type: set_settings, aprv_low_ms: 450 } }
       # SpO2 が目標(88〜95 %)を超えたので、FiO2 を下げる
-      - { at_ms: 150000, command: { type: set_settings, fio2_pct: 35 } }
+      - { at_ms: 150000, command: { type: set_settings, fio2_pct: 30 } }
       # EtCO2 が低いままなので、下限を合わせ直す
       - { at_ms: 200000, command: { type: set_alarm_limits, etco2_low_dmmhg: 180 } }
       - at_ms: 240000

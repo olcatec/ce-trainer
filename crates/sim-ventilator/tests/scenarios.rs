@@ -9,6 +9,8 @@
 //! - 所見の問 3(同調の問題)の正解が、`name: untreated`(何もしない)の run でコアが数えた非同調と合う
 //!   (`check_asynchrony_answer`)。正解に書いた種類は「ある」、書かない種類は「目立たない」こと。run の seed と +1・+2 の 3 つで確かめる。
 //! - 同じ直す箇所の出来事を 2 つ以上書かない(`same_site_violations`)。
+//! - rubric の目標(`RUBRIC_TARGETS` の対応で指標と照らす)を、`model` の run は全部満たし、`untreated` の run は
+//!   1 つ以上満たさない(`check_rubric`)。PaCO2・pH・SpO2 は終えたときの先読みの値。
 //! - 最初の版の範囲(オーナー決定 2026-12-13。本物の `scenarios/ventilator/` だけ): 出来事 `tension_pneumothorax`・
 //!   `mainstem_intubation`・`secretions` を使わない、テスト肺(`patient.kind: test_lung`)にしない、リプレイの操作に
 //!   `examine`・`suction`・`report`・`occlude_y`・`set_circuit` を含めない(どれもコアには残す)。
@@ -222,6 +224,11 @@ fn matches(actual: &Value, expected: &Value) -> bool {
 
 /// 1 つの run を流し、`view`(finish の前)と `metrics`(finish の後)を返す
 fn play(scenario_json: &str, run: &Run) -> Result<(Value, Value), String> {
+    play_with(scenario_json, run, true)
+}
+
+/// `finish` が false なら終えずに `metrics` を取る(終えたときの先読みを省く。非同調の数えだけ見るとき)
+fn play_with(scenario_json: &str, run: &Run, finish: bool) -> Result<(Value, Value), String> {
     let mut sim = Sim::new(scenario_json, run.seed).map_err(|e| e.to_string())?;
     let mut previous = 0;
     for timed in &run.commands {
@@ -238,7 +245,7 @@ fn play(scenario_json: &str, run: &Run) -> Result<(Value, Value), String> {
     }
     advance(&mut sim, run.end_ms)?;
     let view = serde_json::to_value(sim.view()).map_err(|e| e.to_string())?;
-    if !sim.view().finished {
+    if finish && !sim.view().finished {
         sim.apply(Command::Finish {}).map_err(|e| e.to_string())?;
     }
     let metrics = serde_json::to_value(sim.metrics()).map_err(|e| e.to_string())?;
@@ -392,6 +399,107 @@ fn check_asynchrony_answer(
     }
 }
 
+/// rubric の目標と指標の対応(docs/models/ventilator.md「rubric の形」)。
+/// (目標の名前, 指標のパス, 形)。形は範囲・上限・下限
+const RUBRIC_TARGETS: [(&str, &str, Bound); 16] = [
+    (
+        "vt_per_pbw_dmlpkg",
+        "protection.last.vt_per_pbw_dmlpkg",
+        Bound::Range,
+    ),
+    (
+        "total_peep_ccm",
+        "protection.last.total_peep_ccm",
+        Bound::Range,
+    ),
+    ("ph_milli", "gas.settled_ph_milli", Bound::Range),
+    ("paco2_dmmhg", "gas.settled_paco2_dmmhg", Bound::Range),
+    ("pao2_dmmhg", "gas.last_pao2_dmmhg", Bound::Range),
+    ("spo2_permil", "gas.settled_spo2_permil", Bound::Range),
+    ("aprv_release_end_pct", "aprv_release_end_pct", Bound::Range),
+    ("plateau_max_ccm", "protection.last.plateau_ccm", Bound::Max),
+    ("driving_max_ccm", "protection.last.driving_ccm", Bound::Max),
+    (
+        "intrinsic_peep_max_ccm",
+        "protection.last.intrinsic_peep_ccm",
+        Bound::Max,
+    ),
+    ("peak_max_ccm", "protection.last.peak_ccm", Bound::Max),
+    ("fio2_max_pct", "gas.last_fio2_pct", Bound::Max),
+    ("map_min_mmhg", "gas.last_map_mmhg", Bound::Min),
+    (
+        "sync_index_max_permil",
+        "sync.last_index_permil",
+        Bound::Max,
+    ),
+    (
+        "nppv_patient_leak_max_mlpm",
+        "nppv_patient_leak_mlpm",
+        Bound::Max,
+    ),
+    ("rsbi_max", "rsbi", Bound::Max),
+];
+
+#[derive(Clone, Copy)]
+enum Bound {
+    Range,
+    Max,
+    Min,
+}
+
+/// rubric の目標のうち、指標が満たさないもの(1 件 1 行)。指標が無い(null)ものも満たさない
+fn rubric_misses(scenario: &Value, metrics: &Value) -> Vec<String> {
+    let Some(targets) = scenario
+        .pointer("/rubric/targets")
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let mut misses = Vec::new();
+    for (name, target) in targets {
+        let Some((_, path, bound)) = RUBRIC_TARGETS.iter().find(|(key, _, _)| key == name) else {
+            misses.push(format!("{name}: 指標との対応がありません"));
+            continue;
+        };
+        let actual =
+            lookup(&Value::Null, metrics, &format!("metrics.{path}")).and_then(Value::as_f64);
+        let ok = actual.is_some_and(|value| match bound {
+            Bound::Range => matches(&Value::from(value), target),
+            Bound::Max => target.as_f64().is_some_and(|limit| value <= limit),
+            Bound::Min => target.as_f64().is_some_and(|limit| value >= limit),
+        });
+        if !ok {
+            let actual = actual.map_or("(無い)".to_string(), |value| value.to_string());
+            misses.push(format!(
+                "{name}(metrics.{path}): 実際 {actual}、目標 {target}"
+            ));
+        }
+    }
+    misses
+}
+
+/// 模範の run は rubric の目標を全部満たし、何もしない run は 1 つ以上満たさない
+fn check_rubric(
+    id: &str,
+    run: &str,
+    scenario: &Value,
+    metrics: &Value,
+    failures: &mut Vec<String>,
+) {
+    let misses = rubric_misses(scenario, metrics);
+    match run {
+        "model" => failures.extend(
+            misses
+                .into_iter()
+                .map(|miss| format!("{id} / run \"model\" / rubric: {miss}")),
+        ),
+        "untreated" if misses.is_empty() => failures.push(format!(
+            "{id} / run \"untreated\" / rubric: 何もしないのに目標を全部満たします"
+        )),
+        _ => {}
+    }
+}
+
 /// リプレイのファイルの run を全部流して照らす
 fn check_replay(
     path: &Path,
@@ -429,6 +537,7 @@ fn check_replay(
                 continue;
             }
         };
+        check_rubric(id, &run.name, &scenario, &metrics, failures);
         if run.name == "untreated" {
             check_asynchrony_answer(
                 &format!("{id}(seed {})", run.seed),
@@ -442,7 +551,7 @@ fn check_replay(
                     seed: run.seed + offset,
                     ..run.clone()
                 };
-                match play(scenario_json, &other) {
+                match play_with(scenario_json, &other, false) {
                     Ok((_, metrics)) => check_asynchrony_answer(
                         &format!("{id}(seed {})", other.seed),
                         &scenario,
@@ -498,17 +607,39 @@ fn check_dir(dir: &Path, first_release: bool) -> Result<usize, Vec<String>> {
     let count = scenarios.len();
     match yaml_files(&dir.join("replays")) {
         Ok(files) => {
-            for path in files {
-                let id = stem(&path);
-                match scenarios.get(&id) {
-                    None => {
-                        failures.push(format!("replays/{id}.yaml: 症例 {id}.yaml がありません"))
-                    }
-                    // 症例が読めなかった(失敗は出してある)
-                    Some(json) if json.is_empty() => {}
-                    Some(json) => check_replay(&path, &id, json, first_release, &mut failures),
-                }
-            }
+            // リプレイは症例ごとに並列に流す(終えたときの先読みが重いため)。失敗の順はファイルの順のまま
+            let results: Vec<Vec<String>> = std::thread::scope(|scope| {
+                let handles: Vec<_> = files
+                    .iter()
+                    .map(|path| {
+                        let id = stem(path);
+                        let json = scenarios.get(&id).cloned();
+                        scope.spawn(move || {
+                            let mut found = Vec::new();
+                            match json {
+                                None => found.push(format!(
+                                    "replays/{id}.yaml: 症例 {id}.yaml がありません"
+                                )),
+                                // 症例が読めなかった(失敗は出してある)
+                                Some(json) if json.is_empty() => {}
+                                Some(json) => {
+                                    check_replay(path, &id, &json, first_release, &mut found)
+                                }
+                            }
+                            found
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| {
+                        handle.join().unwrap_or_else(|_| {
+                            vec!["リプレイの検査のスレッドが止まりました".to_string()]
+                        })
+                    })
+                    .collect()
+            });
+            failures.extend(results.into_iter().flatten());
         }
         Err(e) => failures.push(e),
     }
@@ -738,6 +869,51 @@ fn same_site_events_are_rejected() {
     let violations = same_site_violations("vt-x.yaml", &scenario);
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert!(violations[0].contains("m1 と m2"));
+}
+
+#[test]
+fn rubric_targets_are_checked() {
+    let scenario = serde_json::json!({ "rubric": { "targets": {
+        "ph_milli": [7300, 7450],
+        "plateau_max_ccm": 3000,
+        "map_min_mmhg": 65,
+    } } });
+    let metrics = |ph: i64, plateau: i64, map: i64| {
+        serde_json::json!({
+            "gas": { "settled_ph_milli": ph, "last_map_mmhg": map },
+            "protection": { "last": { "plateau_ccm": plateau } },
+        })
+    };
+    assert!(rubric_misses(&scenario, &metrics(7400, 2800, 70)).is_empty());
+    let misses = rubric_misses(&scenario, &metrics(7500, 3100, 60));
+    assert_eq!(misses.len(), 3, "{misses:?}");
+    // 指標が無い・対応の無い目標も満たさない
+    let unknown = serde_json::json!({ "rubric": { "targets": { "nonexistent": 1, "ph_milli": [7300, 7450] } } });
+    assert_eq!(rubric_misses(&unknown, &serde_json::json!({})).len(), 2);
+    // 何もしない run が全部満たしたら失敗・模範は満たさない目標ごとに失敗
+    let mut failures = Vec::new();
+    check_rubric(
+        "vt-x",
+        "untreated",
+        &scenario,
+        &metrics(7400, 2800, 70),
+        &mut failures,
+    );
+    check_rubric(
+        "vt-x",
+        "model",
+        &scenario,
+        &metrics(7500, 2800, 70),
+        &mut failures,
+    );
+    check_rubric(
+        "vt-x",
+        "common_error",
+        &scenario,
+        &metrics(7500, 2800, 70),
+        &mut failures,
+    );
+    assert_eq!(failures.len(), 2, "{failures:?}");
 }
 
 #[test]
