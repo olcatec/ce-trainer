@@ -68,6 +68,8 @@ pub struct Continuous {
     pub paco2d_mmhg: f64,
     /// 駆動が見る SpO2(0〜1)。準備の時間の間は症例の開始の値、その後はガス交換が写す
     pub spo2_ratio: f64,
+    /// 駆動が見る含気(区画の含気の重み付け平均。0〜1)。準備の時間の間は開始の値、その後はガス交換が写す
+    pub aerated_ratio: f64,
     /// 胸腔にたまった空気の量 `Vpx_i`(L。区画ごと。気胸が無ければ 0)
     pub vpx_l: [f64; MAX_COMPARTMENTS],
     /// 気管の圧 `Ptr`(cmH2O)。前の小さい刻みの解(ニュートン法の出発点)
@@ -98,6 +100,7 @@ impl Continuous {
         check_finite("呼気の努力の項", self.pexp_term_cmh2o)?;
         check_finite("駆動が見る PaCO2", self.paco2d_mmhg)?;
         check_finite("駆動が見る SpO2", self.spo2_ratio)?;
+        check_finite("駆動が見る含気", self.aerated_ratio)?;
         for &air_l in &self.vpx_l[..self.compartments] {
             check_finite("胸腔の空気の量", air_l)?;
         }
@@ -127,6 +130,7 @@ impl Continuous {
         h.write_u64(round_i64(self.paco2d_mmhg * 100.0) as u64);
         // 0.0001
         h.write_u64(round_i64(self.spo2_ratio * 1e4) as u64);
+        h.write_u64(round_i64(self.aerated_ratio * 1e4) as u64);
         for &air_l in &self.vpx_l[..self.compartments] {
             // 1 µL
             h.write_u64(round_i64(air_l * 1e6) as u64);
@@ -377,6 +381,7 @@ impl Plant {
             pexp_term_cmh2o: 0.0,
             paco2d_mmhg: 0.0,
             spo2_ratio: 0.0,
+            aerated_ratio: 1.0,
             vpx_l: [0.0; MAX_COMPARTMENTS],
             ptr_cmh2o: paw_cmh2o,
         }
@@ -563,6 +568,7 @@ mod tests {
             pexp_term_cmh2o: 0.0,
             paco2d_mmhg: 40.0,
             spo2_ratio: 0.97,
+            aerated_ratio: 1.0,
             vpx_l: [0.0; MAX_COMPARTMENTS],
             ptr_cmh2o: 5.0,
         }

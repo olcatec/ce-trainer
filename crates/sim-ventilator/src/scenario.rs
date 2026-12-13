@@ -536,6 +536,10 @@ pub struct DriveConfig {
     /// SpO2 の開始の値(0.1 %)。準備の時間の間は、この値のまま変わらない(その後はガス交換の値)
     #[serde(default)]
     pub spo2_permil: Option<u32>,
+    /// つぶれた肺による駆動の上乗せ `kl`(%。肺が全部つぶれたときの D の上乗せ。100 = 1.0)。既定 0。
+    /// 含気が増える(CPAP・PEEP で肺が開く)と駆動と呼吸回数が下がる
+    #[serde(default)]
+    pub collapse_pct: Option<u32>,
 }
 
 impl DriveConfig {
@@ -544,6 +548,9 @@ impl DriveConfig {
     }
     pub fn d0_pct(&self) -> i32 {
         self.d0_pct.unwrap_or(0)
+    }
+    pub fn collapse_pct(&self) -> u32 {
+        self.collapse_pct.unwrap_or(0)
     }
     pub fn pset_dmmhg(&self) -> u32 {
         self.pset_dmmhg.unwrap_or(400)
@@ -1114,6 +1121,7 @@ impl Scenario {
         in_range("drive.pset_dmmhg", drive.pset_dmmhg().into(), 300, 800)?;
         in_range("drive.paco2_dmmhg", drive.paco2_dmmhg().into(), 100, 1500)?;
         in_range("drive.spo2_permil", drive.spo2_permil().into(), 500, 1000)?;
+        in_range("drive.collapse_pct", drive.collapse_pct().into(), 0, 1000)?;
         Ok(())
     }
 }

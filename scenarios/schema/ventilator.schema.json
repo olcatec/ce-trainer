@@ -696,7 +696,13 @@
         "d0_pct": { "type": "integer", "minimum": -100, "maximum": 200 },
         "pset_dmmhg": { "type": "integer", "minimum": 300, "maximum": 800 },
         "paco2_dmmhg": { "type": "integer", "minimum": 100, "maximum": 1500 },
-        "spo2_permil": { "type": "integer", "minimum": 500, "maximum": 1000 }
+        "spo2_permil": { "type": "integer", "minimum": 500, "maximum": 1000 },
+        "collapse_pct": {
+          "description": "つぶれた肺による呼吸回数の駆動の上乗せ(%。肺が全部つぶれたときの D の上乗せ。既定 0)。CPAP・PEEP で肺が開くと呼吸回数が下がる",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
       }
     },
     "event": {

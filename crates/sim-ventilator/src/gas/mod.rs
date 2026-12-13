@@ -541,6 +541,12 @@ impl Gas {
         Some(reading)
     }
 
+    /// 駆動が見る含気(区画の含気を取り分で重み付けした平均。0〜1)
+    pub fn aerated_ratio(&self, lung: &Lung, continuous: &Continuous) -> f64 {
+        let (_, aerated) = self.shunt(lung, continuous);
+        aerated_mean(lung, &aerated)
+    }
+
     /// 区画の含気とシャント
     fn shunt(&self, lung: &Lung, continuous: &Continuous) -> (f64, [f64; MAX_COMPARTMENTS]) {
         let mut aerated = [1.0; MAX_COMPARTMENTS];
@@ -736,6 +742,20 @@ impl Gas {
         h.write_u64(self.ppl_sum_ccm as u64);
         h.write_u64(self.ppl_count as u64);
     }
+}
+
+/// 区画の含気を取り分で重み付けした平均(0〜1)
+pub fn aerated_mean(lung: &Lung, aerated: &[f64; MAX_COMPARTMENTS]) -> f64 {
+    let total: f64 = lung.compartments.iter().map(|c| c.w).sum();
+    if total <= 0.0 {
+        return 1.0;
+    }
+    lung.compartments
+        .iter()
+        .zip(aerated)
+        .map(|(c, a)| c.w * a)
+        .sum::<f64>()
+        / total
 }
 
 fn round_i32(value: f64) -> i32 {

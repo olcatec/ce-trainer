@@ -38,7 +38,7 @@ use crate::bedside::{
 use crate::chest_view::{self, ChestView, GasShadow};
 use crate::error::SimError;
 use crate::findings::{Findings, FindingsAnswer, FindingsMetrics};
-use crate::gas::{Gas, GasInput, GasReading, acid_base};
+use crate::gas::{self, Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
 use crate::incident::config::Change;
@@ -649,13 +649,17 @@ impl Sim {
         let mut plant = Plant::from_scenario(&scenario);
         plant.apply(&modifiers);
         let mut state = plant.initial(ccm_to_cmh2o(settings.base_ccm()));
+        let gas = Gas::from_scenario(&scenario, &plant.lung, &state);
+        // 駆動が見る含気の開始の値(準備の時間の間は、この値のまま)
+        if let Some(gas) = &gas {
+            state.aerated_ratio = gas.aerated_ratio(&plant.lung, &state);
+        }
         let mut patient = Patient::from_scenario(&scenario);
         if let Some(patient) = &mut patient {
             patient.apply(&patient_mods);
             patient.init_state(&mut state);
         }
         let sensed = Sensed::measure(&state, &TickFlows::default())?;
-        let gas = Gas::from_scenario(&scenario, &plant.lung, &state);
         let records = Records::from_scenario(&scenario);
         let questions = Questions::from_scenario(&scenario);
         let machine = Machine::new(
@@ -712,6 +716,7 @@ impl Sim {
             if !sim.drive_pinned {
                 sim.state.paco2d_mmhg = gas.state.paco2d_mmhg;
                 sim.state.spo2_ratio = gas.state.spo2_ratio;
+                sim.state.aerated_ratio = gas::aerated_mean(&sim.plant.lung, &reading.aerated);
             }
             let spo2_permil = gas.spo2_permil();
             let hr_bpm = gas
@@ -1052,6 +1057,9 @@ impl Sim {
             self.state.spo2_ratio = gas.state.spo2_ratio;
         }
         if let Some(reading) = reading {
+            if !self.drive_pinned {
+                self.state.aerated_ratio = gas::aerated_mean(&self.plant.lung, &reading.aerated);
+            }
             let spo2_permil = gas.spo2_permil();
             let hr_bpm = gas
                 .params

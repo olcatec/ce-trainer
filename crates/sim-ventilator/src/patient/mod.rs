@@ -81,6 +81,7 @@ impl Patient {
                 sigma: f64::from(drive.sigma_pct()) / 100.0,
                 d0: f64::from(drive.d0_pct()) / 100.0,
                 pset_mmhg: f64::from(drive.pset_dmmhg()) / 10.0,
+                k_collapse: f64::from(drive.collapse_pct()) / 100.0,
             },
             start_paco2d_mmhg: f64::from(drive.paco2_dmmhg()) / 10.0,
             start_spo2_ratio: f64::from(drive.spo2_permil()) / 1000.0,
@@ -154,7 +155,9 @@ impl Patient {
         if self.schedule.due(clock, d_e4, self.min_period_ms) {
             let period_jitter = self.jitter_permil(rng);
             let strength_jitter = self.jitter_permil(rng);
-            let period_ms = drive::period_ms(self.params.f0_bpm, d_e4, period_jitter);
+            // 回数は、つぶれた肺の上乗せを足した駆動で決める(強さには足さない)
+            let rate_e4 = drive::drive_e4(drive::rate_drive(&self.drive, d, state.aerated_ratio));
+            let period_ms = drive::period_ms(self.params.f0_bpm, rate_e4, period_jitter);
             state.pk_cmh2o = drive::strength_cmh2o(
                 self.params.pmus1_cmh2o,
                 self.params.pcap_cmh2o,
