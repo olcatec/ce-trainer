@@ -29,6 +29,7 @@ pub mod nppv;
 pub mod pressure;
 pub mod settings;
 pub mod simv;
+pub mod spec;
 pub mod trigger;
 pub mod valve;
 pub mod volume;

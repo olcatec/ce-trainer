@@ -67,6 +67,7 @@ use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
 use crate::scenario::{PatientKind, Scenario, Side, Site};
 use crate::units::{ccm_to_cmh2o, lps_to_mlpm, mlpm_to_lps, round_i32};
+use crate::visible::VisibleView;
 use crate::wave::{SAMPLE_INTERVAL_MS, Wave, WaveSample};
 
 /// コアの版。コアの動きが変わるたびに上げる。
@@ -502,8 +503,15 @@ pub struct View {
     pub silence_left_ms: Option<u64>,
     /// 進んでいる操作者の測定(ホールド・P0.1。弁を閉じるのを待っている間も含む)
     pub maneuver: Option<ManeuverKind>,
-    /// 操作者がホールドで測った値(最後の値)
+    /// 操作者がホールドで測った値(最後の値。ホールドの「圧が安定しない」の印と揺れの幅も)
     pub measured: Measured,
+    /// 設定の吸気流量(L/min)。量規定の矩形の流量(VCV・SIMV の量規定の強制換気)だけ。ほかは無い。
+    /// 基礎の課題の気道抵抗の問いの正解が使う値と同じ(`Settings::square_flow_lpm`)
+    pub settings_flow_lpm: Option<i64>,
+    /// この症例で点検できる箇所(`Site::ALL` の並び。`inspect`・`fix` が受け付ける箇所と同じ)
+    pub inspect_sites: Vec<Site>,
+    /// 3D の見た目に点検の前から描く、目で見える異常(回路の水・外れた接続。`visible.rs`)
+    pub visible: VisibleView,
     /// 進んでいる機器の外の操作(結果が出る刻み `done_tick` まで早送りする)
     pub bedside: Option<BedsideProgress>,
     /// 行った診察・点検の結果(時刻の順)
@@ -1651,12 +1659,6 @@ impl Sim {
         let settings = self.machine.settings();
         let last = self.machine.last_breath();
         let measured = self.machine.measured();
-        let square_volume = matches!(
-            settings.mode,
-            crate::machine::settings::Mode::Vcv | crate::machine::settings::Mode::SimvVc
-        ) && settings.flow_shape == crate::machine::settings::FlowShape::Square;
-        // 量規定の流量の相は吸気時間(ポーズは、その後に足す。machine/volume.rs)
-        let flow_ms = i64::from(settings.ti_ms);
         let human = !self.test_lung();
         let pbw_dkg = i64::from(self.scenario.pbw_g()) / 100;
         // 男女の式の差は 4.5 kg
@@ -1674,8 +1676,8 @@ impl Sim {
             set_peep_cmh2o: cmh2o(settings.peep_ccm),
             pplat_cmh2o: measured.pplat_ccm.map(cmh2o),
             total_peep_cmh2o: measured.total_peep_ccm.map(cmh2o),
-            flow_lpm: (square_volume && flow_ms > 0)
-                .then(|| crate::units::div_round(i64::from(settings.vt_ml) * 60, flow_ms)),
+            // 量規定の流量の相は吸気時間(ポーズは、その後に足す。machine/volume.rs)。画面の `settings_flow_lpm` と同じ値
+            flow_lpm: settings.square_flow_lpm(),
             pbw_dkg: human.then_some(pbw_dkg),
             pbw_other_sex_dkg: human.then_some(other_dkg),
             gas: self.records.blood_gases.last().map(|record| ShownGas {
@@ -2388,6 +2390,12 @@ impl Sim {
             silence_left_ms: self.machine.silence_left_ms(self.clock),
             maneuver: self.machine.maneuver(),
             measured: self.machine.measured(),
+            settings_flow_lpm: self.machine.settings().square_flow_lpm(),
+            inspect_sites: Site::ALL
+                .into_iter()
+                .filter(|&site| self.check_site(site).is_ok())
+                .collect(),
+            visible: crate::visible::visible(&self.incidents, self.clock),
             bedside: self.bedside.running.map(|running| BedsideProgress {
                 action: running.action,
                 started_tick: running.start_clock.saturating_sub(self.start_clock),

@@ -105,6 +105,12 @@ pub fn sample_interval_ms() -> u32 {
     SAMPLE_INTERVAL_MS as u32
 }
 
+/// 設定とアラームの上下限の決まり(JSON): モードごとの項目と並び・範囲・刻み・単位(`machine::spec`)
+#[wasm_bindgen]
+pub fn settings_spec() -> Result<String, JsError> {
+    to_json(&crate::machine::spec::settings_spec())
+}
+
 /// リプレイ(JSON)を計算し直し、結果(JSON)を返す
 #[wasm_bindgen]
 pub fn replay_run(scenario_json: &str, replay_json: &str) -> Result<String, JsError> {

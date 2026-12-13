@@ -37,6 +37,17 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// 全部のモード(画面に出す並び)
+    pub const ALL: [Mode; 7] = [
+        Mode::Vcv,
+        Mode::Pcv,
+        Mode::Psv,
+        Mode::SimvVc,
+        Mode::SimvPc,
+        Mode::Aprv,
+        Mode::Nppv,
+    ];
+
     pub fn code(self) -> u64 {
         match self {
             Mode::Vcv => 1,
@@ -91,6 +102,8 @@ pub enum TriggerType {
 }
 
 impl TriggerType {
+    pub const ALL: [TriggerType; 2] = [TriggerType::Flow, TriggerType::Pressure];
+
     pub fn code(self) -> u64 {
         match self {
             TriggerType::Flow => 1,
@@ -114,6 +127,8 @@ pub enum NppvType {
 }
 
 impl NppvType {
+    pub const ALL: [NppvType; 3] = [NppvType::S, NppvType::St, NppvType::Cpap];
+
     pub fn code(self) -> u64 {
         match self {
             NppvType::S => 1,
@@ -136,6 +151,8 @@ pub enum MaskType {
 }
 
 impl MaskType {
+    pub const ALL: [MaskType; 3] = [MaskType::Oronasal, MaskType::Nasal, MaskType::FullFace];
+
     pub fn code(self) -> u64 {
         match self {
             MaskType::Oronasal => 1,
@@ -166,6 +183,8 @@ pub enum FlowShape {
 }
 
 impl FlowShape {
+    pub const ALL: [FlowShape; 2] = [FlowShape::Square, FlowShape::Decelerating];
+
     pub fn code(self) -> u64 {
         match self {
             FlowShape::Square => 1,
@@ -272,6 +291,201 @@ pub const NPPV_TI_MS: Range = Range::new(400, 2500, 100);
 pub const NPPV_MAX_TI_MS: Range = Range::new(500, 2500, 100);
 /// NPPV の立ち上がり(ms): 0.05〜0.5 秒・0.05 秒刻み
 pub const NPPV_RISE_MS: Range = Range::new(50, 500, 50);
+
+/// 数の設定項目の 1 つ(名前・整数の単位・範囲と、`Settings` からの値の読み方)。
+/// `Settings::check` と、画面に渡す `settings_spec`(`machine::spec`)の両方が、この表を使う
+#[derive(Clone, Copy, Debug)]
+pub struct NumberItem {
+    /// 項目の名前(`SettingsChange` の項目名と同じ)
+    pub field: &'static str,
+    /// 整数の単位(例: `0.01 cmH2O`)
+    pub unit: &'static str,
+    pub range: Range,
+    get: fn(&Settings) -> i64,
+}
+
+impl NumberItem {
+    const fn new(
+        field: &'static str,
+        unit: &'static str,
+        range: Range,
+        get: fn(&Settings) -> i64,
+    ) -> Self {
+        NumberItem {
+            field,
+            unit,
+            range,
+            get,
+        }
+    }
+
+    /// この項目の、設定の値
+    pub fn value(&self, settings: &Settings) -> i64 {
+        (self.get)(settings)
+    }
+}
+
+/// 整数の単位の書き方
+const UNIT_ML: &str = "mL";
+const UNIT_BPM: &str = "/min";
+const UNIT_MS: &str = "ms";
+const UNIT_CCM: &str = "0.01 cmH2O";
+const UNIT_PCT: &str = "%";
+const UNIT_MLPM: &str = "mL/min";
+const UNIT_DMMHG: &str = "0.1 mmHg";
+const UNIT_PERMIL: &str = "0.1 %";
+
+/// 数の設定項目の全部(`Settings::check` が見る順)。呼吸回数の範囲は、モードで変わる(SIMV は 2 から)
+pub fn number_items(mode: Mode) -> [NumberItem; 23] {
+    let rate = if mode.is_simv() {
+        RATE_SIMV_BPM
+    } else {
+        RATE_BPM
+    };
+    [
+        NumberItem::new("vt_ml", UNIT_ML, VT_ML, |s| s.vt_ml.into()),
+        NumberItem::new("rate_bpm", UNIT_BPM, rate, |s| s.rate_bpm.into()),
+        NumberItem::new("ti_ms", UNIT_MS, TI_MS, |s| s.ti_ms.into()),
+        NumberItem::new("pause_ms", UNIT_MS, PAUSE_MS, |s| s.pause_ms.into()),
+        NumberItem::new("peep_ccm", UNIT_CCM, PEEP_CCM, |s| s.peep_ccm.into()),
+        NumberItem::new("pinsp_ccm", UNIT_CCM, PINSP_CCM, |s| s.pinsp_ccm.into()),
+        NumberItem::new("fio2_pct", UNIT_PCT, FIO2_PCT, |s| s.fio2_pct.into()),
+        NumberItem::new("rise_ms", UNIT_MS, RISE_MS, |s| s.rise_ms.into()),
+        NumberItem::new("ps_ccm", UNIT_CCM, PS_CCM, |s| s.ps_ccm.into()),
+        NumberItem::new("flow_trigger_mlpm", UNIT_MLPM, FLOW_TRIGGER_MLPM, |s| {
+            s.flow_trigger_mlpm.into()
+        }),
+        NumberItem::new(
+            "pressure_trigger_ccm",
+            UNIT_CCM,
+            PRESSURE_TRIGGER_CCM,
+            |s| s.pressure_trigger_ccm.into(),
+        ),
+        NumberItem::new("psv_cycle_pct", UNIT_PCT, PSV_CYCLE_PCT, |s| {
+            s.psv_cycle_pct.into()
+        }),
+        NumberItem::new("apnea_ms", UNIT_MS, APNEA_MS, |s| s.apnea_ms.into()),
+        NumberItem::new("aprv_high_ccm", UNIT_CCM, APRV_HIGH_CCM, |s| {
+            s.aprv_high_ccm.into()
+        }),
+        NumberItem::new("aprv_low_ccm", UNIT_CCM, APRV_LOW_CCM, |s| {
+            s.aprv_low_ccm.into()
+        }),
+        NumberItem::new("aprv_high_ms", UNIT_MS, APRV_HIGH_MS, |s| {
+            s.aprv_high_ms.into()
+        }),
+        NumberItem::new("aprv_low_ms", UNIT_MS, APRV_LOW_MS, |s| {
+            s.aprv_low_ms.into()
+        }),
+        NumberItem::new("ipap_ccm", UNIT_CCM, IPAP_CCM, |s| s.ipap_ccm.into()),
+        NumberItem::new("epap_ccm", UNIT_CCM, EPAP_CCM, |s| s.epap_ccm.into()),
+        NumberItem::new("nppv_rate_bpm", UNIT_BPM, NPPV_RATE_BPM, |s| {
+            s.nppv_rate_bpm.into()
+        }),
+        NumberItem::new("nppv_ti_ms", UNIT_MS, NPPV_TI_MS, |s| s.nppv_ti_ms.into()),
+        NumberItem::new("nppv_max_ti_ms", UNIT_MS, NPPV_MAX_TI_MS, |s| {
+            s.nppv_max_ti_ms.into()
+        }),
+        NumberItem::new("nppv_rise_ms", UNIT_MS, NPPV_RISE_MS, |s| {
+            s.nppv_rise_ms.into()
+        }),
+    ]
+}
+
+/// アラームの上下限の項目の 1 つ(名前・整数の単位・範囲・0 で鳴らないか、と値の読み方)。
+/// `AlarmLimits::check` と `settings_spec` の両方が、この表を使う
+#[derive(Clone, Copy, Debug)]
+pub struct AlarmItem {
+    /// 項目の名前(`AlarmLimitsChange` の項目名と同じ)
+    pub field: &'static str,
+    /// 整数の単位
+    pub unit: &'static str,
+    pub range: Range,
+    /// 0 は「鳴らない」(下限の項目)
+    pub zero_off: bool,
+    get: fn(&AlarmLimits) -> Option<i64>,
+}
+
+impl AlarmItem {
+    /// この項目の値。決まっていなければ無い
+    pub fn value(&self, limits: &AlarmLimits) -> Option<i64> {
+        (self.get)(limits)
+    }
+}
+
+/// アラームの上下限の項目の全部(`AlarmLimits::check` が見る順)
+pub const ALARM_ITEMS: [AlarmItem; 10] = [
+    AlarmItem {
+        field: "paw_high_ccm",
+        unit: UNIT_CCM,
+        range: PAW_HIGH_CCM,
+        zero_off: false,
+        get: |l| l.paw_high_ccm.map(i64::from),
+    },
+    AlarmItem {
+        field: "paw_low_ccm",
+        unit: UNIT_CCM,
+        range: PAW_LOW_CCM,
+        zero_off: true,
+        get: |l| l.paw_low_ccm.map(i64::from),
+    },
+    AlarmItem {
+        field: "mv_high_mlpm",
+        unit: UNIT_MLPM,
+        range: MV_HIGH_MLPM,
+        zero_off: false,
+        get: |l| l.mv_high_mlpm.map(i64::from),
+    },
+    AlarmItem {
+        field: "mv_low_mlpm",
+        unit: UNIT_MLPM,
+        range: MV_LOW_MLPM,
+        zero_off: true,
+        get: |l| l.mv_low_mlpm.map(i64::from),
+    },
+    AlarmItem {
+        field: "vt_high_ml",
+        unit: UNIT_ML,
+        range: VT_HIGH_ML,
+        zero_off: false,
+        get: |l| l.vt_high_ml.map(i64::from),
+    },
+    AlarmItem {
+        field: "vt_low_ml",
+        unit: UNIT_ML,
+        range: VT_LOW_ML,
+        zero_off: true,
+        get: |l| l.vt_low_ml.map(i64::from),
+    },
+    AlarmItem {
+        field: "rate_high_bpm",
+        unit: UNIT_BPM,
+        range: RATE_HIGH_BPM,
+        zero_off: false,
+        get: |l| l.rate_high_bpm.map(i64::from),
+    },
+    AlarmItem {
+        field: "etco2_high_dmmhg",
+        unit: UNIT_DMMHG,
+        range: ETCO2_HIGH_DMMHG,
+        zero_off: false,
+        get: |l| l.etco2_high_dmmhg.map(i64::from),
+    },
+    AlarmItem {
+        field: "etco2_low_dmmhg",
+        unit: UNIT_DMMHG,
+        range: ETCO2_LOW_DMMHG,
+        zero_off: true,
+        get: |l| l.etco2_low_dmmhg.map(i64::from),
+    },
+    AlarmItem {
+        field: "spo2_low_permil",
+        unit: UNIT_PERMIL,
+        range: SPO2_LOW_PERMIL,
+        zero_off: false,
+        get: |l| l.spo2_low_permil.map(i64::from),
+    },
+];
 
 /// 気道内圧の上限が決まるまで(準備の時間の間)に、吸気を打ち切る値(0.01 cmH2O)。
 /// 準備の時間に呼吸が無かった症例では、これがそのまま既定になる
@@ -543,45 +757,9 @@ impl AlarmLimits {
 
     /// 項目ごとの範囲と刻みを見る(決まっていない項目は見ない)
     pub fn check(&self) -> Result<(), String> {
-        let optional = [
-            (
-                PAW_HIGH_CCM,
-                "paw_high_ccm",
-                self.paw_high_ccm.map(i64::from),
-            ),
-            (PAW_LOW_CCM, "paw_low_ccm", self.paw_low_ccm.map(i64::from)),
-            (
-                MV_HIGH_MLPM,
-                "mv_high_mlpm",
-                self.mv_high_mlpm.map(i64::from),
-            ),
-            (MV_LOW_MLPM, "mv_low_mlpm", self.mv_low_mlpm.map(i64::from)),
-            (VT_HIGH_ML, "vt_high_ml", self.vt_high_ml.map(i64::from)),
-            (VT_LOW_ML, "vt_low_ml", self.vt_low_ml.map(i64::from)),
-            (
-                RATE_HIGH_BPM,
-                "rate_high_bpm",
-                self.rate_high_bpm.map(i64::from),
-            ),
-            (
-                ETCO2_HIGH_DMMHG,
-                "etco2_high_dmmhg",
-                self.etco2_high_dmmhg.map(i64::from),
-            ),
-            (
-                ETCO2_LOW_DMMHG,
-                "etco2_low_dmmhg",
-                self.etco2_low_dmmhg.map(i64::from),
-            ),
-            (
-                SPO2_LOW_PERMIL,
-                "spo2_low_permil",
-                self.spo2_low_permil.map(i64::from),
-            ),
-        ];
-        for (range, name, value) in optional {
-            if let Some(value) = value {
-                range.check(name, value)?;
+        for item in &ALARM_ITEMS {
+            if let Some(value) = item.value(self) {
+                item.range.check(item.field, value)?;
             }
         }
         Ok(())
@@ -717,35 +895,18 @@ impl Settings {
     /// アラームの上下限との関係は見ない(気道内圧の上限より高い PEEP・PS も受け付け、圧が上限に当たれば上限のアラームが鳴る。
     /// 症例の最初の設定だけは、作者の誤りを防ぐため `check_paw_high_above_base` でも見る)
     pub fn check(&self) -> Result<(), String> {
-        VT_ML.check("vt_ml", self.vt_ml.into())?;
-        let rate_range = if self.mode.is_simv() {
-            RATE_SIMV_BPM
-        } else {
-            RATE_BPM
-        };
-        rate_range.check("rate_bpm", self.rate_bpm.into())?;
-        TI_MS.check("ti_ms", self.ti_ms.into())?;
-        PAUSE_MS.check("pause_ms", self.pause_ms.into())?;
-        PEEP_CCM.check("peep_ccm", self.peep_ccm.into())?;
-        PINSP_CCM.check("pinsp_ccm", self.pinsp_ccm.into())?;
-        FIO2_PCT.check("fio2_pct", self.fio2_pct.into())?;
-        RISE_MS.check("rise_ms", self.rise_ms.into())?;
-        PS_CCM.check("ps_ccm", self.ps_ccm.into())?;
-        FLOW_TRIGGER_MLPM.check("flow_trigger_mlpm", self.flow_trigger_mlpm.into())?;
-        PRESSURE_TRIGGER_CCM.check("pressure_trigger_ccm", self.pressure_trigger_ccm.into())?;
-        PSV_CYCLE_PCT.check("psv_cycle_pct", self.psv_cycle_pct.into())?;
-        APNEA_MS.check("apnea_ms", self.apnea_ms.into())?;
-        APRV_HIGH_CCM.check("aprv_high_ccm", self.aprv_high_ccm.into())?;
-        APRV_LOW_CCM.check("aprv_low_ccm", self.aprv_low_ccm.into())?;
-        APRV_HIGH_MS.check("aprv_high_ms", self.aprv_high_ms.into())?;
-        APRV_LOW_MS.check("aprv_low_ms", self.aprv_low_ms.into())?;
-        IPAP_CCM.check("ipap_ccm", self.ipap_ccm.into())?;
-        EPAP_CCM.check("epap_ccm", self.epap_ccm.into())?;
-        NPPV_RATE_BPM.check("nppv_rate_bpm", self.nppv_rate_bpm.into())?;
-        NPPV_TI_MS.check("nppv_ti_ms", self.nppv_ti_ms.into())?;
-        NPPV_MAX_TI_MS.check("nppv_max_ti_ms", self.nppv_max_ti_ms.into())?;
-        NPPV_RISE_MS.check("nppv_rise_ms", self.nppv_rise_ms.into())?;
+        for item in number_items(self.mode) {
+            item.range.check(item.field, item.value(self))?;
+        }
         self.check_constraints()
+    }
+
+    /// 量規定の矩形の流量の、設定の吸気流量(L/min)= 1 回換気量 × 60 ÷ 吸気時間(ポーズを含まない。1 L/min に四捨五入)。
+    /// VCV と SIMV(量規定)の強制換気で、流量の形が矩形のときだけ。基礎の課題の気道抵抗の問いも、この値を使う
+    pub fn square_flow_lpm(&self) -> Option<i64> {
+        let flow_ms = i64::from(self.ti_ms);
+        (self.mode.volume_mandatory() && self.flow_shape == FlowShape::Square && flow_ms > 0)
+            .then(|| div_round(i64::from(self.vt_ml) * 60, flow_ms))
     }
 
     /// 症例の最初の設定と、症例に書いた気道内圧の上限(書かなければ準備の時間の 40 cmH2O)の関係を見る。

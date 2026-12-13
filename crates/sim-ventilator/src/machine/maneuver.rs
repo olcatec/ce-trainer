@@ -244,6 +244,12 @@ pub struct Measured {
     pub intrinsic_peep_ccm: Option<i32>,
     /// P0.1(0.01 cmH2O)
     pub p01_ccm: Option<i32>,
+    /// 最後の吸気ホールドの「圧が安定しない」の印と、揺れの幅(0.01 cmH2O)。出来事 `insp_hold_result` と同じ値(表示用)
+    pub insp_hold_unstable: Option<bool>,
+    pub insp_hold_swing_ccm: Option<i32>,
+    /// 最後の呼気ホールドの「圧が安定しない」の印と、揺れの幅(0.01 cmH2O)。出来事 `exp_hold_result` と同じ値(表示用)
+    pub exp_hold_unstable: Option<bool>,
+    pub exp_hold_swing_ccm: Option<i32>,
 }
 
 impl Measured {
@@ -254,15 +260,21 @@ impl Measured {
                 self.cstat_ulpc = hold.cstat_ulpc;
                 self.rinsp_cres = hold.rinsp_cres;
                 self.driving_ccm = Some(hold.driving_ccm);
+                self.insp_hold_unstable = Some(hold.unstable);
+                self.insp_hold_swing_ccm = Some(hold.swing_ccm);
             }
             ManeuverResult::ExpHold(hold) => {
                 self.total_peep_ccm = Some(hold.total_peep_ccm);
                 self.intrinsic_peep_ccm = Some(hold.intrinsic_peep_ccm);
+                self.exp_hold_unstable = Some(hold.unstable);
+                self.exp_hold_swing_ccm = Some(hold.swing_ccm);
             }
             ManeuverResult::P01(p01_ccm) => self.p01_ccm = p01_ccm,
         }
     }
 
+    /// 状態のハッシュ。安定しない印と揺れの幅は入れない(同じホールドの結果から決まる表示用の値。
+    /// 入れると、画面の口を足しただけで前の版のハッシュが変わる)
     pub fn hash_into(&self, h: &mut Fnv) {
         let signed = |value: Option<i32>| value.map(|v| i64::from(v) as u64);
         h.write_opt(signed(self.pplat_ccm));
@@ -346,6 +358,10 @@ mod tests {
                 total_peep_ccm: Some(900),
                 intrinsic_peep_ccm: Some(400),
                 p01_ccm: Some(370),
+                insp_hold_unstable: Some(false),
+                insp_hold_swing_ccm: Some(3),
+                exp_hold_unstable: Some(false),
+                exp_hold_swing_ccm: Some(2),
             }
         );
         // 測れなかった P0.1 は、値を消す

@@ -340,6 +340,24 @@ impl Incidents {
             .map(|incident| &incident.config.change)
     }
 
+    /// 起きていて直していない回路の水の、箇所と進み(千分率。`ramp_ms` が 0 なら 1000)。画面の見た目用
+    pub fn water_progress(&self, clock: u64) -> Vec<(Site, u32)> {
+        self.list
+            .iter()
+            .filter(|incident| incident.active())
+            .filter_map(|incident| match incident.config.change {
+                Change::CircuitWater { site, .. } => Some((site, incident.progress_permil(clock))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// 回路外れ(Y ピースとチューブの接続)が起きていて、つなぎ直していない
+    pub fn disconnected(&self) -> bool {
+        self.active_changes()
+            .any(|change| matches!(change, Change::Disconnection {}))
+    }
+
     /// 症例に書いたカフ漏れが、まだ止まっていない
     pub fn static_cuff_leaking(&self) -> bool {
         self.base.cuff_leak.is_some() && !self.static_cuff_fixed

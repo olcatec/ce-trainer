@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "sim-ventilator"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "libm",
  "serde",

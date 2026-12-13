@@ -35,6 +35,7 @@ pub mod records;
 pub mod replay;
 pub mod scenario;
 pub mod units;
+pub mod visible;
 pub mod wave;
 
 // 乱数とハッシュは、ほかのシミュレータと共有する(crates/sim-common)
