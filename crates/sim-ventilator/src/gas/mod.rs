@@ -547,6 +547,17 @@ impl Gas {
         aerated_mean(lung, &aerated)
     }
 
+    /// 準備の時間の終わりに合わせる開き `a`・換気の有無 `v`(目標の値)での含気の割合。
+    /// 準備の時間の間、駆動が見る含気はこの値(`a`・`v` の既定 1 のままだと、肺がつぶれた症例で上乗せが乗らない)
+    pub fn start_aerated_ratio(&self, lung: &Lung, continuous: &Continuous) -> f64 {
+        let mut target = self.clone();
+        target.state.a = target.state.a_target;
+        for (index, compartment) in lung.compartments.iter().enumerate() {
+            target.state.v[index] = target.v_target(index, compartment.w);
+        }
+        target.aerated_ratio(lung, continuous)
+    }
+
     /// 区画の含気とシャント
     fn shunt(&self, lung: &Lung, continuous: &Continuous) -> (f64, [f64; MAX_COMPARTMENTS]) {
         let mut aerated = [1.0; MAX_COMPARTMENTS];

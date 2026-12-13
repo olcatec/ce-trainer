@@ -650,9 +650,9 @@ impl Sim {
         plant.apply(&modifiers);
         let mut state = plant.initial(ccm_to_cmh2o(settings.base_ccm()));
         let gas = Gas::from_scenario(&scenario, &plant.lung, &state);
-        // 駆動が見る含気の開始の値(準備の時間の間は、この値のまま)
+        // 駆動が見る含気の開始の値(準備の時間の間は、この値のまま。終わりに合わせる開きと換気の有無で出す)
         if let Some(gas) = &gas {
-            state.aerated_ratio = gas.aerated_ratio(&plant.lung, &state);
+            state.aerated_ratio = gas.start_aerated_ratio(&plant.lung, &state);
         }
         let mut patient = Patient::from_scenario(&scenario);
         if let Some(patient) = &mut patient {

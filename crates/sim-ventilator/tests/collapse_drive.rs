@@ -42,11 +42,17 @@ fn after_six_minutes(scenario: &Value, epap_ccm: u32) -> (u32, i32) {
 #[test]
 fn cpap_lowers_rate_when_lung_opens() {
     let scenario = edema(600);
-    let start = {
+    let (at_zero, start) = {
         let mut sim = sim_linked(&scenario);
+        let at_zero = sim.view().trend.expect("回数").rate_total_bpm;
         sim.step(60_000).expect("数値の異常");
-        sim.view().trend.expect("回数").rate_total_bpm
+        (at_zero, sim.view().trend.expect("回数").rate_total_bpm)
     };
+    // 準備の時間から上乗せが乗っている(開始の直後に回数が跳ねない。アラームの既定も開始の回数から決まる)
+    assert!(
+        at_zero.abs_diff(start) <= 3,
+        "開始の回数 {at_zero} が 1 分で {start} に跳ねた"
+    );
     let (rate5, spo2_5) = after_six_minutes(&scenario, 500);
     let (rate10, spo2_10) = after_six_minutes(&scenario, 1000);
     let (rate15, _) = after_six_minutes(&scenario, 1500);
