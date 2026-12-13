@@ -1,0 +1,95 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 術後 2 日目、PS 10・PEEP 5・FiO2 35 % で落ち着いている。自発呼吸トライアル(SBT)の開始の基準を満たしている。
+# 型は docs/research/ventilator-cases.md「SBT の開始と判定」(C・A・AR・S)。
+id: vt-015
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 自発呼吸トライアルを始められる状態(SBT に進めて成功する)
+  explanation: >-
+    FiO2 35 %・PEEP 5 で SpO2 99 %、PaCO2・pH は正常、1 回換気量は約 8 mL/kg、回数は 11〜12 回/分で、
+    浅く速い呼吸(RSBI = 回数 ÷ 1 回換気量(L))は 20 前後と低く、非同調もありません。SBT を始める基準
+    (FiO2 50 % 以下・PEEP 8 以下で SpO2 90 % 超、1 回換気量 5 mL/kg 超、RSBI 105 未満、pH 7.25 超など)を
+    満たしているので、PS を 5 に下げて(PEEP 5)トライアルを始めるのが次の一手です。PS を下げると 1 回換気量は
+    約 6 mL/kg に減り、回数は 14 回/分ほどに増えますが、RSBI は 35 前後、SpO2 は 94 % 以上、pH は 7.3 以上に
+    保たれ、成功の基準(回数 30 未満など)を満たす経過です。SBT は 30 分続けて判定します(別の試験でも PS 5〜7・
+    PEEP 5 で 30 分の方法がとられています)。シミュレータで見ているのはその始めの数分です。血液ガスで PaCO2 と pH を
+    確かめておくと、判定の根拠になります。この症例では、落ち着いているからと PS を上げると 1 回換気量が 10 mL/kg 前後に
+    なり、離脱から遠ざかります。
+  exam_note: >-
+    SBT の開始の基準(FiO2 50 % 以下・PEEP 8 以下で SpO2 90 % 超、RSBI 105 未満など)と方法(CPAP 5 以下・PS 5 以下か
+    T ピースで 30 分、120 分以上は続けない)、成功の基準(回数 30 未満・SpO2 94 % 以上など)が問われます。
+    RSBI は回数を 1 回換気量(L)で割った値で、1 回換気量を mL のまま使う誤りに注意します。
+  references:
+    - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
+      url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
+    - title: Zhou Y ほか. Early application of airway pressure release ventilation may reduce the duration of mechanical ventilation in ARDS(Intensive Care Med, 2017。SBT の方法の記述)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5633625/fullTextXML
+  findings: { location: settings, problems: [ready_to_wean], asynchrony: [none] }
+exam_topics: [rt3-vent-weaning, kokushi-tech-weaning, rt3-monitor-vent, rtce-acute-vent]
+rubric:
+  version: 1
+  # SBT の成功の基準(C): RSBI 105 未満・SpO2 94 % 以上・pH 7.3 以上。1 回換気量は 5 mL/kg 超(C)
+  # 推定: 1 回換気量の上限 7.5 mL/kg は「PS 5 以下に下げた」ことを見るための値(PS 10 では約 8 mL/kg)
+  targets:
+    { rsbi_max: 105, spo2_permil: [940, 1000], ph_milli: [7300, 7450], vt_per_pbw_dmlpkg: [50, 75] }
+  required_actions: [draw_abg, answer_findings]
+  time_limit_ms: 300000
+patient: { sex: male, height_cm: 178 }
+# 推定: 術後の肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2200
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 落ち着いた自発呼吸(回数 11・弱めの努力)
+effort: { f0_bpm: 11, ti_ms: 1000, pmus1_ccm: 250 }
+drive: { sigma_pct: 100 }
+# 推定: 術後の CO2 の産生(既定 200 の 1.2 倍)
+gas: { vco2_mlpm: 240 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(術後の鎮静中の量規定 → PS 12 → PS 10 の開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":500,"rate_bpm":14,"fio2_pct":50,"peep_ccm":800}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7401,
+        paco2_dmmhg: 400,
+        pao2_dmmhg: 2680,
+        hco3_dmmol: 240,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 14, vt_ml: 500 }
+      }
+    # --override '{"machine":{"settings":{"ps_ccm":1200,"fio2_pct":40}}}'
+    - {
+        at_min: -360,
+        ph_milli: 7436,
+        paco2_dmmhg: 355,
+        pao2_dmmhg: 2058,
+        hco3_dmmol: 231,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1200 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -30,
+        ph_milli: 7390,
+        paco2_dmmhg: 412,
+        pao2_dmmhg: 1681,
+        hco3_dmmol: 241,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1000 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 500, fio2_pct: 35 }

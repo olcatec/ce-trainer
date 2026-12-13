@@ -1,0 +1,50 @@
+# vt-012 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.ineffective_efforts: [18, null]
+      metrics.sync.late_cycles: [18, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [95, null]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # PS を下げて 1 回換気量を小さくし、終了基準を上げて吸気を早めに終える
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1300, psv_cycle_pct: 40 } }
+      # SpO2 が 98 % を超えないよう酸素濃度を下げる
+      - { at_ms: 60000, command: { type: set_settings, fio2_pct: 21 } }
+      # 1 回換気量が小さくなったので、下限のアラームを合わせ直す
+      - { at_ms: 90000, command: { type: set_alarm_limits, vt_low_ml: 250 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: airway,
+            problems: [over_support],
+            asynchrony: [ineffective_effort, late_cycle]
+          }
+    expect:
+      metrics.sync.ineffective_efforts: [null, 10]
+      metrics.sync.last_index_permil: [null, 100]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [55, 75]
+      metrics.gas.steady_paco2_dmmhg: [350, 450]
+      metrics.gas.min_spo2_permil: [940, null]
+      metrics.final_settings.fio2_pct: 21
+      metrics.gas.last_spo2_permil: [940, 980]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # トリガーの感度だけ上げる(PS は 20 のまま)
+      - { at_ms: 30000, command: { type: set_settings, flow_trigger_mlpm: 1000 } }
+    expect:
+      metrics.sync.late_cycles: [25, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [90, null]

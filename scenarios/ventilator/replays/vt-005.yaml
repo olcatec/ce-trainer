@@ -1,0 +1,45 @@
+# vt-005 のリプレイ(何もしない・模範・よくある誤り)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    commands:
+      - { at_ms: 15000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 21000, command: { type: exp_hold, pressed: false } }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [900, 1500]
+      metrics.measured.last.intrinsic_peep_ccm: [900, 1500]
+      metrics.gas.steady_paco2_dmmhg: [480, 580]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 15000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 21000, command: { type: exp_hold, pressed: false } }
+      - { at_ms: 30000, command: { type: set_settings, rate_bpm: 12, ti_ms: 800 } }
+      - { at_ms: 120000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 127000, command: { type: exp_hold, pressed: false } }
+      - at_ms: 230000
+        command:
+          { type: answer_findings, location: airway, problems: [auto_peep], asynchrony: [none] }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.gas.last_spo2_permil: [880, 920]
+      metrics.protection.last.intrinsic_peep_ccm: [null, 450]
+      metrics.measured.last.intrinsic_peep_ccm: [null, 450]
+      metrics.protection.last.plateau_ccm: [null, 1300]
+      metrics.gas.steady_ph_milli: [7300, 7400]
+      metrics.gas.last_map_mmhg: [85, null]
+      metrics.gas.min_spo2_permil: [880, null]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, rate_bpm: 20 } }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [1800, null]
+      metrics.gas.min_map_mmhg: [null, 70]
+      metrics.gas.steady_paco2_dmmhg: [640, null]

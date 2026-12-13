@@ -1,0 +1,50 @@
+# vt-010 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.flow_starvations: [50, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [60, 70]
+      metrics.gas.min_spo2_permil: [940, null]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # 吸気時間はそのまま、1 回換気量を上げて流量を約 38 L/分に
+      - { at_ms: 30000, command: { type: set_settings, vt_ml: 500 } }
+      # 酸素化は十分なので、SpO2 が 98 % を超えないよう酸素濃度を下げる
+      - { at_ms: 60000, command: { type: set_settings, fio2_pct: 21 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: effort,
+            problems: [under_support],
+            asynchrony: [flow_starvation]
+          }
+    expect:
+      metrics.sync.flow_starvations: [null, 20]
+      metrics.sync.last_index_permil: [null, 100]
+      metrics.final_settings.mode: VCV
+      metrics.final_settings.fio2_pct: 21
+      metrics.gas.last_spo2_permil: [940, 980]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [70, 85]
+      metrics.protection.worst.vt_per_pbw_dmlpkg: [null, 85]
+      metrics.gas.steady_paco2_dmmhg: [280, 370]
+      metrics.gas.min_spo2_permil: [940, null]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # 速い呼吸に合わせて回数だけ上げる(流量は足りないまま。機械の呼吸と患者の吸気がずれ、非同調が残る)
+      - { at_ms: 30000, command: { type: set_settings, rate_bpm: 20 } }
+    expect:
+      metrics.sync.flow_starvations: [5, null]
+      metrics.sync.ineffective_efforts: [10, null]
+      metrics.sync.last_index_permil: [150, null]

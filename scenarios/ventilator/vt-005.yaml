@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# COPD の増悪で挿管。CO2 を下げようと回数を 16 まで上げた結果、吐ききれずに内因性 PEEP が約 12 cmH2O たまっている。
+# 型は docs/research/ventilator-cases.md「COPD 増悪の auto-PEEP」(V・N・W・X・G・L)。
+id: vt-005
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: COPD の増悪で、回数が多く呼気時間が足りないための内因性 PEEP(auto-PEEP)
+  explanation: >-
+    流量の波形を見ると、呼気の流量が 0 に戻る前に次の吸気が始まっています。呼気ホールドで測ると、設定の PEEP は
+    0 なのに総 PEEP は約 12 cmH2O あり、これが内因性 PEEP です。問題は気道(COPD)にあります。COPD では呼気の
+    気道がつぶれやすく、息を吐く速さに頭打ちがあるため、回数 16・吸気時間 1.2 秒(呼気は約 2.6 秒)では吐ききれず、
+    肺に空気がたまっていきます。たまった空気は胸の中の圧を上げて血液の戻りを妨げます。前の血液ガスでは回数を
+    12 → 16 と上げるたびに PaCO2 は下がっていましたが、吐ききれない回数を越えると、上げても PaCO2 は下がらず、
+    この症例では回数 20 で内因性 PEEP が 20 を超え、血圧が下がり、PaCO2 はかえって上がりました。回数を 12 に下げ、
+    吸気時間を 0.8 秒に短くして呼気を 4 秒以上にすると、内因性 PEEP は 3〜4 cmH2O に減り、プラトー圧が下がって
+    血圧も上がります。この症例では PaCO2 は 60 前後・pH 7.34 で、慢性の高 CO2 の患者として許容できる範囲です。
+    外から足す PEEP(内因性 PEEP の 8 割まで)は、自分で呼吸する患者がトリガーしやすくするためのもので、努力の
+    無いこの患者には必須ではありません。
+  exam_note: >-
+    内因性 PEEP(auto-PEEP)の見つけ方(呼気の流量が基線に戻らない・呼気ホールドで総 PEEP − 設定の PEEP)と、
+    減らし方(回数を下げるのがいちばん効く・吸気を短くして I:E を 1:3 以上・1 回換気量を下げる)が問われます。
+    外からの PEEP を内因性 PEEP の 80 % までにする考え方、高 CO2 を pH 7.2 以上なら許容すること、CO2 がたまる
+    危険のある患者の SpO2 の目標 88〜92 % も、呼吸不全の病態と管理の範囲に当たります。時定数(抵抗 ×
+    コンプライアンス)の 3 倍の呼気時間が要る、という計算と結びつけて問われることもあります。
+  references:
+    - title: 'Keller M ほか. How I Teach Auto-PEEP: Applying the Physiology of Expiration(ATS Scholar, 2022)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9886194/fullTextXML
+    - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4613406/fullTextXML
+    - title: BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170
+    - title: Natalini G ほか. Effect of external PEEP in patients under controlled mechanical ventilation with an auto-PEEP of 5 cmH2O or higher(Ann Intensive Care, 2016)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4909663/fullTextXML
+    - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
+    - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
+  findings: { location: airway, problems: [auto_peep], asynchrony: [none] }
+exam_topics:
+  [rt3-vent-setting, rt3-failure-mechanics, rt3-failure-disease, rt3-monitor-vent, rtce-acute-vent]
+rubric:
+  version: 1
+  # pH 7.2 以上の許容は N・V。SpO2 88〜92 %(CO2 がたまる危険のある患者)は O・M。プラトー圧 30 未満の許容は V。
+  # 内因性 PEEP 5 以下・平均血圧 65 以上は 推定
+  targets:
+    intrinsic_peep_max_ccm: 500
+    plateau_max_ccm: 3000
+    ph_milli: [7200, 7450]
+    spo2_permil: [880, 920]
+    map_min_mmhg: 65
+  required_actions: [exp_hold, answer_findings]
+  time_limit_ms: 300000
+patient: { sex: male, height_cm: 165 }
+# 推定: 肺の弾性は正常の例の係数(気腫で柔らかめ)
+lung:
+  b_ml: 4000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた気道抵抗(吸気 12・呼気 15)と、呼気の流量の頭打ち(仕様書の確かめの値 q0 0.04・g 0.1 /s
+# を、内因性 PEEP が 7〜12 cmH2O(V・X)に入るように q0 0.06 にした)
+airway: { rin_cres: 1200, rex_cres: 1500, flow_limit: { q0_mlps: 60, g_mlps_per_l: 100 } }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 慢性の高 CO2 の代償(PaCO2 40 のときの HCO3 30)・肺胞死腔の基準 35 %・混ざりの容量 200 mL・
+# 換気血流比の低い所を通る血流 30 %・CO2 の産生 260 mL/分
+gas:
+  {
+    hco3_40_dmmol: 300,
+    ad0_permil: 350,
+    vco2_mlpm: 260,
+    vmix_ml: 200,
+    low_vq_pct: 30,
+    low_vq_m_x10: 30
+  }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PaCO2 が高いので回数を 12 → 14 → 16 と上げた経過)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7265,
+        paco2_dmmhg: 768,
+        pao2_dmmhg: 1184,
+        hco3_dmmol: 337,
+        sao2_permil: 986,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 12, vt_ml: 500 }
+      }
+    - {
+        at_min: -120,
+        ph_milli: 7305,
+        paco2_dmmhg: 683,
+        pao2_dmmhg: 605,
+        hco3_dmmol: 328,
+        sao2_permil: 908,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 14, vt_ml: 500 }
+      }
+    - {
+        at_min: -15,
+        ph_milli: 7339,
+        paco2_dmmhg: 618,
+        pao2_dmmhg: 594,
+        hco3_dmmol: 322,
+        sao2_permil: 903,
+        fio2_pct: 35,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 16, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -200 }]
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 16, ti_ms: 1200, peep_ccm: 0, fio2_pct: 35 }

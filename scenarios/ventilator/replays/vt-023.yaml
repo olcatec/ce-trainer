@@ -1,0 +1,51 @@
+# vt-023 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # トリガーできない努力が多く、CO2 がたまったまま
+      metrics.sync.ineffective_efforts: [40, null]
+      metrics.sync.last_index_permil: [300, null]
+      # トリガーが遅れ、送気が患者の吸気より長く続く
+      metrics.sync.late_cycles: [15, null]
+      metrics.gas.steady_ph_milli: [null, 7320]
+      metrics.gas.last_paco2_dmmhg: [520, null]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      # 流量トリガーにして、量規定の補助・調節換気(12 回/分)にする
+      - {
+          at_ms: 30000,
+          command: { type: set_settings, mode: VCV, vt_ml: 420, rate_bpm: 12, trigger_type: flow }
+        }
+      # 1 回換気量・分時換気量が増えるので、上限のアラームを合わせ直す
+      - { at_ms: 200000, command: { type: set_alarm_limits, vt_high_ml: 700, mv_high_mlpm: 12000 } }
+      - at_ms: 240000
+        command:
+          {
+            type: answer_findings,
+            location: effort,
+            problems: [hypoventilation, under_support],
+            asynchrony: [ineffective_effort, late_cycle]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.sync.last_index_permil: [null, 100]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [55, 90]
+      # 落ち着いた後の pH は駆動の遅れで高く出るので、5 分の時点の値で見る
+      metrics.gas.last_ph_milli: [7300, 7450]
+      metrics.gas.last_paco2_dmmhg: [null, 460]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # トリガーと強制換気の回数はそのままで、PS だけを上げる
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1200 } }
+    expect:
+      metrics.sync.last_index_permil: [500, null]
+      metrics.sync.ineffective_efforts: [40, null]

@@ -1,0 +1,43 @@
+# vt-014 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.late_cycles: [40, null]
+      metrics.sync.last_index_permil: [800, null]
+      view.alarms: []
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # 終了基準を上げて、流量が半分に落ちた所で送気を終える
+      - { at_ms: 30000, command: { type: set_settings, psv_cycle_pct: 50 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: airway,
+            problems: [over_support],
+            asynchrony: [late_cycle]
+          }
+    expect:
+      metrics.sync.late_cycles: [null, 12]
+      metrics.sync.last_index_permil: [null, 100]
+      metrics.gas.steady_paco2_dmmhg: [350, 450]
+      metrics.gas.min_spo2_permil: [880, 920]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # PS を上げる(終了基準は 10 % のまま)
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1600 } }
+    expect:
+      metrics.sync.late_cycles: [20, null]
+      metrics.sync.ineffective_efforts: [10, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [105, null]

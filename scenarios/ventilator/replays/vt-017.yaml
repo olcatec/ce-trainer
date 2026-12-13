@@ -1,0 +1,45 @@
+# vt-017 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # 自発呼吸が止まり、無呼吸のアラームとバックアップ換気が出る。戻った後も 1 回換気量が大きい
+      metrics.alarms.apnea_count: [1, null]
+      metrics.sync.backup_entries: [1, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [88, null]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 45000, command: { type: set_settings, ps_ccm: 1000 } }
+      # 分時換気量が減るので、下限のアラームを合わせ直す
+      - { at_ms: 200000, command: { type: set_alarm_limits, mv_low_mlpm: 3500 } }
+      - at_ms: 240000
+        command:
+          {
+            type: answer_findings,
+            location: settings,
+            problems: [over_support],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.vt_per_pbw_dmlpkg: [55, 85]
+      metrics.gas.steady_paco2_dmmhg: [350, 470]
+      metrics.gas.steady_ph_milli: [7340, 7460]
+      metrics.sync.last_index_permil: [null, 100]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 無呼吸を見て、1 回換気量を大きいまま調節換気(VCV)に替える
+      - { at_ms: 45000, command: { type: set_settings, mode: VCV, vt_ml: 450, rate_bpm: 14 } }
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [95, null]
+      metrics.sync.index_permil: [100, null]
+      # 1 回換気量が大きいまま送るので、ピーク圧が上がる(何もしないときは 25 cmH2O ほど)
+      metrics.max_peak_ccm: [3200, null]

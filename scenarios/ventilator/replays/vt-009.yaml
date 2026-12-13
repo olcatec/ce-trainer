@@ -1,0 +1,50 @@
+# vt-009 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.auto_triggers: [80, null]
+      metrics.sync.last_index_permil: [500, null]
+      view.trend.rate_total_bpm: [30, null]
+      metrics.alarms.rate_high_count: [1, null]
+      metrics.incidents.incidents.0.resolved_tick: null
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 50000, command: { type: inspect, site: exp_limb } }
+      - { at_ms: 62000, command: { type: fix, site: exp_limb } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [circuit_water],
+            asynchrony: [auto_trigger]
+          }
+    expect:
+      metrics.incidents.incidents.0.found_tick: [50000, 62000]
+      metrics.incidents.incidents.0.resolved_tick: [62000, 80000]
+      metrics.sync.last_index_permil: [null, 100]
+      view.trend.rate_total_bpm: [8, 20]
+      view.trend.rsbi: [null, 60]
+      metrics.gas.steady_paco2_dmmhg: [360, 440]
+      metrics.gas.min_spo2_permil: [940, null]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # 失敗と考えてサポートを上げる(水は残る)
+      - { at_ms: 50000, command: { type: set_settings, ps_ccm: 1500 } }
+    expect:
+      metrics.sync.auto_triggers: [80, null]
+      metrics.sync.last_index_permil: [500, null]
+      metrics.gas.steady_paco2_dmmhg: [null, 220]
+      metrics.gas.steady_ph_milli: [7600, null]
+      metrics.alarms.mv_high_count: [1, null]
+      metrics.incidents.incidents.0.resolved_tick: null

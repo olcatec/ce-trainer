@@ -1,0 +1,48 @@
+# vt-008 のリプレイ(何もしない・模範・よくある誤り)。カフ漏れは 30 ± 10 秒に始まり、20 秒かけて増える
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    expect:
+      view.last_breath.vte_ml: [null, 230]
+      view.last_breath.leak_pct: [35, null]
+      view.trend.rate_total_bpm: [19, null]
+      metrics.sync.auto_triggers: [10, null]
+      metrics.alarms.vt_low_count: [1, null]
+      metrics.alarms.mv_low_count: [1, null]
+      metrics.incidents.incidents.0.resolved_tick: null
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 100000, command: { type: inspect, site: cuff_pilot } }
+      - { at_ms: 125000, command: { type: fix, site: cuff_pilot } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [cuff_leak],
+            asynchrony: [auto_trigger]
+          }
+    expect:
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      view.last_breath.vte_ml: [330, 380]
+      view.trend.rate_total_bpm: [15, 17]
+      view.alarms: []
+      metrics.sync.last_index_permil: [null, 50]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [70, 80]
+      metrics.incidents.incidents.0.found_tick: [100000, 125000]
+      metrics.incidents.incidents.0.resolved_tick: [125000, 150000]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      - { at_ms: 100000, command: { type: set_settings, vt_ml: 520 } }
+    expect:
+      view.last_breath.leak_pct: [25, null]
+      view.alarms: []
+      metrics.sync.last_index_permil: [500, null]
+      metrics.incidents.incidents.0.resolved_tick: null

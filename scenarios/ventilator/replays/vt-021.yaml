@@ -1,0 +1,43 @@
+# vt-021 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 360000
+    expect:
+      # CPAP 5 のまま、低酸素と速い呼吸が続く
+      metrics.gas.last_spo2_permil: [null, 880]
+      metrics.gas.spo2_below_88_ms: [300000, null]
+      view.trend.rate_total_bpm: [37, null]
+  - name: model
+    seed: 2
+    end_ms: 360000
+    commands:
+      # 例として CPAP 10 に上げる(正しい圧の範囲は決めない。結果の SpO2・呼吸回数・血圧で見る)
+      - { at_ms: 20000, command: { type: set_settings, epap_ccm: 1000 } }
+      - at_ms: 300000
+        command:
+          {
+            type: answer_findings,
+            location: lung,
+            problems: [derecruitment, hypoxemia],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      view.trend.rate_total_bpm: [null, 35]
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.gas.last_spo2_permil: [915, null]
+      metrics.gas.min_map_mmhg: [65, null]
+      metrics.gas.last_fio2_pct: 60
+  - name: common_error
+    seed: 3
+    end_ms: 360000
+    commands:
+      # CPAP はそのままで、酸素濃度だけを上げる
+      - { at_ms: 20000, command: { type: set_settings, fio2_pct: 80 } }
+    expect:
+      metrics.gas.last_spo2_permil: [null, 895]
+      metrics.gas.last_fio2_pct: 80
+      view.trend.rate_total_bpm: [37, null]

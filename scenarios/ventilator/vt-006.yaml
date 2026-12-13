@@ -1,0 +1,101 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 喘息の重積発作で挿管。気道抵抗が高くピーク圧とプラトー圧の差が大きい。回数 16・吸気ポーズ 0.5 秒で呼気が足りず、
+# 内因性 PEEP が約 11 cmH2O。型は docs/research/ventilator-cases.md「喘息の重積発作」(U・V)。
+id: vt-006
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 喘息の重積発作で、呼気時間が足りないための内因性 PEEP(ピーク圧とプラトー圧の差が大きく、総 PEEP も高い)
+  explanation: >-
+    吸気の流量は約 36 L/分とゆっくりなのに、ピーク圧 31 cmH2O とプラトー圧 22 cmH2O の差が約 9 cmH2O あります。
+    この差は気道の抵抗の分で、肺そのものが硬いのではありません(喘息で気管支が狭い)。問題は呼気の側です。
+    回数 16・吸気 0.7 秒 + ポーズ 0.5 秒では呼気が約 2.5 秒しかなく、狭い気道から吐ききれずに、呼気ホールドで
+    内因性 PEEP が約 11 cmH2O たまっていました。プラトー圧 22 のうち、この内因性 PEEP の分が大きいのです。
+    回数を 12 に下げ、ポーズをなくし、吸気時間を 0.3 秒(吸気流量 約 84 L/分)に短くすると、呼気は 4.5 秒以上に
+    なり、内因性 PEEP は 2 cmH2O 未満、プラトー圧は 12〜13 に下がり、血圧も上がります。吸気流量を上げたので
+    ピーク圧は 42 前後に上がりますが、抵抗の分が増えただけで、肺の過膨張の指標であるプラトー圧と内因性 PEEP は
+    下がっています。PaCO2 は 50 前後・pH 7.32 で、許容できる範囲です。逆に、ピーク圧を下げようとして吸気流量を
+    落とす(吸気時間を長くする)と、ピーク圧は下がって見えますが、呼気が短くなるので内因性 PEEP とプラトー圧は
+    下がりません。
+  exam_note: >-
+    ピーク圧とプラトー圧の差は気道抵抗、プラトー圧は肺と胸郭の弾性と総 PEEP を表す、という読み分けが問われます。
+    喘息の人工呼吸では、呼気時間を確保する(回数を下げる・吸気流量を 80〜100 L/分に上げて吸気を短くする・
+    吸気ポーズをなくす)ことと、高 CO2 の許容(pH 7.2 以上)、プラトー圧 30 未満・内因性 PEEP の監視が、
+    呼吸不全の病態と人工呼吸の設定の範囲に当たります。
+  references:
+    - title: 'Stather DR, Stewart TE. Clinical review: Mechanical ventilation in severe asthma(Crit Care, 2005)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1414026/fullTextXML
+    - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4613406/fullTextXML
+    - title: 'Keller M ほか. How I Teach Mechanical Ventilator Waveform Analysis: A Focus on Normal Ventilator Waveforms(ATS Scholar, 2026)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13519319/fullTextXML
+  findings: { location: airway, problems: [bronchospasm, auto_peep], asynchrony: [none] }
+exam_topics: [rt3-vent-setting, rt3-failure-mechanics, rt3-failure-disease, rt3-monitor-vent]
+rubric:
+  version: 1
+  # プラトー圧 30 未満・pH 7.2 以上は U・V。内因性 PEEP は V の 10 未満より厳しく 5 以下にした(推定)。
+  # ピーク圧 45 以下は V の「最高圧 40〜45 未満は許容」の上側
+  targets:
+    intrinsic_peep_max_ccm: 500
+    plateau_max_ccm: 3000
+    peak_max_ccm: 4500
+    ph_milli: [7200, 7450]
+  required_actions: [insp_hold, exp_hold, answer_findings]
+  time_limit_ms: 300000
+patient: { sex: female, height_cm: 160 }
+# 推定: 肺の弾性はほぼ正常(喘息は気道の病気)
+lung:
+  b_ml: 3500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた気道抵抗(吸気 10・呼気 30。狭くなるのは呼気の側が強い)と呼気の流量の頭打ち。始めの設定で
+# 内因性 PEEP が 10 前後になるように合わせた(喘息の内因性 PEEP の目安 10 未満は V)。吸気の抵抗は、V の吸気流量
+# 80〜100 L/分でピーク圧が V の「40〜45 未満」に収まるように 16 → 10 にした
+airway: { rin_cres: 1000, rex_cres: 3000, flow_limit: { q0_mlps: 40, g_mlps_per_l: 80 } }
+tube: { id_dmm: 85, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 肺胞死腔の基準 20 %・CO2 の産生 220 mL/分・混ざりの容量 150 mL・換気血流比の低い所を通る血流 20 %
+gas: { ad0_permil: 200, vco2_mlpm: 220, vmix_ml: 150, low_vq_pct: 20, low_vq_m_x10: 30 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PaCO2 が高いので回数を 12 → 14 → 16 と上げた経過)
+  blood_gases:
+    - {
+        at_min: -180,
+        ph_milli: 7256,
+        paco2_dmmhg: 606,
+        pao2_dmmhg: 2844,
+        hco3_dmmol: 261,
+        sao2_permil: 999,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 420 }
+      }
+    - {
+        at_min: -90,
+        ph_milli: 7291,
+        paco2_dmmhg: 546,
+        pao2_dmmhg: 2234,
+        hco3_dmmol: 255,
+        sao2_permil: 998,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 420 }
+      }
+    - {
+        at_min: -15,
+        ph_milli: 7322,
+        paco2_dmmhg: 500,
+        pao2_dmmhg: 1572,
+        hco3_dmmol: 250,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 420 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -150 }]
+machine:
+  settings:
+    { mode: VCV, vt_ml: 420, rate_bpm: 16, ti_ms: 700, pause_ms: 500, peep_ccm: 500, fio2_pct: 40 }
+  # 推定: 気道内圧の上限は、抵抗による高いピーク圧を見越して 60 にしてある
+  alarm_limits: { paw_high_ccm: 6000 }

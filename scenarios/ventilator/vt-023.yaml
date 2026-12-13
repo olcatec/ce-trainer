@@ -1,0 +1,117 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-023
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 神経筋疾患で吸気の筋力が弱く、トリガーできない努力が多いまま、少ない強制換気の SIMV で CO2 がたまっている
+  explanation: >-
+    肺は正常ですが、筋力の低下が進んでいる患者でした。設定は離脱を進めていたときのままの SIMV(強制換気 6 回/分・PS 5 cmH2O・
+    圧トリガー 2 cmH2O)で、半日の間に PaCO2 が 40 → 47 → 55 mmHg と上がり、pH 7.29 の呼吸性アシドーシスになっていました。
+    呼吸の駆動は強いのに、吸気の筋力が弱く(努力の強さが 2.5 cmH2O ほどで頭打ち)、気道内圧を 2 cmH2O 下げられない努力が多く、
+    圧の波形では呼気の途中の小さなへこみ(無効な吸気努力)が 1 分に 20 回以上ありました。トリガーできた呼吸も
+    トリガーが遅れるため、送気が患者の吸気の終わりより長く続いていました(終了が遅い)。トリガーできた自発呼吸は
+    1 回換気量が 200〜300 mL と小さい呼吸でした。トリガーを流量トリガーにして感度を上げ、強制換気の回数を確保した
+    量規定の補助・調節換気にすると(この症例では 1 回換気量 420 mL・12 回/分)、無効な吸気努力と終了が遅い呼吸が消え、
+    5 分後の PaCO2 は 42 mmHg 前後まで下がります。1 回換気量・分時換気量が増えるので、設定を変えたらアラームの上下限も
+    合わせ直します。この症例では PS だけを上げると、トリガーできた呼吸は大きくなりますが、トリガーできない努力はそのまま残りました。
+  exam_note: >-
+    神経筋疾患では、肺は正常でも吸気の筋力が弱く、浅く速い呼吸・高 CO2・トリガーできない努力(無効な吸気努力)が起きます。
+    自発呼吸に頼るモード(PSV・強制換気の少ない SIMV)では換気が足りなくなるので、トリガーの感度を合わせ、
+    バックアップ(強制換気)の回数を確保した補助・調節換気にすることが問われます。圧の波形から無効な吸気努力を読み取れるかも要点です。
+  references:
+    - title: 'BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170'
+    - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
+      url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
+    - title: '川村篤. Trigger による非同調(呼吸療法 42(1):23-27, 2025)'
+      url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_23/_pdf/-char/ja'
+    - title: 'Sutherasan Y ほか. Protective mechanical ventilation in the non-injured lung: review and meta-analysis(Crit Care, 2014)'
+      url: 'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4056601/fullTextXML'
+    - title: '板垣大雅. 非同調総論(呼吸療法 42(1):16-22, 2025)'
+      url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja'
+  findings:
+    {
+      location: effort,
+      problems: [hypoventilation, under_support],
+      asynchrony: [ineffective_effort, late_cycle]
+    }
+exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-abg-acidbase, rtce-acute-vent]
+rubric:
+  version: 1
+  # 非同調指数 10 % 以下(症例「目標の数値」)・1 回換気量は正常肺の 6〜8 mL/kg を少し広げた
+  # 推定: pH の上限は 7.50(正常の 7.45 を少し広げた)。換気を直した直後は呼吸の駆動が高いまま残り、
+  # 落ち着いた後の値は PaCO2 が低め・pH が高めに出る(5 分の時点の血液ガスは pH 7.38 前後)
+  targets:
+    sync_index_max_permil: 100
+    vt_per_pbw_dmlpkg: [55, 90]
+    ph_milli: [7300, 7500]
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 男性 175 cm(予測体重 70.6 kg)
+patient: { sex: male, height_cm: 175 }
+# 推定: 正常の肺(呼吸器系のコンプライアンス 50 前後)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気管チューブの分を除いた気道抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated } }
+# 推定: 筋力の上限 2.5 cmH2O(最大吸気圧 30 未満で人工呼吸が近い。症例「神経筋疾患」の AS を参考に、弱い努力にした)
+effort: { f0_bpm: 14, ti_ms: 900, pmus1_ccm: 800, pcap_ccm: 250 }
+# 推定: 駆動の見る PaCO2 は開始の状態の近く(vent_probe で合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 400, paco2_dmmhg: 550 }
+history:
+  blood_gases:
+    # その時点の筋力・駆動で vent_probe --override … --abg-at-start を流した値
+    # 推定: 筋力の上限 3.0 cmH2O
+    - {
+        at_min: -720,
+        ph_milli: 7404,
+        paco2_dmmhg: 396,
+        pao2_dmmhg: 1445,
+        hco3_dmmol: 239,
+        sao2_permil: 992,
+        fio2_pct: 30,
+        settings: { mode: SIMV_VC, vt_ml: 450, rate_bpm: 6, ps_ccm: 500, peep_ccm: 500 }
+      }
+    # 推定: 筋力の上限 2.7 cmH2O
+    - {
+        at_min: -240,
+        ph_milli: 7342,
+        paco2_dmmhg: 472,
+        pao2_dmmhg: 1368,
+        hco3_dmmol: 247,
+        sao2_permil: 991,
+        fio2_pct: 30,
+        settings: { mode: SIMV_VC, vt_ml: 450, rate_bpm: 6, ps_ccm: 500, peep_ccm: 500 }
+      }
+    # 開始の状態
+    - {
+        at_min: -20,
+        ph_milli: 7288,
+        paco2_dmmhg: 552,
+        pao2_dmmhg: 1290,
+        hco3_dmmol: 255,
+        sao2_permil: 989,
+        fio2_pct: 30,
+        settings: { mode: SIMV_VC, vt_ml: 450, rate_bpm: 6, ps_ccm: 500, peep_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -600 }]
+machine:
+  settings:
+    {
+      mode: SIMV_VC,
+      vt_ml: 450,
+      rate_bpm: 6,
+      ps_ccm: 500,
+      peep_ccm: 500,
+      fio2_pct: 30,
+      trigger_type: pressure,
+      pressure_trigger_ccm: 200
+    }

@@ -287,7 +287,7 @@ PEEP と FiO2 の組み合わせ(A。使うかどうかは任意と書かれて�
 
 海外の指針・手順:
 
-- A: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008) http://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+- A: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008) https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
 - AV: NIH ARDSNet Ventilator Protocol(コロラド大学の病院の運用版) https://medschool.cuanschutz.edu/docs/librariesprovider74/trauma-and-acute-care-surgery-pdfs/trauma-protocols/acute-respiratory-distress-syndrome.pdf
 - N: BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016。Thorax の指針の要約版。推奨の一覧) https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170
 - O: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017) https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
@@ -316,7 +316,7 @@ PEEP と FiO2 の組み合わせ(A。使うかどうかは任意と書かれて�
 
 - R: Amato MB ほか. Driving pressure and survival in the acute respiratory distress syndrome(N Engl J Med, 2015)PMID 25693014
 - Z: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006)PMID 16896854(E-utilities で読んだ: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text )
-- AA: Thille AW ほか. Reduction of patient-ventilator asynchrony by reducing tidal volume during pressure-support ventilation(Intensive Care Med, 2008)PMID 18437356
+- AA: Thille AW ほか. Reduction of patient-ventilator asynchrony by reducing tidal volume during pressure-support ventilation(Intensive Care Med, 2008)PMID 18437356 https://pubmed.ncbi.nlm.nih.gov/18437356/
 - AC: Blanch L ほか. Asynchronies during mechanical ventilation are associated with mortality(Intensive Care Med, 2015)PMID 25693449
 - AD: Akoumianaki E ほか. Mechanical ventilation-induced reverse-triggered breaths(Chest, 2013)PMID 23187649
 - AE: Vignaux L ほか. Patient-ventilator asynchrony during non-invasive ventilation for acute respiratory failure: a multicenter study(Intensive Care Med, 2009)PMID 19183949
@@ -325,7 +325,7 @@ PEEP と FiO2 の組み合わせ(A。使うかどうかは任意と書かれて�
 - AN: Futier E ほか. A trial of intraoperative low-tidal-volume ventilation in abdominal surgery(N Engl J Med, 2013)PMID 23902482
 - AP: Simonis FD ほか(PReVENT). Effect of a Low vs Intermediate Tidal Volume Strategy on Ventilator-Free Days in ICU Patients Without ARDS(JAMA, 2018)PMID 30357256
 - AQ: Gray A ほか. Noninvasive ventilation in acute cardiogenic pulmonary edema(N Engl J Med, 2008)PMID 18614781
-- AR: Yang KL, Tobin MJ. A prospective study of indexes predicting the outcome of trials of weaning from mechanical ventilation(N Engl J Med, 1991)PMID 2023603
+- AR: Yang KL, Tobin MJ. A prospective study of indexes predicting the outcome of trials of weaning from mechanical ventilation(N Engl J Med, 1991)PMID 2023603 https://pubmed.ncbi.nlm.nih.gov/2023603/
 - AS: Lawn ND ほか. Anticipating mechanical ventilation in Guillain-Barré syndrome(Arch Neurol, 2001)PMID 11405803
 
 日本語の非同調の特集(呼吸療法 42 巻 1 号, 2025。H〜K)は、波形の図と設定の変え方の例がそろっていて、症例を足すときの元として使えます。

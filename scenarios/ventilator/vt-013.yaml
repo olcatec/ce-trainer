@@ -1,0 +1,103 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 硬い肺(ARDS の回復期)を PSV(終了基準 25 %)で支えている。肺が硬いと流量がすぐ落ち、患者が吸い終わる前に送気が終わる。
+# 型は docs/research/ventilator-cases.md「サイクルが早い(PSV)」(K・G・Y)。
+id: vt-013
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 硬い肺での PSV の吸気の終了が早い(早期サイクル)
+  explanation: >-
+    PSV(PS 10・PEEP 10・終了基準 25 %)で、1 回換気量やガスの値は落ち着いて見えます。ところが流量の波形では、
+    送気が終わった直後の呼気の流量が、いったん 0 の側へ持ち上がる形(上に凸の変化)をくり返していました。
+    患者はまだ吸っているのに、機械の吸気が先に終わっている印です。肺が硬い(コンプライアンスが低い)と、吸気の
+    流量は始めに大きく出てすぐに落ちるので、最大流量の 25 % まで早く下がり、患者の吸気(約 1.3 秒)の途中で
+    送気が終わります(機械の吸気は約 0.7 秒)。終了基準を 15 % 以下に下げると、送気が患者の吸気の終わりまで続き、
+    呼気の流量の持ち上がりが消えます。送気の時間が患者の吸気より短い(機械の支えが足りない)ので、所見の問 2 では
+    「サポートが足りない」に当たり、問 1 は原因の「肺」(硬い肺)です。この症例では、PS だけ上げても早い終了は残り、
+    駆動圧だけが上がりました。SpO2 は ARDS の目標(88〜95 %)を超えているので、酸素濃度も下げます。
+  exam_note: >-
+    PSV の吸気は、流量が最大流量の「終了基準 %」まで下がったところで終わります。早い終了(早期サイクル)は、
+    呼気の流量波形の上に凸の変化で見つけ、コンプライアンスが低い肺で起きやすく、対応は終了基準を下げる
+    (25 → 15 % など)・吸気時間を延ばすことです。遅い終了(COPD・リーク)とは逆向きの調整になります。
+  references:
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+    - title: NIH ARDSNet Ventilator Protocol(コロラド大学の病院の運用版)
+      url: https://medschool.cuanschutz.edu/docs/librariesprovider74/trauma-and-acute-care-surgery-pdfs/trauma-protocols/acute-respiratory-distress-syndrome.pdf
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
+      url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text
+  findings: { location: lung, problems: [under_support], asynchrony: [early_cycle] }
+exam_topics: [rt3-monitor-vent, rt3-vent-mode, rtce-acute-vent, kokushi-tech-setting]
+rubric:
+  version: 1
+  # 非同調指数 10 % 以下(Z・H・Y)・プラトー圧 30 以下(AV)・ARDS の酸素化の目標 SpO2 88〜95 %(AV)
+  targets: { sync_index_max_permil: 100, plateau_max_ccm: 3000, spo2_permil: [880, 950] }
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient: { sex: male, height_cm: 168 }
+# 推定: ARDS の回復期の硬い肺(呼吸器系のコンプライアンス 約 30 mL/cmH2O)・胸壁は仕様書の ARDS の例
+lung:
+  b_ml: 1300
+  c_ccm: 1000
+  d_ccm: 600
+  pl0_ccm: 200
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: ふつうの強さの努力(6 cmH2O)・長い神経の吸気時間(1.3 秒)
+effort: { f0_bpm: 16, ti_ms: 1300, pmus1_ccm: 600 }
+drive: { sigma_pct: 100 }
+# 推定: 肺胞死腔 0.25・固定のシャント 15 %(仕様書の ARDS の域)
+gas: { ad0_permil: 250, shunt_fixed_pct: 15 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(鎮静中の量規定 → PS 12 → 開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":390,"rate_bpm":22,"fio2_pct":50}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7435,
+        paco2_dmmhg: 357,
+        pao2_dmmhg: 1107,
+        hco3_dmmol: 231,
+        sao2_permil: 983,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 1000, rate_bpm: 22, vt_ml: 390 }
+      }
+    # --override '{"machine":{"settings":{"ps_ccm":1200,"fio2_pct":50}}}'
+    - {
+        at_min: -360,
+        ph_milli: 7413,
+        paco2_dmmhg: 384,
+        pao2_dmmhg: 1097,
+        hco3_dmmol: 237,
+        sao2_permil: 983,
+        fio2_pct: 50,
+        settings: { mode: PSV, peep_ccm: 1000, ps_ccm: 1200 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -30,
+        ph_milli: 7402,
+        paco2_dmmhg: 398,
+        pao2_dmmhg: 1002,
+        hco3_dmmol: 240,
+        sao2_permil: 978,
+        fio2_pct: 45,
+        settings: { mode: PSV, peep_ccm: 1000, ps_ccm: 1000 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 1000, fio2_pct: 45, psv_cycle_pct: 25 }
+  # 肺胞死腔が多く EtCO2 が PaCO2 より低いので、EtCO2 の下限を 20 mmHg にしてある
+  alarm_limits: { etco2_low_dmmhg: 200 }

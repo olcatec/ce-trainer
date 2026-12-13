@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 術後の正常肺で、1 回換気量も回数も多い設定(非保護の設定の型)のまま ICU に来た。PEEP 0・過換気の血液ガス。
+# 型は docs/research/ventilator-cases.md「術後の正常肺(過換気の設定)」(AM・AN・Q・A)。
+id: vt-001
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 正常肺に対する大きすぎる 1 回換気量と過換気(PEEP なし)
+  explanation: >-
+    身長 158 cm の女性の予測体重は約 51 kg です。設定の 1 回換気量 560 mL は約 11 mL/kg で、肺を守る目安の
+    6〜8 mL/kg を大きく超えています。回数も 16 回/分と多いため分時換気量が約 9 L/分になり、EtCO2 は 25 mmHg
+    前後で低い側のアラームが鳴り、血液ガスは PaCO2 27 mmHg・pH 7.52 の呼吸性アルカローシスでした。肺そのものは
+    正常に近いのに、駆動圧(プラトー圧 − PEEP)は約 17 cmH2O と高く、PEEP 0 のため肺の下の方がつぶれて酸素化も
+    少し落ちていました。予測体重で 1 回換気量を 400 mL 前後(約 8 mL/kg)に下げ、PEEP を 6〜8 cmH2O にし、
+    回数は 18 回/分程度で分時換気量を約 7 L/分にすると、駆動圧は 12 前後に下がり、PaCO2 と pH は正常の範囲へ
+    向かいます(体の中の CO2 は時間をかけて戻るので、EtCO2 はゆっくり上がります)。回数だけを下げても血液ガスは
+    正常に戻りますが、1 回換気量は大きく PEEP も 0 のままで、肺を守ることにはなりません。設定を変えたら、
+    アラームの上下限も新しい設定に合わせ直します(この症例では EtCO2 がゆっくり戻る間、下限が鳴り続けます)。
+  exam_note: >-
+    1 回換気量は実体重ではなく予測体重(男性 50.0 + 0.91 ×(身長 cm − 152.4)、女性 45.5 + 0.91 ×(身長 cm − 152.4))
+    から決め、ARDS でない肺でも 6〜8 mL/kg と適度な PEEP が勧められる、という人工呼吸の設定の範囲に当たります。
+    血液ガスでは、PaCO2 が下がり pH が上がった呼吸性アルカローシスを読み取り、分時換気量(1 回換気量 × 回数)を
+    減らす方向に設定を動かせるかが問われます。駆動圧(プラトー圧 − PEEP)の計算も、人工呼吸器から得られる指標の
+    範囲に当たります。
+  references:
+    - title: 'Sutherasan Y ほか. Protective mechanical ventilation in the non-injured lung: review and meta-analysis(Crit Care, 2014)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4056601/fullTextXML
+    - title: 小谷透. 呼吸管理の実際(日本内科学会雑誌 100(6), 2011)
+      url: https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja
+    - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5543756/fullTextXML
+  findings: { location: settings, problems: [excessive_vt, hyperventilation], asynchrony: [none] }
+exam_topics: [rt3-vent-setting, rt3-postop-complication, rt3-abg-acidbase, rt3-monitor-vent]
+rubric:
+  version: 1
+  # 1 回換気量 6〜8 mL/kg・PEEP 6〜8 は AM。PaCO2・pH の範囲は 推定(正常の血液ガス)
+  targets:
+    vt_per_pbw_dmlpkg: [60, 80]
+    total_peep_ccm: [600, 800]
+    paco2_dmmhg: [350, 450]
+    ph_milli: [7350, 7450]
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient: { sex: female, height_cm: 158 }
+# 推定: 麻酔の後の正常肺。呼吸器系のコンプライアンスが PEEP 0 で約 33 mL/cmH2O(AM の平均から逆算した
+# 40〜50 mL/cmH2O(体重 77 kg)を、この患者の体格に縮めた値)。PEEP 0 では下の方がつぶれる(popen = c)
+lung:
+  b_ml: 1400
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス(術後でやや硬め)
+chest_wall: { compliance_ulpc: 120000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 75, humidifier: { type: hme, rhme_cres: 150 }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 固定のシャント 3 %・PEEP で開く分 15 %・肺胞死腔の基準 8 %(術後)
+gas: { shunt_fixed_pct: 3, shunt_recruitable_pct: 15, popen_ccm: 800, ad0_permil: 80 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(手術中の回数 12 → 終わりに 14 → ICU で 16)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7428,
+        paco2_dmmhg: 365,
+        pao2_dmmhg: 1813,
+        hco3_dmmol: 233,
+        sao2_permil: 996,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 12, vt_ml: 560 }
+      }
+    - {
+        at_min: -90,
+        ph_milli: 7475,
+        paco2_dmmhg: 312,
+        pao2_dmmhg: 1864,
+        hco3_dmmol: 222,
+        sao2_permil: 996,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 14, vt_ml: 560 }
+      }
+    - {
+        at_min: -10,
+        ph_milli: 7518,
+        paco2_dmmhg: 273,
+        pao2_dmmhg: 1418,
+        hco3_dmmol: 215,
+        sao2_permil: 992,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 0, rate_bpm: 16, vt_ml: 560 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -30 }]
+machine:
+  settings: { mode: VCV, vt_ml: 560, rate_bpm: 16, ti_ms: 1000, peep_ccm: 0, fio2_pct: 40 }
