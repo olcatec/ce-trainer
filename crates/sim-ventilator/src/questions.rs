@@ -545,6 +545,12 @@ pub fn compute(quantity: Quantity, given: &Given, shown: &Shown) -> Result<Compu
     }
 }
 
+/// 明らかに外れていない: 正解が表示の刻みの 10 以上なら、誤答は正解の 10 分の 1 以上・10 倍以下(0 や 1000 倍の誤答は、
+/// 選ぶまでもなく外せるので採らない。課題の担当の指摘)。正解が小さいときは、± 刻みの候補が要るので絞らない
+pub fn plausible(candidate: i64, correct: i64) -> bool {
+    correct < 10 || (candidate * 10 >= correct && candidate <= correct * 10)
+}
+
 /// 誤答の数
 pub const WRONG_CHOICES: usize = 4;
 
@@ -555,7 +561,7 @@ pub fn far_apart(a: i64, b: i64) -> bool {
 }
 
 /// 誤答を 4 つ作る(表示の刻みの単位の整数)。よくある間違い方 → ± % (正解が刻みの 10 倍未満なら ± 刻み × 2・4・6・8)
-/// → 足りなければ、正解から上へ広げた値。負の値・正解かもう採った誤答に近い値は採らない
+/// → 足りなければ、正解から上へ広げた値。負の値・正解かもう採った誤答に近い値・明らかに外れた値は採らない
 pub fn wrong_values(correct: i64, mistakes: &[i64]) -> Vec<i64> {
     let mut candidates: Vec<i64> = mistakes.to_vec();
     if correct.abs() >= 10 {
@@ -576,6 +582,7 @@ pub fn wrong_values(correct: i64, mistakes: &[i64]) -> Vec<i64> {
             break;
         }
         if candidate >= 0
+            && plausible(candidate, correct)
             && far_apart(candidate, correct)
             && picked.iter().all(|&other| far_apart(candidate, other))
         {

@@ -230,6 +230,10 @@ fn wrong_values_rules() {
     assert_eq!(wrong_values(0, &[0, 1]), vec![2, 4, 6, 8]);
     // 間違い方が正解に近い(5 % 未満)・重なる → 捨てる
     assert_eq!(wrong_values(100, &[101, 60, 60]), vec![60, 80, 120, 65]);
+    // 明らかに外れた誤答(0・1000 倍)は採らない
+    let wrong = wrong_values(88, &[0, 88_000, 30]);
+    assert!(!wrong.contains(&0) && !wrong.contains(&88_000), "{wrong:?}");
+    assert_eq!(wrong[0], 30);
     for correct in 0..400 {
         let wrong = wrong_values(correct, &[correct / 2, correct * 2]);
         assert_eq!(wrong.len(), 4, "{correct}");
