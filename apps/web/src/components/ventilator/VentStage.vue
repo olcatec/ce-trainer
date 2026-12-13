@@ -8,13 +8,19 @@
  */
 import { computed, ref } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
+import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
 import type { BedsideView } from '@/sim/ventilator/spike/bedsideScene'
 import type { StageApi, VentTab } from './stage'
 import { useBedside3d } from './useBedside3d'
 import { useVentScreen } from './useVentScreen'
 import { useWideLayout } from './useWideLayout'
+import VentDomControls from './VentDomControls.vue'
 
-const props = defineProps<{ active: boolean }>()
+const props = defineProps<{
+  active: boolean
+  /** 操作パネルから操作を送る(受け付けられなければ理由で reject) */
+  send: SendCommand
+}>()
 const tab = defineModel<VentTab>('tab', { required: true })
 
 const TABS: { id: VentTab; label: MessageKey }[] = [
@@ -43,11 +49,12 @@ const showExam = computed(() => wide.value || tab.value === 'exam')
 const bedsideView = computed<BedsideView>(() =>
   wide.value ? wideView.value : tab.value === 'device' ? 'device' : 'patient'
 )
+/** キャンバスの縦横比(sim/ventilator/screen/layout.ts の幅と高さに合わせる) */
 const pixiAspect = computed(() =>
-  wide.value ? 'aspect-[1200/1104]' : showPanel.value ? 'aspect-[720/1360]' : 'aspect-[720/760]'
+  wide.value ? 'aspect-[1200/1164]' : showPanel.value ? 'aspect-[720/1528]' : 'aspect-[720/904]'
 )
 
-const pixi = useVentScreen(pixiCanvas, layout, showPanel, t)
+const pixi = useVentScreen(pixiCanvas, layout, showPanel, t, command => props.send(command))
 const render3d = computed(() => props.active && show3d.value)
 const { state: threeState } = useBedside3d(threeCanvas, render3d, bedsideView)
 
@@ -78,6 +85,11 @@ defineExpose<StageApi>({
         >
           {{ t('波形の画面のコンテキストを失いました。戻るのを待っています。') }}
         </p>
+        <VentDomControls
+          :panel="pixi.panel.value"
+          :version="pixi.panelVersion.value"
+          :view="pixi.view.value"
+        />
       </div>
       <div v-show="show3d || showExam" class="flex flex-col gap-2">
         <div

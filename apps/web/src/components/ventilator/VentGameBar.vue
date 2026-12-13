@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ゲームの帯(実機に無い操作なのでキャンバスの外。docs/specs/ventilator-screen.md「区画」)。
- * 経過時間・速さ(一時停止 / 1 倍 / 早送り)・所見へ・全画面・モニタの音のスイッチ(仮。音は手順 2 の共通のモニタで鳴らす)
+ * 経過時間・速さ(一時停止 / 1 倍 / 早送り)・所見へ・全画面・モニタの音のスイッチ(生体情報モニタのアラームの音。初めは切。useMonitorSound.ts)
  */
 import {
   mdiFastForward,

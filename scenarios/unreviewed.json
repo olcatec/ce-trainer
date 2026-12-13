@@ -1,0 +1,4 @@
+{
+  "description": "監修の前の sim。本番のビルド(PUBLIC_DEPLOY_ENV=production)では、ここにある sim の症例を書き出さず(scripts/build-scenarios.mjs)、ページも作らない(apps/web/src/simulators.ts)。監修が済んだら、ここから外す(docs/operations/release.md「監修の前の sim」)",
+  "sims": ["ventilator"]
+}

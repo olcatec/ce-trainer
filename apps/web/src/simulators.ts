@@ -1,5 +1,6 @@
 import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
+import unreviewed from '../../../scenarios/unreviewed.json'
 
 export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
@@ -17,9 +18,12 @@ export interface SimulatorInfo {
 
 /**
  * 人工呼吸器マスターを開くか。監修が済むまでは本番(PUBLIC_DEPLOY_ENV=production のビルド)に出さず、
- * テスト系と手元のビルドでだけ開く。本番のビルドでは /ventilator/ のページも作らない(pages/ventilator/ の各ページ)
+ * テスト系と手元のビルドでだけ開く。本番のビルドでは /ventilator/ のページも作らない(pages/ventilator/ の各ページ)。
+ * 監修の前の sim の一覧は scenarios/unreviewed.json の 1 か所(症例の JSON を書き出さないのも同じ一覧。
+ * scripts/build-scenarios.mjs)。監修が済んだら、そこから外す
  */
-export const VENTILATOR_OPEN = import.meta.env.PUBLIC_DEPLOY_ENV !== 'production'
+export const VENTILATOR_OPEN =
+  import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' || !unreviewed.sims.includes('ventilator')
 
 /** 公開する順に並べる */
 export const SIMULATORS: readonly SimulatorInfo[] = [

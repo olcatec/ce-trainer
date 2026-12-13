@@ -1,13 +1,16 @@
 /**
  * PixiJS のキャンバス(VentScreen)を作り、配置・操作パネルの出し入れ・表示の幅に合わせる。
+ * 操作パネルの状態(PanelModel)もここで作り、キャンバスと DOM の操作(VentDomControls)で分け合う。
  * 作るまでに届いたフレームはためておき、作った後にまとめて流す。
  * canvas(2D)のコンテキストも GPU で描く端末では失われることがある(contextlost)。
  * 2D はブラウザが既定の動きで戻すので preventDefault しない(すると戻らない)
  */
-import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Translate } from '@/i18n'
 import type { FrameMessage } from '@/sim/ventilator/protocol'
 import type { ScreenLayout } from '@/sim/ventilator/screen/layout'
+import { PanelModel } from '@/sim/ventilator/screen/panelModel'
+import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
 import { VentScreen } from '@/sim/ventilator/screen/VentScreen'
 import type { SettingsSpec, View } from '@/sim/ventilator/types'
 
@@ -15,15 +18,21 @@ export function useVentScreen(
   canvas: Ref<HTMLCanvasElement | null>,
   layout: Ref<ScreenLayout>,
   showPanel: Ref<boolean>,
-  t: Translate
+  t: Translate,
+  send: SendCommand
 ) {
   const lost = ref(false)
+  /** 操作パネルの状態と、変わるたびに増える数(DOM の操作の描き直し) */
+  const panel = shallowRef<PanelModel | null>(null)
+  const panelVersion = ref(0)
+  const view = shallowRef<View | null>(null)
   let _screen: VentScreen | null = null
   let _queued: FrameMessage[] = []
   let _channels = 7
   let _observer: ResizeObserver | null = null
   let _element: HTMLCanvasElement | null = null
   let _generation = 0
+  let _offPanel: (() => void) | null = null
 
   const _onLost = () => (lost.value = true)
   const _onRestored = () => (lost.value = false)
@@ -37,24 +46,28 @@ export function useVentScreen(
     spec: SettingsSpec,
     channels: number,
     intervalMs: number,
-    view: View
+    first: View
   ): Promise<void> {
     stop()
     const element = canvas.value
     if (!element) throw new Error('canvas')
     const generation = ++_generation
     _channels = channels
-    const screen = await VentScreen.create(element, layout.value, showPanel.value, t, spec)
+    const model = new PanelModel(spec, send)
+    model.sync(first)
+    const screen = await VentScreen.create(element, layout.value, showPanel.value, t, model)
     if (generation !== _generation) {
       screen.destroy()
       return
     }
     _screen = screen
+    panel.value = model
+    _offPanel = model.onChange(() => (panelVersion.value = model.version))
     screen.setSampleInterval(intervalMs)
     _element = element
     element.addEventListener('contextlost', _onLost)
     element.addEventListener('contextrestored', _onRestored)
-    screen.setView(view)
+    setView(first)
     for (const frame of _queued) pushFrame(frame)
     _queued = []
     _observer = new ResizeObserver(_fit)
@@ -68,11 +81,12 @@ export function useVentScreen(
       return
     }
     _screen.pushSamples(frame.samples, _channels)
-    _screen.setView(frame.view)
+    setView(frame.view)
   }
 
-  function setView(view: View): void {
-    _screen?.setView(view)
+  function setView(next: View): void {
+    view.value = next
+    _screen?.setView(next)
   }
 
   function stop(): void {
@@ -82,8 +96,11 @@ export function useVentScreen(
     _element?.removeEventListener('contextlost', _onLost)
     _element?.removeEventListener('contextrestored', _onRestored)
     _element = null
+    _offPanel?.()
+    _offPanel = null
     _screen?.destroy()
     _screen = null
+    panel.value = null
     _queued = []
     lost.value = false
   }
@@ -99,5 +116,5 @@ export function useVentScreen(
 
   onBeforeUnmount(stop)
 
-  return { lost, start, pushFrame, setView, stop, fit: _fit }
+  return { lost, panel, panelVersion, view, start, pushFrame, setView, stop, fit: _fit }
 }

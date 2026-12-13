@@ -21,6 +21,7 @@ import VentIntro from './VentIntro.vue'
 import VentResultStub from './VentResultStub.vue'
 import type { StageApi, VentTab } from './stage'
 import VentStage from './VentStage.vue'
+import { useMonitorSound } from './useMonitorSound'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
 const props = defineProps<{ entry?: ScenarioEntry }>()
@@ -36,10 +37,10 @@ const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const speed = ref(1)
-const sound = ref(false)
 const skipping = ref(false)
 const tab = ref<VentTab>('control')
 const random = props.entry === undefined
+const sound = useMonitorSound(t)
 const immersive = useImmersive(() => stage.value?.fit(), { landscape: false })
 let _scenarioJson = ''
 let _session: VentilatorSession | null = null
@@ -47,9 +48,17 @@ let _startedAt = 0
 
 const elapsedMs = computed(() => view.value?.tick ?? 0)
 
+// モニタのアラームの音は、モニタのアラームに合わせて鳴らす(スイッチが切なら鳴らない)
+watch(view, next => {
+  if (phase.value === 'playing') sound.update(next)
+})
+
 // 遊んでいる間だけ全画面にする(所見・結果・失敗のときは必ず抜ける)
 watch(phase, next => {
-  if (next !== 'playing') void immersive.exit()
+  if (next !== 'playing') {
+    void immersive.exit()
+    sound.stop()
+  }
 })
 
 /** 操作を送る。受け付けられなければ理由を出して false を返す */
@@ -62,6 +71,11 @@ async function _send(command: Command): Promise<boolean> {
     toast.value?.show(error instanceof Error ? error.message : String(error))
     return false
   }
+}
+
+/** 操作パネルから送る(受け付けられなければ理由で reject し、パネルが理由を出して設定を元に戻す) */
+function sendFromPanel(command: Command): Promise<void> {
+  return _session ? _session.send(command) : Promise.reject(new Error('no session'))
 }
 
 /** 時間のかかる操作を送り、結果が出る刻みまで早送りする */
@@ -81,6 +95,7 @@ function setSpeed(next: number): void {
 }
 
 function _cleanup(): void {
+  sound.stop()
   stage.value?.stop()
   _session?.dispose()
   _session = null
@@ -201,15 +216,21 @@ onBeforeUnmount(_cleanup)
         :elapsed-ms="elapsedMs"
         :speed="speed"
         :fullscreen="immersive.active.value"
-        :sound="sound"
+        :sound="sound.enabled.value"
         :skipping="skipping"
         @speed="setSpeed"
         @findings="toFindings"
         @fullscreen="immersive.enter()"
         @exit-fullscreen="immersive.exit()"
-        @sound="sound = !sound"
+        @sound="sound.toggle()"
       />
-      <VentStage ref="stage" v-model:tab="tab" class="mt-1" :active="phase === 'playing'">
+      <VentStage
+        ref="stage"
+        v-model:tab="tab"
+        class="mt-1"
+        :active="phase === 'playing'"
+        :send="sendFromPanel"
+      >
         <template #exam>
           <VentExamPanel
             :view="view"

@@ -3,41 +3,53 @@
  * canvas(2D)の描画で作り、WebGL は使わない(WebGL はページ全体で three.js の 1 つだけ。pixiWebglGuard.ts)。
  * 呼吸器の波形は、コアの take_samples のチャンネル 0〜2 を掃引でそのまま描く。数値は setView で受け取った値を出す。
  * 生体情報モニタは共通の部品(sim/shared/monitor の PatientMonitor)を同じアプリの子にする(WebGL を増やさない)。
- * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)
+ * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)。
+ * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う
  */
-import { Container, Graphics, type Application } from 'pixi.js'
+import { Container, type Application } from 'pixi.js'
 import type { Translate } from '@/i18n'
-import { defaultMonitorConfig, PatientMonitor } from '@/sim/shared/monitor'
-import { THEME } from '@/sim/pacemaker/screen/theme'
+import {
+  defaultMonitorConfig,
+  PatientMonitor,
+  type MonitorConfig,
+  type MonitorLimits
+} from '@/sim/shared/monitor'
 import { createPixiApp, fitResolution, type ScreenSize } from '@/sim/pacemaker/screen/viewportFit'
-import { channelOf, MMHG_PER_CMH2O, monitorFrameOf } from '../monitorAdapter'
-import type { SettingsSpec, View } from '../types'
+import { channelOf, MMHG_PER_CMH2O, monitorFrameOf, monitorLimitsOf } from '../monitorAdapter'
+import type { View } from '../types'
 import { syncBatchShader } from './batchShader'
-import { ALARM_LABEL, NUMERIC_LABELS, settingsLine, ventNumerics } from './format'
+import { VentHeader } from './header'
 import { canvasHeight, ventLayout, type ScreenLayout } from './layout'
-import { buildParts, type ScreenTexts } from './parts'
+import type { PanelModel } from './panelModel'
+import { PanelView } from './panelView'
+import { buildFrames } from './parts'
 import { blockPixiWebgl } from './pixiWebglGuard'
-import { SweepTrace, valueToY } from './sweep'
+import { ReadoutView } from './readoutView'
+import { SweepTrace } from './sweep'
+import { WaveLanes } from './waveLanes'
 
 /** 1 周の点の数(10 ms ごとで 6 秒)と、書いている位置の先に空ける点の数 */
 const _SWEEP_POINTS = 600
 const _SWEEP_GAP = 24
 
-function _setText(text: { text: string }, next: string): void {
-  if (text.text !== next) text.text = next
+interface _Parts {
+  header: VentHeader
+  lanes: WaveLanes
+  readouts: ReadoutView
+  panel: PanelView
 }
 
 export class VentScreen {
   private readonly _traces = [0, 1, 2].map(() => new SweepTrace(_SWEEP_POINTS, _SWEEP_GAP))
-  private readonly _lines = new Graphics()
   private _root = new Container()
-  private _panel = new Container()
-  private _texts: ScreenTexts | null = null
+  private _parts: _Parts | null = null
   private _layout: ScreenLayout
   private _showPanel: boolean
   private _cssWidth = 0
   private _view: View | null = null
   private _monitor: PatientMonitor | null = null
+  private _limits: MonitorLimits | undefined
+  private _limitsKey = ''
   private _intervalMs = 10
 
   private constructor(
@@ -45,12 +57,12 @@ export class VentScreen {
     layout: ScreenLayout,
     showPanel: boolean,
     private readonly _t: Translate,
-    private readonly _spec: SettingsSpec | null
+    private readonly _panel: PanelModel
   ) {
     this._layout = layout
     this._showPanel = showPanel
     this._build()
-    _app.ticker.add(() => this._draw())
+    _app.ticker.add(() => this._parts?.lanes.draw(this._traces))
   }
 
   static async create(
@@ -58,13 +70,13 @@ export class VentScreen {
     layout: ScreenLayout,
     showPanel: boolean,
     t: Translate,
-    spec: SettingsSpec | null
+    panel: PanelModel
   ): Promise<VentScreen> {
     blockPixiWebgl()
     const size = { width: ventLayout(layout).width, height: canvasHeight(layout, showPanel) }
     const app = await createPixiApp(canvas, size, 'canvas')
     syncBatchShader(app)
-    return new VentScreen(app, layout, showPanel, t, spec)
+    return new VentScreen(app, layout, showPanel, t, panel)
   }
 
   private get _size(): ScreenSize {
@@ -115,20 +127,19 @@ export class VentScreen {
 
   setView(view: View): void {
     this._view = view
-    const texts = this._texts
-    this._monitor?.update(monitorFrameOf(view))
-    if (!texts) return
-    _setText(texts.mode, view.settings.mode)
-    const alarms = view.alarms.map(kind => (ALARM_LABEL[kind] ? this._t(ALARM_LABEL[kind]) : kind))
-    _setText(texts.alarm, alarms.join('  '))
-    ventNumerics(view).forEach((value, i) => {
-      const text = texts.numerics[i]
-      if (text) _setText(text, value)
-    })
-    _setText(texts.settings, settingsLine(view))
-    const fields = this._spec?.modes.find(mode => mode.mode === view.settings.mode)?.fields ?? []
-    const names = fields.map(field => field.field).join(' / ')
-    _setText(texts.spec, this._t('このモードの設定の項目: {names}', { names }))
+    const limits = monitorLimitsOf(view)
+    const key = JSON.stringify(limits)
+    if (key !== this._limitsKey) {
+      this._limitsKey = key
+      this._limits = limits
+      this._monitor?.setConfig(this._monitorConfig())
+    }
+    this._monitor?.update(monitorFrameOf(view, this._t))
+    const parts = this._parts
+    if (!parts) return
+    parts.header.update(view)
+    parts.readouts.update(view)
+    parts.panel.setView(view)
   }
 
   /** 片付ける(キャンバスは呼ぶ側が持つ) */
@@ -136,18 +147,26 @@ export class VentScreen {
     this._app.destroy({ removeView: false }, { children: true })
   }
 
+  private _monitorConfig(): MonitorConfig {
+    return { ...defaultMonitorConfig(this._layout), limits: this._limits }
+  }
+
   private _build(): void {
-    // 波形の線とモニターは作り直さずに使い回す(古い root と一緒に壊さない)
-    this._root.removeChild(this._lines)
+    // モニターは作り直さずに使い回す(古い root と一緒に壊さない。波形のバッファを残す)
     if (this._monitor) this._root.removeChild(this._monitor)
     this._root.destroy({ children: true })
     this._root = new Container()
-    this._panel = new Container()
     const spec = ventLayout(this._layout)
-    const labels = NUMERIC_LABELS.map(([label, unit]) => `${label} ${unit}`)
-    this._texts = buildParts(this._root, this._panel, spec, labels, this._t)
+    this._root.addChild(buildFrames(spec))
     this._placeMonitor()
-    this._root.addChild(this._lines)
+    const parts: _Parts = {
+      header: new VentHeader(spec.header, spec.font.header, this._t),
+      lanes: new WaveLanes(spec.lanes, spec.font.label),
+      readouts: new ReadoutView(spec, this._t),
+      panel: new PanelView(spec, this._panel, this._t)
+    }
+    this._root.addChild(parts.header, parts.lanes, parts.readouts, parts.panel)
+    this._parts = parts
     this._app.stage.addChild(this._root)
     this._resize()
     if (this._view) this.setView(this._view)
@@ -156,15 +175,13 @@ export class VentScreen {
   /** 共通の生体情報モニタを枠の中に置く(配置を替えるときは config と大きさだけ替え、波形のバッファは残す) */
   private _placeMonitor(): void {
     const box = ventLayout(this._layout).monitor
-    const config = defaultMonitorConfig(this._layout)
     const inset = 4
     if (this._monitor) {
-      this._monitor.parent?.removeChild(this._monitor)
-      this._monitor.setConfig(config)
+      this._monitor.setConfig(this._monitorConfig())
       this._monitor.setSize(box.width - inset * 2, box.height - inset * 2)
     } else {
       this._monitor = new PatientMonitor({
-        config,
+        config: this._monitorConfig(),
         t: key => this._t(key),
         width: box.width - inset * 2,
         height: box.height - inset * 2
@@ -175,34 +192,9 @@ export class VentScreen {
   }
 
   private _resize(): void {
-    this._panel.visible = this._layout === 'wide' || this._showPanel
+    if (this._parts) this._parts.panel.visible = this._layout === 'wide' || this._showPanel
     const size = this._size
     this._app.renderer.resize(size.width, size.height)
     if (this._cssWidth > 0) fitResolution(this._app, this._cssWidth, size)
-  }
-
-  private _draw(): void {
-    const g = this._lines.clear()
-    for (const lane of ventLayout(this._layout).lanes) {
-      const trace = this._traces[lane.channel]!
-      const { x, y, width, height } = lane.box
-      let drawing = false
-      for (let i = 0; i < trace.points; i++) {
-        if (!trace.visible(i)) {
-          drawing = false
-          continue
-        }
-        const px = x + (i / (trace.points - 1)) * width
-        const py = y + valueToY(trace.values[i]!, lane.low, lane.high, height)
-        if (drawing) g.lineTo(px, py)
-        else g.moveTo(px, py)
-        drawing = true
-      }
-      g.stroke({ width: 2, color: lane.color })
-      const cursor = x + (trace.head / (trace.points - 1)) * width
-      g.moveTo(cursor, y)
-        .lineTo(cursor, y + height)
-        .stroke({ width: 1, color: THEME.sweepCursor })
-    }
   }
 }

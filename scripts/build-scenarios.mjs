@@ -30,6 +30,20 @@ async function _listSims() {
 }
 
 /**
+ * 書き出す sim。本番のビルド(PUBLIC_DEPLOY_ENV=production)では、監修の前の sim(scenarios/unreviewed.json)を外す
+ * (症例の JSON も index.json の行も作らない)。テスト系・手元のビルドはすべて書き出す
+ */
+export function simsToPublish(sims, deployEnv, unreviewed) {
+  if (deployEnv !== 'production') return sims
+  return sims.filter(sim => !unreviewed.includes(sim))
+}
+
+async function _loadUnreviewed() {
+  const { sims } = JSON.parse(await readFile(join(SRC, 'unreviewed.json'), 'utf8'))
+  return sims
+}
+
+/**
  * 出題範囲の項目の一覧(scenarios/{sim}/exam-topics.json)を読む。無い sim は null。
  * 症例と基礎の課題の exam_topics は、この一覧の id でなければならない。
  */
@@ -110,7 +124,13 @@ async function main() {
   await rm(OUT, { recursive: true, force: true })
   await mkdir(OUT, { recursive: true })
   const scenarios = []
-  for (const sim of await _listSims()) scenarios.push(...(await _buildSim(sim, ajv)))
+  const all = await _listSims()
+  const sims = simsToPublish(all, process.env.PUBLIC_DEPLOY_ENV, await _loadUnreviewed())
+  const skipped = all.filter(sim => !sims.includes(sim))
+  if (skipped.length > 0) {
+    console.log(`本番のビルドなので、監修の前の sim を書き出しません: ${skipped.join(', ')}`)
+  }
+  for (const sim of sims) scenarios.push(...(await _buildSim(sim, ajv)))
   await writeFile(join(OUT, 'index.json'), `${JSON.stringify({ format: 1, scenarios }, null, 2)}\n`)
   console.log(`シナリオ ${scenarios.length} 本を検査して書き出しました`)
 }

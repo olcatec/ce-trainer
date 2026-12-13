@@ -69,10 +69,27 @@ export interface BedsideProgress {
   done_tick: number
 }
 
+/** 記録の由来(症例に書かれた前の結果・プレイ中に採った/撮った結果) */
+export type RecordSource = 'history' | 'play'
+
+/** 記録に並べる、その時の主な設定(コアの `RecordSettings`。人工呼吸器につながっていなければ mode が null) */
+export interface RecordSettings {
+  mode: VentMode | null
+  vt_ml: number | null
+  pinsp_ccm: number | null
+  ps_ccm: number | null
+  rate_bpm: number | null
+  peep_ccm: number | null
+  aprv_high_ccm?: number
+  aprv_low_ccm?: number
+  ipap_ccm?: number
+  epap_ccm?: number
+}
+
 export interface BloodGasRecord {
   at_min: number
   tick: number | null
-  source: string
+  source: RecordSource
   ph_milli: number
   paco2_dmmhg: number
   pao2_dmmhg: number
@@ -81,13 +98,14 @@ export interface BloodGasRecord {
   sao2_permil: number
   fio2_pct: number
   pf_ratio: number
+  settings: RecordSettings
 }
 
 export interface XraySummary {
   index: number
   at_min: number
   tick: number | null
-  source: string
+  source: RecordSource
 }
 
 /** 画面に出す状態(コアの `View`) */

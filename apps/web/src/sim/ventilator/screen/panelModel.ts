@@ -1,0 +1,177 @@
+/**
+ * 操作パネルの状態(PixiJS に依らない。キャンバスと DOM の操作の両方が、これを通して操作する)。
+ * 設定の変更は「選ぶ → 調整 → 確定」の 3 段階(複数社に共通の作法。docs/research/ventilator-ui.md)。
+ * 確定まではコアに送らない。いくつかの項目を調整してから、まとめて 1 回で確定する(コアが設定の全体で制約を見るため)。
+ * 項目・範囲・刻みはコアの settings_spec() から作る。コアがエラーで返したら、理由を残して調整を捨てる(設定は元のまま)
+ */
+import type { Command, FieldSpec, SettingsSpec, VentMode, View } from '../types'
+import { snapToStep } from './fields'
+import { modeOptions, visibleFields } from './panelFields'
+import { CommandRunner, type SendCommand } from './panelRunner'
+
+export type PanelSection = 'settings' | 'alarms'
+export type DraftValue = number | string
+
+export interface PanelItem {
+  spec: FieldSpec
+  /** 調整中の値か、確定した値(無ければ undefined) */
+  value: DraftValue | undefined
+  /** まだ確定していない */
+  pending: boolean
+  /** いまは効かない(選んでいないトリガーの値) */
+  inactive: boolean
+}
+
+export class PanelModel extends CommandRunner {
+  section: PanelSection = 'settings'
+  selected: string | null = null
+  private readonly _drafts: Record<PanelSection, Map<string, DraftValue>> = {
+    settings: new Map(),
+    alarms: new Map()
+  }
+  private _settings: Record<string, unknown> = {}
+  private _limits: Record<string, number> = {}
+  private _syncKey = ''
+
+  constructor(
+    private readonly _spec: SettingsSpec,
+    send: SendCommand
+  ) {
+    super(send)
+  }
+
+  /** 確定した設定と上下限を受け取る(フレームごと。変わったときだけ描き直しを知らせる) */
+  sync(view: Pick<View, 'settings' | 'alarm_limits'>): void {
+    const key = JSON.stringify([view.settings, view.alarm_limits])
+    if (key === this._syncKey) return
+    this._syncKey = key
+    this._settings = view.settings
+    this._limits = view.alarm_limits
+    this._changed()
+  }
+
+  get confirmedMode(): VentMode {
+    return (this._settings['mode'] as VentMode | undefined) ?? 'VCV'
+  }
+
+  /** 調整中のモード(変えていなければ確定したモード) */
+  get mode(): VentMode {
+    return (this._drafts.settings.get('mode') as VentMode | undefined) ?? this.confirmedMode
+  }
+
+  private _current(field: string): DraftValue | undefined {
+    return this._drafts.settings.get(field) ?? (this._settings[field] as DraftValue | undefined)
+  }
+
+  private _item(spec: FieldSpec, section: PanelSection): PanelItem {
+    const draft = this._drafts[section].get(spec.field)
+    const confirmed =
+      section === 'settings'
+        ? (this._settings[spec.field] as DraftValue | undefined)
+        : this._limits[spec.field]
+    const trigger = this._current('trigger_type')
+    const inactive =
+      (spec.field === 'flow_trigger_mlpm' && trigger !== 'flow') ||
+      (spec.field === 'pressure_trigger_ccm' && trigger !== 'pressure')
+    return { spec, value: draft ?? confirmed, pending: draft !== undefined, inactive }
+  }
+
+  /** いまの区画の項目(設定はモード → そのモードの項目。NPPV は型で出し分ける) */
+  items(section: PanelSection = this.section): PanelItem[] {
+    if (section === 'alarms') return this._spec.alarm_limits.map(s => this._item(s, 'alarms'))
+    const modeSpec: FieldSpec = {
+      kind: 'choice',
+      field: 'mode',
+      options: modeOptions(this._spec, this.confirmedMode)
+    }
+    const nppvType = String(this._current('nppv_type') ?? '')
+    const fields = visibleFields(this._spec, this.mode, nppvType)
+    return [modeSpec, ...fields].map(s => this._item(s, 'settings'))
+  }
+
+  selectedItem(): PanelItem | null {
+    return this.items().find(item => item.spec.field === this.selected) ?? null
+  }
+
+  setSection(section: PanelSection): void {
+    if (section === this.section) return
+    this.section = section
+    this.selected = null
+    this._changed()
+  }
+
+  /** 項目を選ぶ(null で選ぶのをやめる。調整した値は確定か取り消しまで残す) */
+  select(field: string | null): void {
+    this.selected = field
+    this.error = null
+    this._changed()
+  }
+
+  /** 選んでいる項目を調整する(刻みに合わせ範囲に収める。確定した値に戻したら未確定から外す) */
+  setValue(value: DraftValue): void {
+    const item = this.selectedItem()
+    if (!item) return
+    const spec = item.spec
+    let next: DraftValue = value
+    if (spec.kind === 'number') next = snapToStep(spec, Number(value))
+    else if (!spec.options.includes(String(value))) return
+    const draft = this._drafts[this.section]
+    const confirmed =
+      this.section === 'settings' ? this._settings[spec.field] : this._limits[spec.field]
+    if (next === confirmed) draft.delete(spec.field)
+    else draft.set(spec.field, next)
+    this.error = null
+    this._changed()
+  }
+
+  /** 刻み 1 つ分(数値)か、次の選択肢(選ぶ項目)へ */
+  bump(direction: 1 | -1): void {
+    const item = this.selectedItem()
+    if (!item) return
+    const spec = item.spec
+    if (spec.kind === 'number') {
+      const base = typeof item.value === 'number' ? item.value : spec.zero_off ? 0 : spec.min
+      this.setValue(base + direction * spec.step)
+    } else {
+      const index = spec.options.indexOf(String(item.value))
+      const next = spec.options[(index + direction + spec.options.length) % spec.options.length]
+      if (next !== undefined) this.setValue(next)
+    }
+  }
+
+  pendingCount(section: PanelSection = this.section): number {
+    return this._drafts[section].size
+  }
+
+  /** いまの区画の確定で送る操作(調整が無ければ null) */
+  command(): Command | null {
+    const draft = this._drafts[this.section]
+    if (draft.size === 0) return null
+    if (this.section === 'alarms') {
+      // 上下限の下書きは数値だけ(setValue が範囲と刻みに合わせた値)。型の索引の形の都合で Command に寄せる
+      return { type: 'set_alarm_limits', ...Object.fromEntries(draft) } as Command
+    }
+    const shown = new Set(this.items('settings').map(item => item.spec.field))
+    const changes = [...draft].filter(([field]) => shown.has(field))
+    return { type: 'set_settings', ...Object.fromEntries(changes) }
+  }
+
+  /** 確定する。受け付けられても、エラーでも、調整は捨てる(エラーなら理由を残し、設定は元のまま) */
+  async confirm(): Promise<boolean> {
+    const command = this.command()
+    if (!command) return false
+    const ok = await this._run(command)
+    this._drafts[this.section].clear()
+    this.selected = null
+    this._changed()
+    return ok
+  }
+
+  /** 調整を取り消す(いまの区画) */
+  cancel(): void {
+    this._drafts[this.section].clear()
+    this.selected = null
+    this.error = null
+    this._changed()
+  }
+}
