@@ -52,7 +52,7 @@ const SEPTAL_RADIUS_MM: (f64, f64) = (0.15, 0.35);
 const SEPTAL_LENGTH_MM: (f64, f64) = (6.0, 15.0);
 
 /// 心臓の軸のまわりの座標
-struct HeartAxes {
+pub(super) struct HeartAxes {
     apex: Vec3,
     axis: Vec3,
     left: Vec3,
@@ -61,7 +61,7 @@ struct HeartAxes {
 }
 
 impl HeartAxes {
-    fn new(heart: &HeartFit) -> Self {
+    pub(super) fn new(heart: &HeartFit) -> Self {
         let along = sub(heart.frame.base, heart.frame.apex);
         let length = length(along).max(1.0);
         let axis = unit_or(along, [0.0, 0.0, 1.0]);
@@ -79,7 +79,7 @@ impl HeartAxes {
     }
 
     /// (h, 角度 rad, 軸からの距離)
-    fn local(&self, p: Vec3) -> (f64, f64, f64) {
+    pub(super) fn local(&self, p: Vec3) -> (f64, f64, f64) {
         let rel = sub(p, self.apex);
         let x = dot(rel, self.left);
         let y = dot(rel, self.third);
@@ -90,7 +90,7 @@ impl HeartAxes {
         )
     }
 
-    fn world(&self, h: f64, angle: f64, distance: f64) -> Vec3 {
+    pub(super) fn world(&self, h: f64, angle: f64, distance: f64) -> Vec3 {
         let p = add_scaled(self.apex, self.axis, h * self.length);
         let p = add_scaled(p, self.left, distance * libm::cos(angle));
         add_scaled(p, self.third, distance * libm::sin(angle))
@@ -98,7 +98,7 @@ impl HeartAxes {
 }
 
 /// 心室の卵形の断面の大きさ(房室弁輪で 1、心尖で 0 へ)。小枝が表面に沿って細る心尖へ近づくときに使う
-fn profile(h: f64) -> f64 {
+pub(super) fn profile(h: f64) -> f64 {
     if h >= 1.0 {
         1.0
     } else {
@@ -234,6 +234,9 @@ fn septal_sprout(parent: &TreeBranch, at: usize, axis: Vec3, rng: &mut Rng) -> T
             normal_radius_mm: radius,
             arrival_ms: 0.0,
             density: 1.0,
+            cross_arrival_ms: f64::INFINITY,
+            cross_density: 0.0,
+            flow_fraction: 1.0,
         });
         angle += 0.06 * (unit(rng) - 0.5);
         position = add_scaled(position, direction(angle), 1.0);
@@ -321,6 +324,9 @@ fn sprout(
             normal_radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
             arrival_ms: 0.0,
             density: 1.0,
+            cross_arrival_ms: f64::INFINITY,
+            cross_density: 0.0,
+            flow_fraction: 1.0,
         });
         // 1 mm 進む。ゆるく揺れ、心尖の側(向き π)へ少しずつ曲がる
         wander = 0.8 * wander + 0.08 * (unit(rng) - 0.5);

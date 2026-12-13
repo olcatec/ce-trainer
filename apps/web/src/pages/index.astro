@@ -2,9 +2,11 @@
 /**
  * ホーム兼ランディングページ。JavaScript なしの静的な HTML(検索エンジン・AI のクローラがそのまま読める)。
  * 情報は絞る(2026-12-11 オーナー指示): 見出し・特徴 3 つ・シミュレータ・よくある質問 3 つ。
+ * どのシミュレータにも向けた入口(2026-12-12 オーナー指示)。始めるボタンはシミュレータの一覧へ。
  */
 import { Image } from 'astro:assets'
 import { mdiArrowRight } from '@mdi/js'
+import cathImage from '@/assets/cath-screen.jpg'
 import screenImage from '@/assets/pacemaker-screen.png'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import SimulatorCards from '@/components/landing/SimulatorCards.astro'
@@ -39,16 +41,16 @@ const faqLd = {
           {t('判断を鍛える。')}
         </h1>
         <p class="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">
-          {t('ペースメーカーチェックを、未知の症例で何度でも。')}
+          {t('ペースメーカーチェックも、心カテの造影の読影も。未知の症例で何度でも。')}
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-4">
           <a
-            href="/pacemaker/"
+            href="#simulators"
             class="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-6 py-3 font-bold text-ink-950 shadow-lg shadow-teal-500/20 transition hover:bg-teal-300"
             data-track="hero_start"
             data-testid="hero-start"
           >
-            {t('ペースメーカーマスターを始める')}
+            {t('シミュレータを選ぶ')}
             <SvgIcon path={mdiArrowRight} size={20} />
           </a>
           <ul class="flex flex-wrap gap-2 text-sm">
@@ -73,6 +75,15 @@ const faqLd = {
           fetchpriority="high"
           class="relative w-full rounded-2xl border border-white/10 shadow-2xl"
         />
+        <Image
+          src={cathImage}
+          alt={t('心カテマスターの画面。冠動脈造影の透視と、C アームの角度。')}
+          widths={[320, 480, 640]}
+          sizes="(min-width: 1024px) 22vw, 40vw"
+          loading="eager"
+          class="absolute -bottom-8 -left-3 w-[40%] rounded-xl border border-white/15 shadow-2xl sm:-left-6"
+          data-testid="hero-cath"
+        />
       </figure>
     </div>
   </section>
@@ -93,7 +104,7 @@ const faqLd = {
     </ul>
   </section>
 
-  <section class="bg-slate-50">
+  <section id="simulators" class="scroll-mt-14 bg-slate-50">
     <div class="mx-auto max-w-7xl px-4 py-16">
       <h2 class="text-center text-2xl font-bold tracking-tight">{t('シミュレータ')}</h2>
       <SimulatorCards class="mt-10" />

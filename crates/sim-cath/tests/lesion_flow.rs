@@ -1,9 +1,9 @@
 //! 病変と、造影剤が届くまでの時間のテスト
 
 use sim_cath::anatomy::flow::LAD_TRANSIT_MS;
-use sim_cath::anatomy::lesion::flow_fraction;
+use sim_cath::anatomy::lesion::{flow_fraction, transit_fraction};
 use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeBranch, TreeSpec};
-use sim_cath::case::{Calcification, Cto, Lesion, LesionKind, Stump, VesselSizes};
+use sim_cath::case::{Calcification, Cto, Lesion, LesionKind, Morphology, Stump, VesselSizes};
 use sim_cath::geom::{Vec3, distance};
 use sim_cath::segment::{Dominance, Segment};
 
@@ -22,6 +22,10 @@ fn stenosis(segment: Segment, severity_pct: u32) -> Lesion {
         length_dmm: 80,
         eccentricity_pct: 0,
         cto: None,
+        morphology: Morphology::Smooth,
+        calcification: Calcification::None,
+        thrombus: 0,
+        dissection: None,
     }
 }
 
@@ -38,6 +42,16 @@ fn build(lesions: Vec<Lesion>) -> CoronaryTree {
         seed: 4,
         lesions,
         twigs_pct: 0,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     };
     CoronaryTree::build(&spec, OSTIA)
@@ -112,6 +126,41 @@ fn a_lesion_narrows_the_lumen_by_its_severity() {
 }
 
 #[test]
+fn a_stenosis_waxes_and_wanes_and_is_tightest_at_one_point() {
+    // 一様な管ではなく、狭まりが強まったり弱まったりして、一番狭い 1 か所が狭窄度になる(QCA の最小内腔径)
+    let mut l = stenosis(Segment::S7, 75);
+    l.length_dmm = 150;
+    let tree = build(vec![l]);
+    let narrowing: Vec<f64> = branch(&tree, "LAD")
+        .points
+        .iter()
+        .map(|p| 1.0 - p.radius_mm / p.normal_radius_mm)
+        .filter(|&d| d > 0.005)
+        .collect();
+    let tightest = narrowing.iter().copied().fold(0.0, f64::max);
+    assert!((tightest - 0.75).abs() < 0.01, "{tightest}");
+    // 狭窄度に近い所は短い(長い平らな狭窄にならない)
+    let near_peak = narrowing.iter().filter(|&&d| d > 0.7).count();
+    assert!(near_peak <= 3, "{near_peak}: {narrowing:?}");
+    // 一度弱まって、また強まる所がある(弱まった所から 10 % 以上戻る)
+    let mut lowest = f64::MAX;
+    let mut rise: f64 = 0.0;
+    for &d in &narrowing[narrowing.iter().position(|&d| d == tightest).unwrap()..] {
+        lowest = lowest.min(d);
+        rise = rise.max(d - lowest);
+    }
+    let mut lowest = f64::MAX;
+    for &d in narrowing[..=narrowing.iter().position(|&d| d == tightest).unwrap()]
+        .iter()
+        .rev()
+    {
+        lowest = lowest.min(d);
+        rise = rise.max(d - lowest);
+    }
+    assert!(rise > 0.1, "{narrowing:?}");
+}
+
+#[test]
 fn an_eccentric_lesion_shifts_the_lumen_to_one_side() {
     let normal = build(vec![]);
     let mut lesion = stenosis(Segment::S2, 75);
@@ -162,6 +211,41 @@ fn severe_stenosis_delays_and_dilutes_the_distal_vessel_but_not_proximal_branche
     }
     assert!(delayed >= 1);
     assert!((end_arrival(&normal, "LCx") - end_arrival(&severe, "LCx")).abs() < 1e-6);
+}
+
+#[test]
+fn severe_stenoses_fill_the_distal_vessel_late_faint_and_thin() {
+    // 前下行枝の近位(#6)の病変で、前下行枝の終わりに届くまで(補正 TIMI フレームカウント ÷ 30 fps)
+    let at = |severity: u32| build(vec![stenosis(Segment::S6, severity)]);
+    let (mild, severe, subtotal) = (at(75), at(90), at(99));
+    assert!(
+        end_arrival(&mild, "LAD") < 760.0,
+        "{}",
+        end_arrival(&mild, "LAD")
+    );
+    // 90 %: 約 1.0〜1.4 秒(Ozdemir 2003 のステント前 35 コマ)。99 %: TIMI 2 の 1.8 秒以上(Gibson 1996)
+    let late = end_arrival(&severe, "LAD");
+    assert!((1000.0..1400.0).contains(&late), "{late}");
+    let later = end_arrival(&subtotal, "LAD");
+    assert!(later > 1800.0, "{later}");
+    // 先は薄く(90 % でわずか・99 % で半分ほど)、99 % では細く写る
+    let tip = |t: &CoronaryTree| *branch(t, "LAD").points.last().unwrap();
+    assert!(
+        (0.8..0.95).contains(&tip(&severe).density),
+        "{}",
+        tip(&severe).density
+    );
+    assert!(
+        (0.4..0.6).contains(&tip(&subtotal).density),
+        "{}",
+        tip(&subtotal).density
+    );
+    let thin = tip(&subtotal).radius_mm / tip(&subtotal).normal_radius_mm;
+    assert!((0.85..0.92).contains(&thin), "{thin}");
+    assert_eq!(tip(&mild).density, 1.0);
+    // 壁運動に使う安静時の血流は、造影剤の遅れとは別(90 % は保たれる)
+    assert!((tip(&severe).flow_fraction - flow_fraction(90)).abs() < 1e-9);
+    assert!(transit_fraction(90) < flow_fraction(90));
 }
 
 #[test]

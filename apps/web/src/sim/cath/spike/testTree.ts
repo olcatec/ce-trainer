@@ -4,6 +4,7 @@
  */
 import type { VesselName } from '../aortaCore'
 import type { CoronaryTree } from '../coronaryCore'
+import type { LesionFeatures } from '../lesionSpec'
 import { POINT_STRIDE, type Branch } from '../xray/vesselLayer'
 
 export interface TestTree {
@@ -17,7 +18,19 @@ export interface TestTree {
   segments: Uint8Array
   /** 点ごとの、届く造影剤の濃さ(0〜1) */
   density: Float32Array
+  /** 点ごとに [反対側の造影で側副血行路から届くまでの時間(ms), その濃さ] */
+  cross: Float32Array
+  features: LesionFeatures
 }
+
+/** 1 本の冠動脈の造影: 入口の濃さと、流れで進む時間(コアの inletCurve・flowTimeCurve。INLET_STEP_MS ごと) */
+export interface ContrastSource {
+  inlet: Float32Array
+  flowTime: Float32Array
+}
+
+/** 造影している冠動脈ごとの造影(CTO の両側同時の造影では両方) */
+export type ContrastSources = Partial<Record<VesselName, ContrastSource>>
 
 export function treeFromCore(tree: CoronaryTree): TestTree {
   return {
@@ -26,7 +39,9 @@ export function treeFromCore(tree: CoronaryTree): TestTree {
     base: tree.points.slice(),
     side: tree.side,
     segments: tree.segments,
-    density: tree.density
+    density: tree.density,
+    cross: tree.cross,
+    features: tree.features
   }
 }
 
@@ -51,10 +66,58 @@ function _invert(table: Float32Array, target: number): number {
 }
 
 /**
- * 時刻(秒)の造影剤の濃さを、点ごとの 5 番目の値に書く(位置は、コアが動かした後の out をそのまま使う)。
- * 造影されるのは、カテーテルをかけた側(vessel)の枝だけ。点に届くまでの時間は「流れで進む時間」(flowTime)で数えるので、
- * 造影剤は流れの多い拡張期に進み、収縮期にはほとんど止まって見える。濃さは入口の濃さ(inlet)を、その遅れだけずらして読む
+ * 時刻 seconds に、届くまでの時間 arrival(ms。流れで進む時間)の点にある造影剤の濃さを読む関数。
+ * 造影剤は流れの多い拡張期に進み、収縮期にはほとんど止まって見える。濃さは入口の濃さ(inlet)を、その遅れだけずらして読む。
+ * 先へ行くほど、造影剤の前後のふちがぼける
  */
+export function contrastReader(
+  { inlet, flowTime }: ContrastSource,
+  seconds: number
+): (arrival: number) => number {
+  const k = Math.min(
+    flowTime.length - 1,
+    Math.round(((seconds % LOOP_SECONDS) * 1000) / INLET_STEP_MS)
+  )
+  const now = flowTime[k]!
+  const read = (target: number) => {
+    if (target <= 0) return 0
+    const at = _invert(flowTime, target)
+    const i = Math.floor(at)
+    const t = at - i
+    return (inlet[i] ?? 0) * (1 - t) + (inlet[i + 1] ?? 0) * t
+  }
+  return arrival => {
+    if (arrival >= 1e8) return 0
+    const spread = 40 + Math.min(arrival, 3000) * 0.25
+    const target = now - arrival
+    return (read(target - spread) + 2 * read(target) + read(target + spread)) / 4
+  }
+}
+
+/**
+ * 時刻(秒)の造影剤の濃さを、点ごとの 5 番目の値に書く(位置は、コアが動かした後の out をそのまま使う)。
+ * 造影されるのは、造影している冠動脈(sources)の枝と、そこから側副血行路で届く反対側の点(cross)
+ */
+export function fillContrastFrom(
+  tree: TestTree,
+  sources: ContrastSources,
+  seconds: number,
+  out: Float32Array
+): void {
+  const readers = [sources.lca, sources.rca].map(s => (s ? contrastReader(s, seconds) : null))
+  for (let i = 0; i < tree.points; i++) {
+    const slot = i * POINT_STRIDE + 4
+    const side = tree.side[i]!
+    const own = readers[side]
+    const other = readers[1 - side]
+    let value = own ? own(tree.base[slot]!) * tree.density[i]! : 0
+    if (other && tree.cross[i * 2]! < 1e8)
+      value = Math.max(value, other(tree.cross[i * 2]!) * tree.cross[i * 2 + 1]!)
+    out[slot] = value
+  }
+}
+
+/** 1 本の冠動脈(vessel)だけを造影したときの fillContrastFrom */
 export function fillContrast(
   tree: TestTree,
   vessel: VesselName,
@@ -63,30 +126,5 @@ export function fillContrast(
   seconds: number,
   out: Float32Array
 ): void {
-  const k = Math.min(
-    flowTime.length - 1,
-    Math.round(((seconds % LOOP_SECONDS) * 1000) / INLET_STEP_MS)
-  )
-  const now = flowTime[k]!
-  const wanted = vessel === 'rca' ? 1 : 0
-  const read = (target: number) => {
-    if (target <= 0) return 0
-    const at = _invert(flowTime, target)
-    const i = Math.floor(at)
-    const t = at - i
-    return (inlet[i] ?? 0) * (1 - t) + (inlet[i + 1] ?? 0) * t
-  }
-  for (let i = 0; i < tree.points; i++) {
-    const slot = i * POINT_STRIDE + 4
-    if (tree.side[i] !== wanted) {
-      out[slot] = 0
-      continue
-    }
-    const arrival = tree.base[slot]!
-    // 先へ行くほど、造影剤の前後のふちがぼける
-    const spread = 40 + Math.min(arrival, 3000) * 0.25
-    const target = now - arrival
-    const value = (read(target - spread) + 2 * read(target) + read(target + spread)) / 4
-    out[slot] = value * tree.density[i]!
-  }
+  fillContrastFrom(tree, { [vessel]: { inlet, flowTime } }, seconds, out)
 }

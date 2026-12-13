@@ -22,6 +22,16 @@ fn build(dominance: Dominance) -> (CoronaryTree, Vec<Vein>) {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     };
     let tree = CoronaryTree::build(&spec, OSTIA);

@@ -1,0 +1,204 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://apps.clinicalengineer.jp/schema/cath.schema.json",
+  "title": "心カテマスターの症例",
+  "description": "冠動脈造影の症例。冠動脈の木・病変・壁運動は、コアの指定(apps/web/src/sim/cath/coronaryCore.ts の TreeSpec)と同じ項目名。病変の形はコアがさらに確かめる",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "sim",
+    "tier",
+    "patient",
+    "anatomy",
+    "lesions",
+    "start",
+    "quiz",
+    "debrief"
+  ],
+  "properties": {
+    "id": {
+      "description": "症例の内容が分からない番号にする(例: ca-001)",
+      "type": "string",
+      "pattern": "^ca-[0-9]{3}$"
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "sim": { "const": "cath" },
+    "tier": {
+      "description": "難しさ(1: 近位の高度狭窄・2: 遠位や枝・急性の閉塞・3: CTO・左主幹部・まれな病変)",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "patient": {
+      "description": "造影の動きの値(心拍・呼吸。画面には出さない)。年齢・性別・経過などの背景は書かない(2026-12-13 オーナー指示)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heart_rate_bpm", "breath"],
+      "properties": {
+        "heart_rate_bpm": { "type": "integer", "minimum": 45, "maximum": 120 },
+        "breath": { "enum": ["hold", "quiet"] }
+      }
+    },
+    "anatomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dominance",
+        "size_pct",
+        "tortuosity_pct",
+        "variation_pct",
+        "seed",
+        "twigs_pct",
+        "heart"
+      ],
+      "properties": {
+        "dominance": { "enum": ["right", "left", "balanced"] },
+        "size_pct": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lad", "lcx", "rca"],
+          "properties": {
+            "lad": { "$ref": "#/definitions/sizePct" },
+            "lcx": { "$ref": "#/definitions/sizePct" },
+            "rca": { "$ref": "#/definitions/sizePct" }
+          }
+        },
+        "tortuosity_pct": { "$ref": "#/definitions/pct" },
+        "variation_pct": { "$ref": "#/definitions/pct" },
+        "seed": { "type": "integer", "minimum": 1, "maximum": 99999 },
+        "twigs_pct": { "$ref": "#/definitions/pct" },
+        "heart": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["size_pct", "frontal_ddeg", "axial_ddeg", "roll_ddeg"],
+          "properties": {
+            "size_pct": { "type": "integer", "minimum": 80, "maximum": 130 },
+            "frontal_ddeg": { "type": "integer", "minimum": -200, "maximum": 200 },
+            "axial_ddeg": { "type": "integer", "minimum": -200, "maximum": 200 },
+            "roll_ddeg": { "type": "integer", "minimum": -200, "maximum": 200 }
+          }
+        }
+      }
+    },
+    "lesions": {
+      "description": "病変(1 つ以上)。項目はコアの Lesion と同じ(docs/research/cath-lesions.md)",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "type": "object" }
+    },
+    "wall": {
+      "description": "左室の壁運動(梗塞・区域ごとの上書き)。書かなければ冠動脈の木からだけ決める",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "infarcts": { "type": "array", "items": { "type": "object" } },
+        "overrides": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "start": {
+      "description": "始めたときのカテーテルと角度",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vessel", "lao", "cranial"],
+      "properties": {
+        "vessel": { "enum": ["lca", "rca"] },
+        "lao": { "type": "integer", "minimum": -60, "maximum": 90 },
+        "cranial": { "type": "integer", "minimum": -45, "maximum": 45 }
+      }
+    },
+    "quiz": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment", "accept", "severity", "severity_accept"],
+      "properties": {
+        "segment": {
+          "description": "責任病変の区域。lesions のうちこの区域のものが、狭窄度・病変の所見の正解になる",
+          "$ref": "#/definitions/segment"
+        },
+        "accept": {
+          "description": "区域として正解に受け付けるもの(境目の病変では隣も入れる)。segment を含める",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/segment" }
+        },
+        "severity": {
+          "description": "狭窄度の正解(責任病変の severity_pct と同じ)",
+          "$ref": "#/definitions/severity"
+        },
+        "severity_accept": {
+          "description": "狭窄度として正解に受け付けるもの(目測で分けにくいときは隣の段も)。severity を含める",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/severity" }
+        }
+      }
+    },
+    "debrief": {
+      "description": "終了した後の結果でだけ見せる解説",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["diagnosis", "explanation", "views"],
+      "properties": {
+        "diagnosis": { "type": "string", "minLength": 1 },
+        "explanation": { "type": "string", "minLength": 1 },
+        "views": {
+          "description": "病変がよく見える角度(結果で出す)",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["vessel", "lao", "cranial"],
+            "properties": {
+              "vessel": { "enum": ["lca", "rca"] },
+              "lao": { "type": "integer", "minimum": -60, "maximum": 90 },
+              "cranial": { "type": "integer", "minimum": -45, "maximum": 45 },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "references": {
+          "description": "症例のもとにした文献・資料(公開されていて開けるもの)",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "url"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "pattern": "^https://" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "sizePct": { "type": "integer", "minimum": 60, "maximum": 140 },
+    "segment": {
+      "enum": [
+        "1",
+        "2",
+        "3",
+        "4AV",
+        "4PD",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15"
+      ]
+    },
+    "severity": { "enum": [25, 50, 75, 90, 99, 100] }
+  }
+}

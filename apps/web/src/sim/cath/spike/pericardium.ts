@@ -3,7 +3,8 @@
  * 半径の表を作る。冠動脈は心外膜の表面(脂肪の中)を走るので、心膜はその少し外にある。
  * - もとの形は卵形(心室は半分の楕円体・心房は低い半分の楕円体)。中に入れる球(血管の点と半径・大動脈の基部)が
  *   はみ出す所は、なめらかにふくらませる(ふくらみの曲率の半径 BULGE_MM)
- * - 下面は横隔膜の上に平らに載る(横隔膜面)。いちばん低い血管より下は押しつぶす
+ * - 心尖の側のふくらみは、卵形の断面に沿って細らせ、心尖を丸く閉じる(平らに切れて角張らないように)
+ * - 下面は横隔膜の上に平らに載る(横隔膜面)。いちばん低い血管より下は押しつぶす。心尖の近くは押しつぶさない(丸いまま)
  * 値は目安(監修の前)
  */
 import type { HeartBasis } from './heartBasis'
@@ -55,27 +56,33 @@ export function buildEnvelope(
   }
   const hAt = (i: number) => hMin + ((hMax - hMin) * i) / rings
   const psiAt = (j: number) => (360 * j) / sectors
+  /** 卵形の断面の大きさ(心尖 hMin と天井 hMax で 0、房室弁輪 h = 1 で 1) */
+  const egg = (h: number) => {
+    const x = h <= 1 ? (1 - h) / (1 - hMin) : (h - 1) / (hMax - 1)
+    return Math.sqrt(Math.max(0, 1 - x * x))
+  }
   // もとの卵形
   const radius = new Float32Array((rings + 1) * sectors)
   for (let i = 0; i <= rings; i++) {
-    const h = hAt(i)
-    const x = h <= 1 ? (1 - h) / (1 - hMin) : (h - 1) / (hMax - 1)
-    const profile = Math.sqrt(Math.max(0, 1 - x * x))
+    const profile = egg(hAt(i))
     for (let j = 0; j < sectors; j++) radius[i * sectors + j] = girth(psiAt(j)) * profile
   }
   // 球がはみ出す所を、なめらかにふくらませる
   const require = new Float32Array(radius.length)
   for (const s of local) {
     const reach = s.distance + s.need
+    const own = Math.max(egg(s.h), 0.05)
     for (let i = 0; i <= rings; i++) {
       const dh = (hAt(i) - s.h) * L
       if (Math.abs(dh) > _BULGE_MM * 1.5) continue
+      // 心尖の側は、卵形の断面に沿って細らせる(心尖を丸く閉じる)
+      let lengthwise = reach - (dh * dh) / (2 * _BULGE_MM)
+      if (hAt(i) < s.h) lengthwise = Math.min(lengthwise, (reach * egg(hAt(i))) / own)
       for (let j = 0; j < sectors; j++) {
         let dpsi = Math.abs(psiAt(j) - s.psi)
         dpsi = Math.min(dpsi, 360 - dpsi)
         const arc = (dpsi * Math.PI * Math.max(s.distance, 10)) / 180
-        const along = dh * dh + arc * arc
-        const value = reach - along / (2 * _BULGE_MM)
+        const value = lengthwise - (arc * arc) / (2 * _BULGE_MM)
         const k = i * sectors + j
         if (value > require[k]!) require[k] = value
       }
@@ -124,7 +131,14 @@ export function envelopeRadius(envelope: Envelope, h: number, psiDeg: number): n
   return top * (1 - ti) + bottom * ti
 }
 
-/** 横隔膜面: floorZ より下の点を押しつぶす(点 p を書き換える) */
-export function flattenFloor(p: number[], floorZ: number): void {
-  if (p[2]! < floorZ) p[2] = floorZ - (floorZ - p[2]!) * _FLOOR_SQUASH
+/** 押しつぶしを始める高さと、全部の強さになる高さ(h)。心尖の近くは丸いまま */
+const _FLOOR_FADE: readonly [number, number] = [0.1, 0.35]
+
+/** 横隔膜面: floorZ より下の点を押しつぶす(点 p を書き換える)。h はその点の心臓の軸の高さ */
+export function flattenFloor(p: number[], floorZ: number, h = 1): void {
+  if (p[2]! >= floorZ) return
+  const [from, to] = _FLOOR_FADE
+  const strength = Math.min(1, Math.max(0, (h - from) / (to - from)))
+  const keep = 1 - strength * (1 - _FLOOR_SQUASH)
+  p[2] = floorZ - (floorZ - p[2]!) * keep
 }

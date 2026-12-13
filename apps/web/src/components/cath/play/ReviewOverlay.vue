@@ -1,0 +1,306 @@
+<script setup lang="ts">
+/**
+ * 結果の画面の見直しの、画像に添える操作(全画面でも同じ)。
+ * 画像は中央の正方形(CathReview)。上の操作はそのすぐ上、下の操作はすぐ下に置く(縦長のスマホで指が届きやすい)。
+ * 上下に余白が足りないとき(PC・横向き)は、操作が画像の上に重なる(正方形はいつも中央)。
+ * 上: 冠動脈 3D と透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
+ * 下: ジョイパッド・凡例(3D)・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
+ * 重ねた層は指やマウスを通し(画像のドラッグのため)、ボタンなどだけが受ける
+ */
+import {
+  mdiEyeOffOutline,
+  mdiEyeOutline,
+  mdiFullscreen,
+  mdiFullscreenExit,
+  mdiHeartOutline,
+  mdiMagnifyMinusOutline,
+  mdiMagnifyPlusOutline,
+  mdiPound,
+  mdiSourceBranch
+} from '@mdi/js'
+import { computed } from 'vue'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
+import { useT, type MessageKey } from '@/i18n'
+import type { VesselName } from '@/sim/cath/aortaCore'
+import { STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
+import type { CathView } from '@/sim/cath/quiz/caseDoc'
+import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
+import { CORONARY_COLORS } from '@/sim/cath/review/vesselTubes'
+import { angleLabel, type CarmAngles } from '@/sim/cath/xray/carmCamera'
+import AngleSliders from './AngleSliders.vue'
+import JoyPad from './JoyPad.vue'
+
+export type ReviewMode = '3d' | 'xray'
+export type ReviewToggle = 'mainOnly' | 'numbers' | 'heart'
+
+const props = defineProps<{
+  mode: ReviewMode
+  angles: CarmAngles
+  vessel: VesselName
+  /** 病変がよく見える角度(mark は印。省くと ★) */
+  views: (CathView & { note?: string; mark?: string })[]
+  zoom: number
+  toggles: Record<ReviewToggle, boolean>
+  full: boolean
+  wide: boolean
+  hidden: boolean
+}>()
+const emit = defineEmits<{
+  mode: [mode: ReviewMode]
+  vessel: [vessel: VesselName]
+  zoom: [delta: number]
+  toggle: [key: ReviewToggle]
+  fullscreen: []
+  hide: []
+  goTo: [view: CarmAngles & { vessel?: VesselName }]
+  pad: [x: number, y: number]
+  angles: [angles: CarmAngles]
+}>()
+const t = useT()
+
+const MODES: { value: ReviewMode; label: MessageKey }[] = [
+  { value: '3d', label: '冠動脈 3D' },
+  { value: 'xray', label: '透視' }
+]
+const TOGGLES: { key: ReviewToggle; icon: string; label: MessageKey; title: MessageKey }[] = [
+  { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管', title: '主要血管のみ表示' },
+  { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' },
+  { key: 'heart', icon: mdiHeartOutline, label: '心臓', title: '心臓と大動脈を表示' }
+]
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
+const LEGEND: { color: string; label: MessageKey; title: MessageKey }[] = [
+  { color: hex(CORONARY_COLORS.lad), label: 'LMT・LAD', title: '左主幹部・左前下行枝' },
+  { color: hex(CORONARY_COLORS.lcx), label: 'LCx', title: '左回旋枝' },
+  { color: hex(CORONARY_COLORS.rca), label: 'RCA', title: '右冠動脈' },
+  { color: '#fde047', label: '責任病変', title: '責任病変' }
+]
+
+const isAt = (view: CarmAngles) =>
+  props.angles.lao === view.lao && props.angles.cranial === view.cranial
+/** 病変がよく見える角度(いま見ている側に合うもの) */
+const atCaseView = (view: CathView) =>
+  isAt(view) && (props.mode === '3d' || props.vessel === view.vessel)
+const note = computed(() => props.views.find(view => atCaseView(view))?.note ?? '')
+const padSize = computed(() => (props.full ? 132 : props.wide ? 108 : 96))
+
+const GLASS = 'pointer-events-auto bg-slate-900/60 backdrop-blur-sm'
+/** スマホの枠(全画面でないとき)では、ボタンを小さくする */
+const compact = computed(() => !props.wide && !props.full)
+const iconSize = computed(() => (compact.value ? 16 : 18))
+const tool = (on: boolean) => [
+  'pointer-events-auto flex flex-col items-center gap-0.5 rounded-lg px-1 font-bold backdrop-blur-sm transition disabled:opacity-40',
+  compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px]',
+  on ? 'bg-teal-500/85 text-white' : 'bg-slate-900/60 text-white/85 hover:bg-slate-800/80'
+]
+const chip = (on: boolean, caseView = false) => [
+  'pointer-events-auto shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold whitespace-nowrap backdrop-blur-sm transition',
+  on
+    ? 'border-teal-300 bg-teal-500/85 text-white'
+    : caseView
+      ? 'border-yellow-300/70 bg-slate-900/60 text-yellow-100 hover:bg-slate-800/80'
+      : 'border-white/25 bg-slate-900/60 text-white/90 hover:bg-slate-800/80'
+]
+</script>
+
+<template>
+  <div
+    class="pointer-events-none absolute inset-0 z-20 text-white [container-type:size]"
+    data-testid="cath-review-overlay"
+  >
+    <!-- 上下の余白はそれぞれ (高さ − 正方形) / 2。中身が多ければ画像に重なる(正方形は中央のまま) -->
+    <div
+      class="absolute inset-x-0 top-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-end"
+    >
+      <div class="space-y-1.5 p-2" data-testid="cath-review-top">
+        <div class="flex items-start gap-2">
+          <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
+            <button
+              v-for="item in MODES"
+              :key="item.value"
+              type="button"
+              role="tab"
+              :aria-selected="mode === item.value"
+              :class="[
+                'rounded-md px-3 py-1 text-xs font-bold transition',
+                mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
+              ]"
+              :data-testid="`cath-review-${item.value}`"
+              @click="emit('mode', item.value)"
+            >
+              {{ t(item.label) }}
+            </button>
+          </div>
+          <span class="flex-1" />
+          <button
+            type="button"
+            :class="tool(false)"
+            :aria-label="hidden ? t('操作を表示') : t('操作を隠す')"
+            :title="hidden ? t('操作を表示') : t('操作を隠す')"
+            data-testid="cath-review-hide"
+            @click="emit('hide')"
+          >
+            <SvgIcon :path="hidden ? mdiEyeOutline : mdiEyeOffOutline" :size="iconSize" />
+          </button>
+          <button
+            type="button"
+            :class="tool(full)"
+            :aria-label="full ? t('全画面を終える') : t('全画面で表示')"
+            :title="full ? t('全画面を終える') : t('全画面で表示')"
+            data-testid="cath-review-fullscreen"
+            @click="emit('fullscreen')"
+          >
+            <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <p
+            class="font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90"
+            data-testid="cath-review-angle"
+          >
+            {{ angleLabel(angles)
+            }}<span v-if="mode === 'xray'"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
+          </p>
+          <div
+            v-if="!hidden && mode === 'xray'"
+            class="flex shrink-0 gap-1"
+            role="radiogroup"
+            :aria-label="t('造影する冠動脈')"
+          >
+            <button
+              v-for="item in ['lca', 'rca'] as const"
+              :key="item"
+              type="button"
+              role="radio"
+              :aria-checked="vessel === item"
+              :class="[tool(vessel === item), 'font-num text-xs']"
+              :data-testid="`cath-review-vessel-${item}`"
+              @click="emit('vessel', item)"
+            >
+              {{ item === 'lca' ? 'LCA' : 'RCA' }}
+            </button>
+          </div>
+        </div>
+        <div v-if="!hidden && mode === '3d'" class="flex flex-wrap justify-end gap-1">
+          <button
+            v-for="item in TOGGLES"
+            :key="item.key"
+            type="button"
+            :class="tool(toggles[item.key])"
+            :aria-pressed="toggles[item.key]"
+            :aria-label="t(item.title)"
+            :title="t(item.title)"
+            :data-testid="`cath-review-${item.key}`"
+            @click="emit('toggle', item.key)"
+          >
+            <SvgIcon :path="item.icon" :size="iconSize" />
+            {{ t(item.label) }}
+          </button>
+          <button
+            type="button"
+            :class="tool(false)"
+            :disabled="zoom >= ZOOM_RANGE[1]"
+            :aria-label="t('責任病変に近づける')"
+            :title="t('責任病変に近づける')"
+            data-testid="cath-review-zoom-in"
+            @click="emit('zoom', 1)"
+          >
+            <SvgIcon :path="mdiMagnifyPlusOutline" :size="iconSize" />
+            {{ t('拡大') }}
+          </button>
+          <button
+            type="button"
+            :class="tool(false)"
+            :disabled="zoom <= ZOOM_RANGE[0]"
+            :aria-label="t('離す')"
+            :title="t('離す')"
+            @click="emit('zoom', -1)"
+          >
+            <SvgIcon :path="mdiMagnifyMinusOutline" :size="iconSize" />
+            {{ t('縮小') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="absolute inset-x-0 bottom-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-start"
+    >
+      <div
+        v-if="!hidden"
+        class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
+        data-testid="cath-review-bottom"
+      >
+        <JoyPad
+          class="pointer-events-auto"
+          overlay
+          :size="padSize"
+          @move="(x, y) => emit('pad', x, y)"
+        />
+        <div class="min-w-0 flex-1 space-y-1.5">
+          <p
+            v-if="note"
+            class="w-fit max-w-full rounded bg-black/55 px-1.5 py-0.5 text-[11px] text-yellow-100"
+            data-testid="cath-review-note"
+          >
+            {{ note }}
+          </p>
+          <ul
+            v-if="mode === '3d' && !hidden"
+            class="flex w-fit flex-wrap gap-x-2 gap-y-0.5 rounded-lg bg-slate-900/55 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm"
+            data-testid="cath-review-legend"
+          >
+            <li
+              v-for="item in LEGEND"
+              :key="item.label"
+              class="flex items-center gap-1"
+              :title="t(item.title)"
+            >
+              <span class="inline-block h-2 w-2 rounded-full" :style="{ background: item.color }" />
+              <span class="font-num">{{ t(item.label) }}</span>
+              <span class="sr-only">{{ t(item.title) }}</span>
+            </li>
+          </ul>
+          <div
+            :class="[
+              'flex gap-1',
+              full && wide ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]'
+            ]"
+            role="group"
+            :aria-label="t('角度を選ぶ')"
+          >
+            <button
+              v-for="(view, index) in views"
+              :key="`case-${index}`"
+              type="button"
+              :class="chip(atCaseView(view), true)"
+              :title="view.note"
+              data-testid="cath-review-view"
+              @click="emit('goTo', view)"
+            >
+              <span class="font-num"
+                >{{ view.mark ?? '★' }} {{ view.vessel === 'lca' ? 'LCA' : 'RCA' }}
+                {{ angleLabel(view) }}</span
+              >
+            </button>
+            <button
+              v-for="view in STANDARD_VIEWS"
+              :key="view.label"
+              type="button"
+              :class="chip(isAt(view.angles))"
+              @click="emit('goTo', view.angles)"
+            >
+              <span class="font-num">{{ view.label }}</span>
+            </button>
+          </div>
+          <AngleSliders
+            v-if="wide"
+            overlay
+            class="pointer-events-auto"
+            :angles="angles"
+            @change="next => emit('angles', next)"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

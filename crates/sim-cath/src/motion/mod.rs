@@ -4,8 +4,10 @@ pub mod breath;
 pub mod cycle;
 pub mod field;
 pub mod rhythm;
+pub mod wall;
 
 pub use breath::Breathing;
 pub use cycle::{Beat, Phases};
-pub use field::{HeartFrame, HeartMotion};
+pub use field::{HeartAxes, HeartFrame, HeartLocal, HeartMotion};
 pub use rhythm::{Cycle, Rhythm};
+pub use wall::WallMap;

@@ -45,7 +45,7 @@ export function createHeartShape(
   const buildGeometry = () => {
     const vertex = (h: number, psi: number) => {
       const p = point(h, psi)
-      flattenFloor(p, envelope.floorZ)
+      flattenFloor(p, envelope.floorZ, h)
       return p
     }
     const positions: number[] = [...vertex(hMin, 0)]

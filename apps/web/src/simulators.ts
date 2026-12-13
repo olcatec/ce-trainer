@@ -1,7 +1,7 @@
 import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 
-export type SimulatorId = 'pacemaker' | 'ventilator' | 'angio'
+export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
 
 export interface SimulatorInfo {
@@ -27,19 +27,21 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     route: '/pacemaker/'
   },
   {
+    id: 'cath',
+    title: '心カテマスター',
+    audience: 'カテ室で働く技士向け',
+    summary:
+      '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。',
+    status: 'open',
+    icon: mdiRadiologyBox,
+    route: '/cath/'
+  },
+  {
     id: 'ventilator',
     title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
     summary: '波形と数値を見て換気設定を変えます。コンプライアンスと気道抵抗から波形を計算します。',
     status: 'planned',
     icon: mdiLungs
-  },
-  {
-    id: 'angio',
-    title: 'アンギオマスター(IVUS・OCT)',
-    audience: 'カテ室で働く技士向け',
-    summary: '冠動脈の透視画像から狭窄の区域を答え、IVUS・OCT で計測と治療計画を行います。',
-    status: 'planned',
-    icon: mdiRadiologyBox
   }
 ]

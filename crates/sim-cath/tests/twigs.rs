@@ -1,7 +1,7 @@
 //! 細い枝(小枝)のテスト
 
 use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
-use sim_cath::case::{Lesion, LesionKind, VesselSizes};
+use sim_cath::case::{Calcification, Lesion, LesionKind, Morphology, VesselSizes};
 use sim_cath::geom::{Vec3, distance};
 use sim_cath::segment::{Dominance, Segment};
 
@@ -20,6 +20,16 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         seed,
         lesions,
         twigs_pct,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     };
     CoronaryTree::build(&spec, OSTIA)
@@ -88,6 +98,10 @@ fn twigs_beyond_a_severe_lesion_fill_late() {
         length_dmm: 80,
         eccentricity_pct: 0,
         cto: None,
+        morphology: Morphology::Smooth,
+        calcification: Calcification::None,
+        thrombus: 0,
+        dissection: None,
     };
     let normal = build(60, 3, vec![]);
     let severe = build(60, 3, vec![lesion]);

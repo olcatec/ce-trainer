@@ -6,7 +6,7 @@
  */
 import {
   AortaModel,
-  InjectionModel,
+  type AortaSpec,
   type CatheterSpec,
   type RefluxSpec,
   type VesselName
@@ -21,7 +21,8 @@ import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
 import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
-import { INLET_STEP_MS, LOOP_SECONDS } from './testTree'
+import { LOOP_SECONDS, type ContrastSources } from './testTree'
+import { contrastSource, createSecondInjection, type SecondInjection } from './dualInjection'
 
 export interface SpikeScene {
   xray: XrayRenderer
@@ -40,8 +41,15 @@ export interface SpikeScene {
   setInjection(spec: RefluxSpec): void
   /** いまのカテーテルの、かかっている冠動脈と、腕と対側の壁の角度(度。JR には無い) */
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
-  /** 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種) */
-  setAnatomy(spec: TreeSpec): void
+  /**
+   * 冠動脈の木を作り直す(優位の型・蛇行・ばらつき・種)。base は姿勢を当てる前の大動脈
+   * (入口部の高さ・向きを症例のパターンで変えるとき。省くと TEST_AORTA)
+   */
+  setAnatomy(spec: TreeSpec, base?: AortaSpec): void
+  /** 左室の AHA 17 区域ごとの収縮の倍率(正常 1。木を作り直すと変わる) */
+  wallSegments(): number[]
+  /** 反対側の冠動脈にも同時に造影するか(CTO の両側同時の造影) */
+  setDual(on: boolean): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
   /** 最後に描いたコマの、造影している冠動脈の AHA の区域の番号の位置(画面の左上を 0、右下を 1。表示の左右の反転も入れた値) */
@@ -51,6 +59,16 @@ export interface SpikeScene {
 /** 既定: 心拍 70・息止め(2026-12-12 オーナー決定)・RR のゆらぎ ±15 ms */
 export const DEFAULT_RHYTHM: Rhythm = { heartRateBpm: 70, rrJitterMs: 15, breath: 'hold', seed: 1 }
 
+/** 入口部の高さ・向き・開きが同じか(症例のパターンで変える所) */
+function _sameOstia(a: AortaSpec, b: AortaSpec): boolean {
+  return (
+    a.left_ostium_height_mm === b.left_ostium_height_mm &&
+    a.right_ostium_height_mm === b.right_ostium_height_mm &&
+    a.right_ostium_angle_deg === b.right_ostium_angle_deg &&
+    a.ostia_separation_deg === b.ostia_separation_deg
+  )
+}
+
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
   const xray = new XrayRenderer(canvas)
   const reference = xray.params.sourceToIso
@@ -58,7 +76,8 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   const background = thorax.triangles
   // 大動脈の基部は、心臓の姿勢を当てたもの(姿勢が変わると作り直す)
   let pose = DEFAULT_TREE.heart
-  let aortaSpec = posedAorta(TEST_AORTA, pose)
+  let aortaBase: AortaSpec = TEST_AORTA
+  let aortaSpec = posedAorta(aortaBase, pose)
   let aorta = new AortaModel(aortaSpec)
   let ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
   let aortaRoot = aortaRootSpheres(aortaSpec)
@@ -69,28 +88,39 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let catheterSpec = DEFAULT_CATHETER
   let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
-  let injection = new InjectionModel(injectionSpec, rhythm)
-  let inlet: Float32Array = new Float32Array(0)
-  let flowTime: Float32Array = new Float32Array(0)
+  let { model: injection, source } = contrastSource(injectionSpec, rhythm)
   const refreshInjection = () => {
     injection.dispose()
-    injection = new InjectionModel(injectionSpec, rhythm)
-    const count = Math.ceil((LOOP_SECONDS * 1000) / INLET_STEP_MS)
-    inlet = injection.inletCurve(INLET_STEP_MS, count)
-    flowTime = injection.flowTimeCurve(INLET_STEP_MS, count)
+    ;({ model: injection, source } = contrastSource(injectionSpec, rhythm))
   }
-  refreshInjection()
+  // 両側同時の造影の、反対側のカテーテルと注入(無ければ null)
+  let second: SecondInjection | null = null
+  const refreshSecond = (on: boolean) => {
+    second?.dispose()
+    second = on
+      ? createSecondInjection(
+          xray.scene,
+          aorta,
+          { ...catheterSpec, vessel: engaged.shape.vessel },
+          reference,
+          rhythm
+        )
+      : null
+  }
 
   /** 時刻(秒)の位置と濃さを、層に入れる */
   const update = (seconds: number) => {
     const ms = seconds * 1000
     const vessel = engaged.shape.vessel
+    const sources: ContrastSources = { [vessel]: source }
+    if (second) sources[second.vessel] = second.source
     // 心臓の影と冠動脈を、同じ式で動かす。肺と横隔膜は呼吸に合わせる
-    coronary.update(ms, seconds, vessel, inlet, flowTime)
+    coronary.update(ms, seconds, vessel, sources)
     thorax.breathe(coronary.breathAt(ms))
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
     engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
+    second?.update(seconds, coronary.shiftAt(ostia[second.vessel].position, ms))
   }
   return {
     xray,
@@ -115,6 +145,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       rhythm = { ...next }
       coronary.setRhythm(rhythm)
       refreshInjection()
+      refreshSecond(second !== null)
     },
     setCatheter(spec) {
       // 先に作ってみる(かけられない組み合わせなら、いまの形を残したまま例外になる)
@@ -127,6 +158,10 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         injectionSpec = defaultInjection(next.shape.vessel)
         refreshInjection()
       }
+      refreshSecond(second !== null)
+    },
+    setDual(on) {
+      refreshSecond(on)
     },
     setInjection(spec) {
       injectionSpec = { ...spec }
@@ -152,17 +187,20 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     setLungMarkings(on) {
       thorax.setLungMarkings(on)
     },
-    setAnatomy(spec) {
-      if (!samePose(spec.heart, pose)) {
-        // 心臓の姿勢が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す
+    wallSegments: () => coronary.wallSegments,
+    setAnatomy(spec, base = TEST_AORTA) {
+      if (!samePose(spec.heart, pose) || !_sameOstia(base, aortaBase)) {
+        // 心臓の姿勢か入口部が変わると、大動脈の基部・入口部・かかったカテーテルも作り直す
         pose = { ...spec.heart }
-        aortaSpec = posedAorta(TEST_AORTA, pose)
+        aortaBase = base
+        aortaSpec = posedAorta(base, pose)
         aorta.dispose()
         aorta = new AortaModel(aortaSpec)
         ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
         aortaRoot = aortaRootSpheres(aortaSpec)
         engaged.dispose()
         engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+        refreshSecond(second !== null)
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)

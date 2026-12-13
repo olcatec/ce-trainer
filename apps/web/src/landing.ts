@@ -8,12 +8,12 @@ export const FEATURES: readonly { icon: string; title: MessageKey; body: Message
   {
     icon: mdiEyeOffOutline,
     title: '未知の症例を見分ける',
-    body: '診断を伏せたまま、心内心電図から判断します。'
+    body: '診断を伏せたまま、心内心電図や造影の動画から判断します。'
   },
   {
     icon: mdiStethoscope,
     title: '実機に近い作業の流れ',
-    body: 'インテロゲートからテスト・設定の変更まで。'
+    body: 'プログラマの操作や C アームの角度など、実機と同じ手順で。'
   },
   {
     icon: mdiChartBoxOutline,
@@ -35,6 +35,6 @@ export const FAQ: readonly { question: MessageKey; answer: MessageKey }[] = [
   {
     question: 'どの端末で使えますか?',
     answer:
-      'パソコン・タブレット・スマホの新しいブラウザで動きます。スマホでは機器の画面を横向きの全画面で表示します。画面の大きいパソコンかタブレットがおすすめです。'
+      'パソコン・タブレット・スマホの新しいブラウザで動きます。ペースメーカーマスターはスマホでは機器の画面を横向きの全画面で表示します。画面の大きいパソコンかタブレットがおすすめです。'
   }
 ]

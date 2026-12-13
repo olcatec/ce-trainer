@@ -25,6 +25,16 @@ fn spec(dominance: Dominance) -> TreeSpec {
         seed: 1,
         lesions: vec![],
         twigs_pct: 0,
+        course_pct: 0,
+        pd_reach_pct: None,
+        lad_reach_pct: None,
+        lm_length_pct: None,
+        branch_tortuosity_pct: None,
+        diagonals: None,
+        marginals: None,
+        posterolaterals: None,
+        ramus: None,
+        rca_crook_mm: None,
         heart: HeartPose::default(),
     }
 }
@@ -123,8 +133,8 @@ fn the_main_arteries_pass_through_the_published_points() {
             .flat_map(|b| b.points.iter())
             .map(|p| distance(p.position, target))
             .fold(f64::MAX, f64::min);
-        // C4 は右優位には無い
-        if row.segment == "C4" {
+        // C4 は右優位には無い。R4 の中・遠位は使わない(十字から房室弁輪の側へ戻って U 字に見えるので、房室間溝に沿って延ばす)
+        if row.segment == "C4" || (row.segment == "R4" && row.point != "p") {
             continue;
         }
         assert!(
@@ -198,6 +208,208 @@ fn the_shape_is_anatomical() {
     assert!(axis[0] > 0.0 && axis[1] < 0.0 && axis[2] < 0.0);
     assert!((30.0..60.0).contains(&heart.girth_mm), "{}", heart.girth_mm);
     assert!(dot(heart.frame.left, axis).abs() < 1e-6);
+}
+
+#[test]
+fn side_branches_follow_the_heart_and_the_pd_runs_toward_the_apex() {
+    for dominance in [Dominance::Right, Dominance::Balanced] {
+        let tree = build(dominance);
+        let frame = tree.heart.frame;
+        let axis = sub(frame.base, frame.apex);
+        let length = dot(axis, axis).sqrt();
+        let h = |p: Vec3| dot(sub(p, frame.apex), axis) / (length * length);
+        let branch = |name: &str| tree.branches.iter().find(|b| b.name == name).expect("枝");
+        // 後下行枝(4PD)は後室間溝を、溝の 3/4 ほど(心尖から房室弁輪までの下 1/4)まで下りる
+        let pd = branch("RD").points.last().unwrap().position;
+        assert!((0.2..0.32).contains(&h(pd)), "{dominance:?} RD {}", h(pd));
+        // 対角枝・鈍縁枝の先は心尖を越えない(心尖を回り込むのは前下行枝だけ)
+        for name in ["D1", "D2", "D3", "M1", "M2", "M3"] {
+            let tip = branch(name).points.last().unwrap().position;
+            assert!(h(tip) > 0.1, "{dominance:?} {name} {}", h(tip));
+        }
+        // 前下行枝は心尖(h = 0)まで届く
+        let lowest = branch("LAD")
+            .points
+            .iter()
+            .map(|p| h(p.position))
+            .fold(f64::MAX, f64::min);
+        assert!(lowest < 0.02, "{dominance:?} LAD {lowest}");
+    }
+}
+
+#[test]
+fn the_course_varies_smoothly_and_keeps_the_ostia() {
+    let still = build(Dominance::Right);
+    let mut moved_spec = spec(Dominance::Right);
+    moved_spec.course_pct = 100;
+    let moved = CoronaryTree::build(&moved_spec, OSTIA);
+    let lad = |t: &CoronaryTree| {
+        t.branches
+            .iter()
+            .find(|b| b.name == "LAD")
+            .unwrap()
+            .points
+            .clone()
+    };
+    let (a, b) = (lad(&still), lad(&moved));
+    // 入口部は動かない。遠くは動くが、論文の位置のばらつき(標準偏差)ほどに収まる
+    assert!(distance(a[0].position, b[0].position) < 1e-9);
+    let far = distance(a.last().unwrap().position, b.last().unwrap().position);
+    assert!((1.0..25.0).contains(&far), "{far}");
+    // なめらか: 隣り合う点の間は 1 mm のまま大きく離れない(折れない)
+    for pair in b.windows(2) {
+        assert!(distance(pair[0].position, pair[1].position) < 2.0);
+    }
+    // 同じ種なら同じ形
+    let again = CoronaryTree::build(&moved_spec, OSTIA);
+    assert_eq!(
+        lad(&moved).iter().map(|p| p.position).collect::<Vec<_>>(),
+        lad(&again).iter().map(|p| p.position).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn the_pd_and_lad_territories_and_the_left_main_vary() {
+    let with = |change: &dyn Fn(&mut TreeSpec)| {
+        let mut s = spec(Dominance::Right);
+        change(&mut s);
+        CoronaryTree::build(&s, OSTIA)
+    };
+    let h_of = |tree: &CoronaryTree, p: Vec3| {
+        let frame = tree.heart.frame;
+        let axis = sub(frame.base, frame.apex);
+        dot(sub(p, frame.apex), axis) / dot(axis, axis)
+    };
+    let tip = |tree: &CoronaryTree, name: &str| {
+        let b = tree.branches.iter().find(|b| b.name == name).unwrap();
+        h_of(tree, b.points.last().unwrap().position)
+    };
+    // 後下行枝: 溝の 1/4 で終わる人から、心尖まで届く人まで
+    let short = with(&|s| s.pd_reach_pct = Some(25));
+    let long = with(&|s| s.pd_reach_pct = Some(100));
+    assert!(tip(&short, "RD") > 0.6, "{}", tip(&short, "RD"));
+    assert!(tip(&long, "RD") < 0.1, "{}", tip(&long, "RD"));
+    // 前下行枝: 心尖の手前で終わる(A)・心尖まで(B)・回り込む(C)
+    let lowest = |tree: &CoronaryTree| {
+        let b = tree.branches.iter().find(|b| b.name == "LAD").unwrap();
+        b.points
+            .iter()
+            .map(|p| h_of(tree, p.position))
+            .fold(f64::MAX, f64::min)
+    };
+    let a = with(&|s| s.lad_reach_pct = Some(10));
+    let b = with(&|s| s.lad_reach_pct = Some(50));
+    let c = with(&|s| s.lad_reach_pct = Some(100));
+    assert!(lowest(&a) > 0.1, "A {}", lowest(&a));
+    assert!(
+        lowest(&b) < 0.03 && tip(&b, "LAD") < 0.05,
+        "B {}",
+        tip(&b, "LAD")
+    );
+    assert!(tip(&c, "LAD") > 0.08, "C {}", tip(&c, "LAD"));
+    // 先は細って終わる
+    let lad_a = a.branches.iter().find(|b| b.name == "LAD").unwrap();
+    let end = lad_a.points.last().unwrap();
+    assert!(end.radius_mm < lad_a.points[lad_a.points.len() - 9].radius_mm);
+    // 左主幹部の長さ: 回旋枝の始まりが、入口部から長さの比ほど離れる
+    let fork = |tree: &CoronaryTree| {
+        let lcx = tree.branches.iter().find(|b| b.name == "LCx").unwrap();
+        distance(lcx.points[0].position, OSTIA[0])
+    };
+    let (stubby, normal, long_lm) = (
+        fork(&with(&|s| s.lm_length_pct = Some(50))),
+        fork(&build(Dominance::Right)),
+        fork(&with(&|s| s.lm_length_pct = Some(180))),
+    );
+    assert!(
+        stubby < normal * 0.75 && long_lm > normal * 1.5,
+        "{stubby} {normal} {long_lm}"
+    );
+}
+
+#[test]
+fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
+    let names = |s: &TreeSpec| -> Vec<&'static str> {
+        CoronaryTree::build(s, OSTIA)
+            .branches
+            .iter()
+            .map(|b| b.name)
+            .filter(|n| !n.starts_with("twig") && !n.starts_with("septal"))
+            .collect()
+    };
+    let mut s = spec(Dominance::Right);
+    let all = names(&s);
+    for name in ["D1", "D2", "D3", "M1", "M2", "M3", "RI", "RP"] {
+        assert!(all.contains(&name), "{name}");
+    }
+    assert!(!all.contains(&"RM"));
+    // 対角枝 1・鈍縁枝 2・後側壁枝 0・中間枝あり
+    s.diagonals = Some(1);
+    s.marginals = Some(2);
+    s.posterolaterals = Some(0);
+    s.ramus = Some(1);
+    let some = names(&s);
+    assert!(some.contains(&"D1") && !some.contains(&"D2") && !some.contains(&"D3"));
+    assert!(some.contains(&"M2") && !some.contains(&"M3"));
+    assert!(!some.contains(&"RI") && !some.contains(&"RP"));
+    assert!(some.contains(&"RM"));
+    // 中間枝は左主幹部の分岐から出て、番号は無い
+    let tree = CoronaryTree::build(&s, OSTIA);
+    let ramus = tree.branches.iter().find(|b| b.name == "RM").unwrap();
+    assert!(ramus.points.iter().all(|p| p.segment.is_none()));
+    assert!(ramus.points.len() > 20);
+    // 太さは対角枝と鈍縁枝の起始くらい(左主幹部の太さで始まらない)
+    let lm = tree
+        .branches
+        .iter()
+        .find(|b| b.name == "LAD")
+        .unwrap()
+        .points[0]
+        .radius_mm;
+    assert!(
+        ramus.points[0].radius_mm < lm * 0.7,
+        "{} vs {lm}",
+        ramus.points[0].radius_mm
+    );
+    // 細かい蛇行: 側枝の弧 ÷ 弦が大きくなる(主な幹の近位は変えない)
+    let arc = |t: &CoronaryTree, name: &str| {
+        let b = t.branches.iter().find(|b| b.name == name).unwrap();
+        let length: f64 = b
+            .points
+            .windows(2)
+            .map(|w| distance(w[0].position, w[1].position))
+            .sum();
+        length / distance(b.points[0].position, b.points.last().unwrap().position)
+    };
+    let mut wavy = spec(Dominance::Right);
+    wavy.branch_tortuosity_pct = Some(100);
+    let (plain, bent) = (build(Dominance::Right), CoronaryTree::build(&wavy, OSTIA));
+    let gain: f64 = ["D1", "D2", "M1", "M2", "RD"]
+        .iter()
+        .map(|n| arc(&bent, n) - arc(&plain, n))
+        .sum();
+    assert!(gain > 0.1, "{gain}");
+    let lad =
+        |t: &CoronaryTree| t.branches.iter().find(|b| b.name == "LAD").unwrap().points[30].position;
+    assert!(distance(lad(&plain), lad(&bent)) < 1e-9);
+}
+
+#[test]
+fn a_shepherds_crook_rca_rises_before_it_descends() {
+    let top = |t: &CoronaryTree| {
+        let rca = t.branches.iter().find(|b| b.name == "RCA").unwrap();
+        rca.points
+            .iter()
+            .take(40)
+            .map(|p| p.position[2])
+            .fold(f64::MIN, f64::max)
+    };
+    let mut s = spec(Dominance::Right);
+    s.rca_crook_mm = Some(12);
+    let (plain, crook) = (build(Dominance::Right), CoronaryTree::build(&s, OSTIA));
+    // 近位が入口部より頭側へ持ち上がる(ふつうは入口部からすぐ下りる)
+    assert!(top(&crook) > OSTIA[1][2] + 4.0, "{}", top(&crook));
+    assert!(top(&crook) > top(&plain) + 5.0);
 }
 
 #[test]
