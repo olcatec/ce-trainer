@@ -32,7 +32,7 @@ runs:
       metrics.gas.last_spo2_permil: [940, 980]
       metrics.protection.last.vt_per_pbw_dmlpkg: [70, 85]
       metrics.protection.worst.vt_per_pbw_dmlpkg: [null, 85]
-      metrics.gas.steady_paco2_dmmhg: [280, 370]
+      metrics.gas.settled_paco2_dmmhg: [280, 370]
       metrics.gas.min_spo2_permil: [940, null]
       view.alarms: []
       metrics.findings.location_correct: true

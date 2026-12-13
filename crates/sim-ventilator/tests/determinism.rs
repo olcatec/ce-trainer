@@ -143,6 +143,12 @@ fn busy_scenario() -> serde_json::Value {
         "/machine/settings",
         json!({ "mode": "VCV", "vt_ml": 450, "rate_bpm": 14 }),
     );
+    // 吸気ホールドを上限で打ち切らない(離す刻みで終わらせる)
+    set(
+        &mut scenario,
+        "/machine/alarm_limits",
+        json!({ "paw_high_ccm": 4000 }),
+    );
     scenario
 }
 

@@ -48,14 +48,19 @@ fn default_limits_come_from_the_start_values() {
     let last = sim.view().last_breath.expect("準備の最後の呼吸");
     let trend = sim.view().trend.expect("分時換気量");
     println!(
-        "始めの値: 呼気の量 {} mL・分時換気量 {} mL/min → 既定の上下限 {limits:?}",
-        last.vte_ml, trend.minute_volume_mlpm
+        "始めの値: ピーク圧 {} ・呼気の量 {} mL・分時換気量 {} mL/min → 既定の上下限 {limits:?}",
+        last.peak_ccm, last.vte_ml, trend.minute_volume_mlpm
     );
     let round = |value: f64, step: f64| ((value / step).round() * step) as u32;
     let mv = f64::from(trend.minute_volume_mlpm);
     let vt = f64::from(last.vte_ml);
-    assert_eq!(limits.paw_high_ccm, 4000);
-    assert_eq!(limits.paw_low_ccm, Some(800));
+    // 気道内圧の上限 = ピーク圧 + 10・下限 = ピーク圧の 70 %(安全対策マニュアルの目安。1 cmH2O に丸める)
+    let peak = f64::from(last.peak_ccm);
+    assert_eq!(
+        limits.paw_high_ccm,
+        Some(round(peak + 1000.0, 100.0) as i32)
+    );
+    assert_eq!(limits.paw_low_ccm, Some(round(peak * 0.7, 100.0) as i32));
     assert_eq!(limits.mv_high_mlpm, Some(round(mv * 1.4, 100.0)));
     assert_eq!(limits.mv_low_mlpm, Some(round(mv * 0.7, 100.0)));
     assert_eq!(limits.vt_high_ml, Some(round(vt * 1.6, 10.0)));
@@ -76,7 +81,7 @@ fn default_limits_come_from_the_start_values() {
     );
     let written = common::sim(&scenario).view().alarm_limits;
     println!("症例が書いた上下限: {written:?}");
-    assert_eq!(written.paw_high_ccm, 3500);
+    assert_eq!(written.paw_high_ccm, Some(3500));
     assert_eq!(written.paw_low_ccm, Some(0));
     assert_eq!(written.mv_low_mlpm, Some(3000));
     assert_eq!(written.vt_high_ml, Some(900));

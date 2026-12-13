@@ -6,8 +6,8 @@ runs:
     expect:
       metrics.protection.last.vt_per_pbw_dmlpkg: [100, 120]
       metrics.protection.last.driving_ccm: [1500, null]
-      metrics.gas.steady_paco2_dmmhg: [null, 310]
-      metrics.gas.steady_ph_milli: [7480, null]
+      metrics.gas.settled_paco2_dmmhg: [null, 310]
+      metrics.gas.settled_ph_milli: [7480, null]
       view.etco2_dmmhg: [null, 279]
   - name: model
     seed: 2
@@ -31,8 +31,8 @@ runs:
       metrics.protection.last.vt_per_pbw_dmlpkg: [60, 80]
       metrics.protection.last.total_peep_ccm: [650, 800]
       metrics.protection.last.driving_ccm: [null, 1400]
-      metrics.gas.steady_paco2_dmmhg: [370, 450]
-      metrics.gas.steady_ph_milli: [7350, 7430]
+      metrics.gas.settled_paco2_dmmhg: [370, 450]
+      metrics.gas.settled_ph_milli: [7350, 7430]
       metrics.gas.min_spo2_permil: [970, null]
   - name: common_error
     seed: 3
@@ -43,4 +43,4 @@ runs:
       metrics.protection.last.vt_per_pbw_dmlpkg: [100, 120]
       metrics.protection.last.total_peep_ccm: [null, 200]
       metrics.protection.last.driving_ccm: [1500, null]
-      metrics.gas.steady_ph_milli: [7350, 7450]
+      metrics.gas.settled_ph_milli: [7350, 7450]

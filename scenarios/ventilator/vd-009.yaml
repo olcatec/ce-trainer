@@ -105,5 +105,6 @@ history:
 machine:
   settings: { mode: PSV, ps_ccm: 600, peep_ccm: 500, fio2_pct: 35, flow_trigger_mlpm: 15000 }
   # 推定: 1 回換気量・分時換気量の下限は、始めのバックアップ換気の大きな量(分時換気量 約 9.2 L/min)で決まらないよう、
-  # 感度を合わせた後の PS の呼吸(1 回換気量 約 400・分時換気量 6〜8 L/min)の下に置いた
-  alarm_limits: { vt_low_ml: 250, mv_low_mlpm: 4000 }
+  # 感度を合わせた後の PS の呼吸(1 回換気量 約 400・分時換気量 6〜8 L/min)の下に置いた。
+  # 気道内圧の下限も同じく、バックアップ換気のピーク圧(約 20)ではなく、PS の呼吸のピーク圧(約 11)の約 70 %
+  alarm_limits: { vt_low_ml: 250, mv_low_mlpm: 4000, paw_low_ccm: 800 }

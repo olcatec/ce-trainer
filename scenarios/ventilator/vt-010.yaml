@@ -106,3 +106,6 @@ history:
   chest_xrays: [{ at_min: -400 }]
 machine:
   settings: { mode: VCV, vt_ml: 420, rate_bpm: 14, ti_ms: 800, peep_ccm: 500, fio2_pct: 40 }
+  # 気道内圧の上限は 40。始めのピーク圧(6〜7)は強い吸気努力で引き下げられた値なので、既定(+ 10 = 17 前後)では
+  # 二段の吸気が打ち切られ、上限のアラームが鳴る(解説の「アラームの値はほぼ正常」と合わない)
+  alarm_limits: { paw_high_ccm: 4000 }

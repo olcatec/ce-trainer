@@ -29,7 +29,7 @@ runs:
       metrics.sync.last_index_permil: [null, 100]
       view.trend.rate_total_bpm: [8, 20]
       view.trend.rsbi: [null, 60]
-      metrics.gas.steady_paco2_dmmhg: [360, 440]
+      metrics.gas.settled_paco2_dmmhg: [360, 440]
       metrics.gas.min_spo2_permil: [940, null]
       view.alarms: []
       metrics.findings.location_correct: true
@@ -39,12 +39,13 @@ runs:
     seed: 3
     end_ms: 240000
     commands:
-      # 失敗と考えてサポートを上げる(水は残る)
+      # 失敗と考えてサポートを上げる(水は残る)。上げたピーク圧(約 20)で打ち切られないよう、気道内圧の上限も合わせる
+      - { at_ms: 50000, command: { type: set_alarm_limits, paw_high_ccm: 3000 } }
       - { at_ms: 50000, command: { type: set_settings, ps_ccm: 1500 } }
     expect:
       metrics.sync.auto_triggers: [80, null]
       metrics.sync.last_index_permil: [500, null]
-      metrics.gas.steady_paco2_dmmhg: [null, 220]
-      metrics.gas.steady_ph_milli: [7600, null]
+      metrics.gas.settled_paco2_dmmhg: [null, 220]
+      metrics.gas.settled_ph_milli: [7600, null]
       metrics.alarms.mv_high_count: [1, null]
       metrics.incidents.incidents.0.resolved_tick: null

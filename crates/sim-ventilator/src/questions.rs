@@ -193,7 +193,7 @@ pub enum AlarmField {
 impl AlarmField {
     fn value(self, l: &AlarmLimits) -> Option<i64> {
         match self {
-            AlarmField::PawHighCcm => Some(l.paw_high_ccm.into()),
+            AlarmField::PawHighCcm => l.paw_high_ccm.map(i64::from),
             AlarmField::PawLowCcm => l.paw_low_ccm.map(i64::from),
             AlarmField::MvHighMlpm => l.mv_high_mlpm.map(i64::from),
             AlarmField::MvLowMlpm => l.mv_low_mlpm.map(i64::from),

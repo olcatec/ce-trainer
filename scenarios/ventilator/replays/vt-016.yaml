@@ -30,7 +30,7 @@ runs:
       view.trend.rate_total_bpm: [null, 28]
       metrics.protection.last.vt_per_pbw_dmlpkg: [60, 95]
       metrics.gas.min_spo2_permil: [940, null]
-      metrics.gas.steady_ph_milli: [7300, 7500]
+      metrics.gas.settled_ph_milli: [7300, 7500]
       view.alarms: []
       metrics.findings.location_correct: true
       metrics.findings.problems_correct: true
@@ -44,4 +44,4 @@ runs:
     expect:
       view.trend.rsbi: [110, null]
       view.trend.rate_total_bpm: [30, null]
-      metrics.gas.steady_paco2_dmmhg: [440, null]
+      metrics.gas.settled_paco2_dmmhg: [440, null]

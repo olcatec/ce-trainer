@@ -229,7 +229,7 @@ impl Alarms {
     /// 分時換気量と呼吸回数は、その場で鳴り始めることも、止むこともある
     pub fn limits_changed(&mut self, limits: &AlarmLimits, changes: &mut AlarmChanges) {
         let outside = Outside::of(self, limits);
-        if self.last_cut && self.last_breath_peak_below(limits.paw_high_ccm) {
+        if self.last_cut && self.last_breath_peak_below(limits.paw_high_or_provisional_ccm()) {
             // 打ち切ったときの圧より上限を上げた: 次の吸気を待たずに止める
             self.last_cut = false;
             self.set(AlarmKind::PawHigh, false, changes);
@@ -570,18 +570,18 @@ mod tests {
     #[test]
     fn raising_the_pressure_limit_stops_the_alarm() {
         let mut limits = limits();
-        limits.paw_high_ccm = 3000;
+        limits.paw_high_ccm = Some(3000);
         let mut alarms = Alarms::default();
         let mut changes = AlarmChanges::default();
         alarms.insp_ended(true, &mut changes);
         alarms.breath_ended(&measure(3004, 300), trend(5000, 12), &limits, &mut changes);
         assert!(alarms.is_active(AlarmKind::PawHigh));
         // 上限を上げても、ピーク圧に届かなければ止まない
-        limits.paw_high_ccm = 3000;
+        limits.paw_high_ccm = Some(3000);
         let mut changes = AlarmChanges::default();
         alarms.limits_changed(&limits, &mut changes);
         assert_eq!(listed(&changes), vec![]);
-        limits.paw_high_ccm = 4000;
+        limits.paw_high_ccm = Some(4000);
         alarms.limits_changed(&limits, &mut changes);
         assert_eq!(listed(&changes), vec![(AlarmKind::PawHigh, false)]);
     }

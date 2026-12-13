@@ -5,8 +5,8 @@ runs:
     end_ms: 300000
     expect:
       # 開放の回数が少なく、CO2 がたまったまま
-      metrics.gas.steady_paco2_dmmhg: [650, null]
-      metrics.gas.steady_ph_milli: [null, 7250]
+      metrics.gas.settled_paco2_dmmhg: [650, null]
+      metrics.gas.settled_ph_milli: [null, 7250]
   - name: model
     seed: 2
     end_ms: 300000
@@ -20,8 +20,8 @@ runs:
       metrics.findings.location_correct: true
       metrics.findings.problems_correct: true
       metrics.findings.asynchrony_correct: true
-      metrics.gas.steady_paco2_dmmhg: [330, 520]
-      metrics.gas.steady_ph_milli: [7280, 7450]
+      metrics.gas.settled_paco2_dmmhg: [330, 520]
+      metrics.gas.settled_ph_milli: [7280, 7450]
       metrics.aprv_release_end_pct: [60, 85]
       metrics.gas.last_spo2_permil: [940, null]
   - name: common_error

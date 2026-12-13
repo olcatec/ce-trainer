@@ -7,7 +7,7 @@ runs:
       # 低圧相の終わりの流量比が低く、酸素化が悪いまま。開放の量が大きく CO2 は下がりすぎ
       metrics.aprv_release_end_pct: [null, 50]
       metrics.gas.last_spo2_permil: [null, 935]
-      metrics.gas.steady_ph_milli: [7460, null]
+      metrics.gas.settled_ph_milli: [7460, null]
   - name: model
     seed: 2
     end_ms: 300000
@@ -32,7 +32,7 @@ runs:
       metrics.findings.asynchrony_correct: true
       metrics.aprv_release_end_pct: [60, 85]
       metrics.gas.last_spo2_permil: [920, 950]
-      metrics.gas.steady_ph_milli: [7280, 7450]
+      metrics.gas.settled_ph_milli: [7280, 7450]
       metrics.gas.last_fio2_pct: [null, 40]
   - name: common_error
     seed: 3
@@ -43,4 +43,4 @@ runs:
     expect:
       metrics.aprv_release_end_pct: [null, 50]
       metrics.gas.last_fio2_pct: 90
-      metrics.gas.steady_ph_milli: [7460, null]
+      metrics.gas.settled_ph_milli: [7460, null]

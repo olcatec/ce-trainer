@@ -559,7 +559,8 @@ fn low_tidal_volume_alarm() {
     set(
         &mut scenario,
         "/machine/alarm_limits",
-        json!({ "vt_low_ml": 600 }),
+        // 気道内圧の上限は、PS を上げても打ち切らない高さに(既定は CPAP のピーク圧 + 10)
+        json!({ "vt_low_ml": 600, "paw_high_ccm": 4000 }),
     );
     set(
         &mut scenario,

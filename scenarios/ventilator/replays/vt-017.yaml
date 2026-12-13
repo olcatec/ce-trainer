@@ -13,8 +13,8 @@ runs:
     end_ms: 300000
     commands:
       - { at_ms: 45000, command: { type: set_settings, ps_ccm: 1000 } }
-      # 分時換気量が減るので、下限のアラームを合わせ直す
-      - { at_ms: 200000, command: { type: set_alarm_limits, mv_low_mlpm: 3500 } }
+      # 分時換気量とピーク圧(約 25 → 15)が下がるので、下限のアラームを合わせ直す(気道内圧はピーク圧の約 70 %)
+      - { at_ms: 200000, command: { type: set_alarm_limits, mv_low_mlpm: 3500, paw_low_ccm: 1100 } }
       - at_ms: 240000
         command:
           {
@@ -29,8 +29,8 @@ runs:
       metrics.findings.problems_correct: true
       metrics.findings.asynchrony_correct: true
       metrics.protection.last.vt_per_pbw_dmlpkg: [55, 85]
-      metrics.gas.steady_paco2_dmmhg: [350, 470]
-      metrics.gas.steady_ph_milli: [7340, 7460]
+      metrics.gas.settled_paco2_dmmhg: [350, 470]
+      metrics.gas.settled_ph_milli: [7340, 7460]
       metrics.sync.last_index_permil: [null, 100]
   - name: common_error
     seed: 3

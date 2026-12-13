@@ -669,14 +669,17 @@ impl Machine {
     }
 
     /// 症例に書かなかったアラームの上下限を、既定に決める(準備の時間の終わりに呼ぶ)。
-    /// 「症例の始めの値」は、最後の呼吸の呼気の量(呼吸が無ければ、設定の 1 回換気量)と、そのときの分時換気量
-    /// (呼吸が無ければ、分時換気量の上下限は決めない = 鳴らない)
+    /// 「症例の始めの値」は、最後の呼吸のピーク圧と呼気の量(呼吸が無ければ、設定の 1 回換気量)と、そのときの分時換気量
+    /// (呼吸が無ければ、分時換気量の上下限は決めない = 鳴らない)。
+    /// 気道内圧の上限・下限は、安全対策マニュアルの目安(ピーク圧 + 10・ピーク圧の約 70 %)
     pub fn resolve_default_limits(&mut self, tick: u64) {
         use settings::{
             ETCO2_HIGH_DEFAULT_DMMHG, ETCO2_LOW_DEFAULT_DMMHG, MV_HIGH_DEFAULT_PCT, MV_HIGH_MLPM,
-            MV_LOW_DEFAULT_PCT, MV_LOW_MLPM, PAW_LOW_ABOVE_PEEP_CCM, PAW_LOW_BELOW_PEAK_CCM,
-            PAW_LOW_CCM, PAW_LOW_DEFAULT_MIN_CCM, RATE_HIGH_DEFAULT_BPM, SPO2_LOW_DEFAULT_PERMIL,
-            VT_HIGH_DEFAULT_PCT, VT_HIGH_ML, VT_LOW_DEFAULT_PCT, VT_LOW_ML,
+            MV_LOW_DEFAULT_PCT, MV_LOW_MLPM, PAW_HIGH_ABOVE_PEAK_CCM, PAW_HIGH_ABOVE_PEEP_CCM,
+            PAW_HIGH_CCM, PAW_HIGH_PROVISIONAL_CCM, PAW_LOW_ABOVE_PEEP_CCM, PAW_LOW_CCM,
+            PAW_LOW_DEFAULT_MIN_CCM, PAW_LOW_DEFAULT_PCT, RATE_HIGH_DEFAULT_BPM,
+            SPO2_LOW_DEFAULT_PERMIL, VT_HIGH_DEFAULT_PCT, VT_HIGH_ML, VT_LOW_DEFAULT_PCT,
+            VT_LOW_ML,
         };
         // 始めの値の `pct` % を、`step` の刻みに丸めて、範囲に収める
         let scaled = |start: i64, pct: i64, range: settings::Range| {
@@ -691,21 +694,35 @@ impl Machine {
             .monitor
             .trend(tick, false)
             .map(|trend| i64::from(trend.minute_volume_mlpm));
-        let base_ccm = self.base_ccm();
+        let start_peak_ccm = self.monitor.last().map(|last| i64::from(last.peak_ccm));
+        let base_ccm = i64::from(self.base_ccm());
         let limits = &mut self.limits;
+        if limits.paw_high_ccm.is_none() {
+            // ピーク圧 + 10 cmH2O を 1 cmH2O の刻みに丸める。設定の制約(PEEP + 5 より上)と範囲に収める。
+            // 呼吸が無ければ、準備の時間に使った 40 cmH2O のまま
+            let step = PAW_HIGH_CCM.step;
+            let chosen_ccm = start_peak_ccm.map_or(i64::from(PAW_HIGH_PROVISIONAL_CCM), |peak| {
+                div_round(peak + PAW_HIGH_ABOVE_PEAK_CCM, step) * step
+            });
+            let floor_ccm = base_ccm + i64::from(PAW_HIGH_ABOVE_PEEP_CCM) + step;
+            limits.paw_high_ccm = i32::try_from(
+                chosen_ccm
+                    .max(floor_ccm)
+                    .clamp(PAW_HIGH_CCM.min, PAW_HIGH_CCM.max),
+            )
+            .ok();
+        }
         if limits.paw_low_ccm.is_none() {
-            // PEEP + 3 と「準備の最後の呼吸のピーク圧 − 2」の低い方(CPAP・低い PS で鳴りっぱなしにならないように)。
-            // 1 cmH2O の刻みに丸め、下は 1 cmH2O。ピーク圧が無ければ PEEP + 3
-            let above_peep_ccm = i64::from(base_ccm + PAW_LOW_ABOVE_PEEP_CCM);
-            let below_peak_ccm = self
-                .monitor
-                .last()
-                .map(|last| i64::from(last.peak_ccm - PAW_LOW_BELOW_PEAK_CCM));
-            let chosen_ccm = below_peak_ccm.map_or(above_peep_ccm, |ccm| ccm.min(above_peep_ccm));
+            // ピーク圧の 70 % を 1 cmH2O の刻みに丸め、下は 1 cmH2O。ピーク圧より必ず低いので、鳴りっぱなしにならない。
+            // PEEP より下になっても上げない(CPAP・低い PS で、ピーク圧と同じ高さになって鳴りっぱなしになるため。
+            // 回路が外れればピーク圧は 0 近くまで下がるので鳴る)。呼吸が無ければ PEEP + 3
             let step = PAW_LOW_CCM.step;
-            let rounded_ccm = div_round(chosen_ccm, step) * step;
+            let chosen_ccm = start_peak_ccm
+                .map_or(base_ccm + i64::from(PAW_LOW_ABOVE_PEEP_CCM), |peak| {
+                    div_round(peak * PAW_LOW_DEFAULT_PCT, 100 * step) * step
+                });
             limits.paw_low_ccm =
-                i32::try_from(rounded_ccm.clamp(PAW_LOW_DEFAULT_MIN_CCM, PAW_LOW_CCM.max)).ok();
+                i32::try_from(chosen_ccm.clamp(PAW_LOW_DEFAULT_MIN_CCM, PAW_LOW_CCM.max)).ok();
         }
         if let Some(start_mv_mlpm) = start_mv_mlpm {
             if limits.mv_high_mlpm.is_none() {
@@ -975,7 +992,7 @@ impl Machine {
             // 吸気ホールドの途中: ボタンを離す・12 秒・気道内圧の上限のどれかで終わる
             let held_ms = next_tick - start_tick;
             swing.observe(held_ms, sensed.py_ccm);
-            let cut = sensed.py_ccm >= self.limits.paw_high_ccm;
+            let cut = sensed.py_ccm >= self.limits.paw_high_or_provisional_ccm();
             if !(released || cut || held_ms >= HOLD_MAX_MS) {
                 self.maneuver = Maneuver::InspHold {
                     start_tick,
@@ -1298,7 +1315,7 @@ impl Machine {
 
     /// 吸気を終えるか。どのモードでも、気道内圧が上限に達したら、その場で打ち切る
     fn inspiration_end(&mut self, elapsed_ms: u64, sensed: &Sensed) -> Option<CycledBy> {
-        if sensed.py_ccm >= self.limits.paw_high_ccm {
+        if sensed.py_ccm >= self.limits.paw_high_or_provisional_ccm() {
             return Some(CycledBy::PressureLimit);
         }
         let InspControl::Support { above_peep_ccm, .. } = self.plan.control else {
@@ -2276,7 +2293,8 @@ mod tests {
     }
 
     /// 症例に書かなかったアラームの上下限の既定。1 回換気量は、最後の呼吸の呼気の量の 1.6 倍・0.6 倍(10 mL の刻み)、
-    /// 分時換気量は、そのときの値の 1.4 倍・0.7 倍(0.1 L/min の刻み)、気道内圧の下限は PEEP + 3
+    /// 分時換気量は、そのときの値の 1.4 倍・0.7 倍(0.1 L/min の刻み)、気道内圧の上限はピーク圧 + 10・下限はピーク圧の 70 %
+    /// (1 cmH2O の刻み)。呼吸が無ければ、気道内圧の上限は 40・下限は PEEP + 3
     #[test]
     fn default_limits_from_the_start_values() {
         let mut m = machine(Mode::Vcv);
@@ -2286,7 +2304,7 @@ mod tests {
         assert_eq!(
             early.limits(),
             &AlarmLimits {
-                paw_high_ccm: 4000,
+                paw_high_ccm: Some(4000),
                 paw_low_ccm: Some(800),
                 mv_high_mlpm: None,
                 mv_low_mlpm: None,
@@ -2309,6 +2327,9 @@ mod tests {
             m.observe(tick, &feed);
         }
         m.resolve_default_limits(5000);
+        // ピーク圧 15: 上限 15 + 10 = 25、下限 15 × 0.7 = 10.5 → 11
+        assert_eq!(m.limits().paw_high_ccm, Some(2500));
+        assert_eq!(m.limits().paw_low_ccm, Some(1100));
         // 410 × 0.6 = 246 → 250、410 × 1.6 = 656 → 660
         assert_eq!(m.limits().vt_low_ml, Some(250));
         assert_eq!(m.limits().vt_high_ml, Some(660));

@@ -10,8 +10,8 @@ runs:
       metrics.protection.last.vt_per_pbw_dmlpkg: [55, 65]
       metrics.protection.last.plateau_ccm: [3050, null]
       metrics.measured.last.pplat_ccm: [3050, null]
-      metrics.gas.steady_paco2_dmmhg: [700, null]
-      metrics.gas.steady_ph_milli: [null, 7210]
+      metrics.gas.settled_paco2_dmmhg: [700, null]
+      metrics.gas.settled_ph_milli: [null, 7210]
   - name: model
     seed: 2
     end_ms: 240000
@@ -37,7 +37,7 @@ runs:
       metrics.protection.last.vt_per_pbw_dmlpkg: [45, 52]
       metrics.protection.last.plateau_ccm: [null, 2900]
       metrics.measured.last.pplat_ccm: [null, 2950]
-      metrics.gas.steady_ph_milli: [7200, 7300]
+      metrics.gas.settled_ph_milli: [7200, 7300]
       metrics.gas.min_spo2_permil: [890, null]
   - name: common_error
     seed: 3
@@ -48,4 +48,4 @@ runs:
       metrics.protection.last.plateau_ccm: [4500, null]
       metrics.alarms.paw_high_count: [1, null]
       metrics.protection.last.vt_per_pbw_dmlpkg: [null, 70]
-      metrics.gas.steady_paco2_dmmhg: [700, null]
+      metrics.gas.settled_paco2_dmmhg: [700, null]

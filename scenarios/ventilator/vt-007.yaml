@@ -98,3 +98,6 @@ history:
   chest_xrays: [{ at_min: -240 }]
 machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 14, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
+  # 気道内圧の上限は 40(解説の「上限 40 に当たって」のとおり)。既定(始めのピーク圧 16 + 10 = 26)では、
+  # 攣縮で上がるピーク圧(30 前後)が 26 で打ち切られ、内因性 PEEP のたまり方が変わる
+  alarm_limits: { paw_high_ccm: 4000 }

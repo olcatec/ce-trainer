@@ -29,9 +29,12 @@ exam_topics: [rt3-nppv-setting, rtce-nppv-hfnc, rt3-abg-acidbase, rt3-failure-di
 rubric:
   version: 1
   # 1 回換気量 6〜10 mL/kg(症例「NPPV: COPD 増悪」の D)・SpO2 88〜92 %(CO2 がたまる危険。O・N)
-  # PaCO2 は「まず 5〜10 下げる」で、落ち着くまで時間がかかるので採点の範囲にしない(リプレイでは確かめる)
-  # 落ち着いた後の PaCO2・pH は、駆動が高いまま計算されて下がりすぎて出る(IPAP 13 で pH 7.57)ので、これも範囲にしない
+  # pH 7.35〜7.50(採点は終えたときに約 15 分先まで進めた値)。NPPV の目標は呼吸性アシドーシスの補正で、pH 7.35 未満が
+  # 続くのは失敗の目安(D・BTS)。上限は正常の 7.45 を少し広げ、慢性の高 CO2 を下げすぎた過換気を外す。先読みの値は
+  # IPAP 8 のまま pH 7.29・IPAP 10〜15 で 7.42〜7.44・IPAP 20 で 7.56(推定の確かめ)
+  # PaCO2 は採点しない: 慢性の高 CO2(HCO3 が高い)では PaCO2 を正常に戻すことは目標でなく、pH で見る(リプレイでは確かめる)
   targets:
+    ph_milli: [7350, 7500]
     vt_per_pbw_dmlpkg: [60, 100]
     spo2_permil: [880, 920]
     fio2_max_pct: 40

@@ -35,7 +35,7 @@ runs:
       metrics.protection.last.driving_ccm: [null, 1450]
       metrics.measured.last.pplat_ccm: [null, 2700]
       metrics.measured.last.driving_ccm: [null, 1500]
-      metrics.gas.steady_ph_milli: [7350, 7450]
+      metrics.gas.settled_ph_milli: [7350, 7450]
       metrics.gas.min_spo2_permil: [900, null]
       metrics.gas.last_spo2_permil: [880, 950]
       metrics.gas.last_fio2_pct: [50, 50]
@@ -46,5 +46,5 @@ runs:
       - { at_ms: 30000, command: { type: set_settings, vt_ml: 450 } }
     expect:
       metrics.protection.last.vt_per_pbw_dmlpkg: [55, 65]
-      metrics.gas.steady_paco2_dmmhg: [540, null]
-      metrics.gas.steady_ph_milli: [null, 7290]
+      metrics.gas.settled_paco2_dmmhg: [540, null]
+      metrics.gas.settled_ph_milli: [null, 7290]

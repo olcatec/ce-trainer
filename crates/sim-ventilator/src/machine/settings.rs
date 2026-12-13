@@ -273,10 +273,15 @@ pub const NPPV_MAX_TI_MS: Range = Range::new(500, 2500, 100);
 /// NPPV の立ち上がり(ms): 0.05〜0.5 秒・0.05 秒刻み
 pub const NPPV_RISE_MS: Range = Range::new(50, 500, 50);
 
-/// 既定: 気道内圧の下限は、PEEP よりこれだけ上(0.01 cmH2O)
+/// 気道内圧の上限が決まるまで(準備の時間の間)に、吸気を打ち切る値(0.01 cmH2O)。
+/// 準備の時間に呼吸が無かった症例では、これがそのまま既定になる
+pub const PAW_HIGH_PROVISIONAL_CCM: i32 = 4000;
+/// 既定: 気道内圧の上限は、準備の時間の最後の呼吸のピーク圧よりこれだけ上(0.01 cmH2O。安全対策マニュアルの目安)
+pub const PAW_HIGH_ABOVE_PEAK_CCM: i64 = 1000;
+/// 既定: 気道内圧の下限は、準備の時間の最後の呼吸のピーク圧に対する %(安全対策マニュアルの目安「約 70 %」)
+pub const PAW_LOW_DEFAULT_PCT: i64 = 70;
+/// 気道内圧の下限の既定: 準備の時間に呼吸が無かったときは、PEEP よりこれだけ上(0.01 cmH2O)
 pub const PAW_LOW_ABOVE_PEEP_CCM: i32 = 300;
-/// 気道内圧の下限の既定: 準備の時間の最後の呼吸のピーク圧からの低さ(0.01 cmH2O)。PEEP + 3 と、低い方を使う
-pub const PAW_LOW_BELOW_PEAK_CCM: i32 = 200;
 /// 気道内圧の下限の既定の、いちばん低い値(0.01 cmH2O)
 pub const PAW_LOW_DEFAULT_MIN_CCM: i64 = 100;
 /// 既定: 分時換気量の上限・下限は、症例の始めの値に対する %
@@ -300,7 +305,7 @@ const MIN_EXP_MS: u64 = 200;
 /// PEEP + 吸気圧 の上限(0.01 cmH2O)
 const MAX_TOTAL_PRESSURE_CCM: i32 = 8000;
 /// 気道内圧の上限のアラームは、PEEP よりこれだけ上を越えていること(0.01 cmH2O)
-const PAW_HIGH_ABOVE_PEEP_CCM: i32 = 500;
+pub const PAW_HIGH_ABOVE_PEEP_CCM: i32 = 500;
 /// APRV の高圧は、低圧よりこれだけ上(0.01 cmH2O)
 const APRV_MIN_SPAN_CCM: i32 = 500;
 /// NPPV の S・S/T の IPAP は、EPAP よりこれだけ上(0.01 cmH2O)
@@ -439,16 +444,17 @@ impl SettingsChange {
 
 /// アラームの上下限(docs/models/ventilator.md「アラーム」)。
 ///
-/// 気道内圧の上限のほかは、症例に書かなければ、準備の時間の終わりに既定に決まる(`Machine::resolve_default_limits`)。
-/// 決まるまでは `None` で、そのアラームは鳴らない。EtCO2 と SpO2 は、患者のモニターの値で鳴る(テスト肺は鳴らない)
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// 症例に書かなければ、準備の時間の終わりに既定に決まる(`Machine::resolve_default_limits`)。
+/// 決まるまでは `None` で、そのアラームは鳴らない(気道内圧の上限だけは、決まるまで 40 cmH2O で吸気を打ち切る)。EtCO2 と SpO2 は、患者のモニターの値で鳴る(テスト肺は鳴らない)
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AlarmLimits {
-    /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る
-    #[serde(default = "default_paw_high_ccm")]
-    pub paw_high_ccm: i32,
+    /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る。使うのは `paw_high_or_provisional_ccm`。
+    /// 既定は、準備の時間の最後の呼吸のピーク圧 + 10 cmH2O(1 cmH2O に丸め、PEEP + 6 以上・10〜80 に収める)
+    #[serde(default)]
+    pub paw_high_ccm: Option<i32>,
     /// 気道内圧の下限(0.01 cmH2O)。2 呼吸続けてピーク圧が届かないと鳴る。0 は鳴らない。
-    /// 既定は、開始の PEEP + 3 cmH2O と「準備の時間の最後の呼吸のピーク圧 − 2 cmH2O」の低い方(1 cmH2O に丸め、下は 1)
+    /// 既定は、準備の時間の最後の呼吸のピーク圧の 70 %(1 cmH2O に丸め、下は 1)。呼吸が無ければ PEEP + 3
     #[serde(default)]
     pub paw_low_ccm: Option<i32>,
     /// 分時換気量の上限(mL/min)。既定は、症例の始めの値の 1.4 倍(0.1 L/min に丸める)
@@ -476,27 +482,6 @@ pub struct AlarmLimits {
     /// SpO2 の下限(0.1 %)。既定 90 %。患者のモニターのアラーム
     #[serde(default)]
     pub spo2_low_permil: Option<u32>,
-}
-
-fn default_paw_high_ccm() -> i32 {
-    4000
-}
-
-impl Default for AlarmLimits {
-    fn default() -> Self {
-        AlarmLimits {
-            paw_high_ccm: default_paw_high_ccm(),
-            paw_low_ccm: None,
-            mv_high_mlpm: None,
-            mv_low_mlpm: None,
-            vt_high_ml: None,
-            vt_low_ml: None,
-            rate_high_bpm: None,
-            etco2_high_dmmhg: None,
-            etco2_low_dmmhg: None,
-            spo2_low_permil: None,
-        }
-    }
 }
 
 /// アラームの上下限の変更。書いた項目だけが変わる(まとめて確定する)
@@ -533,10 +518,15 @@ impl AlarmLimitsChange {
 }
 
 impl AlarmLimits {
+    /// 吸気を打ち切る気道内圧の上限。決まる前(準備の時間の間)は 40 cmH2O
+    pub fn paw_high_or_provisional_ccm(&self) -> i32 {
+        self.paw_high_ccm.unwrap_or(PAW_HIGH_PROVISIONAL_CCM)
+    }
+
     /// 変更を当てた後の上下限(自分は変えない)
     pub fn with(&self, change: &AlarmLimitsChange) -> Self {
         AlarmLimits {
-            paw_high_ccm: change.paw_high_ccm.unwrap_or(self.paw_high_ccm),
+            paw_high_ccm: change.paw_high_ccm.or(self.paw_high_ccm),
             paw_low_ccm: change.paw_low_ccm.or(self.paw_low_ccm),
             mv_high_mlpm: change.mv_high_mlpm.or(self.mv_high_mlpm),
             mv_low_mlpm: change.mv_low_mlpm.or(self.mv_low_mlpm),
@@ -551,8 +541,12 @@ impl AlarmLimits {
 
     /// 項目ごとの範囲と刻みを見る(決まっていない項目は見ない)
     pub fn check(&self) -> Result<(), String> {
-        PAW_HIGH_CCM.check("paw_high_ccm", self.paw_high_ccm.into())?;
         let optional = [
+            (
+                PAW_HIGH_CCM,
+                "paw_high_ccm",
+                self.paw_high_ccm.map(i64::from),
+            ),
             (PAW_LOW_CCM, "paw_low_ccm", self.paw_low_ccm.map(i64::from)),
             (
                 MV_HIGH_MLPM,
@@ -592,7 +586,7 @@ impl AlarmLimits {
     }
 
     pub fn hash_into(&self, h: &mut Fnv) {
-        h.write_u64(i64::from(self.paw_high_ccm) as u64);
+        h.write_opt(self.paw_high_ccm.map(|v| i64::from(v) as u64));
         h.write_opt(self.paw_low_ccm.map(|v| i64::from(v) as u64));
         h.write_opt(self.mv_high_mlpm.map(u64::from));
         h.write_opt(self.mv_low_mlpm.map(u64::from));
@@ -793,7 +787,7 @@ impl Settings {
             }
         }
         // PEEP の代わりに保つ圧(APRV は低圧、NPPV は EPAP)より 5 cmH2O 上
-        if limits.paw_high_ccm <= self.base_ccm() + PAW_HIGH_ABOVE_PEEP_CCM {
+        if limits.paw_high_or_provisional_ccm() <= self.base_ccm() + PAW_HIGH_ABOVE_PEEP_CCM {
             return Err("気道内圧の上限のアラームが、PEEP + 5 cmH2O 以下になります".to_string());
         }
         Ok(())
@@ -1020,7 +1014,7 @@ mod tests {
     #[test]
     fn total_pressure_above_80() {
         let high = AlarmLimits {
-            paw_high_ccm: 8000,
+            paw_high_ccm: Some(8000),
             ..AlarmLimits::default()
         };
         let change = SettingsChange {
@@ -1051,7 +1045,7 @@ mod tests {
         };
         assert!(base(Mode::Vcv).with(&change).check(&limits()).is_ok());
         let with_paw_high = |paw_high_ccm: i32| AlarmLimits {
-            paw_high_ccm,
+            paw_high_ccm: Some(paw_high_ccm),
             ..AlarmLimits::default()
         };
         assert!(with_paw_high(900).check().is_err());
@@ -1209,7 +1203,7 @@ mod tests {
         assert!(base(Mode::Psv).with(&long).check(&limits()).is_ok());
         assert!(base(Mode::SimvPc).with(&long).check(&limits()).is_err());
         let high = AlarmLimits {
-            paw_high_ccm: 8000,
+            paw_high_ccm: Some(8000),
             ..AlarmLimits::default()
         };
         let over = SettingsChange {

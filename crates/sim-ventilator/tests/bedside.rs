@@ -279,13 +279,18 @@ fn disconnection_event() {
     assert!(peak.is_some_and(|p| p > 1000));
 }
 
-/// 気道内圧の下限の既定: min(PEEP + 3, 準備の最後の呼吸のピーク圧 − 2) を 1 cmH2O に丸め、下は 1
+/// 気道内圧の下限の既定: 準備の最後の呼吸のピーク圧の 70 % を 1 cmH2O に丸め、下は 1(安全対策マニュアルの目安)
 #[test]
 fn default_low_pressure_limit() {
-    let limit = |scenario: &Value| sim(scenario).view().alarm_limits.paw_low_ccm;
-    // 正常肺・VCV(ピーク圧 約 13): PEEP + 3 = 8
-    assert_eq!(limit(&fixture("normal")), Some(800));
-    // CPAP(PS 0・PEEP 5): ピーク圧 約 5 → 3 cmH2O
+    let seventy_pct = |peak: i32| ((peak * 7 + 500) / 1000 * 100).max(100);
+    // 正常肺・VCV(ピーク圧 約 13): 約 9
+    let s = sim(&fixture("normal"));
+    let peak = s.view().last_breath.map(|b| b.peak_ccm);
+    let low = s.view().alarm_limits.paw_low_ccm;
+    println!("正常肺: 準備の最後のピーク圧 {peak:?} → 下限の既定 {low:?}");
+    assert_eq!(low, peak.map(seventy_pct));
+    assert!(low.is_some_and(|l| l > 500));
+    // CPAP(PS 0・PEEP 5): ピーク圧 約 5 → 約 4 cmH2O。PEEP より下だが、ピーク圧より下なので鳴りっぱなしにならない
     let mut cpap = effort_steady();
     set(
         &mut cpap,
@@ -295,11 +300,15 @@ fn default_low_pressure_limit() {
     let mut s = sim(&cpap);
     let peak = s.view().last_breath.map(|b| b.peak_ccm);
     let low = s.view().alarm_limits.paw_low_ccm;
-    s.step(10).expect("数値の異常");
+    let events = s.step(30_000).expect("数値の異常");
     println!("CPAP: 準備の最後のピーク圧 {peak:?} → 下限の既定 {low:?}");
-    let expected = peak.map(|p| ((p - 200 + 50) / 100 * 100).clamp(100, 800));
-    assert_eq!(low, expected);
-    assert!(low.is_some_and(|l| l < 800));
+    assert_eq!(low, peak.map(seventy_pct));
+    assert!(low.is_some_and(|l| l < 500));
+    assert!(
+        !alarm_log(&events)
+            .iter()
+            .any(|(_, kind, _)| *kind == sim_ventilator::machine::alarm::AlarmKind::PawLow)
+    );
     // 症例に書いた値は、そのまま
     let mut written = fixture("normal");
     set(
@@ -307,5 +316,5 @@ fn default_low_pressure_limit() {
         "/machine/alarm_limits",
         json!({ "paw_low_ccm": 1000 }),
     );
-    assert_eq!(limit(&written), Some(1000));
+    assert_eq!(sim(&written).view().alarm_limits.paw_low_ccm, Some(1000));
 }

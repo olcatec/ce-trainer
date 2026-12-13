@@ -40,8 +40,8 @@ exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-abg-acidbase, rtce-acute-vent
 rubric:
   version: 1
   # 非同調指数 10 % 以下(症例「目標の数値」)・1 回換気量は正常肺の 6〜8 mL/kg を少し広げた
-  # 推定: pH の上限は 7.50(正常の 7.45 を少し広げた)。換気を直した直後は呼吸の駆動が高いまま残り、
-  # 落ち着いた後の値は PaCO2 が低め・pH が高めに出る(5 分の時点の血液ガスは pH 7.38 前後)
+  # 推定: pH の上限は 7.50(正常の 7.45 を少し広げた)。採点は終えたときに約 15 分先まで進めた値で、
+  # 模範(VCV 420 mL・12 回/分)は pH 7.39・PaCO2 41 前後
   targets:
     sync_index_max_permil: 100
     vt_per_pbw_dmlpkg: [55, 90]

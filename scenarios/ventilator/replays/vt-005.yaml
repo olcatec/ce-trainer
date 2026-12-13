@@ -9,7 +9,7 @@ runs:
     expect:
       metrics.protection.last.intrinsic_peep_ccm: [900, 1500]
       metrics.measured.last.intrinsic_peep_ccm: [900, 1500]
-      metrics.gas.steady_paco2_dmmhg: [580, 650]
+      metrics.gas.settled_paco2_dmmhg: [580, 650]
   - name: model
     seed: 2
     end_ms: 240000
@@ -31,7 +31,7 @@ runs:
       metrics.protection.last.intrinsic_peep_ccm: [null, 450]
       metrics.measured.last.intrinsic_peep_ccm: [null, 450]
       metrics.protection.last.plateau_ccm: [null, 1300]
-      metrics.gas.steady_ph_milli: [7280, 7380]
+      metrics.gas.settled_ph_milli: [7280, 7380]
       metrics.gas.last_map_mmhg: [85, null]
       metrics.gas.min_spo2_permil: [880, null]
   - name: common_error
@@ -42,4 +42,4 @@ runs:
     expect:
       metrics.protection.last.intrinsic_peep_ccm: [1800, null]
       metrics.gas.min_map_mmhg: [null, 70]
-      metrics.gas.steady_paco2_dmmhg: [640, null]
+      metrics.gas.settled_paco2_dmmhg: [640, null]

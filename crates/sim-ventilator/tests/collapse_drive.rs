@@ -23,6 +23,12 @@ fn edema(collapse_pct: u32) -> Value {
         "/machine/settings",
         json!({ "mode": "NPPV", "nppv_type": "CPAP", "epap_ccm": 500, "fio2_pct": 60 }),
     );
+    // CPAP を 15 まで上げられるように(既定の上限は CPAP 5 のピーク圧 + 10 で、PEEP + 5 の制約に当たる)
+    set(
+        &mut scenario,
+        "/machine/alarm_limits",
+        json!({ "paw_high_ccm": 4000 }),
+    );
     scenario
 }
 
