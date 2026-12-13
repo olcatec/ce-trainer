@@ -940,7 +940,9 @@ impl Machine {
             self.backup.leave();
             self.note_backup(false, &mut boundary);
         }
-        self.peep_change.observe(next_tick, &self.settings, sensed);
+        let expiring = self.phase == Phase::Exp;
+        self.peep_change
+            .observe(next_tick, &self.settings, sensed, expiring);
         if self
             .silence_until_tick
             .is_some_and(|until_tick| next_tick >= until_tick)

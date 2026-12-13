@@ -40,7 +40,7 @@ pub const PEEP_REACHED_BELOW_CCM: i32 = 50;
 /// PEEP を上げた直後に、肺が満ちたとみなす「吸気弁の流量 − 呼気弁の流量」(mL/min。これを下回ったら)
 pub const PEEP_FILL_DONE_MLPM: i64 = 2000;
 /// PEEP を上げた直後の区間の長さの上限(ms)
-pub const PEEP_RAISE_MAX_MS: u64 = 2000;
+pub const PEEP_RAISE_MAX_EXP_MS: u64 = 4000;
 /// PEEP を下げた直後に、トリガーを受け付けない時間(ms)
 pub const PEEP_LOWER_LOCKOUT_MS: u64 = 500;
 
@@ -91,7 +91,7 @@ pub enum PeepChange {
     #[default]
     None,
     /// 上げた直後
-    Raised { until_tick: u64 },
+    Raised { exp_left_ms: u64 },
     /// 下げた直後
     Lowered { until_tick: u64 },
 }
@@ -101,7 +101,7 @@ impl PeepChange {
     pub fn changed(&mut self, tick: u64, from_ccm: i32, to_ccm: i32) {
         if to_ccm > from_ccm {
             *self = PeepChange::Raised {
-                until_tick: tick + PEEP_RAISE_MAX_MS,
+                exp_left_ms: PEEP_RAISE_MAX_EXP_MS,
             };
         } else if to_ccm < from_ccm {
             *self = PeepChange::Lowered {
@@ -111,17 +111,29 @@ impl PeepChange {
     }
 
     /// 刻みごとに呼ぶ(`next_tick` は次の刻み)。区間が終わったら、元に戻す。
-    /// 上げた直後の区間は、圧が届き、肺を満たす流量が収まり、トリガーの条件が外れたら終わる(最大 2 秒)
-    pub fn observe(&mut self, next_tick: u64, settings: &Settings, sensed: &Sensed) {
+    /// 上げた直後の区間は、呼気相で、圧が届き、肺を満たす流量が収まり、トリガーの条件が外れたら終わる。
+    /// 最大は呼気相の時間で 4 秒(吸気相の間は数えない。吸気の途中で上げると、肺を満たすのは次の呼気相になるため)。
+    /// `expiring` は、この刻みが呼気相か
+    pub fn observe(
+        &mut self,
+        next_tick: u64,
+        settings: &Settings,
+        sensed: &Sensed,
+        expiring: bool,
+    ) {
         match self {
             PeepChange::None => {}
-            PeepChange::Raised { until_tick } => {
+            PeepChange::Raised { exp_left_ms } => {
+                if !expiring {
+                    return;
+                }
                 let reached = sensed.py_ccm >= settings.peep_ccm - PEEP_REACHED_BELOW_CCM;
                 let fill_mlpm = i64::from(sensed.q_in_mlpm) - i64::from(sensed.q_ex_mlpm);
                 let settled = reached
                     && fill_mlpm < PEEP_FILL_DONE_MLPM
                     && detect(settings, sensed).is_none();
-                if settled || next_tick >= *until_tick {
+                *exp_left_ms = exp_left_ms.saturating_sub(1);
+                if settled || *exp_left_ms == 0 {
                     *self = PeepChange::None;
                 }
             }
@@ -151,9 +163,9 @@ impl PeepChange {
     pub fn hash_into(&self, h: &mut Fnv) {
         match *self {
             PeepChange::None => h.write_u64(0),
-            PeepChange::Raised { until_tick } => {
+            PeepChange::Raised { exp_left_ms } => {
                 h.write_u64(1);
-                h.write_u64(until_tick);
+                h.write_u64(exp_left_ms);
             }
             PeepChange::Lowered { until_tick } => {
                 h.write_u64(2);
@@ -230,7 +242,7 @@ mod tests {
     }
 
     /// PEEP を上げた直後: 圧が新しい PEEP − 0.5 に届き、肺を満たす流量が 2 L/min を下回り、トリガーの条件が外れるまで
-    /// (最大 2 秒)。下げた直後: 500 ms
+    /// (最大は呼気相の 4 秒)。下げた直後: 500 ms
     #[test]
     fn peep_change_windows() {
         let s = settings(TriggerType::Flow);
@@ -245,42 +257,50 @@ mod tests {
         change.changed(1000, 300, 500);
         assert!(change.blocks_trigger() && change.filling() && change.suppresses_sync());
         // まだ届かない(4.49)
-        change.observe(1001, &s, &sensed(449, 0));
+        change.observe(1001, &s, &sensed(449, 0), true);
         assert!(change.filling());
         // 届いた(4.50)が、PEEP を保つ流量が肺へ流れ続けている
-        change.observe(1002, &s, &sensed(450, 30_000));
-        change.observe(1003, &s, &sensed(499, 2000));
+        change.observe(1002, &s, &sensed(450, 30_000), true);
+        change.observe(1003, &s, &sensed(499, 2000), true);
         assert!(change.blocks_trigger() && change.filling() && change.suppresses_sync());
         // 流量が収まった
-        change.observe(1004, &s, &sensed(499, 1999));
+        change.observe(1004, &s, &sensed(499, 1999), true);
         assert_eq!(change, PeepChange::None);
         // 圧トリガーでも、流量が収まるまで続く(圧は、回路だけが満ちた所で届く)
         let p = settings(TriggerType::Pressure);
         change.changed(1000, 300, 500);
-        change.observe(1010, &p, &sensed(460, 25_000));
+        change.observe(1010, &p, &sensed(460, 25_000), true);
         assert!(change.filling());
-        change.observe(1500, &p, &sensed(498, 1500));
+        change.observe(1500, &p, &sensed(498, 1500), true);
         assert_eq!(change, PeepChange::None);
         // 流量トリガーの設定が 2 L/min より鋭ければ、その条件が外れるまで
         let mut sharp = settings(TriggerType::Flow);
         sharp.flow_trigger_mlpm = 1000;
         change.changed(1000, 300, 500);
-        change.observe(1500, &sharp, &sensed(499, 1500));
+        change.observe(1500, &sharp, &sensed(499, 1500), true);
         assert!(change.blocks_trigger());
-        change.observe(1501, &sharp, &sensed(499, 999));
+        change.observe(1501, &sharp, &sensed(499, 999), true);
         assert_eq!(change, PeepChange::None);
-        // 届かなくても、2 秒で終わる
+        // 届かなくても、呼気相の 4 秒で終わる。吸気相の刻みは数えない(吸気の途中で上げたとき)
         change.changed(1000, 300, 500);
-        change.observe(2999, &s, &sensed(100, 0));
+        for tick in 1001..=2000 {
+            change.observe(tick, &s, &sensed(1500, 30_000), false);
+        }
+        // 吸気の終わりのポーズで流量が 0 になっても、呼気相でなければ終えない
+        change.observe(2001, &s, &sensed(1500, 0), false);
+        assert!(change.filling());
+        for tick in 2002..=6000 {
+            change.observe(tick, &s, &sensed(100, 0), true);
+        }
         assert!(change.blocks_trigger());
-        change.observe(3000, &s, &sensed(100, 0));
+        change.observe(6001, &s, &sensed(100, 0), true);
         assert_eq!(change, PeepChange::None);
         // 下げた直後は 500 ms。PEEP を保つ分は足さない・非同調は数える
         change.changed(1000, 500, 300);
         assert!(change.blocks_trigger() && !change.filling() && !change.suppresses_sync());
-        change.observe(1499, &s, &sensed(300, 0));
+        change.observe(1499, &s, &sensed(300, 0), true);
         assert!(change.blocks_trigger());
-        change.observe(1500, &s, &sensed(300, 0));
+        change.observe(1500, &s, &sensed(300, 0), true);
         assert_eq!(change, PeepChange::None);
     }
 

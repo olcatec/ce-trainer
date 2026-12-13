@@ -423,3 +423,26 @@ fn peep_hold_does_not_oscillate() {
     }
     println!("圧 0.03 cmH2O で数えたときの、余分な向きの変わりの最大: {worst_fine}");
 }
+
+/// 自発呼吸の無い患者で PEEP を大きく上げても、肺を満たす流量でオートトリガーが起きない。
+/// 吸気の途中・呼気の途中のどこで上げても、+9・+10・+15 cmH2O のどれでも(最初の実装は上げた刻みから 2 秒で区間を終え、1 回起きていた)
+#[test]
+fn raising_peep_does_not_auto_trigger() {
+    for name in ["normal", "ards-pcv"] {
+        for offset in [0_u32, 300, 600, 900, 1200, 1800, 2400, 3000] {
+            for peep in [1400, 1500, 2000] {
+                let mut sim = sim(&fixture(name));
+                run_to_breath_start(&mut sim);
+                sim.step(offset).expect("数値の異常");
+                set_settings(&mut sim, json!({ "peep_ccm": peep }));
+                sim.step(30_000).expect("数値の異常");
+                let sync = sim.metrics().sync;
+                assert_eq!(
+                    (sync.auto_triggers, sync.double_triggers),
+                    (0, 0),
+                    "{name}・{offset} ms・PEEP {peep}"
+                );
+            }
+        }
+    }
+}
