@@ -431,7 +431,7 @@ fn raising_peep_does_not_auto_trigger() {
     for name in ["normal", "ards-pcv"] {
         for offset in [0_u32, 300, 600, 900, 1200, 1800, 2400, 3000] {
             for peep in [1400, 1500, 2000] {
-                // PEEP を 20 まで上げられるように、気道内圧の上限を 40 に(既定はピーク圧 + 10)
+                // PEEP を 20 まで上げても吸気が上限で打ち切られないように、気道内圧の上限を 40 に(既定はピーク圧 + 10)
                 let mut scenario = fixture(name);
                 set(
                     &mut scenario,

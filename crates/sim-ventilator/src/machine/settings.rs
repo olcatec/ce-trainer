@@ -304,7 +304,8 @@ const MAX_INSP_PCT: u64 = 80;
 const MIN_EXP_MS: u64 = 200;
 /// PEEP + 吸気圧 の上限(0.01 cmH2O)
 const MAX_TOTAL_PRESSURE_CCM: i32 = 8000;
-/// 気道内圧の上限のアラームは、PEEP よりこれだけ上を越えていること(0.01 cmH2O)
+/// 気道内圧の上限のアラームの既定と、症例に書いた上限は、PEEP よりこれだけ上を越えていること(0.01 cmH2O)。
+/// 学習者の操作では見ない(上限より高い PEEP・PS も、上限を PEEP より下げるのも受け付ける)
 pub const PAW_HIGH_ABOVE_PEEP_CCM: i32 = 500;
 /// APRV の高圧は、低圧よりこれだけ上(0.01 cmH2O)
 const APRV_MIN_SPAN_CCM: i32 = 500;
@@ -450,7 +451,8 @@ impl SettingsChange {
 #[serde(deny_unknown_fields)]
 pub struct AlarmLimits {
     /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る。使うのは `paw_high_or_provisional_ccm`。
-    /// 既定は、準備の時間の最後の呼吸のピーク圧 + 10 cmH2O(1 cmH2O に丸め、PEEP + 6 以上・10〜80 に収める)
+    /// 既定は、準備の時間の最後の呼吸のピーク圧 + 10 cmH2O(1 cmH2O に丸め、PEEP + 6 以上・10〜80 に収める)。
+    /// 設定・上限の変更では、上限と PEEP・PS の関係を見ない(上限に当たれば吸気を打ち切ってアラームが鳴り、学習者が合わせ直す)
     #[serde(default)]
     pub paw_high_ccm: Option<i32>,
     /// 気道内圧の下限(0.01 cmH2O)。2 呼吸続けてピーク圧が届かないと鳴る。0 は鳴らない。
@@ -711,8 +713,10 @@ impl Settings {
         }
     }
 
-    /// 項目ごとの範囲・刻みと、設定どうしの制約を見る。どれかに当たれば、理由を返す
-    pub fn check(&self, limits: &AlarmLimits) -> Result<(), String> {
+    /// 項目ごとの範囲・刻みと、設定どうしの制約を見る。どれかに当たれば、理由を返す。
+    /// アラームの上下限との関係は見ない(気道内圧の上限より高い PEEP・PS も受け付け、圧が上限に当たれば上限のアラームが鳴る。
+    /// 症例の最初の設定だけは、作者の誤りを防ぐため `check_paw_high_above_base` でも見る)
+    pub fn check(&self) -> Result<(), String> {
         VT_ML.check("vt_ml", self.vt_ml.into())?;
         let rate_range = if self.mode.is_simv() {
             RATE_SIMV_BPM
@@ -741,11 +745,21 @@ impl Settings {
         NPPV_TI_MS.check("nppv_ti_ms", self.nppv_ti_ms.into())?;
         NPPV_MAX_TI_MS.check("nppv_max_ti_ms", self.nppv_max_ti_ms.into())?;
         NPPV_RISE_MS.check("nppv_rise_ms", self.nppv_rise_ms.into())?;
-        self.check_constraints(limits)
+        self.check_constraints()
+    }
+
+    /// 症例の最初の設定と、症例に書いた気道内圧の上限(書かなければ準備の時間の 40 cmH2O)の関係を見る。
+    /// 上限が PEEP の代わりに保つ圧(APRV は低圧、NPPV は EPAP)+ 5 cmH2O 以下なら、症例の作者の誤りとして返す。
+    /// 学習者の操作(設定・上下限の変更)では見ない
+    pub fn check_paw_high_above_base(&self, limits: &AlarmLimits) -> Result<(), String> {
+        if limits.paw_high_or_provisional_ccm() <= self.base_ccm() + PAW_HIGH_ABOVE_PEEP_CCM {
+            return Err("気道内圧の上限のアラームが、PEEP + 5 cmH2O 以下になります".to_string());
+        }
+        Ok(())
     }
 
     /// 設定どうしの制約(まとめて確定する設定の全体を見て決める)。使っているモードに当たるものだけを見る
-    fn check_constraints(&self, limits: &AlarmLimits) -> Result<(), String> {
+    fn check_constraints(&self) -> Result<(), String> {
         let rate = u64::from(self.rate_bpm);
         // PSV には強制換気が無く、APRV は別の項目(高圧・低圧の時間)なので、吸気時間と回数の制約は見ない
         if self.mode.timed_mandatory() {
@@ -785,10 +799,6 @@ impl Settings {
             {
                 return Err("NPPV の S/T で、呼気の時間が 0.2 秒より短くなります".to_string());
             }
-        }
-        // PEEP の代わりに保つ圧(APRV は低圧、NPPV は EPAP)より 5 cmH2O 上
-        if limits.paw_high_or_provisional_ccm() <= self.base_ccm() + PAW_HIGH_ABOVE_PEEP_CCM {
-            return Err("気道内圧の上限のアラームが、PEEP + 5 cmH2O 以下になります".to_string());
         }
         Ok(())
     }
@@ -849,8 +859,8 @@ mod tests {
         assert_eq!((s.fio2_pct, s.rise_ms), (40, 100));
         assert_eq!(s.flow_shape, FlowShape::Square);
         assert_eq!(s.period_ms(), 5000);
-        assert!(s.check(&limits()).is_ok());
-        assert!(base(Mode::Pcv).check(&limits()).is_ok());
+        assert!(s.check().is_ok());
+        assert!(base(Mode::Pcv).check().is_ok());
     }
 
     #[test]
@@ -943,7 +953,7 @@ mod tests {
         ];
         for (name, change) in cases {
             assert!(
-                base(Mode::Vcv).with(&change).check(&limits()).is_err(),
+                base(Mode::Vcv).with(&change).check().is_err(),
                 "{name} が通ってしまった"
             );
         }
@@ -959,7 +969,7 @@ mod tests {
             rise_ms: Some(400),
             ..Default::default()
         };
-        assert!(base(Mode::Vcv).with(&edge).check(&limits()).is_ok());
+        assert!(base(Mode::Vcv).with(&edge).check().is_ok());
     }
 
     /// 吸気時間 + ポーズ が周期の 80 % を越える(回数 20 = 周期 3 秒。上限は 2.4 秒)
@@ -971,19 +981,19 @@ mod tests {
             pause_ms: Some(500),
             ..Default::default()
         };
-        assert!(base(Mode::Vcv).with(&ok).check(&limits()).is_ok());
+        assert!(base(Mode::Vcv).with(&ok).check().is_ok());
         let over = SettingsChange {
             pause_ms: Some(600),
             ..ok.clone()
         };
-        assert!(base(Mode::Vcv).with(&over).check(&limits()).is_err());
+        assert!(base(Mode::Vcv).with(&over).check().is_err());
         // PCV はポーズを使わないので、同じ値でも通る
-        assert!(base(Mode::Pcv).with(&over).check(&limits()).is_ok());
+        assert!(base(Mode::Pcv).with(&over).check().is_ok());
         let over_pcv = SettingsChange {
             ti_ms: Some(2500),
             ..over
         };
-        assert!(base(Mode::Pcv).with(&over_pcv).check(&limits()).is_err());
+        assert!(base(Mode::Pcv).with(&over_pcv).check().is_err());
     }
 
     /// 呼気の時間の下限 0.2 秒は、いまの範囲(回数 60 まで)では 80 % の制約より先に当たらない
@@ -996,7 +1006,7 @@ mod tests {
                     ti_ms,
                     ..base(Mode::Pcv)
                 };
-                if s.check(&limits()).is_ok() {
+                if s.check().is_ok() {
                     assert!(s.period_ms() - s.insp_ms() >= 200);
                 }
             }
@@ -1007,43 +1017,53 @@ mod tests {
             ti_ms: 620,
             ..base(Mode::Pcv)
         };
-        assert!(s.check_constraints(&limits()).is_err());
+        assert!(s.check_constraints().is_err());
     }
 
     /// PEEP + 吸気圧 が 80 cmH2O を越える(PCV のときだけ見る)
     #[test]
     fn total_pressure_above_80() {
-        let high = AlarmLimits {
-            paw_high_ccm: Some(8000),
-            ..AlarmLimits::default()
-        };
         let change = SettingsChange {
             peep_ccm: Some(3000),
             pinsp_ccm: Some(5100),
             ..Default::default()
         };
-        assert!(base(Mode::Pcv).with(&change).check(&high).is_err());
-        assert!(base(Mode::Vcv).with(&change).check(&high).is_ok());
+        assert!(base(Mode::Pcv).with(&change).check().is_err());
+        assert!(base(Mode::Vcv).with(&change).check().is_ok());
         let at_limit = SettingsChange {
             pinsp_ccm: Some(5000),
             ..change
         };
-        assert!(base(Mode::Pcv).with(&at_limit).check(&high).is_ok());
+        assert!(base(Mode::Pcv).with(&at_limit).check().is_ok());
     }
 
-    /// 気道内圧の上限のアラームが PEEP + 5 以下
+    /// 気道内圧の上限のアラームとの関係は、設定の検査では見ない(PEEP 40 も通る)。
+    /// 症例の最初の設定の検査(`check_paw_high_above_base`)だけが、上限 ≤ PEEP + 5 を返す
     #[test]
     fn pressure_limit_too_close_to_peep() {
-        let change = SettingsChange {
-            peep_ccm: Some(3500),
+        let high_peep = base(Mode::Vcv).with(&SettingsChange {
+            peep_ccm: Some(4000),
             ..Default::default()
+        });
+        assert!(high_peep.check().is_ok());
+        // 上限が決まる前(40)に PEEP 35 は、症例の検査で当たる。34 は通る
+        let at = |peep_ccm: i32| {
+            base(Mode::Vcv).with(&SettingsChange {
+                peep_ccm: Some(peep_ccm),
+                ..Default::default()
+            })
         };
-        assert!(base(Mode::Vcv).with(&change).check(&limits()).is_err());
-        let change = SettingsChange {
-            peep_ccm: Some(3400),
-            ..Default::default()
+        assert!(at(3500).check_paw_high_above_base(&limits()).is_err());
+        assert!(at(3400).check_paw_high_above_base(&limits()).is_ok());
+        // APRV は低圧と比べる(上限 10 は、低圧 0 なら通り、PEEP 5 なら当たる)
+        let written = AlarmLimits {
+            paw_high_ccm: Some(1000),
+            ..AlarmLimits::default()
         };
-        assert!(base(Mode::Vcv).with(&change).check(&limits()).is_ok());
+        let aprv = base(Mode::Aprv);
+        assert_eq!(aprv.aprv_low_ccm, 0);
+        assert!(aprv.check_paw_high_above_base(&written).is_ok());
+        assert!(at(500).check_paw_high_above_base(&written).is_err());
         let with_paw_high = |paw_high_ccm: i32| AlarmLimits {
             paw_high_ccm: Some(paw_high_ccm),
             ..AlarmLimits::default()
@@ -1067,7 +1087,7 @@ mod tests {
         assert_eq!(s.trigger_type, TriggerType::Flow);
         assert_eq!((s.flow_trigger_mlpm, s.pressure_trigger_ccm), (2000, 200));
         for mode in [Mode::Psv, Mode::SimvVc, Mode::SimvPc] {
-            assert!(base(mode).check(&limits()).is_ok());
+            assert!(base(mode).check().is_ok());
         }
     }
 
@@ -1126,7 +1146,7 @@ mod tests {
         ];
         for change in bad {
             assert!(
-                base(Mode::Psv).with(&change).check(&limits()).is_err(),
+                base(Mode::Psv).with(&change).check().is_err(),
                 "{change:?} が通ってしまった"
             );
         }
@@ -1139,7 +1159,7 @@ mod tests {
             apnea_ms: Some(60_000),
             ..Default::default()
         };
-        assert!(base(Mode::Psv).with(&edge).check(&limits()).is_ok());
+        assert!(base(Mode::Psv).with(&edge).check().is_ok());
     }
 
     /// 回数の範囲は、SIMV だけ 2 から。ほかのモードは 4 から
@@ -1150,16 +1170,16 @@ mod tests {
             apnea_ms: Some(35_000),
             ..Default::default()
         };
-        assert!(base(Mode::SimvVc).with(&slow).check(&limits()).is_ok());
-        assert!(base(Mode::SimvPc).with(&slow).check(&limits()).is_ok());
-        assert!(base(Mode::Vcv).with(&slow).check(&limits()).is_err());
-        assert!(base(Mode::Psv).with(&slow).check(&limits()).is_err());
+        assert!(base(Mode::SimvVc).with(&slow).check().is_ok());
+        assert!(base(Mode::SimvPc).with(&slow).check().is_ok());
+        assert!(base(Mode::Vcv).with(&slow).check().is_err());
+        assert!(base(Mode::Psv).with(&slow).check().is_err());
         let too_slow = SettingsChange {
             rate_bpm: Some(1),
             apnea_ms: Some(60_000),
             ..Default::default()
         };
-        assert!(base(Mode::SimvVc).with(&too_slow).check(&limits()).is_err());
+        assert!(base(Mode::SimvVc).with(&too_slow).check().is_err());
     }
 
     /// SIMV で、無呼吸時間が周期以下ならエラー(回数 4 = 周期 15 秒。15 秒はエラー、20 秒は通る)
@@ -1170,26 +1190,16 @@ mod tests {
             apnea_ms: Some(15_000),
             ..Default::default()
         };
-        assert!(
-            base(Mode::SimvVc)
-                .with(&at_period)
-                .check(&limits())
-                .is_err()
-        );
-        assert!(
-            base(Mode::SimvPc)
-                .with(&at_period)
-                .check(&limits())
-                .is_err()
-        );
+        assert!(base(Mode::SimvVc).with(&at_period).check().is_err());
+        assert!(base(Mode::SimvPc).with(&at_period).check().is_err());
         // SIMV でなければ、同じ値でも通る
-        assert!(base(Mode::Vcv).with(&at_period).check(&limits()).is_ok());
-        assert!(base(Mode::Psv).with(&at_period).check(&limits()).is_ok());
+        assert!(base(Mode::Vcv).with(&at_period).check().is_ok());
+        assert!(base(Mode::Psv).with(&at_period).check().is_ok());
         let above = SettingsChange {
             apnea_ms: Some(20_000),
             ..at_period
         };
-        assert!(base(Mode::SimvVc).with(&above).check(&limits()).is_ok());
+        assert!(base(Mode::SimvVc).with(&above).check().is_ok());
     }
 
     /// PSV は強制換気が無いので、吸気時間と回数の制約を見ない。PEEP + PS は 80 まで
@@ -1200,19 +1210,15 @@ mod tests {
             ti_ms: Some(2500),
             ..Default::default()
         };
-        assert!(base(Mode::Psv).with(&long).check(&limits()).is_ok());
-        assert!(base(Mode::SimvPc).with(&long).check(&limits()).is_err());
-        let high = AlarmLimits {
-            paw_high_ccm: Some(8000),
-            ..AlarmLimits::default()
-        };
+        assert!(base(Mode::Psv).with(&long).check().is_ok());
+        assert!(base(Mode::SimvPc).with(&long).check().is_err());
         let over = SettingsChange {
             peep_ccm: Some(4000),
             ps_ccm: Some(4000),
             pinsp_ccm: Some(500),
             ..Default::default()
         };
-        assert!(base(Mode::Psv).with(&over).check(&high).is_ok());
+        assert!(base(Mode::Psv).with(&over).check().is_ok());
         let over = SettingsChange {
             peep_ccm: Some(4000),
             ps_ccm: Some(4000),
@@ -1220,7 +1226,7 @@ mod tests {
             ..Default::default()
         };
         // PSV は吸気圧を使わないので通る。圧規定の SIMV は PEEP + 吸気圧で当たる
-        assert!(base(Mode::Psv).with(&over).check(&high).is_ok());
-        assert!(base(Mode::SimvPc).with(&over).check(&high).is_err());
+        assert!(base(Mode::Psv).with(&over).check().is_ok());
+        assert!(base(Mode::SimvPc).with(&over).check().is_err());
     }
 }

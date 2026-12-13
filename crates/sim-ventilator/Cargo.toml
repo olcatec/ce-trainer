@@ -2,7 +2,7 @@
 name = "sim-ventilator"
 description = "人工呼吸器マスター(人工呼吸器の学習シミュレータ)のコア"
 # エンジンの版。ほかのコア(ワークスペースの版)とは別に進める
-version = "0.2.2"
+version = "0.2.3"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

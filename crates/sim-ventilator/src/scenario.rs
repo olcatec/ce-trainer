@@ -770,7 +770,9 @@ impl Scenario {
         drive
     }
 
-    /// 機械の最初の設定(症例に書いた項目 + 既定)。範囲・刻み・設定どうしの制約も見る
+    /// 機械の最初の設定(症例に書いた項目 + 既定)。範囲・刻み・設定どうしの制約も見る。
+    /// 気道内圧の上限 > PEEP + 5 も見る(学習者の操作では見ない関係だが、症例の始めから上限で吸気が打ち切られるのは
+    /// 作者の書き誤りとみなす。準備の時間が上限に当たったまま進み、既定の上下限も崩れるため)
     pub fn initial_settings(&self) -> Result<Settings, SimError> {
         let Some(mode) = self.machine.settings.mode else {
             return fail("machine.settings.mode が要ります".to_string());
@@ -780,8 +782,9 @@ impl Scenario {
             .alarm_limits
             .check()
             .map_err(SimError::Scenario)?;
+        settings.check().map_err(SimError::Scenario)?;
         settings
-            .check(&self.machine.alarm_limits)
+            .check_paw_high_above_base(&self.machine.alarm_limits)
             .map_err(SimError::Scenario)?;
         Ok(settings)
     }

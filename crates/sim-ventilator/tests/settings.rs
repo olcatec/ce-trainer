@@ -19,10 +19,8 @@ fn rejected_settings_change_nothing() {
         json!({ "rate_bpm": 20, "ti_ms": 2500 }),
         // VCV に変えると、吸気時間 + ポーズで越える(回数 20・吸気 2.0 + ポーズ 0.5 秒)
         json!({ "mode": "VCV", "rate_bpm": 20, "ti_ms": 2000, "pause_ms": 500 }),
-        // PEEP + 吸気圧 が 80 を越える(上限のアラームは 40 なので、その前に PEEP の制約にも当たる)
+        // PEEP + 吸気圧 が 80 を越える(気道内圧の上限のアラームとの関係は見ない)
         json!({ "peep_ccm": 3000, "pinsp_ccm": 5500 }),
-        // 気道内圧の上限のアラーム(40)が PEEP + 5 以下
-        json!({ "peep_ccm": 3500 }),
         // 範囲の外・刻みに合わない
         json!({ "vt_ml": 2500 }),
         json!({ "rise_ms": 75 }),

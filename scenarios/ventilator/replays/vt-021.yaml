@@ -13,9 +13,10 @@ runs:
     end_ms: 360000
     commands:
       # 例として CPAP 10 に上げる(正しい圧の範囲は決めない。結果の SpO2・呼吸回数・血圧で見る)。
-      # 気道内圧の上限の既定は CPAP 5 のピーク圧 + 10 なので、先に上げた後のピーク圧 + 10 に合わせる(上限 > PEEP + 5 の制約)
-      - { at_ms: 20000, command: { type: set_alarm_limits, paw_high_ccm: 2000 } }
+      # 上げた後のピーク圧(約 10)を見て、気道内圧の上限を「ピーク圧 + 10」に合わせ直す
+      # (既定の上限は CPAP 5 のピーク圧 + 10 = 15。合わせ直さなくても CPAP 10 では当たらない)
       - { at_ms: 20000, command: { type: set_settings, epap_ccm: 1000 } }
+      - { at_ms: 30000, command: { type: set_alarm_limits, paw_high_ccm: 2000 } }
       - at_ms: 300000
         command:
           {

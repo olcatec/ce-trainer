@@ -598,7 +598,7 @@ impl Machine {
     /// PEEP・酸素濃度・トリガー・終了基準・無呼吸時間はこの刻みから、ほかは次の吸気の始まりから効く
     pub fn set_settings(&mut self, change: &SettingsChange, tick: u64) -> Result<(), String> {
         let next = self.settings.with(change);
-        next.check(&self.limits)?;
+        next.check()?;
         if settings_is_nppv(&next) != self.mask {
             return Err(if self.mask {
                 "マスクの回路(NPPV)から、ほかのモードには変えられません".to_string()
@@ -618,12 +618,12 @@ impl Machine {
         Ok(())
     }
 
-    /// アラームの上下限をまとめて確定する。範囲・刻み・設定との制約(気道内圧の上限 > PEEP + 5)に当たれば、
-    /// 何も変えずに理由を返す。鳴っているアラームを、新しい上下限で見直した結果を返す
+    /// アラームの上下限をまとめて確定する。範囲・刻みに当たれば、何も変えずに理由を返す。
+    /// 設定との関係は見ない(気道内圧の上限を PEEP より下げても受け付け、吸気は上限で打ち切られてアラームが鳴る)。
+    /// 鳴っているアラームを、新しい上下限で見直した結果を返す
     pub fn set_alarm_limits(&mut self, change: &AlarmLimitsChange) -> Result<AlarmChanges, String> {
         let next = self.limits.with(change);
         next.check()?;
-        self.settings.check(&next)?;
         self.limits = next;
         let mut changes = AlarmChanges::default();
         self.alarms.limits_changed(&self.limits, &mut changes);
@@ -698,7 +698,7 @@ impl Machine {
         let base_ccm = i64::from(self.base_ccm());
         let limits = &mut self.limits;
         if limits.paw_high_ccm.is_none() {
-            // ピーク圧 + 10 cmH2O を 1 cmH2O の刻みに丸める。設定の制約(PEEP + 5 より上)と範囲に収める。
+            // ピーク圧 + 10 cmH2O を 1 cmH2O の刻みに丸める。PEEP + 5 より上(症例に書く上限と同じ目安)と範囲に収める。
             // 呼吸が無ければ、準備の時間に使った 40 cmH2O のまま
             let step = PAW_HIGH_CCM.step;
             let chosen_ccm = start_peak_ccm.map_or(i64::from(PAW_HIGH_PROVISIONAL_CCM), |peak| {
@@ -1489,7 +1489,7 @@ mod tests {
 
     fn machine_with(mode: Mode, change: SettingsChange) -> Machine {
         let settings = Settings::nominal(mode, 66_016).with(&change);
-        assert_eq!(settings.check(&AlarmLimits::default()), Ok(()));
+        assert_eq!(settings.check(), Ok(()));
         Machine::new(settings, AlarmLimits::default(), 1500, 200)
     }
 

@@ -40,6 +40,7 @@ runs:
     end_ms: 240000
     commands:
       # 失敗と考えてサポートを上げる(水は残る)。上げたピーク圧(約 20)で打ち切られないよう、気道内圧の上限も合わせる
+      # (既定の上限は始めのピーク圧 10 + 10 = 20。合わせないと吸気が上限で打ち切られ、過換気にならない)
       - { at_ms: 50000, command: { type: set_alarm_limits, paw_high_ccm: 3000 } }
       - { at_ms: 50000, command: { type: set_settings, ps_ccm: 1500 } }
     expect:

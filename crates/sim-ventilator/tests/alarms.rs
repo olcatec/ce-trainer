@@ -93,7 +93,7 @@ fn default_limits_come_from_the_start_values() {
 /// 気道内圧の上限: 達した刻みに吸気を打ち切り、アラームが鳴る。上限を上げると、その場で止む
 #[test]
 fn paw_high_cuts_the_inspiration() {
-    // 1 回換気量 800 mL(ピーク圧 18 cmH2O 前後。上限は PEEP + 5 = 10 より上にしか置けないため)
+    // 1 回換気量 800 mL(ピーク圧 18 cmH2O 前後。上限をピーク圧より下げても、PEEP より十分上に置けるように)
     let mut scenario = base();
     set(&mut scenario, "/machine/settings/vt_ml", 800);
     set(
@@ -323,18 +323,13 @@ fn silence_lasts_120_seconds() {
     assert!(alarms.paw_low_ms > 180_000);
 }
 
-/// 上下限の確定は、範囲・刻み・設定との制約に当たれば、何も変えない
+/// 上下限の確定は、範囲・刻みに当たれば、何も変えない(設定との関係では弾かない)
 #[test]
 fn rejected_limits_change_nothing() {
     let mut sim = sim(&base());
     let before = sim.view().alarm_limits;
     let hash = sim.state_hash();
     for (change, why) in [
-        // 気道内圧の上限は、PEEP + 5 cmH2O より上(PEEP 5 なので、10 は不可)
-        (
-            json!({ "type": "set_alarm_limits", "paw_high_ccm": 1000 }),
-            "PEEP + 5",
-        ),
         // 範囲の外・刻みに合わない
         (
             json!({ "type": "set_alarm_limits", "paw_high_ccm": 9000 }),
@@ -346,7 +341,7 @@ fn rejected_limits_change_nothing() {
         ),
         // 1 つでも通らなければ、ほかの項目も変えない
         (
-            json!({ "type": "set_alarm_limits", "rate_high_bpm": 30, "paw_high_ccm": 1000 }),
+            json!({ "type": "set_alarm_limits", "rate_high_bpm": 30, "paw_high_ccm": 950 }),
             "まとめて",
         ),
         (json!({ "type": "set_alarm_limits" }), "変える項目が無い"),
@@ -366,15 +361,100 @@ fn rejected_limits_change_nothing() {
     assert_eq!(sim.state_hash(), hash);
     assert_eq!(sim.metrics().alarms.limit_changes, 0);
     assert!(sim.replay().commands.is_empty());
-    // 上限 11 は通る(PEEP 5 + 5 より上)。その後、PEEP を 6 に上げるのは通らない(上限 11 ≤ 6 + 5)
-    set_limits(&mut sim, json!({ "paw_high_ccm": 1100 }));
-    let result = sim.apply_json(r#"{"type":"set_settings","peep_ccm":600}"#);
-    println!(
-        "通らない設定: {:?}",
-        result.as_ref().err().map(ToString::to_string)
+}
+
+/// 気道内圧の上限とぶつかる設定・上下限も受け付ける(オーナー決定 2026-12-13。学習者が上限を合わせ直す)。
+/// 上限 ≤ PEEP になっても止まらず、数値も崩れず、吸気は毎回上限で打ち切られて上限のアラームが鳴る。
+/// 上限を合わせ直すと、その場で止み、次の呼吸から元に戻る
+#[test]
+fn limit_at_or_below_peep_is_accepted_and_alarms() {
+    let mut sim = sim(&base());
+    // 上限 10(= PEEP 5 + 5)も、PEEP 15(上限より上)も通る
+    set_limits(&mut sim, json!({ "paw_high_ccm": 1000 }));
+    run_to_breath_start(&mut sim);
+    set_settings(&mut sim, json!({ "peep_ccm": 1500 }));
+    assert_eq!(
+        (
+            sim.view().settings.peep_ccm,
+            sim.view().alarm_limits.paw_high_ccm
+        ),
+        (1500, Some(1000))
     );
-    assert!(result.is_err());
-    assert_eq!(sim.view().settings.peep_ccm, 500);
+    let events = sim.step(30_000).expect("数値の異常");
+    let ends = breath_ends(&events);
+    let cut: Vec<_> = ends
+        .iter()
+        .filter(|e| e.1 == CycledBy::PressureLimit)
+        .collect();
+    println!(
+        "上限 10・PEEP 15: 30 秒の呼吸 {} 回(打ち切り {} 回)・最後の呼吸 {:?}・アラーム {:?}",
+        ends.len(),
+        cut.len(),
+        ends.last().map(|e| e.2),
+        sim.view().alarms
+    );
+    // 時間で始まる呼吸は回数 12 のまま(1 刻みで打ち切られても、吸気が詰まって続かない)
+    assert!((5..=7).contains(&ends.len()), "{}", ends.len());
+    // 変えた時の呼吸(PEEP を上げる前に始まった吸気)の後は、すべて上限で打ち切られ、吸気はほとんど入らない
+    assert!(ends.iter().skip(1).all(|e| e.1 == CycledBy::PressureLimit));
+    assert!(
+        cut.iter()
+            .skip(1)
+            .all(|e| e.2.vti_ml < 50 && e.2.insp_ms < 50)
+    );
+    assert!(sim.view().alarms.contains(&AlarmKind::PawHigh));
+    // 呼気の圧は PEEP 15 に保たれる(呼気の圧は上限で打ち切らない)
+    run_to_breath_start(&mut sim);
+    sim.step(4000).expect("数値の異常");
+    let py_ccm = sim.debug_sensed().py_ccm;
+    assert!((py_ccm - 1500).abs() <= 100, "{py_ccm}");
+
+    // 上限を合わせ直す: 最後の呼吸のピーク圧より上なので、その場で止む
+    set_limits(&mut sim, json!({ "paw_high_ccm": 3500 }));
+    assert!(!sim.view().alarms.contains(&AlarmKind::PawHigh));
+    let events = sim.step(20_000).expect("数値の異常");
+    let ends = breath_ends(&events);
+    assert!(ends.iter().skip(1).all(|e| e.1 == CycledBy::Time));
+    let last = ends.last().expect("呼吸の終わり").2;
+    assert!((420..=480).contains(&last.vti_ml), "{last:?}");
+    assert_eq!(sim.metrics().alarms.paw_high_count, 1);
+}
+
+/// 自発呼吸の CPAP(PSV の PS 0)で、上限より高い CPAP にしても止まらない。患者のトリガーの度に上限で打ち切られ、
+/// 上限のアラームが鳴る(吸気の終わりから 150 ms のトリガーの受け付けない時間で、呼吸の数は限られる)
+#[test]
+fn cpap_above_the_limit_keeps_running() {
+    let mut scenario = fixture("effort-psv");
+    set(
+        &mut scenario,
+        "/machine/settings",
+        json!({ "mode": "PSV", "ps_ccm": 0, "peep_ccm": 500 }),
+    );
+    let mut sim = sim(&scenario);
+    let limit = sim.view().alarm_limits.paw_high_ccm.expect("既定の上限");
+    // vt-021 の模範と同じ CPAP 5 → 10。既定の上限(始めのピーク圧 + 10)によっては上限 ≤ CPAP + 5
+    set_settings(&mut sim, json!({ "peep_ccm": 1000 }));
+    // 上限を CPAP より下げるのも通る
+    set_limits(&mut sim, json!({ "paw_high_ccm": 1000 }));
+    let events = sim.step(60_000).expect("数値の異常");
+    let ends = breath_ends(&events);
+    let view = sim.view();
+    println!(
+        "CPAP 10・上限 10(既定の上限 {limit}): 60 秒の呼吸 {} 回・最後の呼吸 {:?}・アラーム {:?}・回数 {:?}",
+        ends.len(),
+        ends.last().map(|e| e.2),
+        view.alarms,
+        view.trend.map(|t| t.rate_total_bpm)
+    );
+    assert!(!ends.is_empty() && ends.len() < 60 * 1000 / 150);
+    assert!(ends.iter().any(|e| e.1 == CycledBy::PressureLimit));
+    assert!(view.alarms.contains(&AlarmKind::PawHigh));
+    // 合わせ直すと、止んで自発呼吸の CPAP に戻る
+    set_limits(&mut sim, json!({ "paw_high_ccm": 2000 }));
+    let events = sim.step(30_000).expect("数値の異常");
+    let ends = breath_ends(&events);
+    assert!(ends.iter().skip(1).all(|e| e.1 != CycledBy::PressureLimit));
+    assert!(!sim.view().alarms.contains(&AlarmKind::PawHigh));
 }
 
 /// 肺保護の指標: 「最後の 60 秒」(その間に終わった呼吸の平均)と「全体の最悪」(値ごとの最高)。
