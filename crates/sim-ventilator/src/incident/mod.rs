@@ -226,6 +226,15 @@ impl Incidents {
         started
     }
 
+    /// まだ起きていない出来事を、もう起こさない(終えた後の先読み用。同じ設定のまま先へ進めるため)
+    pub fn freeze_pending(&mut self) {
+        for incident in &mut self.list {
+            if incident.stage == Stage::Waiting {
+                incident.due_clock = Some(u64::MAX);
+            }
+        }
+    }
+
     /// 呼吸が終わった(通しの刻み `clock`・ピーク圧 `peak_ccm`)。ピーク圧を待つ出来事の予定を決める
     pub fn on_breath_end(&mut self, clock: u64, peak_ccm: i32) {
         for incident in &mut self.list {

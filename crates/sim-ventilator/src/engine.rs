@@ -78,6 +78,11 @@ pub const WARMUP_TICKS: u64 = 60_000;
 const CHECKPOINT_INTERVAL: u64 = 10_000;
 /// 指標の「最後」の長さ(ms)
 const LAST_WINDOW_MS: u64 = 60_000;
+/// 終えたときに、裏で同じ設定のまま先へ進める長さ(刻み)。採点の PaCO2・pH を、呼吸の駆動も落ち着いた値にするため
+/// (オーナー決定 2026-12-13)。CO2 の時定数が 12〜13 分なので、15 分進めた後の換気から落ち着いた後の値を出す
+pub const PROJECTION_TICKS: u64 = 900_000;
+/// 先読みの間に、波形・出来事・記録を捨てる間隔(刻み)
+const PROJECTION_CHUNK: u64 = 10_000;
 
 /// カフ圧がこれ未満(0.01 cmH2O)なら、点検で「漏れている」とみなす(指標の「見つけた」用)
 const LOW_CUFF_CCM: u32 = 2000;
@@ -386,6 +391,12 @@ pub struct GasMetrics {
     pub alveolar_ventilation_mlpm: i32,
     pub steady_paco2_dmmhg: Option<i32>,
     pub steady_ph_milli: Option<i32>,
+    /// 採点に使う値: 終えたときに裏で同じ設定のまま `PROJECTION_TICKS`(15 分)進め、その最後の 60 秒の換気から出した
+    /// 落ち着いた後の PaCO2・pH と、その時の SpO2。呼吸の駆動も落ち着くので、`steady_*` より実際の落ち着きに近い。
+    /// 終える前・先読みで数値が破綻したときは無い
+    pub settled_paco2_dmmhg: Option<i32>,
+    pub settled_ph_milli: Option<i32>,
+    pub settled_spo2_permil: Option<i32>,
 }
 
 /// 採点の材料になる生の指標(点ではない)。準備の時間の分は入れない
@@ -511,6 +522,10 @@ struct GasTrack {
     spo2_below_88_ms: u64,
     ph_below_720_ms: u64,
     map_below_65_ms: u64,
+    /// 終えたときの先読みの結果(`PROJECTION_TICKS` 進めた後の、落ち着いた後の PaCO2・pH と SpO2)
+    settled_paco2_dmmhg: Option<i32>,
+    settled_ph_milli: Option<i32>,
+    settled_spo2_permil: Option<i32>,
 }
 
 impl GasTrack {
@@ -530,6 +545,13 @@ impl GasTrack {
         h.write_u64(self.spo2_below_88_ms);
         h.write_u64(self.ph_below_720_ms);
         h.write_u64(self.map_below_65_ms);
+        for value in [
+            self.settled_paco2_dmmhg,
+            self.settled_ph_milli,
+            self.settled_spo2_permil,
+        ] {
+            h.write_opt(value.map(|value| i64::from(value) as u64));
+        }
     }
 }
 
@@ -1412,8 +1434,35 @@ impl Sim {
 
     fn finish_now(&mut self) {
         let tick = self.tick();
+        if let Some(settled) = self.project_settled() {
+            let track = &mut self.tracker.gas;
+            track.settled_paco2_dmmhg = settled.steady_paco2_dmmhg;
+            track.settled_ph_milli = settled.steady_ph_milli;
+            track.settled_spo2_permil = Some(settled.last_spo2_permil);
+        }
         self.finished_tick = Some(tick);
         self.events.push(Event::Finished { tick });
+    }
+
+    /// 裏で同じ設定のまま `PROJECTION_TICKS` 進めた写しのガスの指標。まだ起きていない出来事は起こさない。
+    /// 写しは捨てるので、この Sim の状態・乱数・記録は変わらない
+    fn project_settled(&self) -> Option<GasMetrics> {
+        self.gas.as_ref()?;
+        let mut sim = self.clone();
+        sim.incidents.freeze_pending();
+        sim.log.clear();
+        let mut done = 0;
+        while done < PROJECTION_TICKS {
+            let chunk = PROJECTION_CHUNK.min(PROJECTION_TICKS - done);
+            for _ in 0..chunk {
+                sim.advance_one().ok()?;
+            }
+            sim.wave.clear();
+            sim.events.clear();
+            sim.checkpoints.clear();
+            done += chunk;
+        }
+        sim.gas_metrics()
     }
 
     fn test_lung(&self) -> bool {
@@ -1972,6 +2021,9 @@ impl Sim {
             alveolar_ventilation_mlpm: to_int(gas.alveolar_ventilation_mlpm()),
             steady_paco2_dmmhg: steady_paco2.map(|value| to_int(value * 10.0)),
             steady_ph_milli: steady_ph.map(|value| to_int(value * 1000.0)),
+            settled_paco2_dmmhg: track.settled_paco2_dmmhg,
+            settled_ph_milli: track.settled_ph_milli,
+            settled_spo2_permil: track.settled_spo2_permil,
         })
     }
 
