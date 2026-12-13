@@ -306,6 +306,7 @@ mod tests {
             ie_ratio_x100: 400,
             cdyn_ulpc: None,
             pplat_ccm: None,
+            leak_ml: 0,
             leak_pct: None,
             exp_tau_ms: None,
         }

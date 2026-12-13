@@ -75,9 +75,9 @@ fn integrate(sim: &mut Sim) -> Integrals {
 /// 量の保存: リークがあるとき、差 = リークの積分。
 /// - カフ漏れ: Y ピースの流量の積分 = カフ漏れの積分 + 肺の量の増え。表示の「吸気の量 − 呼気の量」= カフ漏れの積分
 /// - 回路のリーク: 「吸気弁 − 呼気弁 − Y ピース」の積分 = 回路のリークの積分 + 回路にたまった分(`Cc × Py の増え`)。
-///   こちらは、`Py` を半陰に進める(流量は刻みの始めの `Py` で計算し、`Py` の進みは `1 + dt·G/Cc` で割る)ので、
-///   記録した流量の積分とは、リークが無くても 1 呼吸に 1〜2 mL 合わない(表示の量には入らない側)。その残りを表示して、
-///   リークを足しても残りが増えないことを確かめる
+///   呼気弁とリークの流量は、半陰の刻みで進めた後の `Py` での値を記録するので、1 呼吸に 0.5 mL 未満まで合う
+///   (残りは、肺の側を陽に進めている分。手順 4a では、刻みの始めの `Py` で記録していて 1.6 mL 合わなかった)
+/// - リークの表示: リークの量 = 1 呼吸周期の「吸気弁 − 呼気弁」の積分、割合 = リークの量 ÷ (リークの量 + 呼気の量)
 #[test]
 fn volume_difference_equals_the_leak_integral() {
     // トリガーしないように、感度を鈍くする(リークの分だけ「吸気弁 − 呼気弁」が上がる)
@@ -97,24 +97,27 @@ fn volume_difference_equals_the_leak_integral() {
         let patient_side = sums.q_y_ml - sums.q_cuff_ml - sums.lung_gain_ml;
         let machine_side =
             sums.q_in_ml - sums.q_ex_ml - sums.q_y_ml - sums.q_leak_ml - 1.5 * sums.py_gain_cmh2o;
-        let leak_pct = 100.0 * sums.q_cuff_ml / f64::from(measure.vti_ml);
+        let leaked_ml = sums.q_in_ml - sums.q_ex_ml;
+        let leak_pct = 100.0 * leaked_ml / (leaked_ml + f64::from(measure.vte_ml));
         println!(
             "{name}: 吸気の量 {} mL・呼気の量 {} mL(差 {})・カフ漏れの積分 {:.2} mL・回路のリークの積分 {:.2} mL・肺の量の増え {:.3} mL・\
-             患者の側の残り {patient_side:.4} mL・機械の側の残り {machine_side:.4} mL・リークの表示 {:?} %(カフ漏れ ÷ 吸気の量 {leak_pct:.1} %)",
+             患者の側の残り {patient_side:.4} mL・機械の側の残り {machine_side:.4} mL・リークの表示 {} mL・{:?} %\
+             (吸気弁 − 呼気弁 {leaked_ml:.1} mL・÷ (それ + 呼気の量) {leak_pct:.1} %)",
             measure.vti_ml,
             measure.vte_ml,
             measure.vti_ml - measure.vte_ml,
             sums.q_cuff_ml,
             sums.q_leak_ml,
             sums.lung_gain_ml,
+            measure.leak_ml,
             measure.leak_pct
         );
         // 患者の側の流量の積分は、0.01 mL まで合う(浮動小数の和の誤差だけ)
         assert!(patient_side.abs() < 0.01, "{name}: {patient_side}");
-        // 機械の側の残りは、リークが無いときの残り(半陰の進め方の分)から 0.5 mL より大きくは変わらない
+        // 機械の側の残りは 0.5 mL 未満。リークが無いときの残りから 0.5 mL より大きくは変わらない
+        assert!(machine_side.abs() < 0.5, "{name}: {machine_side}");
         if cuff_k == 0.0 && circuit_k == 0.0 {
             machine_side_without_leak = machine_side;
-            assert!(machine_side.abs() < 2.0, "{name}: {machine_side}");
         }
         assert!(
             (machine_side - machine_side_without_leak).abs() < 0.5,
@@ -126,13 +129,19 @@ fn volume_difference_equals_the_leak_integral() {
             (shown - sums.q_cuff_ml - sums.lung_gain_ml).abs() <= 1.0,
             "{name}: {shown}"
         );
-        // リークの表示(%)は、カフ漏れの積分 ÷ 吸気の量(1 % まで)
+        // リークの表示: 量は「吸気弁 − 呼気弁」の積分(丸めの 1 mL まで)、割合は 1 % まで。
+        // 回路のリークも出る(手順 4a の「吸気の量 − 呼気の量」では、Y ピースより機械の側のリークは出なかった)
+        assert!(
+            (f64::from(measure.leak_ml) - leaked_ml).abs() <= 1.0,
+            "{name}: {} {leaked_ml}",
+            measure.leak_ml
+        );
         let shown_pct = f64::from(measure.leak_pct.expect("リークの表示"));
         assert!(
             (shown_pct - leak_pct).abs() <= 1.0,
             "{name}: {shown_pct} {leak_pct}"
         );
-        if cuff_k == 0.0 {
+        if cuff_k == 0.0 && circuit_k == 0.0 {
             assert_eq!(measure.leak_pct, Some(0));
         } else {
             assert!(shown_pct >= 5.0, "{name}: {shown_pct}");
@@ -294,11 +303,11 @@ fn inspiratory_hold_pressure_falls_with_a_leak() {
         );
         if cuff_k == 0.0 && circuit_k == 0.0 {
             assert!((early - late).abs() <= 2, "{name}");
-            assert!(!result.effort);
+            assert!(!result.unstable);
         } else {
             // 3 秒で 1 cmH2O より大きく下がる
             assert!(early - late > 100, "{name}: {early} {late}");
-            assert!(result.effort, "{name}");
+            assert!(result.unstable, "{name}");
         }
     }
 }
@@ -357,9 +366,10 @@ fn disconnected_circuit() {
     assert!(lung_max - lung_min > 0.1);
     assert!(inhaled_lpm_max > 5000);
     assert_eq!(last.peak_ccm, 0);
-    // 機械の側の Y ピースの流量は、大気へ逃げる送気(患者の向き)だけ。戻ってくる気体は無いので、呼気の量は 0 以下
-    // (呼気相に逃げた基礎流・PEEP を保つ分が、負の量として出る。分時換気量は 0 として数える)
-    assert!(last.vte_ml <= 0, "{}", last.vte_ml);
+    // 機械の側の Y ピースの流量は、大気へ逃げる送気(患者の向き)だけ。戻ってくる気体は無いので、呼気の量は 0
+    // (呼気相に逃げた基礎流・PEEP を保つ分は負の量になるが、表示は 0 で止める。分時換気量も 0)
+    assert_eq!(last.vte_ml, 0);
+    assert!(last.vti_ml >= 0 && last.leak_ml > 0, "{last:?}");
     assert_eq!(last.leak_pct, Some(100));
     assert_eq!(sim.view().trend.map(|t| t.minute_volume_mlpm), Some(0));
     let started = |kind| {

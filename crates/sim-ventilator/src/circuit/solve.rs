@@ -7,15 +7,24 @@
 //!
 //! - 1 区画でカフ漏れが無い: 2 次方程式の解の公式(頭打ちに当たるときは、流量を頭打ちの値に置いてチューブの式から圧を出す)。
 //! - 2 区画で頭打ちもカフ漏れも無い: 区画ごとの流量の向きの組み合わせごとの 2 次方程式。
-//! - そのほか: 決まった回数の二分法。
+//! - そのほか: はさみ込みつきのニュートン法(`solve_newton`)。回数に上限があり、出発点は前の小さい刻みの解。
+//!   同じ入力なら同じ演算の列になる(乱数にも時間にも頼らない)。
+//!
+//! 二分法(`solve_bisect`)は、突き合わせの基準として残してある(力学では使わない)。
 
 use super::leak::Leak;
 use super::tube::Tube;
 use crate::lung::MAX_COMPARTMENTS;
 use crate::lung::airway::Airway;
 
-/// 二分法の回数。収束の具合で変えない(同じ入力から同じ結果を出すため)
-pub const BISECT_ITERATIONS: u32 = 24;
+/// 二分法(突き合わせの基準)の回数
+pub const BISECT_ITERATIONS: u32 = 60;
+/// ニュートン法の回数の上限。はさみ込みの幅は、悪くても 1 回ごとに半分になる
+pub const NEWTON_MAX_ITERATIONS: u32 = 40;
+/// ニュートン法を終える、流量の余りの大きさ(L/s)。1e-12 L/s は、1 刻みの量で 1e-15 L
+const NEWTON_RESIDUAL_LPS: f64 = 1e-12;
+/// ニュートン法を終える、はさみ込みの幅(cmH2O)
+const NEWTON_WIDTH_CMH2O: f64 = 1e-12;
 
 /// 気管から 1 つの区画への枝
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +42,21 @@ impl Branch {
         self.airway
             .flow_lps(ptr_cmh2o, self.palv_cmh2o, self.qlim_lps)
     }
+
+    /// 区画へ入る流量(L/s)と、その気管の圧についての傾き(L/s/cmH2O)。頭打ちに当たっている間の傾きは 0
+    pub fn flow_and_slope(&self, ptr_cmh2o: f64) -> (f64, f64) {
+        let dp_cmh2o = ptr_cmh2o - self.palv_cmh2o;
+        if dp_cmh2o >= 0.0 {
+            let slope = 1.0 / self.airway.rin_cpls;
+            return (dp_cmh2o * slope, slope);
+        }
+        let slope = 1.0 / self.airway.rex_cpls;
+        let out_lps = -dp_cmh2o * slope;
+        match self.qlim_lps {
+            Some(limit_lps) if out_lps > limit_lps => (-limit_lps, 0.0),
+            _ => (-out_lps, slope),
+        }
+    }
 }
 
 /// 気管の圧と、そこから決まる流量
@@ -47,14 +71,20 @@ pub struct Trachea {
     pub q_y_lps: f64,
 }
 
-/// 気管の圧を解く。`branches` は 1 つか 2 つ
-pub fn solve(py_cmh2o: f64, tube: &Tube, branches: &[Branch], cuff: Option<&Leak>) -> Trachea {
+/// 気管の圧を解く。`branches` は 1 つか 2 つ。`guess_cmh2o` は、前の小さい刻みの気管の圧(ニュートン法の出発点)
+pub fn solve(
+    py_cmh2o: f64,
+    tube: &Tube,
+    branches: &[Branch],
+    cuff: Option<&Leak>,
+    guess_cmh2o: f64,
+) -> Trachea {
     match (branches, cuff) {
         ([branch], None) => solve_closed(py_cmh2o, tube, branch),
         ([first, second], None) if first.qlim_lps.is_none() && second.qlim_lps.is_none() => {
             solve_closed_pair(py_cmh2o, tube, first, second)
         }
-        _ => solve_bisect(py_cmh2o, tube, branches, cuff),
+        _ => solve_newton(py_cmh2o, tube, branches, cuff, guess_cmh2o),
     }
 }
 
@@ -146,14 +176,8 @@ pub fn solve_closed_pair(py_cmh2o: f64, tube: &Tube, first: &Branch, second: &Br
     }
 }
 
-/// 二分法の解(頭打ちのある 2 区画・カフ漏れがあるとき)。どの場合でも使える
-pub fn solve_bisect(
-    py_cmh2o: f64,
-    tube: &Tube,
-    branches: &[Branch],
-    cuff: Option<&Leak>,
-) -> Trachea {
-    // 解は、つながっている圧(Y ピース・各区画・カフ漏れがあれば大気)の最小と最大の間にある
+/// 解が入っている圧の幅: つながっている圧(Y ピース・各区画・カフ漏れがあれば大気)の最小と最大の間
+fn bracket(py_cmh2o: f64, branches: &[Branch], cuff: Option<&Leak>) -> (f64, f64) {
     let mut low_cmh2o = py_cmh2o;
     let mut high_cmh2o = py_cmh2o;
     for branch in branches {
@@ -164,6 +188,90 @@ pub fn solve_bisect(
         low_cmh2o = low_cmh2o.min(0.0);
         high_cmh2o = high_cmh2o.max(0.0);
     }
+    (low_cmh2o, high_cmh2o)
+}
+
+/// 気管の圧での流量から、解の形を作る
+fn trachea_at(ptr_cmh2o: f64, branches: &[Branch], cuff: Option<&Leak>) -> Trachea {
+    let mut flows_lps = [0.0; MAX_COMPARTMENTS];
+    let mut total_lps = 0.0;
+    for (flow_lps, branch) in flows_lps.iter_mut().zip(branches) {
+        *flow_lps = branch.flow_lps(ptr_cmh2o);
+        total_lps += *flow_lps;
+    }
+    let q_cuff_lps = cuff.map_or(0.0, |leak| leak.flow_lps(ptr_cmh2o));
+    Trachea {
+        ptr_cmh2o,
+        q_lps: flows_lps,
+        q_cuff_lps,
+        // 量の保存のために、Y ピースの流量は「出ていく側の合計」で決める(解の余りを区画に押し込まない)
+        q_y_lps: total_lps + q_cuff_lps,
+    }
+}
+
+/// はさみ込みつきのニュートン法の解(頭打ちのある 2 区画・カフ漏れがあるとき)。どの場合でも使える。
+///
+/// 余り `r(Ptr)` = チューブから入る流量 − 気管から出ていく流量 は、`Ptr` について単調に減る(折れ目はある)。
+/// 解をはさむ幅 `[low, high]` を持ち、ニュートン法の次の点が幅の外に出たら、幅の中点を使う。
+/// 終わるのは、余りが 1e-12 L/s 以下・幅が 1e-12 cmH2O 以下・回数の上限のどれか。
+/// 出発点 `guess_cmh2o` は前の小さい刻みの解で、近ければ 1〜3 回で終わる。解は出発点に依らない(余りの大きさの中で)
+pub fn solve_newton(
+    py_cmh2o: f64,
+    tube: &Tube,
+    branches: &[Branch],
+    cuff: Option<&Leak>,
+    guess_cmh2o: f64,
+) -> Trachea {
+    let (mut low_cmh2o, mut high_cmh2o) = bracket(py_cmh2o, branches, cuff);
+    // 出発点を幅の中に収める(有限でない出発点は、幅の中点にする)
+    let mut ptr_cmh2o = if guess_cmh2o >= low_cmh2o && guess_cmh2o <= high_cmh2o {
+        guess_cmh2o
+    } else {
+        0.5 * (low_cmh2o + high_cmh2o)
+    };
+    for _ in 0..NEWTON_MAX_ITERATIONS {
+        let q_tube_lps = tube.flow_lps(py_cmh2o - ptr_cmh2o);
+        let mut out_lps = 0.0;
+        let mut out_slope = 0.0;
+        for branch in branches {
+            let (flow_lps, slope) = branch.flow_and_slope(ptr_cmh2o);
+            out_lps += flow_lps;
+            out_slope += slope;
+        }
+        if let Some(leak) = cuff {
+            out_lps += leak.flow_lps(ptr_cmh2o);
+            out_slope += leak.slope_lps_per_cmh2o(ptr_cmh2o);
+        }
+        let residual_lps = q_tube_lps - out_lps;
+        if residual_lps > 0.0 {
+            low_cmh2o = ptr_cmh2o;
+        } else {
+            high_cmh2o = ptr_cmh2o;
+        }
+        if residual_lps.abs() <= NEWTON_RESIDUAL_LPS || high_cmh2o - low_cmh2o <= NEWTON_WIDTH_CMH2O
+        {
+            break;
+        }
+        // 余りの傾きは −(チューブの傾き + 出ていく側の傾き)。チューブの傾きは正なので、0 にならない
+        let slope = tube.conductance(q_tube_lps) + out_slope;
+        let next_cmh2o = ptr_cmh2o + residual_lps / slope;
+        ptr_cmh2o = if next_cmh2o > low_cmh2o && next_cmh2o < high_cmh2o {
+            next_cmh2o
+        } else {
+            0.5 * (low_cmh2o + high_cmh2o)
+        };
+    }
+    trachea_at(ptr_cmh2o, branches, cuff)
+}
+
+/// 二分法の解。突き合わせの基準(力学では使わない)
+pub fn solve_bisect(
+    py_cmh2o: f64,
+    tube: &Tube,
+    branches: &[Branch],
+    cuff: Option<&Leak>,
+) -> Trachea {
+    let (mut low_cmh2o, mut high_cmh2o) = bracket(py_cmh2o, branches, cuff);
     let outflow_lps = |ptr_cmh2o: f64| {
         let to_lungs: f64 = branches.iter().map(|b| b.flow_lps(ptr_cmh2o)).sum();
         to_lungs + cuff.map_or(0.0, |leak| leak.flow_lps(ptr_cmh2o))
@@ -178,21 +286,7 @@ pub fn solve_bisect(
             high_cmh2o = mid_cmh2o;
         }
     }
-    let ptr_cmh2o = 0.5 * (low_cmh2o + high_cmh2o);
-    let mut flows_lps = [0.0; MAX_COMPARTMENTS];
-    let mut total_lps = 0.0;
-    for (flow_lps, branch) in flows_lps.iter_mut().zip(branches) {
-        *flow_lps = branch.flow_lps(ptr_cmh2o);
-        total_lps += *flow_lps;
-    }
-    let q_cuff_lps = cuff.map_or(0.0, |leak| leak.flow_lps(ptr_cmh2o));
-    Trachea {
-        ptr_cmh2o,
-        q_lps: flows_lps,
-        q_cuff_lps,
-        // 量の保存のために、Y ピースの流量は「出ていく側の合計」で決める(二分法の余りを区画に押し込まない)
-        q_y_lps: total_lps + q_cuff_lps,
-    }
+    trachea_at(0.5 * (low_cmh2o + high_cmh2o), branches, cuff)
 }
 
 /// Y ピースの圧を 1 つの小さい刻みだけ進める(半陰)。
@@ -275,6 +369,7 @@ mod tests {
                 &tube,
                 &[branch(palv, 0.55, None), branch(palv, 0.45, None)],
                 None,
+                py,
             );
             assert!((one.q_y_lps - two.q_y_lps).abs() < 1e-12);
             assert!((two.q_lps[0] - 0.55 * one.q_y_lps).abs() < 1e-12);
@@ -326,28 +421,28 @@ mod tests {
         }
     }
 
-    /// `solve` は、条件に合う速い道を選ぶ。頭打ちのある 2 区画・カフ漏れは二分法のまま
+    /// `solve` は、条件に合う速い道を選ぶ。頭打ちのある 2 区画・カフ漏れはニュートン法
     #[test]
     fn solve_picks_the_matching_path() {
         let tube = tube();
         let pair = [branch(20.0, 0.55, None), branch(10.0, 0.45, None)];
         assert_eq!(
-            solve(15.0, &tube, &pair, None),
+            solve(15.0, &tube, &pair, None, 0.0),
             solve_closed_pair(15.0, &tube, &pair[0], &pair[1])
         );
         let limited = [branch(20.0, 0.55, Some(0.2)), branch(10.0, 0.45, None)];
         assert_eq!(
-            solve(5.0, &tube, &limited, None),
-            solve_bisect(5.0, &tube, &limited, None)
+            solve(5.0, &tube, &limited, None, 7.0),
+            solve_newton(5.0, &tube, &limited, None, 7.0)
         );
         let cuff = Leak::new(1000, 50);
         assert_eq!(
-            solve(15.0, &tube, &pair, Some(&cuff)),
-            solve_bisect(15.0, &tube, &pair, Some(&cuff))
+            solve(15.0, &tube, &pair, Some(&cuff), 12.0),
+            solve_newton(15.0, &tube, &pair, Some(&cuff), 12.0)
         );
         // 1 区画は、頭打ちに当たっても解の公式(流量を頭打ちの値に置き、チューブの式から圧を出す)
         let one = branch(25.0, 1.0, Some(0.3));
-        let closed = solve(5.0, &tube, &[one], None);
+        let closed = solve(5.0, &tube, &[one], None, 0.0);
         assert_eq!(closed, solve_closed(5.0, &tube, &one));
         assert_eq!(closed.q_y_lps, -0.3);
         assert!((closed.ptr_cmh2o - (5.0 + tube.dp_cmh2o(0.3))).abs() < 1e-12);
@@ -359,7 +454,7 @@ mod tests {
         let tube = tube();
         let branches = [branch(20.0, 0.55, None), branch(10.0, 0.45, None)];
         // Y ピースの流量が 0 になる Py を探すより、流量の釣り合いを確かめる
-        let solution = solve(15.0, &tube, &branches, None);
+        let solution = solve(15.0, &tube, &branches, None, 15.0);
         assert!(solution.q_lps[0] < 0.0);
         assert!(solution.q_lps[1] > 0.0);
         let through_tube = tube.flow_lps(15.0 - solution.ptr_cmh2o);
@@ -373,8 +468,8 @@ mod tests {
         let tube = tube();
         let cuff = Leak::new(1000, 50);
         let branch = branch(12.0, 1.0, None);
-        let sealed = solve(25.0, &tube, &[branch], None);
-        let leaking = solve(25.0, &tube, &[branch], Some(&cuff));
+        let sealed = solve(25.0, &tube, &[branch], None, 25.0);
+        let leaking = solve(25.0, &tube, &[branch], Some(&cuff), 25.0);
         assert!(leaking.q_cuff_lps > 0.0);
         assert!(leaking.ptr_cmh2o < sealed.ptr_cmh2o);
         assert!(leaking.q_y_lps > sealed.q_y_lps);
@@ -390,8 +485,49 @@ mod tests {
                 ..branch
             }],
             Some(&cuff),
+            -6.0,
         );
         assert!(sucking.q_cuff_lps < 0.0);
+    }
+
+    /// ニュートン法は、二分法(60 回)と同じ解に着く。出発点(遠い・近い・幅の外・有限でない)に依らず、
+    /// 頭打ちの折れ目・カフ漏れ・向きの境目でも合う
+    #[test]
+    fn newton_matches_bisection() {
+        let cuff = Leak::new(1500, 50);
+        for tube in [tube(), Tube::new(6.0, 4.5, 3.0), Tube::new(8.0, 8.0, 0.0)] {
+            for (py, right, left, limit) in [
+                (30.0, 5.0, 6.0, Some(0.2)),
+                (5.0, 25.0, 22.0, Some(0.2)),
+                (5.0, 25.0, 22.0, Some(0.05)),
+                (5.0, 9.0, 30.0, Some(0.4)),
+                (15.0, 20.0, 10.0, Some(0.1)),
+                (12.0, 12.0, 12.0, Some(0.3)),
+                (0.0, 8.0, 7.0, Some(0.25)),
+                (-3.0, -8.0, 2.0, None),
+                (25.0, 10.0, 10.0, None),
+                (5.0, 5.0 + 1e-9, 5.0, Some(0.2)),
+            ] {
+                let branches = [branch(right, 0.55, limit), branch(left, 0.45, limit)];
+                for leak in [None, Some(&cuff)] {
+                    let bisect = solve_bisect(py, &tube, &branches, leak);
+                    for guess in [py, right, -50.0, 80.0, bisect.ptr_cmh2o + 1e-6, f64::NAN] {
+                        let newton = solve_newton(py, &tube, &branches, leak, guess);
+                        let name = format!("Py {py} 右 {right} 左 {left} 出発点 {guess}");
+                        assert!(
+                            (newton.ptr_cmh2o - bisect.ptr_cmh2o).abs() < 1e-8,
+                            "{name}: {} と {}",
+                            newton.ptr_cmh2o,
+                            bisect.ptr_cmh2o
+                        );
+                        assert!((newton.q_y_lps - bisect.q_y_lps).abs() < 1e-8, "{name}");
+                        // 量の保存: Y ピースの流量 = 区画の合計 + カフ漏れ
+                        let total = newton.q_lps[0] + newton.q_lps[1] + newton.q_cuff_lps;
+                        assert!((newton.q_y_lps - total).abs() < 1e-15, "{name}");
+                    }
+                }
+            }
+        }
     }
 
     /// 半陰の積分は、刻みが時定数より長くても釣り合いの圧を行き過ぎない(振動しない)

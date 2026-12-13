@@ -1,14 +1,16 @@
 //! 症例(JSON)の形と検査。単位は名前の末尾に書く(`_ml`・`_ccm`・`_ulpc`・`_cres`・`_dmm`・`_pct`・`_cm`)。
 //!
-//! いま読むのは、患者・肺・胸壁・気道(呼気の流量の頭打ち)・気管チューブ(カフ漏れ)・回路(リーク)・
-//! 吸気努力(`effort`)・呼吸の駆動(`drive`)・機械の最初の設定とアラームの上下限まで。
-//! ガス交換・循環・出来事・検査の記録・問い・所見は、それぞれの手順で節を足す
+//! いま読むのは、患者(テスト肺を含む)・肺・胸壁・気道(呼気の流量の頭打ち)・気管チューブ(カフ漏れ)・回路(リーク)・
+//! 吸気努力(`effort`)・呼吸の駆動(`drive`)・途中の出来事(`events`。形は `incident::config`)・
+//! 機械の最初の設定とアラームの上下限まで。
+//! ガス交換・循環・検査の記録・問い・所見は、それぞれの手順で節を足す
 //! (`deny_unknown_fields` なので、足すまでは書くとエラーになる)。
 
-use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 
 use crate::error::SimError;
+use crate::incident::config::EventConfig;
 use crate::machine::settings::{AlarmLimits, Settings, SettingsChange};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -25,10 +27,15 @@ pub struct Scenario {
     #[serde(default)]
     pub exam_topics: Option<IgnoredAny>,
     pub patient: Patient,
-    pub lung: LungConfig,
-    pub chest_wall: ChestWallConfig,
-    pub airway: AirwayConfig,
-    pub tube: TubeConfig,
+    /// 肺・胸壁・気道・気管チューブ。患者(`patient.kind` が `human`)では必ず書く。テスト肺では書かない
+    #[serde(default)]
+    pub lung: Option<LungConfig>,
+    #[serde(default)]
+    pub chest_wall: Option<ChestWallConfig>,
+    #[serde(default)]
+    pub airway: Option<AirwayConfig>,
+    #[serde(default)]
+    pub tube: Option<TubeConfig>,
     #[serde(default)]
     pub circuit: CircuitConfig,
     /// 患者の吸気努力。書かなければ、努力は無い(`Pmus` は 0)
@@ -37,7 +44,90 @@ pub struct Scenario {
     /// 呼吸の駆動。書かなければ、全部が既定(覚醒・設定点 40 mmHg)。`effort` が無いのに書くとエラー
     #[serde(default)]
     pub drive: Option<DriveConfig>,
+    /// 途中の出来事(docs/models/ventilator.md「途中の出来事」)。書かなければ、何も起きない
+    #[serde(default)]
+    pub events: Vec<EventConfig>,
     pub machine: MachineConfig,
+}
+
+/// 右か左か(2 区画の肺の 1 つ目が右、2 つ目が左)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Right,
+    Left,
+}
+
+impl Side {
+    /// 区画の番号(右 0・左 1)
+    pub fn index(self) -> usize {
+        match self {
+            Side::Right => 0,
+            Side::Left => 1,
+        }
+    }
+}
+
+/// 点検する箇所(docs/models/ventilator.md「点検する箇所」の ID)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Site {
+    /// 吸気の枝
+    InspLimb,
+    /// 呼気の枝
+    ExpLimb,
+    /// ウォータートラップ
+    WaterTrap,
+    /// 加温加湿器か人工鼻
+    Humidifier,
+    /// 呼気の側のフィルター
+    ExpFilter,
+    /// Y ピースとチューブの接続
+    YPiece,
+    /// カフのパイロットバルーン
+    CuffPilot,
+    /// チューブの固定の位置
+    TubeDepth,
+    /// マスク(NPPV)
+    Mask,
+    /// ガスの供給と電源
+    GasSupply,
+}
+
+impl Site {
+    pub const ALL: [Site; 10] = [
+        Site::InspLimb,
+        Site::ExpLimb,
+        Site::WaterTrap,
+        Site::Humidifier,
+        Site::ExpFilter,
+        Site::YPiece,
+        Site::CuffPilot,
+        Site::TubeDepth,
+        Site::Mask,
+        Site::GasSupply,
+    ];
+
+    /// ハッシュに入れる番号
+    pub fn code(self) -> u64 {
+        match self {
+            Site::InspLimb => 1,
+            Site::ExpLimb => 2,
+            Site::WaterTrap => 3,
+            Site::Humidifier => 4,
+            Site::ExpFilter => 5,
+            Site::YPiece => 6,
+            Site::CuffPilot => 7,
+            Site::TubeDepth => 8,
+            Site::Mask => 9,
+            Site::GasSupply => 10,
+        }
+    }
+
+    /// 患者の側の箇所(テスト肺には無い)
+    pub fn on_patient(self) -> bool {
+        matches!(self, Site::CuffPilot | Site::TubeDepth | Site::Mask)
+    }
 }
 
 /// 症例か、基礎の課題か
@@ -55,25 +145,59 @@ pub enum Sex {
     Female,
 }
 
+/// つなぐ相手: 患者か、テスト肺(始業点検の課題)か
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PatientKind {
+    #[default]
+    Human,
+    /// テスト肺: 線形のコンプライアンスと抵抗だけ。吸気努力・ガス交換・循環・検査の記録は無い
+    TestLung,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Patient {
-    pub sex: Sex,
-    /// 身長(cm)
-    pub height_cm: u32,
+    /// 書かなければ患者(`human`)
+    #[serde(default)]
+    pub kind: PatientKind,
+    /// 性別と身長(cm)。患者では必ず書く。テスト肺では書かない
+    #[serde(default)]
+    pub sex: Option<Sex>,
+    #[serde(default)]
+    pub height_cm: Option<u32>,
+    /// テスト肺のコンプライアンス(µL/cmH2O)。テスト肺では必ず書く
+    #[serde(default)]
+    pub compliance_ulpc: Option<u32>,
+    /// テスト肺の抵抗(0.01 cmH2O/(L/s))。テスト肺では必ず書く
+    #[serde(default)]
+    pub resistance_cres: Option<u32>,
 }
 
 impl Patient {
-    /// 予測体重(g)。男 `50.0 + 0.91 × (身長 − 152.4)`、女 `45.5 + 0.91 × (身長 − 152.4)` kg
+    /// 予測体重(g)。男 `50.0 + 0.91 × (身長 − 152.4)`、女 `45.5 + 0.91 × (身長 − 152.4)` kg。
+    /// テスト肺は 0(1 回換気量の既定が決まらないので、症例に `vt_ml` を書く)
     pub fn pbw_g(&self) -> u32 {
-        let base_g: i64 = match self.sex {
+        let (Some(sex), Some(height_cm)) = (self.sex, self.height_cm) else {
+            return 0;
+        };
+        let base_g: i64 = match sex {
             Sex::Male => 50_000,
             Sex::Female => 45_500,
         };
         // 0.91 kg/cm = 910 g/cm、152.4 cm × 910 g/cm = 138,684 g
-        let pbw_g = base_g + 910 * i64::from(self.height_cm) - 138_684;
+        let pbw_g = base_g + 910 * i64::from(height_cm) - 138_684;
         u32::try_from(pbw_g.max(0)).unwrap_or(u32::MAX)
     }
+}
+
+/// テスト肺の係数
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TestLung {
+    /// コンプライアンス(µL/cmH2O)
+    pub compliance_ulpc: u32,
+    /// 抵抗(0.01 cmH2O/(L/s))
+    pub resistance_cres: u32,
 }
 
 /// 肺の圧–量曲線(1 区画にまとめたときの係数)と区画
@@ -169,9 +293,18 @@ pub struct TubeConfig {
     #[serde(default)]
     pub deff_dmm: Option<u32>,
     pub humidifier: Humidifier,
-    /// カフ漏れ(気管の圧で漏れる)。書かなければ漏れない
+    /// カフ漏れ(気管の圧で漏れる)。書かなければ漏れない。書いたカフ漏れは、カフに空気を足す(`fix cuff_pilot`)と止まる
     #[serde(default)]
     pub cuff_leak: Option<LeakConfig>,
+    /// カフ圧(0.01 cmH2O)。点検(`cuff_pilot`)で読める値。カフに空気を足すと、この値に戻る
+    #[serde(default = "nominal::cuff_ccm")]
+    pub cuff_ccm: u32,
+    /// チューブの固定の位置: 口角での深さ(mm。22 cm = 220)
+    #[serde(default = "nominal::depth_mm")]
+    pub depth_mm: u32,
+    /// チューブの先端から気管分岐部までの距離(mm)。胸部の状態の写しに出す
+    #[serde(default = "nominal::tip_to_carina_mm")]
+    pub tip_to_carina_mm: u32,
 }
 
 impl TubeConfig {
@@ -208,9 +341,12 @@ pub struct CircuitConfig {
     /// 呼気の枝と呼気弁を合わせた抵抗 `Rexv`(0.01 cmH2O/(L/s))
     #[serde(default = "nominal::rexv_cres")]
     pub rexv_cres: u32,
-    /// 回路のリーク(Y ピースの圧で漏れる)。書かなければ漏れない
+    /// 回路のリーク(Y ピースの圧で漏れる)。書かなければ漏れない。書いたリークは、その箇所の接続を直すと止まる
     #[serde(default)]
     pub leak: Option<LeakConfig>,
+    /// 書いたリークのある箇所(点検で「接続がゆるい」と分かる)。吸気の枝・呼気の枝・加湿器・Y ピースのどれか
+    #[serde(default = "nominal::leak_site")]
+    pub leak_site: Site,
 }
 
 impl Default for CircuitConfig {
@@ -219,6 +355,7 @@ impl Default for CircuitConfig {
             cc_ulpc: nominal::cc_ulpc(),
             rexv_cres: nominal::rexv_cres(),
             leak: None,
+            leak_site: nominal::leak_site(),
         }
     }
 }
@@ -292,8 +429,23 @@ impl DriveConfig {
 
 /// 症例に書かなかったときの値
 mod nominal {
+    use super::Site;
+
     pub fn cc_ulpc() -> u32 {
         1500
+    }
+    pub fn leak_site() -> Site {
+        Site::InspLimb
+    }
+    /// カフ圧の目安 20〜30 cmH2O の中ほど
+    pub fn cuff_ccm() -> u32 {
+        2500
+    }
+    pub fn depth_mm() -> u32 {
+        220
+    }
+    pub fn tip_to_carina_mm() -> u32 {
+        40
     }
     pub fn rexv_cres() -> u32 {
         200
@@ -332,11 +484,17 @@ pub struct MachineConfig {
     pub alarm_limits: AlarmLimits,
 }
 
-fn fail<T>(message: String) -> Result<T, SimError> {
+pub(crate) fn fail<T>(message: String) -> Result<T, SimError> {
     Err(SimError::Scenario(message))
 }
 
-fn in_range(name: &str, value: i64, min: i64, max: i64) -> Result<(), SimError> {
+/// リークの係数と指数の範囲
+pub(crate) fn check_leak(name: &str, leak: LeakConfig) -> Result<(), SimError> {
+    in_range(&format!("{name}.k_clpm"), leak.k_clpm.into(), 0, 10_000)?;
+    in_range(&format!("{name}.n_centi"), leak.n_centi.into(), 30, 100)
+}
+
+pub(crate) fn in_range(name: &str, value: i64, min: i64, max: i64) -> Result<(), SimError> {
     if (min..=max).contains(&value) {
         Ok(())
     } else {
@@ -359,9 +517,28 @@ impl Scenario {
         self.patient.pbw_g()
     }
 
-    /// 機能的残気量(mL)。書かなければ予測体重 × 30 mL
+    /// 機能的残気量(mL)。書かなければ予測体重 × 30 mL(テスト肺は 0)
     pub fn frc_ml(&self) -> u32 {
-        self.lung.frc_ml.unwrap_or(self.pbw_g() * 30 / 1000)
+        self.lung
+            .as_ref()
+            .and_then(|lung| lung.frc_ml)
+            .unwrap_or(self.pbw_g() * 30 / 1000)
+    }
+
+    /// テスト肺の係数(患者なら無い)
+    pub fn test_lung(&self) -> Option<TestLung> {
+        if self.patient.kind != PatientKind::TestLung {
+            return None;
+        }
+        Some(TestLung {
+            compliance_ulpc: self.patient.compliance_ulpc?,
+            resistance_cres: self.patient.resistance_cres?,
+        })
+    }
+
+    /// 区画の数(テスト肺は 1)
+    pub fn compartment_count(&self) -> usize {
+        self.lung.as_ref().map_or(1, |lung| lung.compartments.len())
     }
 
     /// 呼吸の駆動の節(書かなければ、全部が既定)
@@ -393,9 +570,94 @@ impl Scenario {
         if self.id.is_empty() || self.version == 0 {
             return fail("id と 1 以上の version が要ります".to_string());
         }
-        in_range("patient.height_cm", self.patient.height_cm.into(), 130, 210)?;
+        match self.patient.kind {
+            PatientKind::Human => self.check_human()?,
+            PatientKind::TestLung => self.check_test_lung()?,
+        }
 
-        let lung = &self.lung;
+        in_range("circuit.cc_ulpc", self.circuit.cc_ulpc.into(), 500, 2900)?;
+        in_range("circuit.rexv_cres", self.circuit.rexv_cres.into(), 150, 300)?;
+        if let Some(leak) = self.circuit.leak {
+            check_leak("circuit.leak", leak)?;
+        }
+        if !matches!(
+            self.circuit.leak_site,
+            Site::InspLimb | Site::ExpLimb | Site::Humidifier | Site::YPiece
+        ) {
+            return fail(
+                "circuit.leak_site は insp_limb・exp_limb・humidifier・y_piece のどれかにしてください"
+                    .to_string(),
+            );
+        }
+
+        self.check_effort()?;
+        crate::incident::config::check(self)?;
+
+        self.initial_settings()?;
+        Ok(())
+    }
+
+    /// テスト肺: 患者の節(肺・胸壁・気道・チューブ・努力・駆動)は書かない
+    fn check_test_lung(&self) -> Result<(), SimError> {
+        let patient = &self.patient;
+        if patient.sex.is_some() || patient.height_cm.is_some() {
+            return fail(
+                "テスト肺(patient.kind が test_lung)には sex・height_cm を書きません".to_string(),
+            );
+        }
+        let (Some(compliance_ulpc), Some(resistance_cres)) =
+            (patient.compliance_ulpc, patient.resistance_cres)
+        else {
+            return fail(
+                "テスト肺には patient.compliance_ulpc と patient.resistance_cres が要ります"
+                    .to_string(),
+            );
+        };
+        in_range(
+            "patient.compliance_ulpc",
+            compliance_ulpc.into(),
+            5000,
+            200_000,
+        )?;
+        in_range(
+            "patient.resistance_cres",
+            resistance_cres.into(),
+            100,
+            10_000,
+        )?;
+        if self.lung.is_some()
+            || self.chest_wall.is_some()
+            || self.airway.is_some()
+            || self.tube.is_some()
+            || self.effort.is_some()
+            || self.drive.is_some()
+        {
+            return fail(
+                "テスト肺には lung・chest_wall・airway・tube・effort・drive を書きません"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// 患者: 肺・胸壁・気道・チューブの範囲
+    fn check_human(&self) -> Result<(), SimError> {
+        let patient = &self.patient;
+        if patient.compliance_ulpc.is_some() || patient.resistance_cres.is_some() {
+            return fail(
+                "patient.compliance_ulpc・resistance_cres は、テスト肺(kind が test_lung)だけに書きます"
+                    .to_string(),
+            );
+        }
+        let (Some(_), Some(height_cm)) = (patient.sex, patient.height_cm) else {
+            return fail("patient.sex と patient.height_cm が要ります".to_string());
+        };
+        let (Some(lung), Some(chest_wall), Some(airway), Some(tube)) =
+            (&self.lung, &self.chest_wall, &self.airway, &self.tube)
+        else {
+            return fail("lung・chest_wall・airway・tube が要ります".to_string());
+        };
+        in_range("patient.height_cm", height_cm.into(), 130, 210)?;
         // b と d の上は、ほぼ線形の肺(基礎の課題・解析解と突き合わせるテスト)を書けるように広く取る
         in_range("lung.b_ml", lung.b_ml.into(), 300, 1_000_000)?;
         in_range("lung.c_ccm", lung.c_ccm.into(), -2000, 10_000)?;
@@ -443,13 +705,13 @@ impl Scenario {
         // エラスタンスで 1〜50 cmH2O/L
         in_range(
             "chest_wall.compliance_ulpc",
-            self.chest_wall.compliance_ulpc.into(),
+            chest_wall.compliance_ulpc.into(),
             20_000,
             1_000_000,
         )?;
-        in_range("airway.rin_cres", self.airway.rin_cres.into(), 10, 20_000)?;
-        in_range("airway.rex_cres", self.airway.rex_cres.into(), 10, 20_000)?;
-        if let Some(limit) = &self.airway.flow_limit {
+        in_range("airway.rin_cres", airway.rin_cres.into(), 10, 20_000)?;
+        in_range("airway.rex_cres", airway.rex_cres.into(), 10, 20_000)?;
+        if let Some(limit) = &airway.flow_limit {
             in_range("airway.flow_limit.q0_mlps", limit.q0_mlps.into(), 0, 2000)?;
             in_range(
                 "airway.flow_limit.g_mlps_per_l",
@@ -461,32 +723,27 @@ impl Scenario {
         }
 
         // 式のもとの実測は 6.0〜9.0 mm。上は、流量の 2 乗の項を小さくした条件(解析解と突き合わせるテスト)のために広く取る
-        in_range("tube.id_dmm", self.tube.id_dmm.into(), 50, 120)?;
+        in_range("tube.id_dmm", tube.id_dmm.into(), 50, 120)?;
         in_range(
             "tube.deff_dmm",
-            self.tube.deff_dmm().into(),
+            tube.deff_dmm().into(),
             20,
-            self.tube.id_dmm.into(),
+            tube.id_dmm.into(),
         )?;
-        if let Humidifier::Hme { rhme_cres } = self.tube.humidifier {
+        if let Humidifier::Hme { rhme_cres } = tube.humidifier {
             in_range("tube.humidifier.rhme_cres", rhme_cres.into(), 70, 380)?;
         }
-
-        in_range("circuit.cc_ulpc", self.circuit.cc_ulpc.into(), 500, 2900)?;
-        in_range("circuit.rexv_cres", self.circuit.rexv_cres.into(), 150, 300)?;
-        for (name, leak) in [
-            ("circuit.leak", self.circuit.leak),
-            ("tube.cuff_leak", self.tube.cuff_leak),
-        ] {
-            if let Some(leak) = leak {
-                in_range(&format!("{name}.k_clpm"), leak.k_clpm.into(), 0, 10_000)?;
-                in_range(&format!("{name}.n_centi"), leak.n_centi.into(), 30, 100)?;
-            }
+        if let Some(leak) = tube.cuff_leak {
+            check_leak("tube.cuff_leak", leak)?;
         }
-
-        self.check_effort()?;
-
-        self.initial_settings()?;
+        in_range("tube.cuff_ccm", tube.cuff_ccm.into(), 500, 6000)?;
+        in_range("tube.depth_mm", tube.depth_mm.into(), 150, 300)?;
+        in_range(
+            "tube.tip_to_carina_mm",
+            tube.tip_to_carina_mm.into(),
+            0,
+            100,
+        )?;
         Ok(())
     }
 
@@ -536,7 +793,13 @@ mod tests {
     use super::*;
 
     fn patient(sex: Sex, height_cm: u32) -> Patient {
-        Patient { sex, height_cm }
+        Patient {
+            kind: PatientKind::Human,
+            sex: Some(sex),
+            height_cm: Some(height_cm),
+            compliance_ulpc: None,
+            resistance_cres: None,
+        }
     }
 
     /// 予測体重の式(仕様書「設定項目」)

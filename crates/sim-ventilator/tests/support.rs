@@ -371,7 +371,7 @@ fn alarm_events(events: &[Event], kinds: &[AlarmKind]) -> Vec<String> {
         .filter_map(|event| match event {
             Event::BackupStarted { tick } => Some(format!("{tick} backup_started")),
             Event::BackupEnded { tick } => Some(format!("{tick} backup_ended")),
-            Event::AlarmStarted { tick, alarm } if kinds.contains(alarm) => {
+            Event::AlarmStarted { tick, alarm, .. } if kinds.contains(alarm) => {
                 Some(format!("{tick} alarm_started {alarm:?}"))
             }
             Event::AlarmEnded { tick, alarm } if kinds.contains(alarm) => {
@@ -627,8 +627,9 @@ fn json_shape_of_events_metrics_and_view() {
             Event::AlarmStarted {
                 tick: 7,
                 alarm: AlarmKind::Apnea,
+                during_suction: false,
             },
-            json!({ "type": "alarm_started", "tick": 7, "alarm": "apnea" }),
+            json!({ "type": "alarm_started", "tick": 7, "alarm": "apnea", "during_suction": false }),
         ),
         (
             Event::AlarmEnded {

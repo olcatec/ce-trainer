@@ -12,7 +12,8 @@ pub mod airway;
 pub mod chest;
 pub mod curve;
 
-use crate::scenario::Scenario;
+use crate::modifiers::{Modifiers, PERMIL};
+use crate::scenario::{Scenario, TestLung};
 use crate::units::{ccm_to_cmh2o, cres_to_cpls, ml_to_l, pct_to_ratio, ulpc_to_lpc};
 use airway::{Airway, FlowLimit};
 use chest::ChestWall;
@@ -20,6 +21,10 @@ use curve::Curve;
 
 /// 区画の数の上限(右と左)
 pub const MAX_COMPARTMENTS: usize = 2;
+/// 気胸の側の胸腔内圧の上がり(`Ecw_i · Vpx`)のうち、反対側に足す割合(縦隔の偏り)
+pub const MEDIASTINAL_PUSH: f64 = 0.3;
+/// テスト肺の圧–量曲線の幅(cmH2O)。非常に大きく取り、曲線の中央を使うので、線形(± 100 cmH2O で 1e-7 の違い)
+const TEST_LUNG_D_CMH2O: f64 = 100_000.0;
 
 /// 1 つの区画(肺・胸壁・気道)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,8 +44,9 @@ impl Compartment {
         self.curve.pl_cmh2o(volume_l)
     }
 
-    /// 胸腔内圧(cmH2O)。`Ppl_i = Ppl0 + Ecw_i · (V_i + Vpx_i) − Pmus`。
-    /// 気胸はまだ無いので、胸腔の空気 `Vpx_i` と反対側からの押しは 0 の項として通す
+    /// 胸腔内圧(cmH2O)。`Ppl_i = Ppl0 + Ecw_i · (V_i + Vpx_i) − Pmus + (反対側の気胸からの押し)`。
+    /// 気胸の分(`Ecw_i · Vpx_i` と反対側からの押し。`Lung::pleural_extra_cmh2o`)は、`Pmus` から引いて渡す
+    /// (どちらも、胸腔内圧に同じ形で足される項)
     pub fn ppl_cmh2o(&self, volume_l: f64, pmus_cmh2o: f64) -> f64 {
         self.chest.ppl_cmh2o(volume_l, 0.0, pmus_cmh2o, 0.0)
     }
@@ -98,15 +104,26 @@ pub struct Lung {
 impl Lung {
     /// 検査を通った症例から作る
     pub fn from_scenario(scenario: &Scenario) -> Self {
-        let config = &scenario.lung;
+        if let Some(test_lung) = scenario.test_lung() {
+            return Lung::test_lung(test_lung);
+        }
+        let (Some(config), Some(chest_wall), Some(airway)) =
+            (&scenario.lung, &scenario.chest_wall, &scenario.airway)
+        else {
+            // 検査を通った患者の症例には、必ずある
+            return Lung {
+                compartments: Vec::new(),
+                frc_l: 0.0,
+            };
+        };
         let b_l = ml_to_l(to_i32(config.b_ml));
         let c_cmh2o = ccm_to_cmh2o(config.c_ccm);
         let d_cmh2o = ccm_to_cmh2o(to_i32(config.d_ccm));
         let pl0_cmh2o = ccm_to_cmh2o(config.pl0_ccm);
-        let ecw_cpl = 1.0 / ulpc_to_lpc(to_i32(scenario.chest_wall.compliance_ulpc));
-        let rin_cpls = cres_to_cpls(to_i32(scenario.airway.rin_cres));
-        let rex_cpls = cres_to_cpls(to_i32(scenario.airway.rex_cres));
-        let limit = scenario.airway.flow_limit.as_ref();
+        let ecw_cpl = 1.0 / ulpc_to_lpc(to_i32(chest_wall.compliance_ulpc));
+        let rin_cpls = cres_to_cpls(to_i32(airway.rin_cres));
+        let rex_cpls = cres_to_cpls(to_i32(airway.rex_cres));
+        let limit = airway.flow_limit.as_ref();
         let compartments = config
             .compartments
             .iter()
@@ -142,6 +159,83 @@ impl Lung {
         }
     }
 
+    /// テスト肺: 線形のコンプライアンスと抵抗だけの 1 区画。胸壁は無い(エラスタンス 0)。
+    /// 圧–量曲線は、幅を非常に大きく取った S 字の中央(`b = 4 · d · C` で、中央の傾きが `C`)
+    fn test_lung(test_lung: TestLung) -> Self {
+        let c_lpc = ulpc_to_lpc(to_i32(test_lung.compliance_ulpc));
+        let r_cpls = cres_to_cpls(to_i32(test_lung.resistance_cres));
+        Lung {
+            compartments: vec![Compartment {
+                w: 1.0,
+                curve: Curve::new(4.0 * TEST_LUNG_D_CMH2O * c_lpc, 0.0, TEST_LUNG_D_CMH2O, 0.0),
+                chest: ChestWall {
+                    ecw_cpl: 0.0,
+                    ppl0_cmh2o: 0.0,
+                },
+                airway: Airway::new(r_cpls, r_cpls, 1.0),
+                flow_limit: None,
+            }],
+            frc_l: 0.0,
+        }
+    }
+
+    /// 出来事の効いた肺を作る(自分は症例のままの肺)。気道抵抗・流量の頭打ち・圧–量曲線の `b`・胸壁を、倍率で変える
+    pub fn modified(&self, m: &Modifiers) -> Lung {
+        let ratio = |permil: u32| f64::from(permil) / f64::from(PERMIL);
+        let compartments = self
+            .compartments
+            .iter()
+            .zip(m.airway_permil)
+            .map(|(base, airway_permil)| {
+                let mut compartment = *base;
+                if airway_permil != PERMIL {
+                    let factor = ratio(airway_permil);
+                    compartment.airway = Airway {
+                        rin_cpls: base.airway.rin_cpls * factor,
+                        rex_cpls: base.airway.rex_cpls * factor,
+                    };
+                }
+                if m.q0_permil != PERMIL || m.g_permil != PERMIL {
+                    compartment.flow_limit = base.flow_limit.map(|limit| FlowLimit {
+                        q0_lps: limit.q0_lps * ratio(m.q0_permil),
+                        g_per_s: limit.g_per_s * ratio(m.g_permil),
+                        qs_lps: limit.qs_lps,
+                    });
+                }
+                if m.lung_b_permil != PERMIL {
+                    let curve = &base.curve;
+                    compartment.curve = Curve::new(
+                        curve.b_l * ratio(m.lung_b_permil),
+                        curve.c_cmh2o,
+                        curve.d_cmh2o,
+                        curve.pl0_cmh2o,
+                    );
+                }
+                if m.chest_compliance_permil != PERMIL {
+                    compartment.chest.ecw_cpl =
+                        base.chest.ecw_cpl / ratio(m.chest_compliance_permil);
+                }
+                compartment
+            })
+            .collect();
+        Lung {
+            compartments,
+            frc_l: self.frc_l,
+        }
+    }
+
+    /// 気胸の分の胸腔内圧の上がり(cmH2O。区画ごと)。その側は `Ecw_i · Vpx_i`、反対側には、その 0.3 倍を足す
+    pub fn pleural_extra_cmh2o(&self, vpx_l: &[f64; MAX_COMPARTMENTS]) -> [f64; MAX_COMPARTMENTS] {
+        let mut own = [0.0; MAX_COMPARTMENTS];
+        for ((own, compartment), &air_l) in own.iter_mut().zip(&self.compartments).zip(vpx_l) {
+            *own = compartment.chest.ecw_cpl * air_l;
+        }
+        [
+            own[0] + MEDIASTINAL_PUSH * own[1],
+            own[1] + MEDIASTINAL_PUSH * own[0],
+        ]
+    }
+
     /// 気道内圧 `paw_cmh2o` での、呼吸器系のコンプライアンス(L/cmH2O。その点の傾き)
     pub fn compliance_rs_lpc(&self, paw_cmh2o: f64) -> f64 {
         self.compartments
@@ -160,12 +254,18 @@ impl Lung {
         1.0 / conductance
     }
 
-    /// 力を抜いたとき(`Pmus` 0)の肺胞内圧の、区画の中の最高(cmH2O)。吸気の終わりなら「プラトー圧に当たる値」
-    pub fn max_static_palv_cmh2o(&self, volumes_l: &[f64]) -> f64 {
+    /// 力を抜いたとき(`Pmus` 0)の肺胞内圧の、区画の中の最高(cmH2O)。吸気の終わりなら「プラトー圧に当たる値」。
+    /// `extra_cmh2o` は気胸の分の胸腔内圧の上がり(`pleural_extra_cmh2o`)
+    pub fn max_static_palv_cmh2o(
+        &self,
+        volumes_l: &[f64],
+        extra_cmh2o: &[f64; MAX_COMPARTMENTS],
+    ) -> f64 {
         self.compartments
             .iter()
             .zip(volumes_l)
-            .map(|(c, &v)| c.palv_cmh2o(v, 0.0))
+            .zip(extra_cmh2o)
+            .map(|((c, &v), &extra)| c.palv_cmh2o(v, -extra))
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
@@ -178,21 +278,38 @@ impl Lung {
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
-    /// 肺胞内圧の、取り分で重み付けした平均(cmH2O。表示用)
+    /// 肺胞内圧の、取り分で重み付けした平均(cmH2O。表示用)。気胸の無いとき
     pub fn mean_palv_cmh2o(&self, volumes_l: &[f64], pmus_cmh2o: f64) -> f64 {
+        self.mean_palv_with_cmh2o(volumes_l, pmus_cmh2o, &[0.0; MAX_COMPARTMENTS])
+    }
+
+    /// 肺胞内圧の、取り分で重み付けした平均(cmH2O)。`extra_cmh2o` は気胸の分の胸腔内圧の上がり
+    pub fn mean_palv_with_cmh2o(
+        &self,
+        volumes_l: &[f64],
+        pmus_cmh2o: f64,
+        extra_cmh2o: &[f64; MAX_COMPARTMENTS],
+    ) -> f64 {
         self.compartments
             .iter()
             .zip(volumes_l)
-            .map(|(c, &v)| c.w * c.palv_cmh2o(v, pmus_cmh2o))
+            .zip(extra_cmh2o)
+            .map(|((c, &v), &extra)| c.w * c.palv_cmh2o(v, pmus_cmh2o - extra))
             .sum()
     }
 
-    /// 胸腔内圧の、取り分で重み付けした平均(cmH2O)。食道内圧として見せる
-    pub fn mean_ppl_cmh2o(&self, volumes_l: &[f64], pmus_cmh2o: f64) -> f64 {
+    /// 胸腔内圧の、取り分で重み付けした平均(cmH2O)。食道内圧として見せる。`extra_cmh2o` は気胸の分の上がり
+    pub fn mean_ppl_cmh2o(
+        &self,
+        volumes_l: &[f64],
+        pmus_cmh2o: f64,
+        extra_cmh2o: &[f64; MAX_COMPARTMENTS],
+    ) -> f64 {
         self.compartments
             .iter()
             .zip(volumes_l)
-            .map(|(c, &v)| c.w * c.ppl_cmh2o(v, pmus_cmh2o))
+            .zip(extra_cmh2o)
+            .map(|((c, &v), &extra)| c.w * c.ppl_cmh2o(v, pmus_cmh2o - extra))
             .sum()
     }
 }

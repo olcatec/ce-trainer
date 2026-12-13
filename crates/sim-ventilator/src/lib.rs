@@ -8,17 +8,22 @@
 //! - 同じ(シナリオ・seed・操作の記録)なら、必ず同じ結果になる。再現は、同じ `.wasm` でだけ約束する。
 //! - 波形(`wave`)は表示用で、採点にも状態のハッシュにも使わない。
 //!
-//! いまあるのは手順 4a まで: 肺・胸壁・気道(呼気の流量の頭打ち・区画ごとの上書き)・気管チューブ・回路・リーク(回路とカフ)・
+//! いまあるのは手順 4b まで: 肺・胸壁・気道(呼気の流量の頭打ち・区画ごとの上書き)・気管チューブ・回路・リーク(回路とカフ)・
 //! 回路外れの状態、患者の吸気努力と駆動、トリガー、VCV・PCV・PSV/CPAP・SIMV、無呼吸のバックアップ換気、
-//! ホールドと P0.1、アラームの一覧、非同調の数え、肺保護の指標。
-//! 途中の出来事・機器の外の操作・始業点検・ガス交換・循環・検査の記録・APRV・NPPV・問いは、後の手順で足す。
+//! ホールドと P0.1、アラームの一覧、非同調の数え、肺保護の指標、途中の出来事(`incident`)、機器の外の操作(`bedside`)、
+//! 始業点検(テスト肺)、胸部の状態(`chest_view`)。
+//! ガス交換・循環・検査の記録・APRV・NPPV・問いは、後の手順で足す。
 
 pub mod asynchrony;
+pub mod bedside;
+pub mod chest_view;
 pub mod circuit;
 pub mod engine;
 pub mod error;
+pub mod incident;
 pub mod lung;
 pub mod machine;
+pub mod modifiers;
 pub mod patient;
 pub mod plant;
 pub mod protection;
@@ -33,6 +38,6 @@ pub use sim_common::{hash, rng};
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-pub use engine::{Command, ENGINE_VERSION, Event, Metrics, Sim, View, WARMUP_TICKS};
+pub use engine::{Command, Debrief, ENGINE_VERSION, Event, Metrics, Sim, View, WARMUP_TICKS};
 pub use error::SimError;
 pub use replay::{ReplayCore, ReplayOutcome, run_replay};

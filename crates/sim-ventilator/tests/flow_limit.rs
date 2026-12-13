@@ -195,9 +195,9 @@ fn expiratory_hold_measures_the_alveolar_pressure() {
              肺胞内圧 弁を閉じる直前 {before:.2}・ホールドの終わり {after:.2}",
             f64::from(peep_ccm) / 100.0,
             result.hold_ms,
-            result.effort
+            result.unstable
         );
-        assert!(!result.effort);
+        assert!(!result.unstable);
         // ホールドの終わりの肺胞内圧と 0.05 cmH2O 以内
         assert!((total - after).abs() < 0.05, "{total} {after}");
         // 弁を閉じる直前の値からは、回路(1.5 mL/cmH2O)を肺の気体で満たす分だけ下がる:

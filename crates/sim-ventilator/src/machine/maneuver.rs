@@ -6,8 +6,9 @@
 //!   終わりの圧が総 PEEP、設定の PEEP を引いた値が内因性 PEEP。
 //! - **P0.1**: 呼気の流量が 2 L/min を下回ってから両方の弁を閉じ、圧が PEEP − 0.5 cmH2O に下がった刻みから 100 ms の間の圧の下がり。
 //!
-//! ホールドは、ボタンを離すか、12 秒で終わる。ホールドの間(始めの 0.3 秒を除く)に圧が 1 cmH2O 以上揺れたら、「努力あり」の印を付ける
-//! (患者が力を入れている・漏れている。値は当てにならない)。
+//! ホールドは、ボタンを離すか、12 秒で終わる。ホールドの間(始めの 0.3 秒を除く)に圧が 1 cmH2O 以上揺れたら、
+//! 「圧が安定しない」の印(`unstable`)を付ける(患者が力を入れている・漏れている。機械には区別がつかない。値は当てにならない)。
+//! 揺れの幅(`swing_ccm`)も結果に入れる(Y ピースをふさいだリークテストでは、これが圧の下がり)。
 //!
 //! 状態は整数だけ(刻みと、整数の圧の測定値)。判定も整数だけで決める。
 
@@ -18,8 +19,8 @@ use crate::hash::Fnv;
 
 /// ホールドの長さの上限(ms)
 pub const HOLD_MAX_MS: u64 = 12_000;
-/// 「努力あり」の印を付ける、ホールドの間の圧の揺れ(0.01 cmH2O)
-pub const EFFORT_SWING_CCM: i32 = 100;
+/// 「圧が安定しない」の印を付ける、ホールドの間の圧の揺れ(0.01 cmH2O)
+pub const UNSTABLE_SWING_CCM: i32 = 100;
 /// ホールドの始めの、圧が落ち着くまでの時間(ms)。この間の圧は、揺れに入れない
 /// (弁を閉じた直後は、気道抵抗の分の圧が抜ける・内因性 PEEP の分の圧が上がる)
 pub const SETTLE_MS: u64 = 300;
@@ -51,10 +52,14 @@ impl Swing {
         });
     }
 
-    /// 圧が 1 cmH2O 以上揺れたか
-    pub fn effort(&self) -> bool {
-        self.range_ccm
-            .is_some_and(|(low, high)| high - low >= EFFORT_SWING_CCM)
+    /// 圧が 1 cmH2O 以上揺れたか(圧が安定しない)
+    pub fn unstable(&self) -> bool {
+        self.swing_ccm() >= UNSTABLE_SWING_CCM
+    }
+
+    /// 揺れの幅: 見た圧の最高 − 最低(0.01 cmH2O)。まだ見ていなければ 0
+    pub fn swing_ccm(&self) -> i32 {
+        self.range_ccm.map_or(0, |(low, high)| high - low)
     }
 
     fn hash_into(&self, h: &mut Fnv) {
@@ -187,8 +192,13 @@ pub struct InspHoldResult {
     pub rinsp_cres: Option<u32>,
     /// 駆動圧: プラトー圧 − 総 PEEP(0.01 cmH2O。総 PEEP を測っていなければ、設定の PEEP)
     pub driving_ccm: i32,
-    /// 努力あり(ホールドの間に、圧が 1 cmH2O 以上揺れた)
-    pub effort: bool,
+    /// 圧が安定しない(ホールドの間に、圧が 1 cmH2O 以上揺れた。患者の努力か、リーク)
+    pub unstable: bool,
+    /// ホールドの間(始めの 0.3 秒を除く)の圧の揺れの幅(0.01 cmH2O)。リークテストでは、圧の下がり
+    pub swing_ccm: i32,
+    /// この吸気で、吸気弁から送って呼気弁から出なかった正味の量(mL)。
+    /// Y ピースをふさいでいれば、回路に入れた量(÷ 圧の上がり = 回路のコンプライアンス)
+    pub delivered_ml: i32,
     /// ホールドの長さ(ms)
     pub hold_ms: u32,
 }
@@ -200,8 +210,10 @@ pub struct ExpHoldResult {
     pub total_peep_ccm: i32,
     /// 内因性 PEEP: 総 PEEP − 設定の PEEP(0.01 cmH2O)
     pub intrinsic_peep_ccm: i32,
-    /// 努力あり(ホールドの間に、圧が 1 cmH2O 以上揺れた)
-    pub effort: bool,
+    /// 圧が安定しない(ホールドの間に、圧が 1 cmH2O 以上揺れた。患者の努力か、リーク)
+    pub unstable: bool,
+    /// ホールドの間(始めの 0.3 秒を除く)の圧の揺れの幅(0.01 cmH2O)
+    pub swing_ccm: i32,
     /// ホールドの長さ(ms)
     pub hold_ms: u32,
 }
@@ -267,23 +279,25 @@ impl Measured {
 mod tests {
     use super::*;
 
-    /// 揺れは、始めの 0.3 秒を除いて見る。ちょうど 1 cmH2O から「努力あり」
+    /// 揺れは、始めの 0.3 秒を除いて見る。ちょうど 1 cmH2O から「圧が安定しない」
     #[test]
     fn swing_ignores_the_settling_time() {
         let mut swing = Swing::default();
         swing.observe(1, 3000);
         swing.observe(300, 2500);
-        assert!(!swing.effort());
+        assert!(!swing.unstable());
         swing.observe(301, 2000);
         swing.observe(900, 2099);
-        assert!(!swing.effort());
+        assert!(!swing.unstable());
+        assert_eq!(swing.swing_ccm(), 99);
         swing.observe(1200, 1999);
-        assert!(swing.effort());
+        assert!(swing.unstable());
+        assert_eq!(swing.swing_ccm(), 100);
         // 下がってから上がっても、同じ
         let mut swing = Swing::default();
         swing.observe(400, 500);
         swing.observe(500, 400);
-        assert!(swing.effort());
+        assert!(swing.unstable());
     }
 
     #[test]
@@ -309,13 +323,16 @@ mod tests {
             cstat_ulpc: Some(50_000),
             rinsp_cres: Some(1200),
             driving_ccm: 920,
-            effort: false,
+            unstable: false,
+            swing_ccm: 3,
+            delivered_ml: 450,
             hold_ms: 800,
         }));
         measured.record(&ManeuverResult::ExpHold(ExpHoldResult {
             total_peep_ccm: 900,
             intrinsic_peep_ccm: 400,
-            effort: false,
+            unstable: false,
+            swing_ccm: 2,
             hold_ms: 1000,
         }));
         measured.record(&ManeuverResult::P01(Some(370)));

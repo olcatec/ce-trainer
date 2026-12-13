@@ -61,7 +61,7 @@ pub fn set_settings(sim: &mut Sim, change: Value) {
 }
 
 pub fn finish(sim: &mut Sim) {
-    sim.apply(Command::Finish).expect("終えられない");
+    sim.apply(Command::Finish {}).expect("終えられない");
 }
 
 /// 1 刻みずつ進めて、次の吸気が始まった所で止まる。途中の出来事を返す
@@ -293,7 +293,7 @@ pub fn alarm_log(events: &[Event]) -> Vec<(u64, sim_ventilator::machine::alarm::
     events
         .iter()
         .filter_map(|event| match *event {
-            Event::AlarmStarted { tick, alarm } => Some((tick, alarm, true)),
+            Event::AlarmStarted { tick, alarm, .. } => Some((tick, alarm, true)),
             Event::AlarmEnded { tick, alarm } => Some((tick, alarm, false)),
             _ => None,
         })

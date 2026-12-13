@@ -317,13 +317,21 @@ fn step_4a_json_shapes() {
         "cstat_ulpc",
         "rinsp_cres",
         "driving_ccm",
-        "effort",
+        "unstable",
+        "swing_ccm",
+        "delivered_ml",
         "hold_ms",
     ] {
         assert!(insp["result"].get(key).is_some(), "{key}");
     }
     let exp = find("exp_hold_result");
-    for key in ["total_peep_ccm", "intrinsic_peep_ccm", "effort", "hold_ms"] {
+    for key in [
+        "total_peep_ccm",
+        "intrinsic_peep_ccm",
+        "unstable",
+        "swing_ccm",
+        "hold_ms",
+    ] {
         assert!(exp["result"].get(key).is_some(), "{key}");
     }
     assert!(find("p01_result").get("p01_ccm").is_some());

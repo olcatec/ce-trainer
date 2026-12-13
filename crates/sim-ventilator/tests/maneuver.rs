@@ -70,7 +70,7 @@ fn inspiratory_hold_on_a_linear_lung() {
     let (_, exp) = exp_result(&events).expect("呼気ホールドの結果");
     println!("呼気ホールド(線形の肺・PEEP 5): {exp:?}");
     // 弁を閉じた刻みに吸気弁に残っている基礎流(遅れの状態。1〜2 mL)が入る分、設定の PEEP より 0.03 cmH2O 高い
-    assert!((0..=5).contains(&(exp.total_peep_ccm - 500)) && !exp.effort);
+    assert!((0..=5).contains(&(exp.total_peep_ccm - 500)) && !exp.unstable);
     assert_eq!(exp.intrinsic_peep_ccm, exp.total_peep_ccm - 500);
 
     command(&mut sim, INSP_PRESS);
@@ -101,12 +101,12 @@ fn inspiratory_hold_on_a_linear_lung() {
         rinsp_expected - shift / 0.5,
         result.driving_ccm,
         result.hold_ms,
-        result.effort,
+        result.unstable,
         measure.pplat_ccm,
         measure.vti_ml,
         measure.vte_ml
     );
-    assert!(!result.effort);
+    assert!(!result.unstable);
     assert!((pplat - palv).abs() < 0.02, "{pplat} {palv}");
     assert!((cstat - 50.0).abs() < 0.5, "{cstat}");
     // 回路の気体の分(約 3 %)だけ低い。見込みの −5 %〜0 %
@@ -237,8 +237,8 @@ fn holds_are_flagged_when_the_patient_makes_efforts() {
     events.extend(with_effort.step(10).expect("数値の異常"));
     let (_, exp) = exp_result(&events).expect("呼気ホールドの結果");
     println!("努力のある患者: 吸気ホールド {insp:?}・呼気ホールド {exp:?}");
-    assert!(insp.effort);
-    assert!(exp.effort);
+    assert!(insp.unstable);
+    assert!(exp.unstable);
     // 印の付いた総 PEEP は、駆動圧の基準に使わない(設定の PEEP から)
     command(&mut with_effort, INSP_PRESS);
     let mut events = with_effort.step(6000).expect("数値の異常");
@@ -268,7 +268,7 @@ fn holds_are_flagged_when_the_patient_makes_efforts() {
     events.extend(passive.step(10).expect("数値の異常"));
     let (_, exp) = exp_result(&events).expect("呼気ホールドの結果");
     println!("努力の無い患者: 吸気ホールド {insp:?}・呼気ホールド {exp:?}");
-    assert!(!insp.effort && !exp.effort);
+    assert!(!insp.unstable && !exp.unstable);
 }
 
 /// P0.1 を 3 回測る(気道抵抗 `resistance_cres` の、強さ 10 cmH2O・立ち上がり 0.2 秒・吸気時間 1.0 秒の努力の患者。PSV 8)

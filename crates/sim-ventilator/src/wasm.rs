@@ -70,6 +70,16 @@ impl VentilatorSim {
     pub fn state_hash(&self) -> String {
         self.inner.state_hash()
     }
+
+    /// 胸部の状態(JSON)。終えた後だけ(プレイ中はエラー)
+    pub fn chest_view(&self) -> Result<String, JsError> {
+        to_json(&self.inner.chest_view().map_err(js_error)?)
+    }
+
+    /// 解説用の口(JSON): 起きた出来事・報告の正誤・胸部の状態。終えた後だけ(プレイ中はエラー)
+    pub fn debrief(&self) -> Result<String, JsError> {
+        to_json(&self.inner.debrief().map_err(js_error)?)
+    }
 }
 
 /// コアの版

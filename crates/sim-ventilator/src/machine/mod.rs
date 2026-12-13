@@ -349,7 +349,7 @@ pub struct Machine {
     /// 操作者がホールドで測った値(最後の値)
     measured: Measured,
     /// 呼気ホールドで測った総 PEEP(0.01 cmH2O)。静的コンプライアンスと駆動圧の分母に使う。
-    /// 努力ありの値は使わない。設定を変えたら捨てる(測り直すまでは、設定の PEEP を使う)
+    /// 圧が安定しなかった値は使わない。設定を変えたら捨てる(測り直すまでは、設定の PEEP を使う)
     total_peep_ref_ccm: Option<i32>,
     /// 機械が知っている回路のコンプライアンス(µL/cmH2O。使用前の点検で測った値にあたる)
     cc_ulpc: u32,
@@ -552,9 +552,9 @@ impl Machine {
     pub fn resolve_default_limits(&mut self, tick: u64) {
         use settings::{
             ETCO2_HIGH_DEFAULT_DMMHG, ETCO2_LOW_DEFAULT_DMMHG, MV_HIGH_DEFAULT_PCT, MV_HIGH_MLPM,
-            MV_LOW_DEFAULT_PCT, MV_LOW_MLPM, PAW_LOW_ABOVE_PEEP_CCM, PAW_LOW_CCM,
-            RATE_HIGH_DEFAULT_BPM, SPO2_LOW_DEFAULT_PERMIL, VT_HIGH_DEFAULT_PCT, VT_HIGH_ML,
-            VT_LOW_DEFAULT_PCT, VT_LOW_ML,
+            MV_LOW_DEFAULT_PCT, MV_LOW_MLPM, PAW_LOW_ABOVE_PEEP_CCM, PAW_LOW_BELOW_PEAK_CCM,
+            PAW_LOW_CCM, PAW_LOW_DEFAULT_MIN_CCM, RATE_HIGH_DEFAULT_BPM, SPO2_LOW_DEFAULT_PERMIL,
+            VT_HIGH_DEFAULT_PCT, VT_HIGH_ML, VT_LOW_DEFAULT_PCT, VT_LOW_ML,
         };
         // 始めの値の `pct` % を、`step` の刻みに丸めて、範囲に収める
         let scaled = |start: i64, pct: i64, range: settings::Range| {
@@ -571,9 +571,18 @@ impl Machine {
             .map(|trend| i64::from(trend.minute_volume_mlpm));
         let limits = &mut self.limits;
         if limits.paw_low_ccm.is_none() {
-            let paw_low_ccm = i64::from(self.settings.peep_ccm + PAW_LOW_ABOVE_PEEP_CCM);
+            // PEEP + 3 と「準備の最後の呼吸のピーク圧 − 2」の低い方(CPAP・低い PS で鳴りっぱなしにならないように)。
+            // 1 cmH2O の刻みに丸め、下は 1 cmH2O。ピーク圧が無ければ PEEP + 3
+            let above_peep_ccm = i64::from(self.settings.peep_ccm + PAW_LOW_ABOVE_PEEP_CCM);
+            let below_peak_ccm = self
+                .monitor
+                .last()
+                .map(|last| i64::from(last.peak_ccm - PAW_LOW_BELOW_PEAK_CCM));
+            let chosen_ccm = below_peak_ccm.map_or(above_peep_ccm, |ccm| ccm.min(above_peep_ccm));
+            let step = PAW_LOW_CCM.step;
+            let rounded_ccm = div_round(chosen_ccm, step) * step;
             limits.paw_low_ccm =
-                i32::try_from(paw_low_ccm.clamp(PAW_LOW_CCM.min, PAW_LOW_CCM.max)).ok();
+                i32::try_from(rounded_ccm.clamp(PAW_LOW_DEFAULT_MIN_CCM, PAW_LOW_CCM.max)).ok();
         }
         if let Some(start_mv_mlpm) = start_mv_mlpm {
             if limits.mv_high_mlpm.is_none() {
@@ -773,7 +782,7 @@ impl Machine {
                 };
                 return;
             }
-            let result = self.insp_hold_result(sensed.py_ccm, swing.effort(), held_ms);
+            let result = self.insp_hold_result(sensed.py_ccm, swing, held_ms);
             self.monitor.set_plateau(sensed.py_ccm);
             self.finish_maneuver(ManeuverResult::InspHold(result), boundary);
             // ホールドの長さだけ、時間で始まる次の吸気を後ろへずらす(ホールドの後にも、呼気の時間を取る)
@@ -835,7 +844,7 @@ impl Machine {
     }
 
     /// 吸気ホールドの結果。`pplat_ccm` はホールドの終わりの圧
-    fn insp_hold_result(&self, pplat_ccm: i32, effort: bool, held_ms: u64) -> InspHoldResult {
+    fn insp_hold_result(&self, pplat_ccm: i32, swing: Swing, held_ms: u64) -> InspHoldResult {
         let peep_ref_ccm = self.total_peep_ref_ccm.unwrap_or(self.settings.peep_ccm);
         let driving_ccm = pplat_ccm - peep_ref_ccm;
         // mL × 1000 ÷ (0.01 cmH2O ÷ 100) = µL/cmH2O。合計は mL/min × ms なので、さらに 60,000 で割る
@@ -863,7 +872,13 @@ impl Machine {
             cstat_ulpc,
             rinsp_cres,
             driving_ccm,
-            effort,
+            unstable: swing.unstable(),
+            swing_ccm: swing.swing_ccm(),
+            delivered_ml: i32::try_from(div_round(
+                self.monitor.insp_net_sum_mlpm_ms().max(0),
+                60_000,
+            ))
+            .unwrap_or(i32::MAX),
             hold_ms: u32::try_from(held_ms).unwrap_or(u32::MAX),
         }
     }
@@ -910,14 +925,15 @@ impl Machine {
                     };
                     return;
                 }
-                let effort = swing.effort();
+                let unstable = swing.unstable();
                 let result = ExpHoldResult {
                     total_peep_ccm: sensed.py_ccm,
                     intrinsic_peep_ccm: sensed.py_ccm - self.settings.peep_ccm,
-                    effort,
+                    unstable,
+                    swing_ccm: swing.swing_ccm(),
                     hold_ms: u32::try_from(held_ms).unwrap_or(u32::MAX),
                 };
-                if !effort {
+                if !unstable {
                     self.total_peep_ref_ccm = Some(sensed.py_ccm);
                 }
                 self.finish_maneuver(ManeuverResult::ExpHold(result), boundary);

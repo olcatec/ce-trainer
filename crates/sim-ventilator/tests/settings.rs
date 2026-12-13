@@ -181,7 +181,7 @@ fn peep_applies_immediately() {
 fn finish_stops_the_clock() {
     let mut sim = sim(&fixture("normal"));
     sim.step(2500).expect("数値の異常");
-    sim.apply(Command::Finish).expect("終えられない");
+    sim.apply(Command::Finish {}).expect("終えられない");
     let hash = sim.state_hash();
     let events = sim.step(1000).expect("数値の異常");
     assert_eq!(events, vec![Event::Finished { tick: 2500 }]);
@@ -190,7 +190,7 @@ fn finish_stops_the_clock() {
     assert!(sim.view().finished);
     assert_eq!(sim.metrics().finished_tick, Some(2500));
     assert!(matches!(
-        sim.apply(Command::Finish),
+        sim.apply(Command::Finish {}),
         Err(SimError::Command(_))
     ));
     let change = r#"{"type":"set_settings","peep_ccm":800}"#;

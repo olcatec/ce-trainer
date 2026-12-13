@@ -37,9 +37,10 @@ pub struct BreathMeasure {
     pub mean_ccm: i32,
     /// PEEP: 呼気の終わりの平均(0.01 cmH2O)。50 ms の桶で数えるので、終わりの 50〜99 ms の平均になる
     pub peep_ccm: i32,
-    /// 吸気の 1 回換気量: Y ピースの流量を吸気相で積分(mL)
+    /// 吸気の 1 回換気量: Y ピースの流量を吸気相で積分(mL)。0 未満は 0
     pub vti_ml: i32,
-    /// 呼気の 1 回換気量: Y ピースの流量を呼気相で積分(mL。吐いた量が正)
+    /// 呼気の 1 回換気量: Y ピースの流量を呼気相で積分(mL。吐いた量が正)。0 未満は 0
+    /// (回路が外れている間は、戻ってくる気体が無い)
     pub vte_ml: i32,
     /// 吸気相の長さ(ms)
     pub insp_ms: u32,
@@ -51,7 +52,10 @@ pub struct BreathMeasure {
     pub cdyn_ulpc: Option<u32>,
     /// プラトー圧(0.01 cmH2O): 吸気ホールドの終わりの圧。吸気ポーズが 0.3 秒以上あれば、その終わりの圧。どちらも無ければ無い
     pub pplat_ccm: Option<i32>,
-    /// リーク: (吸気の量 − 呼気の量) ÷ 吸気の量(%。0〜100)。吸気の量が 0 以下なら無い
+    /// リークの量: 1 呼吸周期の「吸気弁の流量 − 呼気弁の流量」の積分(mL)。0 未満は 0。
+    /// カフ漏れ(Y ピースより患者の側)も、回路のリーク(機械の側)も、回路外れで逃げた分も入る
+    pub leak_ml: i32,
+    /// リーク: リークの量 ÷ (リークの量 + 呼気の量)(%。0〜100)。回路外れは 100。分母が 0 なら無い
     pub leak_pct: Option<u32>,
     /// 呼気の時定数: 呼気の始めから、呼気量の 63 % を吐くまでの時間(ms)。吐いた量が 0 以下・10 秒までに届かなければ無い
     pub exp_tau_ms: Option<u32>,
@@ -94,6 +98,9 @@ pub struct Monitor {
     /// Y ピースの流量の合計(mL/min × ms)。吸気相と呼気相(呼気相は負になる)
     insp_sum_mlpm_ms: i64,
     exp_sum_mlpm_ms: i64,
+    /// 「吸気弁の流量 − 呼気弁の流量」の合計(mL/min × ms)。1 呼吸周期の全体と、そのうちの吸気相
+    net_sum_mlpm_ms: i64,
+    insp_net_sum_mlpm_ms: i64,
     /// PEEP の桶: いま数えている桶と、その前の満ちた桶
     bucket_sum_ccm: i64,
     bucket_ticks: u32,
@@ -115,6 +122,8 @@ impl Default for Monitor {
             insp_ticks: 0,
             insp_sum_mlpm_ms: 0,
             exp_sum_mlpm_ms: 0,
+            net_sum_mlpm_ms: 0,
+            insp_net_sum_mlpm_ms: 0,
             bucket_sum_ccm: 0,
             bucket_ticks: 0,
             full_bucket_sum_ccm: None,
@@ -132,9 +141,12 @@ impl Monitor {
         self.peak_ccm = self.peak_ccm.max(sensed.py_ccm);
         self.py_sum_ccm += i64::from(sensed.py_ccm);
         self.ticks += 1;
+        let net_mlpm = i64::from(sensed.q_in_mlpm) - i64::from(sensed.q_ex_mlpm);
+        self.net_sum_mlpm_ms += net_mlpm;
         if inspiring {
             self.insp_ticks += 1;
             self.insp_sum_mlpm_ms += i64::from(sensed.q_y_mlpm);
+            self.insp_net_sum_mlpm_ms += net_mlpm;
             return;
         }
         self.exp_sum_mlpm_ms += i64::from(sensed.q_y_mlpm);
@@ -195,6 +207,12 @@ impl Monitor {
         self.insp_sum_mlpm_ms
     }
 
+    /// いまの吸気相で、吸気弁から送って呼気弁から出なかった正味の量(mL/min × ms)。
+    /// Y ピースをふさいだ回路に入れた量(回路のコンプライアンスの計算)に使う
+    pub fn insp_net_sum_mlpm_ms(&self) -> i64 {
+        self.insp_net_sum_mlpm_ms
+    }
+
     /// いまの呼吸に、吸気相の刻みがあったか(PSV の開始の直後は、吸気の無いまま最初のトリガーを待つ)
     pub fn has_inspiration(&self) -> bool {
         self.insp_ticks > 0
@@ -253,23 +271,23 @@ impl Monitor {
     pub fn finish_breath(&mut self, end_tick: u64, spontaneous: bool) -> BreathMeasure {
         let peep_ccm = self.peep_ccm();
         let exp_ticks = self.ticks - self.insp_ticks;
-        let exhaled_mlpm_ms = -self.exp_sum_mlpm_ms;
+        // 表示の量は 0 で止める(回路が外れている間は、弁から逃げた流量が「患者の向き」に出る)
+        let inhaled_mlpm_ms = self.insp_sum_mlpm_ms.max(0);
+        let exhaled_mlpm_ms = (-self.exp_sum_mlpm_ms).max(0);
+        let leaked_mlpm_ms = self.net_sum_mlpm_ms.max(0);
         let above_peep_ccm = i64::from(self.peak_ccm) - i64::from(peep_ccm);
         // mL × 1000 ÷ (0.01 cmH2O ÷ 100) = µL/cmH2O。合計は mL/min × ms なので、さらに 60,000 で割る
         let cdyn_ulpc = (above_peep_ccm > 0 && exhaled_mlpm_ms > 0)
             .then(|| div_round(exhaled_mlpm_ms * 5, 3 * above_peep_ccm))
             .and_then(|value| u32::try_from(value).ok());
-        let leak_pct = (self.insp_sum_mlpm_ms > 0)
-            .then(|| {
-                let lost = (self.insp_sum_mlpm_ms - exhaled_mlpm_ms) * 100;
-                div_round(lost, self.insp_sum_mlpm_ms).clamp(0, 100)
-            })
+        let leak_pct = (leaked_mlpm_ms + exhaled_mlpm_ms > 0)
+            .then(|| div_round(leaked_mlpm_ms * 100, leaked_mlpm_ms + exhaled_mlpm_ms))
             .and_then(|value| u32::try_from(value).ok());
         let measure = BreathMeasure {
             peak_ccm: self.peak_ccm,
             mean_ccm: to_i32(div_round(self.py_sum_ccm, i64::from(self.ticks.max(1)))),
             peep_ccm,
-            vti_ml: to_i32(div_round(self.insp_sum_mlpm_ms, MLPM_MS_PER_ML)),
+            vti_ml: to_i32(div_round(inhaled_mlpm_ms, MLPM_MS_PER_ML)),
             vte_ml: to_i32(div_round(exhaled_mlpm_ms, MLPM_MS_PER_ML)),
             insp_ms: self.insp_ticks,
             exp_ms: exp_ticks,
@@ -280,6 +298,7 @@ impl Monitor {
             .unwrap_or(0),
             cdyn_ulpc,
             pplat_ccm: self.pplat_ccm,
+            leak_ml: to_i32(div_round(leaked_mlpm_ms, MLPM_MS_PER_ML)),
             leak_pct,
             exp_tau_ms: self.exp_tau_ms(exhaled_mlpm_ms),
         };
@@ -353,6 +372,8 @@ impl Monitor {
         h.write_u64(self.insp_ticks.into());
         h.write_u64(self.insp_sum_mlpm_ms as u64);
         h.write_u64(self.exp_sum_mlpm_ms as u64);
+        h.write_u64(self.net_sum_mlpm_ms as u64);
+        h.write_u64(self.insp_net_sum_mlpm_ms as u64);
         h.write_u64(self.bucket_sum_ccm as u64);
         h.write_u64(self.bucket_ticks.into());
         h.write_opt(self.full_bucket_sum_ccm.map(|v| v as u64));
@@ -379,6 +400,7 @@ impl Monitor {
             h.write_u64(last.insp_ms.into());
             h.write_u64(last.exp_ms.into());
             h.write_opt(last.pplat_ccm.map(|v| i64::from(v) as u64));
+            h.write_u64(i64::from(last.leak_ml) as u64);
             h.write_opt(last.leak_pct.map(u64::from));
             h.write_opt(last.exp_tau_ms.map(u64::from));
         }
@@ -393,10 +415,24 @@ fn to_i32(value: i64) -> i32 {
 mod tests {
     use super::*;
 
+    /// リークの無い回路: 吸気では吸気弁の流量、呼気では呼気弁の流量が、Y ピースの流量と同じ
     fn sensed(py_ccm: i32, q_y_mlpm: i32) -> Sensed {
         Sensed {
             py_ccm,
             q_y_mlpm,
+            q_in_mlpm: q_y_mlpm.max(0),
+            q_ex_mlpm: (-q_y_mlpm).max(0),
+            ..Sensed::default()
+        }
+    }
+
+    /// 弁の流量を別に決める(リークのある回路)
+    fn leaky(py_ccm: i32, q_y_mlpm: i32, q_in_mlpm: i32, q_ex_mlpm: i32) -> Sensed {
+        Sensed {
+            py_ccm,
+            q_y_mlpm,
+            q_in_mlpm,
+            q_ex_mlpm,
             ..Sensed::default()
         }
     }
@@ -439,7 +475,8 @@ mod tests {
         assert_eq!(m.leak_pct, Some(0));
         assert_eq!(m.exp_tau_ms, Some(630));
 
-        // 吸気 500 mL・呼気 300 mL(200 mL が漏れた)。プラトー圧は、覚えた呼吸にだけ付く
+        // カフ漏れ: 吸気 500 mL・呼気 300 mL(200 mL が漏れた。呼気弁に戻ったのは 300 mL)。
+        // プラトー圧は、覚えた呼吸にだけ付く
         for _ in 0..1000 {
             monitor.accumulate(true, &sensed(2000, 30_000));
         }
@@ -450,33 +487,59 @@ mod tests {
         }
         let m = monitor.finish_breath(6000, false);
         assert_eq!((m.vti_ml, m.vte_ml), (500, 300));
-        assert_eq!(m.leak_pct, Some(40));
+        // 200 ÷ (200 + 300)
+        assert_eq!((m.leak_ml, m.leak_pct), (200, Some(40)));
         assert_eq!(m.pplat_ccm, Some(1500));
         // 300 mL の 63 % = 189 mL は 378 ms
         assert_eq!(m.exp_tau_ms, Some(378));
         let next = one_breath(&mut monitor, 9000);
         assert_eq!(next.pplat_ccm, None);
 
-        // 吐いた量が吸った量より多い(前の呼吸の残りを吐いた)ときのリークは 0 %。吐いた量が 0 以下なら、時定数は無い
+        // 回路のリーク: Y ピースを通った量は吸気 500 mL・呼気 500 mL のままで、吸気弁が 100 mL 多く送り、
+        // 呼気弁には 400 mL しか戻らない(200 mL が漏れた)。Y ピースの量の差には出ないが、リークの表示には出る
+        for _ in 0..1000 {
+            monitor.accumulate(true, &leaky(2000, 30_000, 36_000, 0));
+        }
+        for _ in 0..1000 {
+            monitor.accumulate(false, &leaky(500, -30_000, 0, 24_000));
+        }
+        let m = monitor.finish_breath(11_000, false);
+        assert_eq!((m.vti_ml, m.vte_ml), (500, 500));
+        // 200 ÷ (200 + 500) = 28.6 %
+        assert_eq!((m.leak_ml, m.leak_pct), (200, Some(29)));
+
+        // 吐いた量が吸った量より多い(前の呼吸の残りを吐いた)ときのリークは 0
         for _ in 0..500 {
             monitor.accumulate(true, &sensed(2000, 30_000));
         }
         for _ in 0..1000 {
             monitor.accumulate(false, &sensed(500, -30_000));
         }
-        let m = monitor.finish_breath(10_500, false);
-        assert_eq!((m.vti_ml, m.vte_ml, m.leak_pct), (250, 500, Some(0)));
+        let m = monitor.finish_breath(12_500, false);
+        assert_eq!(
+            (m.vti_ml, m.vte_ml, m.leak_ml, m.leak_pct),
+            (250, 500, 0, Some(0))
+        );
+        // 回路外れ: 弁の流量が全部逃げる(Y ピースの流量は、呼気相でも患者の向き)。
+        // 呼気の量は 0 で止め、リークは 100 %。吐いた量が 0 なら、時定数は無い
         for _ in 0..500 {
-            monitor.accumulate(true, &sensed(2000, 30_000));
+            monitor.accumulate(true, &leaky(0, 30_000, 30_000, 0));
         }
         for _ in 0..1000 {
-            monitor.accumulate(false, &sensed(0, 6000));
+            monitor.accumulate(false, &leaky(0, 6000, 6000, 0));
         }
-        let m = monitor.finish_breath(12_000, false);
+        let m = monitor.finish_breath(14_000, false);
         assert_eq!(
-            (m.vte_ml, m.leak_pct, m.exp_tau_ms),
-            (-100, Some(100), None)
+            (m.vte_ml, m.leak_ml, m.leak_pct, m.exp_tau_ms),
+            (0, 350, Some(100), None)
         );
+        // 流量が無ければ(Y ピースをふさいで、弁も閉じている)、リークの割合は出さない
+        monitor.accumulate(true, &sensed(2000, 0));
+        for _ in 0..100 {
+            monitor.accumulate(false, &sensed(2000, 0));
+        }
+        let m = monitor.finish_breath(14_101, false);
+        assert_eq!((m.leak_ml, m.leak_pct), (0, None));
     }
 
     /// PEEP は、呼気の終わりの桶(満ちた桶 + 数えかけの桶)の平均

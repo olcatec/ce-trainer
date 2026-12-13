@@ -186,6 +186,10 @@ pub const SPO2_LOW_PERMIL: Range = Range::new(700, 1000, 10);
 
 /// 既定: 気道内圧の下限は、PEEP よりこれだけ上(0.01 cmH2O)
 pub const PAW_LOW_ABOVE_PEEP_CCM: i32 = 300;
+/// 気道内圧の下限の既定: 準備の時間の最後の呼吸のピーク圧からの低さ(0.01 cmH2O)。PEEP + 3 と、低い方を使う
+pub const PAW_LOW_BELOW_PEAK_CCM: i32 = 200;
+/// 気道内圧の下限の既定の、いちばん低い値(0.01 cmH2O)
+pub const PAW_LOW_DEFAULT_MIN_CCM: i64 = 100;
 /// 既定: 分時換気量の上限・下限は、症例の始めの値に対する %
 pub const MV_HIGH_DEFAULT_PCT: i64 = 140;
 pub const MV_LOW_DEFAULT_PCT: i64 = 70;
@@ -302,7 +306,8 @@ pub struct AlarmLimits {
     /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る
     #[serde(default = "default_paw_high_ccm")]
     pub paw_high_ccm: i32,
-    /// 気道内圧の下限(0.01 cmH2O)。2 呼吸続けてピーク圧が届かないと鳴る。既定は、開始の PEEP + 3 cmH2O。0 は鳴らない
+    /// 気道内圧の下限(0.01 cmH2O)。2 呼吸続けてピーク圧が届かないと鳴る。0 は鳴らない。
+    /// 既定は、開始の PEEP + 3 cmH2O と「準備の時間の最後の呼吸のピーク圧 − 2 cmH2O」の低い方(1 cmH2O に丸め、下は 1)
     #[serde(default)]
     pub paw_low_ccm: Option<i32>,
     /// 分時換気量の上限(mL/min)。既定は、症例の始めの値の 1.4 倍(0.1 L/min に丸める)

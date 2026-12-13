@@ -14,6 +14,7 @@ pub mod drive;
 pub mod effort;
 
 use crate::hash::Fnv;
+use crate::modifiers::PatientMods;
 use crate::plant::Continuous;
 use crate::rng::Rng;
 use crate::scenario::Scenario;
@@ -94,6 +95,13 @@ impl Patient {
         state.paco2d_mmhg = self.start_paco2d_mmhg;
         state.spo2_ratio = self.start_spo2_ratio;
         state.drive = drive::drive(&self.drive, state.paco2d_mmhg, state.spo2_ratio);
+    }
+
+    /// 患者の状態の変化(途中の出来事)を入れる: 鎮静の深さ・駆動の上乗せ・駆動が 1 のときの強さ。値が変わったときだけ呼ぶ
+    pub fn apply(&mut self, mods: &PatientMods) {
+        self.drive.sigma = f64::from(mods.sigma_permil) / 1000.0;
+        self.drive.d0 = f64::from(mods.d0_permil) / 1000.0;
+        self.params.pmus1_cmh2o = f64::from(mods.pmus1_ccm) / 100.0;
     }
 
     pub fn params(&self) -> &EffortParams {
