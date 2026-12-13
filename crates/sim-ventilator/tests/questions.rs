@@ -175,6 +175,21 @@ fn calc_questions_choices() {
     assert!(reordered >= count / 2, "並びが変わったのは {reordered} 問");
 }
 
+/// 吸気ポーズがあっても、気道抵抗の問いの吸気流量は「1 回換気量 × 60 ÷ 吸気時間」(ポーズは流量の相の後に足す)
+#[test]
+fn airway_resistance_ignores_pause_in_flow() {
+    let mut scenario = calc_drill();
+    set(&mut scenario, "/machine/settings/pause_ms", 300);
+    set(&mut scenario, "/machine/settings/rate_bpm", 15);
+    let mut sim = Sim::new(&scenario.to_string(), 1).expect("読める");
+    measure_holds(&mut sim);
+    ask(&mut sim, 1);
+    let hand = by_hand(&sim, 1);
+    finish(&mut sim);
+    let correct = sim.metrics().questions[1].correct_value.expect("正しい値");
+    assert_eq!(correct, hand);
+}
+
 /// A-aDO2 の式の 713(= 760 − 47)と ÷ 0.8 が、コアの肺胞気式と同じ: PaCO2 40・FiO2 0.21 で PAO2 99.7
 #[test]
 fn aado2_matches_alveolar_gas_equation() {

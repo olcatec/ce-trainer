@@ -1348,7 +1348,8 @@ impl Sim {
             settings.mode,
             crate::machine::settings::Mode::Vcv | crate::machine::settings::Mode::SimvVc
         ) && settings.flow_shape == crate::machine::settings::FlowShape::Square;
-        let flow_ms = i64::from(settings.ti_ms) - i64::from(settings.pause_ms);
+        // 量規定の流量の相は吸気時間(ポーズは、その後に足す。machine/volume.rs)
+        let flow_ms = i64::from(settings.ti_ms);
         let human = !self.test_lung();
         let pbw_dkg = i64::from(self.scenario.pbw_g()) / 100;
         // 男女の式の差は 4.5 kg
