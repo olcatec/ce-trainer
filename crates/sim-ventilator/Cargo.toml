@@ -17,6 +17,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sim-common = { path = "../sim-common" }
 
+# テストと症例を書く道具(examples/vent_probe.rs)だけで使う。配布する wasm には入らない
+[dev-dependencies]
+# 症例の YAML を読む(オーナー決定 2026-12-13)。読むだけなので deserialize だけ
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 
