@@ -291,15 +291,16 @@ fn tension_pneumothorax_progresses() {
     let depth = inspect(&mut sim, "tube_depth");
     println!("緊張性気胸の 5 分後: 聴診 {sounds:?}・胸の動き {motion:?}・チューブの深さ {depth:?}");
     assert_eq!(depth, (Status::Value, Some(220), Some(220)));
-    // 片肺挿管(左が聞こえず・左が動かず・気管は真ん中)と違い、気管が反対側(左)へ偏る。
-    // 聴診と胸の動きは、左右とも「ふつう」のまま(両側とも胸郭の限界で硬くなり、取り分は大きく変わらない)
+    // 気胸の側(右)は、胸腔の空気(Vpx ÷ (w × FRC) が 50 % 以上)で呼吸音が聞こえず、膨らんだまま動きが小さい。
+    // 片肺挿管(左が聞こえず・左が動かず・気管は真ん中・チューブが深い)と違い、気管が反対側(左)へ偏り、
+    // チューブの深さは始めのまま
     assert_eq!(
         sounds,
-        (BreathSound::Normal, BreathSound::Normal, AddedSound::None)
+        (BreathSound::Absent, BreathSound::Normal, AddedSound::None)
     );
     assert_eq!(
         motion,
-        (Motion::Normal, Motion::Normal, Trachea::DeviatedLeft)
+        (Motion::Reduced, Motion::Normal, Trachea::DeviatedLeft)
     );
     // 設定を変えても(1 回換気量を下げる)、胸腔の空気は減らない
     let air_before = sim.debug_chest().zones[0].pneumothorax_ml;

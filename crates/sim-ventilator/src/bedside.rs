@@ -31,6 +31,26 @@ pub const NO_AIRFLOW_BELOW_MLPM: i64 = 1000;
 pub const WHEEZE_REX_CPLS: f64 = 15.0;
 /// 気管の偏り: 胸腔内圧の上がり(気胸の側 − 反対側)がこれ以上(cmH2O)なら、反対側へ偏る
 pub const TRACHEA_SHIFT_CMH2O: f64 = 2.0;
+/// 気胸の側の呼吸音・胸の動き: その側の胸腔の空気 `Vpx_i ÷ (w_i × FRC)` がこれ以上(千分率)なら「弱い・小さい」
+pub const PNEUMOTHORAX_DIMINISHED_PERMIL: i64 = 150;
+/// 同じく、これ以上なら呼吸音は「聞こえない」(胸の動きは、膨らんだまま「小さい」にとどめる)
+pub const PNEUMOTHORAX_ABSENT_PERMIL: i64 = 500;
+
+/// 胸腔の空気による呼吸音の段階(0 ふつう・1 弱い・2 無い)。`air_permil` は `Vpx_i ÷ (w_i × FRC)`(千分率)
+pub fn pneumothorax_sound_grade(air_permil: i64) -> u8 {
+    if air_permil >= PNEUMOTHORAX_ABSENT_PERMIL {
+        2
+    } else if air_permil >= PNEUMOTHORAX_DIMINISHED_PERMIL {
+        1
+    } else {
+        0
+    }
+}
+
+/// 胸腔の空気による胸の動きの段階。気胸の側は膨らんだまま動きが小さいので、「小さい」までにする
+pub fn pneumothorax_motion_grade(air_permil: i64) -> u8 {
+    pneumothorax_sound_grade(air_permil).min(1)
+}
 
 /// 点検・直すのにかかる時間(ms)
 pub fn site_ms(site: Site) -> u64 {
@@ -497,6 +517,17 @@ mod tests {
         assert_eq!(side_grades(&w, &[500, 400], 1), (2, 2));
         // 1 区画は左右同じ
         assert_eq!(side_grades(&[1.0], &[6000, 0], 1), (0, 0));
+    }
+
+    /// 胸腔の空気の割合の段階: 15 % で弱い・50 % で聞こえない。胸の動きは「小さい」まで
+    #[test]
+    fn pneumothorax_grades() {
+        assert_eq!(pneumothorax_sound_grade(149), 0);
+        assert_eq!(pneumothorax_sound_grade(150), 1);
+        assert_eq!(pneumothorax_sound_grade(500), 2);
+        assert_eq!(pneumothorax_motion_grade(149), 0);
+        assert_eq!(pneumothorax_motion_grade(150), 1);
+        assert_eq!(pneumothorax_motion_grade(2000), 1);
     }
 
     #[test]

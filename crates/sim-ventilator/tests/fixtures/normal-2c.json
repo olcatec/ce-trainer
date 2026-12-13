@@ -12,5 +12,12 @@
   "airway": { "rin_cres": 100, "rex_cres": 100 },
   "tube": { "id_dmm": 80, "humidifier": { "type": "heated" } },
   "circuit": { "cc_ulpc": 1500, "rexv_cres": 200 },
+  "history": {
+    "blood_gases": [
+      { "at_min": -240, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 },
+      { "at_min": -30, "ph_milli": 7420, "paco2_dmmhg": 380, "pao2_dmmhg": 2000, "hco3_dmmol": 240, "fio2_pct": 40 }
+    ],
+    "chest_xrays": [{ "at_min": -60 }]
+  },
   "machine": { "settings": { "mode": "VCV" } }
 }

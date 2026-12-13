@@ -382,6 +382,20 @@ fn alarm_events(events: &[Event], kinds: &[AlarmKind]) -> Vec<String> {
         .collect()
 }
 
+/// 人工呼吸器のアラームだけ(患者のモニターの EtCO2・SpO2 を除く)
+fn ventilator_alarms(alarms: &[AlarmKind]) -> Vec<AlarmKind> {
+    alarms
+        .iter()
+        .copied()
+        .filter(|kind| {
+            !matches!(
+                kind,
+                AlarmKind::Etco2High | AlarmKind::Etco2Low | AlarmKind::Spo2Low
+            )
+        })
+        .collect()
+}
+
 /// 全部の種類のアラームの開始・終了(表示用)
 fn all_alarm_events(events: &[Event]) -> Vec<String> {
     alarm_events(events, &AlarmKind::ALL)
@@ -512,7 +526,8 @@ fn paralysed_patient_starts_in_backup() {
     let mut sim = sim(&scenario);
     let view = sim.view();
     assert!(view.backup);
-    assert_eq!(view.alarms, vec![AlarmKind::Apnea]);
+    // 患者のモニターのアラーム(EtCO2・SpO2)は、換気の量で決まるので、ここでは見ない
+    assert_eq!(ventilator_alarms(&view.alarms), vec![AlarmKind::Apnea]);
     let events = sim.step(30_000).expect("数値の異常");
     let starts = breath_starts(&events);
     assert_eq!(starts.len(), 6);
@@ -551,7 +566,10 @@ fn low_tidal_volume_alarm() {
     assert_eq!(sim.view().alarm_limits.vt_low_ml, Some(600));
     // 準備の時間のうちに鳴り始めている(症例に下限を書いたときだけ。出来事は残らない)。
     // 症例に書かなかった上下限は、準備の時間の終わりに決まるので、開始の時点ではまだ鳴っていない
-    assert_eq!(sim.view().alarms, vec![AlarmKind::VtLow]);
+    assert_eq!(
+        ventilator_alarms(&sim.view().alarms),
+        vec![AlarmKind::VtLow]
+    );
     let events = sim.step(20_000).expect("数値の異常");
     let vte_ml = breath_ends(&events).last().expect("呼吸が無い").2.vte_ml;
     assert!(vte_ml < 600);
@@ -660,6 +678,8 @@ fn json_shape_of_events_metrics_and_view() {
             "mv_high_count": 0, "mv_high_ms": 0, "mv_low_count": 0, "mv_low_ms": 0,
             "apnea_count": 0, "apnea_ms": 0, "vt_high_count": 0, "vt_high_ms": 0,
             "vt_low_count": 0, "vt_low_ms": 0, "rate_high_count": 0, "rate_high_ms": 0,
+            "spo2_low_count": 0, "spo2_low_ms": 0, "etco2_high_count": 0, "etco2_high_ms": 0,
+            "etco2_low_count": 0, "etco2_low_ms": 0,
             "limit_changes": 0, "limit_change_ticks": [], "silences": 0
         })
     );

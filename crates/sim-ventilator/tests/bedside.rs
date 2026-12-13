@@ -164,8 +164,9 @@ fn hidden_causes_stay_hidden_until_finish() {
 #[test]
 fn events_and_bedside_are_deterministic() {
     let scenario = busy_events();
-    let mut a = sim(&scenario);
-    let mut b = sim(&scenario);
+    // リプレイは駆動を固定しないので、ガス交換を駆動へつないだまま流す
+    let mut a = sim_linked(&scenario);
+    let mut b = sim_linked(&scenario);
     let events_a = play(&mut a, 1, false);
     let events_b = play(&mut b, 4096, false);
     assert_eq!(a.state_hash(), b.state_hash());

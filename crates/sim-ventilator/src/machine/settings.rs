@@ -299,7 +299,7 @@ impl SettingsChange {
 /// アラームの上下限(docs/models/ventilator.md「アラーム」)。
 ///
 /// 気道内圧の上限のほかは、症例に書かなければ、準備の時間の終わりに既定に決まる(`Machine::resolve_default_limits`)。
-/// 決まるまでは `None` で、そのアラームは鳴らない。EtCO2 と SpO2 は、値を持つだけ(鳴るのは、ガス交換を足す手順から)
+/// 決まるまでは `None` で、そのアラームは鳴らない。EtCO2 と SpO2 は、患者のモニターの値で鳴る(テスト肺は鳴らない)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AlarmLimits {

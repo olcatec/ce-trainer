@@ -87,6 +87,8 @@ pub struct PatientMods {
     pub d0_permil: i32,
     /// 駆動が 1 のときの強さ `Pmus1`(0.01 cmH2O)
     pub pmus1_ccm: u32,
+    /// CO2 の産生の倍率(千分率。発熱・敗血症など。酸素の消費も同じ割合で変わる)
+    pub vco2_permil: u32,
 }
 
 impl PatientMods {
@@ -97,6 +99,7 @@ impl PatientMods {
             sigma_permil: drive.sigma_pct() * 10,
             d0_permil: drive.d0_pct() * 10,
             pmus1_ccm: scenario.effort.as_ref().map_or(0, |e| e.pmus1_ccm),
+            vco2_permil: PERMIL,
         }
     }
 }

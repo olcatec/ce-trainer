@@ -424,6 +424,14 @@ impl Machine {
         self.backup.active
     }
 
+    /// 患者のモニターの値(EtCO2 0.1 mmHg・SpO2 0.1 %)でアラームを見る。鳴り始めた・止んだ種類を返す
+    pub fn monitor(&mut self, etco2_dmmhg: Option<i32>, spo2_permil: Option<i32>) -> AlarmChanges {
+        let mut changes = AlarmChanges::default();
+        self.alarms
+            .monitor(etco2_dmmhg, spo2_permil, &self.limits, &mut changes);
+        changes
+    }
+
     /// そのアラームが鳴っているか
     pub fn alarming(&self, kind: AlarmKind) -> bool {
         self.alarms.is_active(kind)

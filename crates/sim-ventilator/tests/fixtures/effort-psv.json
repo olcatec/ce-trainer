@@ -11,5 +11,13 @@
   "circuit": { "cc_ulpc": 1500, "rexv_cres": 200 },
   "effort": { "f0_bpm": 16, "ti_ms": 1000, "pmus1_ccm": 1000 },
   "drive": { "sigma_pct": 100, "pset_dmmhg": 400 },
+  "gas": { "vco2_mlpm": 400 },
+  "history": {
+    "blood_gases": [
+      { "at_min": -720, "ph_milli": 7380, "paco2_dmmhg": 420, "pao2_dmmhg": 850, "hco3_dmmol": 240, "fio2_pct": 21 },
+      { "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 1500, "hco3_dmmol": 240, "fio2_pct": 40 }
+    ],
+    "chest_xrays": [{ "at_min": -180 }]
+  },
   "machine": { "settings": { "mode": "PSV", "ps_ccm": 800 } }
 }

@@ -49,8 +49,33 @@ pub fn linear(compliance_ml: f64, r_in: f64, r_ex: f64) -> Value {
     scenario
 }
 
+/// 症例から作る。吸気努力のある症例は、駆動の入力(PaCO2d・SpO2)を症例の開始の値に固定する(`pin_drive`)。
+/// 努力・トリガー・非同調のテストは、ガス交換の結果で駆動が変わらない条件(ガス交換を足す前と同じ)で確かめる。
+/// ガス交換を駆動へつないだまま流すときは `sim_linked`
 pub fn sim(scenario: &Value) -> Sim {
+    let mut sim = sim_linked(scenario);
+    if scenario.get("effort").is_some() {
+        pin_drive(&mut sim, scenario);
+    }
+    sim
+}
+
+/// 症例から作る(ガス交換を駆動へつないだまま)
+pub fn sim_linked(scenario: &Value) -> Sim {
     Sim::new(&scenario.to_string(), 1).unwrap_or_else(|e| panic!("症例が読めない: {e}"))
+}
+
+/// 駆動の入力を、症例の開始の値(`drive.paco2_dmmhg`・`drive.spo2_permil`。書かなければ設定点・97 %)に固定する
+pub fn pin_drive(sim: &mut Sim, scenario: &Value) {
+    let read = |key: &str| {
+        scenario
+            .pointer(&format!("/drive/{key}"))
+            .and_then(Value::as_u64)
+            .map(|value| value as u32)
+    };
+    let paco2 = read("paco2_dmmhg").or(read("pset_dmmhg")).unwrap_or(400);
+    let spo2 = read("spo2_permil").unwrap_or(970);
+    sim.debug_set_drive_inputs(paco2, spo2);
 }
 
 pub fn set_settings(sim: &mut Sim, change: Value) {

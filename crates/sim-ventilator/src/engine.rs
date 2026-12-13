@@ -12,10 +12,12 @@
 //! 4. 力学: 1 刻みを 4 回(0.25 ms)に分けて解く(吸気弁の遅れ → 気管の圧 → Y ピースの圧 → 区画の量)。
 //!    診察の間は、区画ごとの吸気の流量(整数に丸めたもの)を積み上げる
 //! 5. 測定値を作る: 浮動小数の状態を整数(`Sensed`)に丸める。有限でなければ、ここでエラーにして止める。
-//!    力学の側の整数の状態(呼気の始まりの刻み)も、この測定値で進める
+//!    力学の側の整数の状態(呼気の始まりの刻み)も、この測定値で進める。
+//!    続けてガス交換(`gas`。肺の流量から CO2・酸素・循環)を 1 刻み進め、駆動が見る PaCO2・SpO2 を写す
 //! 6. 測定の積み上げと呼吸の区切り(整数だけで決める。決めた相は次の刻みから効く)。
 //!    トリガーの判定・吸気の終わり(PSV の終了基準)・SIMV の窓・無呼吸とバックアップ換気・アラーム・
-//!    ホールドと P0.1 もここ。区切りを、出来事・指標・非同調の数え・肺保護の指標に渡す
+//!    ホールドと P0.1 もここ。区切りを、出来事・指標・非同調の数え・肺保護の指標に渡す。
+//!    患者のモニターのアラーム(EtCO2・SpO2)・レントゲンの写し・検査の結果もここ
 //! 7. 10 ms ごとの波形(表示用。ハッシュに入れない)
 //!
 //! その後に刻みを 1 つ進め、10,000 刻みごとに状態のハッシュを残す。
@@ -29,10 +31,12 @@ use crate::asynchrony;
 use crate::bedside::{
     Action, AddedSound, Bedside, BedsideMetrics, BedsideProgress, BedsideResult, Exam, Finding,
     ReportRecord, Running, SUCTION_CLOSE_AT_MS, Status, SuctionYield, WHEEZE_REX_CPLS,
-    breath_sound, motion, side_grades, trachea,
+    breath_sound, motion, pneumothorax_motion_grade, pneumothorax_sound_grade, side_grades,
+    trachea,
 };
-use crate::chest_view::{self, ChestView};
+use crate::chest_view::{self, ChestView, GasShadow};
 use crate::error::SimError;
+use crate::gas::{Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
 use crate::incident::config::Change;
@@ -48,6 +52,9 @@ use crate::modifiers::PatientMods;
 use crate::patient::Patient;
 use crate::plant::{Continuous, Plant, Sensed, TickFlows};
 use crate::protection::{self, EndedBreath, ProtectionMetrics};
+use crate::records::{
+    BloodGasRecord, Completed, ExamMetrics, RecordSettings, Records, Source, XraySummary,
+};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
 use crate::scenario::{PatientKind, Scenario, Side, Site};
@@ -111,8 +118,12 @@ pub enum Command {
         #[serde(default)]
         side: Option<Side>,
     },
-    /// 100 % 酸素(2 分)を始める(`on: true`)・やめる(`false`)。酸素の効きは、ガス交換を足す手順で入れる
+    /// 100 % 酸素(2 分)を始める(`on: true`)・やめる(`false`)。その間、吸気の酸素濃度は 100 %
     O2Boost { on: bool },
+    /// 動脈血を採る(結果は 2 分後に `blood_gas_result`)。採った刻みの値を記録する。結果を待つ間はもう 1 回は採れない
+    DrawAbg {},
+    /// 胸部レントゲンを撮る(結果は 5 分後に `xray_result`)。操作の後の最初の吸気の終わりの胸部を写す
+    Xray {},
     /// 始業点検(テスト肺)だけ: Y ピースをふさぐ・離す
     OccludeY { occluded: bool },
     /// 始業点検(テスト肺)だけ: 回路を外す(`connected: false`)・つなぐ
@@ -183,6 +194,16 @@ pub enum Event {
     BedsideResult {
         tick: u64,
         result: BedsideResult,
+    },
+    /// 血液ガスの結果が出た(`View::blood_gases` の番号)
+    BloodGasResult {
+        tick: u64,
+        index: usize,
+    },
+    /// レントゲンの結果が出た(`View::chest_xrays` の番号。中身は `chest_record`)
+    XrayResult {
+        tick: u64,
+        index: usize,
     },
     Finished {
         tick: u64,
@@ -256,7 +277,7 @@ pub struct SyncMetrics {
     pub backup_entries: u32,
 }
 
-/// アラームの指標(種類ごとの回数と、鳴っていた時間 ms)。EtCO2 と SpO2 は、鳴るようになる手順で足す。
+/// アラームの指標(種類ごとの回数と、鳴っていた時間 ms)。
 /// 消音は、回数にも時間にも効かない(音を止めるだけ)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AlarmMetrics {
@@ -276,6 +297,12 @@ pub struct AlarmMetrics {
     pub vt_low_ms: u64,
     pub rate_high_count: u32,
     pub rate_high_ms: u64,
+    pub spo2_low_count: u32,
+    pub spo2_low_ms: u64,
+    pub etco2_high_count: u32,
+    pub etco2_high_ms: u64,
+    pub etco2_low_count: u32,
+    pub etco2_low_ms: u64,
     /// アラームの上下限を確定した回数と、その刻み
     pub limit_changes: u32,
     pub limit_change_ticks: Vec<u64>,
@@ -294,6 +321,30 @@ pub struct MeasuredMetrics {
     pub exp_hold_ticks: Vec<u64>,
     /// P0.1 の結果が出た刻み(測れなかったものも含む)
     pub p01_ticks: Vec<u64>,
+}
+
+/// ガス交換と循環の指標(テスト肺は無い)。値は 10 ms ごとに見る
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GasMetrics {
+    /// 終えた(か、いまの)時点の値: pH(0.001)・PaCO2・PaO2(0.1 mmHg)・SpO2(0.1 %)・吸気の酸素濃度(%)・平均血圧(mmHg)
+    pub last_ph_milli: i32,
+    pub last_paco2_dmmhg: i32,
+    pub last_pao2_dmmhg: i32,
+    pub last_spo2_permil: i32,
+    pub last_fio2_pct: u32,
+    pub last_map_mmhg: i32,
+    /// 最低の SpO2・pH・平均血圧
+    pub min_spo2_permil: i32,
+    pub min_ph_milli: i32,
+    pub min_map_mmhg: i32,
+    /// SpO2 が 88 % 未満・pH が 7.20 未満・平均血圧が 65 mmHg 未満だった時間(ms)
+    pub spo2_below_88_ms: u64,
+    pub ph_below_720_ms: u64,
+    pub map_below_65_ms: u64,
+    /// 最後の 60 秒の肺胞換気量(mL/min)と、それで落ち着いた後の PaCO2(0.1 mmHg)・pH(0.001)。換気が無ければ無い
+    pub alveolar_ventilation_mlpm: i32,
+    pub steady_paco2_dmmhg: Option<i32>,
+    pub steady_ph_milli: Option<i32>,
 }
 
 /// 採点の材料になる生の指標(点ではない)。準備の時間の分は入れない
@@ -320,6 +371,10 @@ pub struct Metrics {
     pub measured: MeasuredMetrics,
     /// 機器の外の操作(行った操作の時刻・回数・吸引で外していた時間・吸引中のアラーム)
     pub bedside: BedsideMetrics,
+    /// ガス交換と循環(テスト肺は無い)
+    pub gas: Option<GasMetrics>,
+    /// 検査(血液ガスを採った・レントゲンを撮った刻み、設定を変えてから血液ガスまでの時間)
+    pub exams: ExamMetrics,
     /// 出来事の記録と報告の正誤。終えた後だけ(プレイ中は無い)
     pub incidents: Option<IncidentDebrief>,
     /// 終えた刻み。終えていなければ無い
@@ -362,6 +417,69 @@ pub struct View {
     /// 始業点検: Y ピースをふさいでいる・回路がつながっている
     pub y_occluded: bool,
     pub circuit_connected: bool,
+    /// EtCO2(0.1 mmHg。人工呼吸器のカプノメータ)。テスト肺・まだ呼吸が無ければ無い
+    pub etco2_dmmhg: Option<i32>,
+    /// 患者のモニター(SpO2・血圧・心拍数)。テスト肺は無い
+    pub monitor: Option<MonitorView>,
+    /// 血液ガスの記録(時刻の順。症例の前の結果を含む)
+    pub blood_gases: Vec<BloodGasRecord>,
+    /// レントゲンの記録の一覧(時刻の順。中身は `chest_record(index)`)
+    pub chest_xrays: Vec<XraySummary>,
+    /// 待っている血液ガス・レントゲンの結果が出る刻み
+    pub abg_done_tick: Option<u64>,
+    pub xray_done_tick: Option<u64>,
+}
+
+/// 患者のモニターの値
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct MonitorView {
+    /// SpO2(0.1 %)
+    pub spo2_permil: i32,
+    /// 平均血圧(mmHg)
+    pub map_mmhg: i32,
+    /// 心拍数(/分)
+    pub hr_bpm: i32,
+}
+
+/// ガス交換の値の、10 ms ごとの整数の写し(指標と画面用)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct GasTrack {
+    ph_milli: i32,
+    paco2_dmmhg: i32,
+    pao2_dmmhg: i32,
+    map_mmhg: i32,
+    hr_bpm: i32,
+    min_spo2_permil: i32,
+    min_ph_milli: i32,
+    min_map_mmhg: i32,
+    spo2_below_88_ms: u64,
+    ph_below_720_ms: u64,
+    map_below_65_ms: u64,
+}
+
+impl GasTrack {
+    fn hash_into(&self, h: &mut Fnv) {
+        for value in [
+            self.ph_milli,
+            self.paco2_dmmhg,
+            self.pao2_dmmhg,
+            self.map_mmhg,
+            self.hr_bpm,
+            self.min_spo2_permil,
+            self.min_ph_milli,
+            self.min_map_mmhg,
+        ] {
+            h.write_u64(i64::from(value) as u64);
+        }
+        h.write_u64(self.spo2_below_88_ms);
+        h.write_u64(self.ph_below_720_ms);
+        h.write_u64(self.map_below_65_ms);
+    }
+}
+
+/// 浮動小数を整数に丸める(有限でなければ 0。測定値の検査で先に止まる)
+fn to_int(value: f64) -> i32 {
+    i32::try_from(crate::units::round_i64(value)).unwrap_or(0)
 }
 
 /// 鳴っているアラームと、その優先度
@@ -392,6 +510,10 @@ struct Tracker {
     alarm_in_suction: [bool; ALARM_KINDS],
     suction_alarm_count: u32,
     suction_alarm_ms: u64,
+    /// 最後に設定を確定した刻み(外に見せる刻み)
+    last_settings_tick: Option<u64>,
+    /// ガス交換の値の写し(テスト肺は既定のまま)
+    gas: GasTrack,
 }
 
 #[derive(Clone, Debug)]
@@ -418,6 +540,12 @@ pub struct Sim {
     patient_mods: PatientMods,
     /// テスト用に回路を外している(`debug_set_disconnected`)
     debug_disconnected: bool,
+    /// ガス交換(テスト肺は無い)
+    gas: Option<Gas>,
+    /// 検査の記録
+    records: Records,
+    /// テスト用に駆動の入力(PaCO2d・SpO2)を固定している(`debug_set_drive_inputs`)。ガス交換から写さない
+    drive_pinned: bool,
     tracker: Tracker,
     /// 非同調の数え
     asynchrony: asynchrony::Tracker,
@@ -457,6 +585,8 @@ impl Sim {
             patient.init_state(&mut state);
         }
         let sensed = Sensed::measure(&state, &TickFlows::default())?;
+        let gas = Gas::from_scenario(&scenario, &plant.lung, &state);
+        let records = Records::from_scenario(&scenario);
         let machine = Machine::new(
             settings,
             scenario.machine.alarm_limits.clone(),
@@ -477,6 +607,9 @@ impl Sim {
             bedside: Bedside::default(),
             patient_mods,
             debug_disconnected: false,
+            gas,
+            records,
+            drive_pinned: false,
             tracker: Tracker::default(),
             asynchrony: asynchrony::Tracker::default(),
             protection: protection::Tracker::default(),
@@ -499,6 +632,31 @@ impl Sim {
         sim.protection.start_counting();
         // 症例に書かなかったアラームの上下限を、既定(症例の始めの値 = 準備の時間の最後の呼吸から)に決める
         sim.machine.resolve_default_limits(sim.clock);
+        // ガス交換の落ち着いた状態を作り、開始時点の胸部の写しに、症例の前のレントゲンの上書きを当てる
+        let fio2 = sim.effective_fio2(sim.clock);
+        let vco2_ratio = sim.vco2_ratio();
+        if let Some(gas) = &mut sim.gas {
+            let reading = gas.finish_warmup(&sim.plant.lung, &sim.state, fio2, vco2_ratio);
+            if !sim.drive_pinned {
+                sim.state.paco2d_mmhg = gas.state.paco2d_mmhg;
+                sim.state.spo2_ratio = gas.state.spo2_ratio;
+            }
+            let spo2_permil = gas.spo2_permil();
+            let hr_bpm = gas
+                .params
+                .circulation
+                .hr_bpm(reading.co_ratio, f64::from(spo2_permil) / 10.0);
+            let track = &mut sim.tracker.gas;
+            track.min_spo2_permil = spo2_permil;
+            track.min_ph_milli = to_int(reading.ph * 1000.0);
+            track.min_map_mmhg = to_int(reading.map_mmhg);
+            Self::note_reading(track, &reading, hr_bpm, 0);
+            let changes = sim.machine.monitor(gas.etco2_dmmhg(), Some(spo2_permil));
+            sim.note_alarm_changes(0, &changes, false);
+            sim.events.clear();
+        }
+        let start = sim.chest_snapshot();
+        sim.records.add_history_xrays(&sim.scenario, &start);
         Ok(sim)
     }
 
@@ -596,6 +754,10 @@ impl Sim {
         self.sensed = Sensed::measure(&self.state, &flows)?;
         self.plant.observe(clock, &self.sensed);
         self.last_flows = flows;
+        // ガス交換(肺の流量から)。駆動が見る PaCO2・SpO2 を写す(テストで固定している間は写さない)
+        if self.gas.is_some() {
+            self.advance_gas(clock, &flows, pmus_cmh2o);
+        }
         // 診察の間は、区画ごとの吸気の流量を積み上げる(整数に丸めたもの)
         if let Some(running) = &mut self.bedside.running
             && matches!(running.action, Action::Examine { .. })
@@ -706,8 +868,29 @@ impl Sim {
                 trigger: started.trigger,
             });
         }
+        // 患者のモニターのアラーム(EtCO2・SpO2。10 刻みごとに見る)
+        if let Some(gas) = &self.gas
+            && gas.running()
+            && self.clock.is_multiple_of(crate::gas::SLOW_INTERVAL_MS)
+        {
+            let changes = self
+                .machine
+                .monitor(gas.etco2_dmmhg(), Some(gas.spo2_permil()));
+            self.note_alarm_changes(tick, &changes, during_suction);
+        }
         // 時間のかかる操作の結果
         self.complete_bedside(self.clock);
+        // レントゲンの写し(撮った後の最初の吸気の終わり)と、検査の結果
+        if self.records.wants_snapshot(self.clock, boundary.insp_ended) {
+            let chest = self.chest_snapshot();
+            self.records.store_snapshot(chest);
+        }
+        for done in self.records.complete(self.clock, tick) {
+            self.events.push(match done {
+                Completed::BloodGas { index } => Event::BloodGasResult { tick, index },
+                Completed::Xray { index } => Event::XrayResult { tick, index },
+            });
+        }
         // アラームが鳴っていた時間
         for kind in AlarmKind::ALL {
             if self.machine.alarming(kind) {
@@ -729,6 +912,93 @@ impl Sim {
             self.checkpoints.push(Checkpoint { tick, state_hash });
         }
         Ok(())
+    }
+
+    /// 吸気の酸素濃度(0〜1)。回路が外れている間は室内気、100 % 酸素の間は 1
+    fn effective_fio2(&self, clock: u64) -> f64 {
+        if self.plant.is_disconnected() {
+            0.21
+        } else if self.bedside.o2_boost_left_ms(clock).is_some() {
+            1.0
+        } else {
+            f64::from(self.machine.settings().fio2_pct) / 100.0
+        }
+    }
+
+    /// CO2 の産生の倍率(出来事)
+    fn vco2_ratio(&self) -> f64 {
+        f64::from(self.patient_mods.vco2_permil) / 1000.0
+    }
+
+    /// ガス交換を 1 刻み進める(手順 5 の後)
+    fn advance_gas(&mut self, clock: u64, flows: &TickFlows, pmus_cmh2o: f64) {
+        let fio2 = self.effective_fio2(clock);
+        let vco2_ratio = self.vco2_ratio();
+        let lung = &self.plant.lung;
+        // 胸腔内圧(循環)は 10 刻みごと
+        let ppl_cmh2o = clock.is_multiple_of(crate::gas::SLOW_INTERVAL_MS).then(|| {
+            let extra = lung.pleural_extra_cmh2o(&self.state.v_l, &self.state.vpx_l);
+            lung.mean_ppl_cmh2o(self.state.volumes_l(), pmus_cmh2o, &extra)
+        });
+        let input = GasInput {
+            clock,
+            q_lung_lps: flows.q_lung_lps,
+            q_comp_lps: flows.q_comp_lps,
+            q_lung_mlpm: self.sensed.q_lung_mlpm,
+            lung,
+            fio2,
+            vco2_ratio,
+            ppl_cmh2o,
+        };
+        let Some(gas) = &mut self.gas else {
+            return;
+        };
+        let reading = gas.step(&input, &self.state);
+        if gas.running() && !self.drive_pinned {
+            self.state.paco2d_mmhg = gas.state.paco2d_mmhg;
+            self.state.spo2_ratio = gas.state.spo2_ratio;
+        }
+        if let Some(reading) = reading {
+            let spo2_permil = gas.spo2_permil();
+            let hr_bpm = gas
+                .params
+                .circulation
+                .hr_bpm(reading.co_ratio, f64::from(spo2_permil) / 10.0);
+            let track = &mut self.tracker.gas;
+            Self::note_reading(track, &reading, hr_bpm, crate::gas::SLOW_INTERVAL_MS);
+            track.min_spo2_permil = track.min_spo2_permil.min(spo2_permil);
+            if spo2_permil < 880 {
+                track.spo2_below_88_ms += crate::gas::SLOW_INTERVAL_MS;
+            }
+        }
+    }
+
+    /// 10 ms ごとの値を、整数の写しと指標に入れる(`interval_ms` はその値が続いた長さ)
+    fn note_reading(track: &mut GasTrack, reading: &GasReading, hr_bpm: f64, interval_ms: u64) {
+        track.ph_milli = to_int(reading.ph * 1000.0);
+        track.paco2_dmmhg = to_int(reading.paco2_mmhg * 10.0);
+        track.pao2_dmmhg = to_int(reading.pao2_mmhg * 10.0);
+        track.map_mmhg = to_int(reading.map_mmhg);
+        track.hr_bpm = to_int(hr_bpm);
+        track.min_ph_milli = track.min_ph_milli.min(track.ph_milli);
+        track.min_map_mmhg = track.min_map_mmhg.min(track.map_mmhg);
+        if track.ph_milli < 7200 {
+            track.ph_below_720_ms += interval_ms;
+        }
+        if track.map_mmhg < 65 {
+            track.map_below_65_ms += interval_ms;
+        }
+    }
+
+    /// いまの動脈血・循環の値(テスト肺は無い)
+    fn gas_reading(&self) -> Option<GasReading> {
+        let gas = self.gas.as_ref()?;
+        Some(gas.reading(
+            &self.plant.lung,
+            &self.state,
+            self.effective_fio2(self.clock),
+            self.vco2_ratio(),
+        ))
     }
 
     /// 鳴り始めた・止んだアラームを、出来事と指標に入れる。吸引中に鳴り始めたものは、別に数える
@@ -762,7 +1032,7 @@ impl Sim {
             paw_cmh2o: ccm_to_cmh2o(self.sensed.py_ccm) as f32,
             flow_lpm: (mlpm_to_lps(self.sensed.q_y_mlpm) * 60.0) as f32,
             volume_ml: self.machine.volume_ml(),
-            co2_mmhg: 0.0,
+            co2_mmhg: self.gas.as_ref().map_or(0.0, |gas| gas.state.cap_mmhg) as f32,
             pes_cmh2o: lung.mean_ppl_cmh2o(volumes_l, pmus_cmh2o, &extra) as f32,
             pmus_cmh2o: pmus_cmh2o as f32,
             palv_cmh2o: lung.mean_palv_with_cmh2o(volumes_l, pmus_cmh2o, &extra) as f32,
@@ -801,6 +1071,7 @@ impl Sim {
                     .set_settings(change, self.clock)
                     .map_err(SimError::Command)?;
                 self.tracker.settings_changes += 1;
+                self.tracker.last_settings_tick = Some(tick);
                 self.events.push(Event::SettingsChanged { tick });
                 Ok(())
             }
@@ -856,6 +1127,38 @@ impl Sim {
                     on.then_some(self.clock + crate::bedside::O2_BOOST_MS);
                 self.bedside.record(tick, Action::O2Boost { on: *on });
                 Ok(())
+            }
+            Command::DrawAbg {} => {
+                self.require_patient("血液ガス")?;
+                let Some(reading) = self.gas_reading() else {
+                    return reject("ガス交換がありません");
+                };
+                let fio2_pct =
+                    u32::try_from(to_int(self.effective_fio2(self.clock) * 100.0)).unwrap_or(21);
+                let ph_milli = to_int(reading.ph * 1000.0);
+                let hco3_dmmol = to_int(reading.hco3_mmol * 10.0);
+                let pao2_dmmhg = to_int(reading.pao2_mmhg * 10.0);
+                let record = BloodGasRecord {
+                    at_min: crate::records::minutes(tick),
+                    tick: Some(tick),
+                    source: Source::Play,
+                    ph_milli,
+                    paco2_dmmhg: to_int(reading.paco2_mmhg * 10.0),
+                    pao2_dmmhg,
+                    hco3_dmmol,
+                    be_dmmol: crate::records::base_excess_dmmol(ph_milli, hco3_dmmol),
+                    sao2_permil: to_int(reading.sao2 * 1000.0),
+                    fio2_pct,
+                    pf_ratio: crate::records::pf_ratio(pao2_dmmhg, fio2_pct),
+                    settings: RecordSettings::from_settings(self.machine.settings()),
+                };
+                let last_settings_tick = self.tracker.last_settings_tick;
+                self.records
+                    .draw_abg(self.clock, tick, record, last_settings_tick)
+            }
+            Command::Xray {} => {
+                self.require_patient("レントゲン")?;
+                self.records.xray(self.clock, tick)
             }
             Command::OccludeY { occluded } => {
                 self.require_test_lung("Y ピースをふさぐ")?;
@@ -1007,6 +1310,9 @@ impl Sim {
                 exam: Exam::Auscultation,
             } => {
                 let (right, left) = side_grades(&weights, &running.inflow_mlpm_ms, window_ms);
+                let air = self.pleural_air_permil();
+                let right = right.max(pneumothorax_sound_grade(air[0]));
+                let left = left.max(pneumothorax_sound_grade(air[1]));
                 let secretions = self
                     .incidents
                     .active_changes()
@@ -1036,6 +1342,9 @@ impl Sim {
                 exam: Exam::ChestMotion,
             } => {
                 let (right, left) = side_grades(&weights, &running.inflow_mlpm_ms, window_ms);
+                let air = self.pleural_air_permil();
+                let right = right.max(pneumothorax_motion_grade(air[0]));
+                let left = left.max(pneumothorax_motion_grade(air[1]));
                 let rise = self.plant.lung.pleural_air_cmh2o(&self.state.vpx_l);
                 BedsideResult::ChestMotion {
                     tick,
@@ -1090,6 +1399,25 @@ impl Sim {
         };
         self.bedside.complete(tick, result);
         self.events.push(Event::BedsideResult { tick, result });
+    }
+
+    /// 左右の胸腔の空気の割合 `Vpx_i ÷ (w_i × FRC)`(千分率。右・左)。1 区画の肺は、左右とも同じ値
+    fn pleural_air_permil(&self) -> [i64; 2] {
+        let lung = &self.plant.lung;
+        let ratio = |index: usize| -> i64 {
+            let Some(compartment) = lung.compartments.get(index) else {
+                return 0;
+            };
+            let relaxed_l = compartment.w * lung.frc_l;
+            if relaxed_l <= 0.0 {
+                return 0;
+            }
+            crate::units::round_i64(self.state.vpx_l[index] / relaxed_l * 1000.0)
+        };
+        if lung.compartments.len() == 1 {
+            return [ratio(0), ratio(0)];
+        }
+        [ratio(0), ratio(1)]
     }
 
     /// 点検した箇所の状態(いま起きている出来事と、症例に書いた静的なリークから)
@@ -1209,6 +1537,22 @@ impl Sim {
             o2_boost_left_ms: self.bedside.o2_boost_left_ms(self.clock),
             y_occluded: self.bedside.y_occluded,
             circuit_connected: !self.bedside.circuit_open,
+            etco2_dmmhg: self.gas.as_ref().and_then(Gas::etco2_dmmhg),
+            monitor: self.gas.as_ref().map(|gas| MonitorView {
+                spo2_permil: gas.spo2_permil(),
+                map_mmhg: self.tracker.gas.map_mmhg,
+                hr_bpm: self.tracker.gas.hr_bpm,
+            }),
+            blood_gases: self.records.blood_gases.clone(),
+            chest_xrays: self.records.xray_summaries(),
+            abg_done_tick: self
+                .records
+                .abg_done_clock()
+                .map(|clock| clock.saturating_sub(WARMUP_TICKS)),
+            xray_done_tick: self
+                .records
+                .xray_done_clock()
+                .map(|clock| clock.saturating_sub(WARMUP_TICKS)),
         }
     }
 
@@ -1254,6 +1598,12 @@ impl Sim {
                 vt_low_ms: ms(AlarmKind::VtLow),
                 rate_high_count: count(AlarmKind::RateHigh),
                 rate_high_ms: ms(AlarmKind::RateHigh),
+                spo2_low_count: count(AlarmKind::Spo2Low),
+                spo2_low_ms: ms(AlarmKind::Spo2Low),
+                etco2_high_count: count(AlarmKind::Etco2High),
+                etco2_high_ms: ms(AlarmKind::Etco2High),
+                etco2_low_count: count(AlarmKind::Etco2Low),
+                etco2_low_ms: ms(AlarmKind::Etco2Low),
                 limit_changes: u32::try_from(tracker.limit_change_ticks.len()).unwrap_or(u32::MAX),
                 limit_change_ticks: tracker.limit_change_ticks.clone(),
                 silences: tracker.silences,
@@ -1268,9 +1618,40 @@ impl Sim {
             bedside: self
                 .bedside
                 .metrics(tracker.suction_alarm_count, tracker.suction_alarm_ms),
+            gas: self.gas_metrics(),
+            exams: self.records.metrics(),
             incidents: self.finished_tick.map(|_| self.incident_debrief()),
             finished_tick: self.finished_tick,
         }
+    }
+
+    /// ガス交換と循環の指標
+    fn gas_metrics(&self) -> Option<GasMetrics> {
+        let gas = self.gas.as_ref()?;
+        let track = &self.tracker.gas;
+        let vco2_ratio = self.vco2_ratio();
+        let steady_paco2 = gas.steady_paco2_mmhg(vco2_ratio);
+        let steady_ph = steady_paco2.map(|paco2| {
+            acid_base::ph(paco2, acid_base::hco3_mmol(paco2, gas.params.hco3_40_mmol))
+        });
+        Some(GasMetrics {
+            last_ph_milli: track.ph_milli,
+            last_paco2_dmmhg: track.paco2_dmmhg,
+            last_pao2_dmmhg: track.pao2_dmmhg,
+            last_spo2_permil: gas.spo2_permil(),
+            last_fio2_pct: u32::try_from(to_int(self.effective_fio2(self.clock) * 100.0))
+                .unwrap_or(21),
+            last_map_mmhg: track.map_mmhg,
+            min_spo2_permil: track.min_spo2_permil,
+            min_ph_milli: track.min_ph_milli,
+            min_map_mmhg: track.min_map_mmhg,
+            spo2_below_88_ms: track.spo2_below_88_ms,
+            ph_below_720_ms: track.ph_below_720_ms,
+            map_below_65_ms: track.map_below_65_ms,
+            alveolar_ventilation_mlpm: to_int(gas.alveolar_ventilation_mlpm()),
+            steady_paco2_dmmhg: steady_paco2.map(|value| to_int(value * 10.0)),
+            steady_ph_milli: steady_ph.map(|value| to_int(value * 1000.0)),
+        })
     }
 
     /// 出来事の記録と報告の正誤
@@ -1310,15 +1691,34 @@ impl Sim {
         IncidentDebrief { incidents, reports }
     }
 
-    /// 胸部の状態の写し(いまの刻み)。レントゲンの記録(手順 5)は、これを撮った刻みに取る
+    /// 胸部の状態の写し(いまの刻み)。レントゲンの記録は、撮った後の最初の吸気の終わりにこれを取る
     pub(crate) fn chest_snapshot(&self) -> ChestView {
+        let shadow = self.gas_reading().map(|reading| {
+            let mut aerated_permil = [1000; crate::lung::MAX_COMPARTMENTS];
+            for (permil, value) in aerated_permil.iter_mut().zip(reading.aerated) {
+                *permil = crate::units::round_i64(value * 1000.0);
+            }
+            GasShadow {
+                aerated_permil,
+                shunt_permil: crate::units::round_i64(reading.shunt * 1000.0),
+            }
+        });
         chest_view::snapshot(
             &self.scenario,
             &self.plant.lung,
             &self.state,
             self.plant.applied(),
             self.incidents.tube_advance_mm(),
+            shadow,
         )
+    }
+
+    /// レントゲンの記録の中身(`View::chest_xrays` の番号)。プレイ中も読める(撮った時点の写しだけ)
+    pub fn chest_record(&self, index: usize) -> Result<ChestView, SimError> {
+        match self.records.xrays.get(index) {
+            Some(record) => Ok(record.chest.clone()),
+            None => reject("その番号のレントゲンはありません"),
+        }
     }
 
     /// 胸部の状態。終えた後だけ(プレイ中はエラー。隠れた原因が分かるため)
@@ -1379,6 +1779,15 @@ impl Sim {
         self.incidents.hash_into(&mut h);
         self.bedside.hash_into(&mut h);
         h.write_bool(self.debug_disconnected);
+        h.write_bool(self.drive_pinned);
+        h.write_bool(self.gas.is_some());
+        if let Some(gas) = &self.gas {
+            gas.hash_into(&mut h);
+        }
+        self.records.hash_into(&mut h);
+        // 最後に設定を確定した刻み(`last_settings_tick`)は入れない: 同じ呼気の中で確定を 1 刻みずらしても、
+        // 機械の状態は変わらない(次の吸気から効く)。指標に効くのは血液ガスを採ったときで、そのときの値は記録に入る
+        tracker.gas.hash_into(&mut h);
         for ticks in [
             &tracker.limit_change_ticks,
             &tracker.insp_hold_ticks,
@@ -1445,12 +1854,25 @@ impl Sim {
         self.machine.debug_set_gains(Gains { kp, ki });
     }
 
-    /// テスト用: 駆動が見る PaCO2(0.1 mmHg)と SpO2(0.1 %)を差し替える。ガス交換を足す手順までは、
-    /// 症例の開始の値のままなので、駆動の動き(努力が止まる・戻る・強くなる)はこれで確かめる。リプレイには残らない
+    /// テスト用: 駆動が見る PaCO2(0.1 mmHg)と SpO2(0.1 %)を差し替えて固定する(ガス交換から写さなくなる)。
+    /// 駆動の動き(努力が止まる・戻る・強くなる)を、ガス交換と切り離して確かめる。リプレイには残らない
     #[doc(hidden)]
     pub fn debug_set_drive_inputs(&mut self, paco2d_dmmhg: u32, spo2_permil: u32) {
+        self.drive_pinned = true;
         self.state.paco2d_mmhg = f64::from(paco2d_dmmhg) / 10.0;
         self.state.spo2_ratio = f64::from(spo2_permil) / 1000.0;
+    }
+
+    /// テスト用: ガス交換を読む
+    #[doc(hidden)]
+    pub fn debug_gas(&self) -> Option<&Gas> {
+        self.gas.as_ref()
+    }
+
+    /// テスト用: いまの動脈血・循環の値
+    #[doc(hidden)]
+    pub fn debug_gas_reading(&self) -> Option<GasReading> {
+        self.gas_reading()
     }
 
     /// テスト用: 最後に進めた刻みの `Pmus`(cmH2O)。努力の無い症例は 0

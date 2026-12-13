@@ -507,8 +507,14 @@ fn waveform_samples() {
     assert!(max(&paw) > 12.0 && max(&paw) < 20.0 && min(&paw) > 4.5);
     assert!(max(&flow) > 26.0 && max(&flow) < 31.0 && min(&flow) < -20.0);
     assert!(max(&volume) > 440.0 && max(&volume) < 475.0 && min(&volume) > -5.0);
-    // CO2 と Pmus は、まだ 0
-    assert!(channel(3).iter().all(|&v| v == 0.0));
+    // CO2(カプノグラム)は、吸気で 0 近くまで下がり、呼気で肺胞の値(EtCO2 30〜45 mmHg)まで上がる。Pmus は努力が無いので 0
+    let co2 = channel(3);
+    assert!(
+        min(&co2) < 2.0 && max(&co2) > 30.0 && max(&co2) < 45.0,
+        "{} {}",
+        min(&co2),
+        max(&co2)
+    );
     assert!(channel(5).iter().all(|&v| v == 0.0));
     // 食道内圧(胸腔内圧)は肺胞内圧より低く、吸気で上がる。肺胞内圧は気道内圧のピークより低い
     let (pes, palv) = (channel(4), channel(6));

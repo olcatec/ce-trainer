@@ -61,9 +61,9 @@ pub struct Continuous {
     pub pk_cmh2o: f64,
     /// 吸気の終了が遅いときの呼気の努力の項(cmH2O。正の大きさ。`Pmus` から引く)
     pub pexp_term_cmh2o: f64,
-    /// 駆動が見る PaCO2 `PaCO2d`(mmHg)。ガス交換を足す手順までは、症例の開始の値のまま
+    /// 駆動が見る PaCO2 `PaCO2d`(mmHg)。準備の時間の間は症例の開始の値、その後はガス交換が写す
     pub paco2d_mmhg: f64,
-    /// 駆動が見る SpO2(0〜1)。ガス交換を足す手順までは、症例の開始の値のまま
+    /// 駆動が見る SpO2(0〜1)。準備の時間の間は症例の開始の値、その後はガス交換が写す
     pub spo2_ratio: f64,
     /// 胸腔にたまった空気の量 `Vpx_i`(L。区画ごと。気胸が無ければ 0)
     pub vpx_l: [f64; MAX_COMPARTMENTS],

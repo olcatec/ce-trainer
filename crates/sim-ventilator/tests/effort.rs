@@ -71,9 +71,11 @@ fn efforts(sim: &mut Sim, count: usize) -> Vec<(u64, i64)> {
 /// 呼吸ごとのゆらぎ(± 5 %): 周期は 3750 ms の ± 5 %、強さは 10 cmH2O の ± 5 %。seed で決まる
 #[test]
 fn jitter_is_seeded() {
-    let scenario = fixture("effort-psv").to_string();
+    let fixture = fixture("effort-psv");
+    let scenario = fixture.to_string();
     let run = |seed: u64| {
         let mut sim = Sim::new(&scenario, seed).expect("症例が読めない");
+        pin_drive(&mut sim, &fixture);
         efforts(&mut sim, 40)
     };
     let (a, again, other) = (run(1), run(1), run(2));
@@ -94,9 +96,11 @@ fn jitter_is_seeded() {
     assert!(periods.iter().max().unwrap_or(&0) - periods.iter().min().unwrap_or(&0) > 250);
     assert!(strengths.iter().max().unwrap_or(&0) - strengths.iter().min().unwrap_or(&0) > 60);
     // ゆらぎを 0 にすると、ちょうど式の値で、seed に依らない
-    let steady = effort_steady().to_string();
+    let steady_scenario = effort_steady();
+    let steady = steady_scenario.to_string();
     let run = |seed: u64| {
         let mut sim = Sim::new(&steady, seed).expect("症例が読めない");
+        pin_drive(&mut sim, &steady_scenario);
         efforts(&mut sim, 5)
     };
     let fixed = run(1);
@@ -217,6 +221,8 @@ fn play(sim: &mut Sim, chunk: u32) -> Vec<String> {
 /// `replay()` を `run_replay` に通すと、途中のハッシュ・最後のハッシュ・指標が一致する
 #[test]
 fn deterministic_with_effort() {
+    // ガス交換を駆動へつないだまま流す(リプレイは駆動を固定しない)。症例の CO2 の産生(400 mL/min)は、
+    // PSV 8 の肺胞換気量(約 8.7 L/min)で PaCO2 が設定点(40 mmHg)の近くになる値
     let scenario = fixture("effort-psv").to_string();
     let mut a = Sim::new(&scenario, 7).expect("症例が読めない");
     let mut b = Sim::new(&scenario, 7).expect("症例が読めない");

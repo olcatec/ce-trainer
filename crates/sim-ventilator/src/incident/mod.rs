@@ -409,6 +409,7 @@ impl Incidents {
                     pmus1_ccm,
                     lung_b_pct,
                     chest_compliance_pct,
+                    vco2_pct,
                 } => {
                     // 後に書いた変化は、前の値から引き継ぐ
                     if let Some(pct) = sigma_pct {
@@ -428,6 +429,9 @@ impl Incidents {
                     if let Some(pct) = chest_compliance_pct {
                         m.chest_compliance_permil =
                             lerp_u32(m.chest_compliance_permil, pct * 10, progress);
+                    }
+                    if let Some(pct) = vco2_pct {
+                        p.vco2_permil = lerp_u32(p.vco2_permil, pct * 10, progress);
                     }
                 }
             }

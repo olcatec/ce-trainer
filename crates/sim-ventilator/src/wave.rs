@@ -15,7 +15,7 @@ pub struct WaveSample {
     pub flow_lpm: f32,
     /// 換気量(吸気の始まりからの正味の量。mL)
     pub volume_ml: f32,
-    /// CO2(カプノグラム。mmHg)。ガス交換を足す手順までは 0
+    /// CO2(カプノグラム。mmHg)。テスト肺は 0
     pub co2_mmhg: f32,
     /// 食道内圧(胸腔内圧の、取り分で重み付けした平均。cmH2O)。解説の図だけで使う
     pub pes_cmh2o: f32,

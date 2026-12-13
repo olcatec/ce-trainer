@@ -47,6 +47,15 @@ pub struct Scenario {
     /// 途中の出来事(docs/models/ventilator.md「途中の出来事」)。書かなければ、何も起きない
     #[serde(default)]
     pub events: Vec<EventConfig>,
+    /// ガス交換(CO2・酸素・pH)。書かなければ全部が既定。テスト肺には書かない
+    #[serde(default)]
+    pub gas: Option<GasConfig>,
+    /// 循環(開始の状態)。書かなければ全部が既定。テスト肺には書かない
+    #[serde(default)]
+    pub circulation: Option<CirculationConfig>,
+    /// 検査の記録の、症例に書く前の結果(docs/models/ventilator.md「検査の記録」)。患者では必ず書く。テスト肺には書かない
+    #[serde(default)]
+    pub history: Option<crate::records::HistoryConfig>,
     pub machine: MachineConfig,
 }
 
@@ -217,6 +226,9 @@ pub struct LungConfig {
     pub frc_ml: Option<u32>,
     /// 区画(1 つか、右・左の 2 つ)。取り分の合計は 100 %
     pub compartments: Vec<CompartmentConfig>,
+    /// レントゲンの陰影の型。書かなければ「なし」
+    #[serde(default)]
+    pub opacity: Option<crate::chest_view::Opacity>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -238,6 +250,75 @@ pub struct CompartmentConfig {
     /// この区画の、力を抜いたときの経肺圧 `PL0`(0.01 cmH2O)。その側の `Ppl0 = −PL0` も、この値から決まる
     #[serde(default)]
     pub pl0_ccm: Option<i32>,
+    /// この区画だけのシャントと開きの係数(書かなければ `gas` の値)
+    #[serde(default)]
+    pub shunt_fixed_pct: Option<u32>,
+    #[serde(default)]
+    pub shunt_recruitable_pct: Option<u32>,
+    #[serde(default)]
+    pub popen_ccm: Option<i32>,
+    #[serde(default)]
+    pub pclosed_ccm: Option<i32>,
+}
+
+/// ガス交換の係数(docs/models/ventilator.md「ガス交換」)。どれも書かなければ既定
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GasConfig {
+    /// CO2 の産生量(mL/min STPD)。既定 200。酸素の消費量は呼吸商 0.8 で決まる(× 1.25)
+    #[serde(default)]
+    pub vco2_mlpm: Option<u32>,
+    /// 解剖学的死腔(mL)。書かなければ 予測体重 × 2 mL × 0.7(挿管で上気道を通らない分を減らす)
+    #[serde(default)]
+    pub vd_anat_ml: Option<u32>,
+    /// カプノグラムの混ざりの容量(mL)。既定 40
+    #[serde(default)]
+    pub vmix_ml: Option<u32>,
+    /// 肺胞死腔の割合の基準 `ad0`(‰)。既定 50
+    #[serde(default)]
+    pub ad0_permil: Option<u32>,
+    /// ヘモグロビン(0.1 g/dL)。既定 130
+    #[serde(default)]
+    pub hb_dgdl: Option<u32>,
+    /// PaCO2 40 のときの HCO3(0.1 mmol/L)。代謝の成分・慢性の代償。既定 240
+    #[serde(default)]
+    pub hco3_40_dmmol: Option<u32>,
+    /// 区画のシャントの固定の分(%)。既定 2
+    #[serde(default)]
+    pub shunt_fixed_pct: Option<u32>,
+    /// 区画のシャントの「開けば減る分」(%)。既定 0
+    #[serde(default)]
+    pub shunt_recruitable_pct: Option<u32>,
+    /// 全部開く経肺圧 `Popen`(0.01 cmH2O)。書かなければ `PL0`(力を抜いた状態で全部開いている)
+    #[serde(default)]
+    pub popen_ccm: Option<i32>,
+    /// 全部つぶれる経肺圧 `Pclosed`(0.01 cmH2O)。書かなければ `s(Pclosed) = 0`
+    #[serde(default)]
+    pub pclosed_ccm: Option<i32>,
+    /// 肺胞の酸素分圧の低い所を通る血流の割合(%。COPD などの「酸素を少し上げると良くなる低酸素」)。既定 0
+    #[serde(default)]
+    pub low_vq_pct: Option<u32>,
+    /// その所の酸素分圧 `FiO2 × 713 − m × PaCO2 / 0.8` の `m`(0.1 の単位。既定 30)
+    #[serde(default)]
+    pub low_vq_m_x10: Option<u32>,
+}
+
+/// 循環の開始の状態(docs/models/ventilator.md「循環(簡易)」)
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CirculationConfig {
+    /// 基準の心拍出量(mL/min)。既定 5000
+    #[serde(default)]
+    pub cardiac_output_mlpm: Option<u32>,
+    /// 開始時の平均血圧(mmHg)。既定 80
+    #[serde(default)]
+    pub map_mmhg: Option<u32>,
+    /// 開始時の心拍数(/分)。既定 80
+    #[serde(default)]
+    pub hr_bpm: Option<u32>,
+    /// 循環血液量の状態 `vol`(%。100 = ふつう、200 = 少ない、50 = 多い)
+    #[serde(default)]
+    pub volume_pct: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -418,10 +499,10 @@ pub struct DriveConfig {
     #[serde(default)]
     pub pset_dmmhg: Option<u32>,
     /// 駆動が見る PaCO2 の開始の値(0.1 mmHg)。書かなければ設定点と同じ(駆動は 1 + D0 から)。
-    /// ガス交換を足す手順までは、この値のまま変わらない
+    /// 準備の時間の間は、この値のまま変わらない(その後はガス交換の値)
     #[serde(default)]
     pub paco2_dmmhg: Option<u32>,
-    /// SpO2 の開始の値(0.1 %)。ガス交換を足す手順までは、この値のまま変わらない
+    /// SpO2 の開始の値(0.1 %)。準備の時間の間は、この値のまま変わらない(その後はガス交換の値)
     #[serde(default)]
     pub spo2_permil: Option<u32>,
 }
@@ -499,6 +580,42 @@ pub struct MachineConfig {
     /// アラームの始めの上下限。書かなかった項目は、準備の時間の終わりに既定に決まる
     #[serde(default)]
     pub alarm_limits: AlarmLimits,
+}
+
+/// シャントと開きの係数の範囲(固定 + 開けば減る分は 100 % まで。`Pclosed` は `Popen` より低い)
+fn check_shunt(
+    own: &str,
+    fixed_pct: Option<u32>,
+    recruitable_pct: Option<u32>,
+    popen_ccm: Option<i32>,
+    pclosed_ccm: Option<i32>,
+) -> Result<(), SimError> {
+    let fixed = fixed_pct.unwrap_or(0);
+    let recruitable = recruitable_pct.unwrap_or(0);
+    in_range(&format!("{own}.shunt_fixed_pct"), fixed.into(), 0, 100)?;
+    in_range(
+        &format!("{own}.shunt_recruitable_pct"),
+        recruitable.into(),
+        0,
+        100,
+    )?;
+    if fixed + recruitable > 100 {
+        return fail(format!(
+            "{own}: shunt_fixed_pct + shunt_recruitable_pct は 100 以下にしてください"
+        ));
+    }
+    if let Some(popen) = popen_ccm {
+        in_range(&format!("{own}.popen_ccm"), popen.into(), -3000, 6000)?;
+    }
+    if let Some(pclosed) = pclosed_ccm {
+        in_range(&format!("{own}.pclosed_ccm"), pclosed.into(), -6000, 6000)?;
+        if popen_ccm.is_some_and(|popen| pclosed >= popen) {
+            return fail(format!(
+                "{own}: pclosed_ccm は popen_ccm より低くしてください"
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn fail<T>(message: String) -> Result<T, SimError> {
@@ -582,9 +699,19 @@ impl Scenario {
         self.lung.as_ref().map_or(1, |lung| lung.compartments.len())
     }
 
-    /// 呼吸の駆動の節(書かなければ、全部が既定)
+    /// 呼吸の駆動の節(書かなければ、全部が既定)。CO2 の設定点を書かず、`gas.hco3_40_dmmol` が 24 mmol/L より低い
+    /// (代謝性アシドーシス)ときは、設定点を `1.5 × HCO3_40 + 8` にする
     pub fn drive_config(&self) -> DriveConfig {
-        self.drive.clone().unwrap_or_default()
+        let mut drive = self.drive.clone().unwrap_or_default();
+        let hco3_40 = self.gas.as_ref().and_then(|gas| gas.hco3_40_dmmol);
+        if drive.pset_dmmhg.is_none()
+            && let Some(hco3_40) = hco3_40.filter(|&value| value < 240)
+        {
+            let pset_mmhg = crate::gas::acid_base::winters_pset_mmhg(f64::from(hco3_40) / 10.0);
+            let pset_dmmhg = crate::units::round_i64(pset_mmhg * 10.0).clamp(300, 800);
+            drive.pset_dmmhg = u32::try_from(pset_dmmhg).ok();
+        }
+        drive
     }
 
     /// 機械の最初の設定(症例に書いた項目 + 既定)。範囲・刻み・設定どうしの制約も見る
@@ -672,9 +799,12 @@ impl Scenario {
             || self.tube.is_some()
             || self.effort.is_some()
             || self.drive.is_some()
+            || self.gas.is_some()
+            || self.circulation.is_some()
+            || self.history.is_some()
         {
             return fail(
-                "テスト肺には lung・chest_wall・airway・tube・effort・drive を書きません"
+                "テスト肺には lung・chest_wall・airway・tube・effort・drive・gas・circulation・history を書きません"
                     .to_string(),
             );
         }
@@ -735,7 +865,16 @@ impl Scenario {
             if let Some(pl0_ccm) = compartment.pl0_ccm {
                 in_range(&format!("{own}.pl0_ccm"), pl0_ccm.into(), -3000, 3000)?;
             }
+            check_shunt(
+                own,
+                compartment.shunt_fixed_pct,
+                compartment.shunt_recruitable_pct,
+                compartment.popen_ccm,
+                compartment.pclosed_ccm,
+            )?;
         }
+        self.check_gas()?;
+        crate::records::check(self)?;
         let total_pct: u32 = lung.compartments.iter().map(|c| c.w_pct).sum();
         if total_pct != 100 {
             return fail(format!(
@@ -798,6 +937,41 @@ impl Scenario {
             0,
             100,
         )?;
+        Ok(())
+    }
+
+    /// ガス交換と循環の範囲
+    fn check_gas(&self) -> Result<(), SimError> {
+        let gas = self.gas.clone().unwrap_or_default();
+        let opt = |name: &str, value: Option<u32>, min: i64, max: i64| match value {
+            Some(value) => in_range(name, value.into(), min, max),
+            None => Ok(()),
+        };
+        opt("gas.vco2_mlpm", gas.vco2_mlpm, 50, 800)?;
+        opt("gas.vd_anat_ml", gas.vd_anat_ml, 0, 500)?;
+        opt("gas.vmix_ml", gas.vmix_ml, 10, 500)?;
+        opt("gas.ad0_permil", gas.ad0_permil, 0, 800)?;
+        opt("gas.hb_dgdl", gas.hb_dgdl, 30, 250)?;
+        opt("gas.hco3_40_dmmol", gas.hco3_40_dmmol, 50, 600)?;
+        opt("gas.low_vq_pct", gas.low_vq_pct, 0, 80)?;
+        opt("gas.low_vq_m_x10", gas.low_vq_m_x10, 10, 60)?;
+        check_shunt(
+            "gas",
+            gas.shunt_fixed_pct,
+            gas.shunt_recruitable_pct,
+            gas.popen_ccm,
+            gas.pclosed_ccm,
+        )?;
+        let circulation = self.circulation.clone().unwrap_or_default();
+        opt(
+            "circulation.cardiac_output_mlpm",
+            circulation.cardiac_output_mlpm,
+            1000,
+            15_000,
+        )?;
+        opt("circulation.map_mmhg", circulation.map_mmhg, 30, 200)?;
+        opt("circulation.hr_bpm", circulation.hr_bpm, 30, 160)?;
+        opt("circulation.volume_pct", circulation.volume_pct, 25, 400)?;
         Ok(())
     }
 

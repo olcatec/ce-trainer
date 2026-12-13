@@ -131,7 +131,7 @@ impl Patient {
         state: &mut Continuous,
         rng: &mut Rng,
     ) -> PatientTick {
-        // 駆動。ガス交換を足す手順までは、PaCO2d と SpO2 が変わらないので一定(準備の時間の間も、開始の値のまま)
+        // 駆動。PaCO2d と SpO2 は、準備の時間の後にガス交換が写す(準備の時間の間は、開始の値のまま)
         let d = drive::drive(&self.drive, state.paco2d_mmhg, state.spo2_ratio);
         state.drive = d;
         // 努力を始めるかは、整数に丸めた駆動と、整数の刻みで決める
@@ -210,6 +210,10 @@ mod tests {
             r#"{{
               "id": "t", "version": 1, "sim": "ventilator", "kind": "case",
               "patient": {{ "sex": "male", "height_cm": 170 }},
+              "history": {{ "blood_gases": [
+                {{ "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 }},
+                {{ "at_min": -10, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 1800, "hco3_dmmol": 240, "fio2_pct": 40 }}
+              ], "chest_xrays": [{{ "at_min": -30 }}] }},
               "lung": {{ "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": [{{ "w_pct": 100 }}] }},
               "chest_wall": {{ "compliance_ulpc": 200000 }},
               "airway": {{ "rin_cres": 100, "rex_cres": 100 }},
@@ -379,6 +383,10 @@ mod tests {
                 r#"{{
                   "id": "t", "version": 1, "sim": "ventilator", "kind": "case",
                   "patient": {{ "sex": "male", "height_cm": 170 }},
+                  "history": {{ "blood_gases": [
+                    {{ "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 }},
+                    {{ "at_min": -10, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 1800, "hco3_dmmol": 240, "fio2_pct": 40 }}
+                  ], "chest_xrays": [{{ "at_min": -30 }}] }},
                   "lung": {{ "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": [{{ "w_pct": 100 }}] }},
                   "chest_wall": {{ "compliance_ulpc": 200000 }},
                   "airway": {{ "rin_cres": 100, "rex_cres": 100 }},

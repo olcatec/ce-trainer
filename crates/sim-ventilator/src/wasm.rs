@@ -76,6 +76,11 @@ impl VentilatorSim {
         to_json(&self.inner.chest_view().map_err(js_error)?)
     }
 
+    /// レントゲンの記録の中身(JSON)。`index` は `view().chest_xrays[].index`。プレイ中も読める
+    pub fn chest_record(&self, index: u32) -> Result<String, JsError> {
+        to_json(&self.inner.chest_record(index as usize).map_err(js_error)?)
+    }
+
     /// 解説用の口(JSON): 起きた出来事・報告の正誤・胸部の状態。終えた後だけ(プレイ中はエラー)
     pub fn debrief(&self) -> Result<String, JsError> {
         to_json(&self.inner.debrief().map_err(js_error)?)

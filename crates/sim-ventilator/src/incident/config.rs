@@ -209,6 +209,9 @@ pub enum Change {
         /// 胸壁のコンプライアンスの倍率(%)
         #[serde(default)]
         chest_compliance_pct: Option<u32>,
+        /// CO2 の産生の倍率(%。症例の値に対する割合。酸素の消費も同じ割合で変わる)
+        #[serde(default)]
+        vco2_pct: Option<u32>,
     },
 }
 
@@ -489,6 +492,7 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
             pmus1_ccm,
             lung_b_pct,
             chest_compliance_pct,
+            vco2_pct,
         } => {
             let effort = sigma_pct.is_some() || d0_pct.is_some() || pmus1_ccm.is_some();
             if effort && scenario.effort.is_none() {
@@ -496,7 +500,14 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
                     "{own}: sigma_pct・d0_pct・pmus1_ccm は、吸気努力(effort)のある症例だけに書けます"
                 ));
             }
-            if !effort && lung_b_pct.is_none() && chest_compliance_pct.is_none() {
+            if vco2_pct.is_some() && scenario.test_lung().is_some() {
+                return fail(format!("{own}: vco2_pct は、テスト肺には書けません"));
+            }
+            if !effort
+                && lung_b_pct.is_none()
+                && chest_compliance_pct.is_none()
+                && vco2_pct.is_none()
+            {
                 return fail(format!("{own}: 変える項目がありません"));
             }
             if let Some(value) = sigma_pct {
@@ -514,6 +525,9 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
             if let Some(value) = chest_compliance_pct {
                 in_range(&name("chest_compliance_pct"), value.into(), 20, 300)?;
             }
+            if let Some(value) = vco2_pct {
+                in_range(&name("vco2_pct"), value.into(), 50, 250)?;
+            }
         }
     }
     Ok(())
@@ -528,6 +542,10 @@ mod tests {
             r#"{{
               "id": "t", "version": 1, "sim": "ventilator", "kind": "case",
               "patient": {{ "sex": "male", "height_cm": 170 }},
+              "history": {{ "blood_gases": [
+                {{ "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 }},
+                {{ "at_min": -10, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 1800, "hco3_dmmol": 240, "fio2_pct": 40 }}
+              ], "chest_xrays": [{{ "at_min": -30 }}] }},
               "lung": {{ "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": {compartments} }},
               "chest_wall": {{ "compliance_ulpc": 200000 }},
               "airway": {{ "rin_cres": 100, "rex_cres": 100 }},
