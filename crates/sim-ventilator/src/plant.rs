@@ -37,6 +37,16 @@ pub struct Continuous {
     pub q_in_lps: f64,
     /// 圧の制御の積分(cmH2O 相当)
     pub pc_integral_cmh2o: f64,
+    /// 呼吸の駆動 `D`(努力の無い症例は 0)
+    pub drive: f64,
+    /// いまの呼吸の強さ `Pk`(cmH2O)。努力の始まりに決める
+    pub pk_cmh2o: f64,
+    /// 吸気の終了が遅いときの呼気の努力の項(cmH2O。正の大きさ。`Pmus` から引く)
+    pub pexp_term_cmh2o: f64,
+    /// 駆動が見る PaCO2 `PaCO2d`(mmHg)。ガス交換を足す手順までは、症例の開始の値のまま
+    pub paco2d_mmhg: f64,
+    /// 駆動が見る SpO2(0〜1)。ガス交換を足す手順までは、症例の開始の値のまま
+    pub spo2_ratio: f64,
 }
 
 impl Continuous {
@@ -58,6 +68,11 @@ impl Continuous {
         check_finite("Y ピースの圧", self.py_cmh2o)?;
         check_finite("吸気弁の流量", self.q_in_lps)?;
         check_finite("圧の制御の積分", self.pc_integral_cmh2o)?;
+        check_finite("呼吸の駆動", self.drive)?;
+        check_finite("呼吸の強さ", self.pk_cmh2o)?;
+        check_finite("呼気の努力の項", self.pexp_term_cmh2o)?;
+        check_finite("駆動が見る PaCO2", self.paco2d_mmhg)?;
+        check_finite("駆動が見る SpO2", self.spo2_ratio)?;
         Ok(())
     }
 
@@ -74,6 +89,15 @@ impl Continuous {
         h.write_u64(round_i64(self.q_in_lps * 1e6) as u64);
         // 0.01 cmH2O 相当
         h.write_u64(round_i64(self.pc_integral_cmh2o * 100.0) as u64);
+        // 0.0001
+        h.write_u64(round_i64(self.drive * 1e4) as u64);
+        // 0.01 cmH2O
+        h.write_u64(round_i64(self.pk_cmh2o * 100.0) as u64);
+        h.write_u64(round_i64(self.pexp_term_cmh2o * 100.0) as u64);
+        // 0.01 mmHg
+        h.write_u64(round_i64(self.paco2d_mmhg * 100.0) as u64);
+        // 0.0001
+        h.write_u64(round_i64(self.spo2_ratio * 1e4) as u64);
     }
 }
 
@@ -135,6 +159,8 @@ pub struct Plant {
     pub cuff_leak: Option<Leak>,
     /// 吸気弁の遅れの、小さい刻みあたりの割合
     valve_factor: f64,
+    /// 区画の吸気の気道抵抗の並列(cmH2O/(L/s))。半陰の傾きに、チューブと直列で入れる
+    rlung_cpls: f64,
 }
 
 impl Plant {
@@ -142,8 +168,10 @@ impl Plant {
     pub fn from_scenario(scenario: &Scenario) -> Self {
         let to_i32 = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
         let tube = &scenario.tube;
+        let lung = Lung::from_scenario(scenario);
         Plant {
-            lung: Lung::from_scenario(scenario),
+            rlung_cpls: lung.parallel_rin_cpls(),
+            lung,
             tube: Tube::new(
                 dmm_to_mm(to_i32(tube.id_dmm)),
                 dmm_to_mm(to_i32(tube.deff_dmm())),
@@ -169,6 +197,11 @@ impl Plant {
             py_cmh2o: paw_cmh2o,
             q_in_lps: 0.0,
             pc_integral_cmh2o: 0.0,
+            drive: 0.0,
+            pk_cmh2o: 0.0,
+            pexp_term_cmh2o: 0.0,
+            paco2d_mmhg: 0.0,
+            spo2_ratio: 0.0,
         }
     }
 
@@ -218,7 +251,10 @@ impl Plant {
                 None => (0.0, 0.0),
             };
             let f_lps = state.q_in_lps - q_ex_lps - q_leak_lps - trachea.q_y_lps;
-            let g = g_ex + self.tube.conductance(trachea.q_y_lps) + g_leak;
+            let g_patient = self
+                .tube
+                .conductance_in_series(trachea.q_y_lps, self.rlung_cpls);
+            let g = g_ex + g_patient + g_leak;
             state.py_cmh2o = step_py(state.py_cmh2o, f_lps, g, self.cc_lpc, DT_S);
 
             // 区画の量(陽)。使わない区画の流量は 0
@@ -254,6 +290,11 @@ mod tests {
             py_cmh2o: 5.0,
             q_in_lps: 0.1,
             pc_integral_cmh2o: 0.0,
+            drive: 1.0,
+            pk_cmh2o: 8.0,
+            pexp_term_cmh2o: 0.0,
+            paco2d_mmhg: 40.0,
+            spo2_ratio: 0.97,
         }
     }
 
@@ -323,5 +364,21 @@ mod tests {
         let mut pressure = state();
         pressure.py_cmh2o += 0.02;
         assert_ne!(hash(&base), hash(&pressure));
+        // 吸気努力と駆動の連続量も入る
+        let mut drive = state();
+        drive.drive += 0.0002;
+        assert_ne!(hash(&base), hash(&drive));
+        let mut strength = state();
+        strength.pk_cmh2o += 0.02;
+        assert_ne!(hash(&base), hash(&strength));
+        let mut expiratory = state();
+        expiratory.pexp_term_cmh2o += 0.02;
+        assert_ne!(hash(&base), hash(&expiratory));
+        let mut co2 = state();
+        co2.paco2d_mmhg += 0.02;
+        assert_ne!(hash(&base), hash(&co2));
+        let mut spo2 = state();
+        spo2.spo2_ratio -= 0.0002;
+        assert_ne!(hash(&base), hash(&spo2));
     }
 }

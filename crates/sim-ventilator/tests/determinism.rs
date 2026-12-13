@@ -138,7 +138,9 @@ fn warmup_is_silent_but_leaves_measurements() {
     let last = view.last_breath.expect("最後の呼吸の測定値が無い");
     println!("開始の直後の測定値: {last:?} {:?}", view.trend);
     assert!((450..=470).contains(&last.vti_ml));
-    assert!((495..=505).contains(&last.peep_ccm));
+    // 呼気相の基礎流(流量トリガーで 4 L/min)が呼気弁(2.0 cmH2O/(L/s))を通るので、呼気の終わりの圧は
+    // 設定の PEEP より 0.067 L/s × 2.0 = 0.13 cmH2O 高い
+    assert!((508..=518).contains(&last.peep_ccm));
     let trend = view.trend.expect("分時換気量が無い");
     assert_eq!(trend.rate_total_bpm, 12);
     assert!((5300..=5700).contains(&trend.minute_volume_mlpm));
@@ -233,7 +235,8 @@ fn scenario_validation() {
         ("/unknown", json!(1)),
         ("/efforts", json!({ "f0": 12 })),
         ("/lung/hysteresis", json!(true)),
-        ("/machine/settings/ps_ccm", json!(800)),
+        // まだ無い設定項目(NPPV の IPAP)
+        ("/machine/settings/ipap_ccm", json!(800)),
         ("/sim", json!("pacemaker")),
         ("/kind", json!("exam")),
         ("/version", json!(0)),

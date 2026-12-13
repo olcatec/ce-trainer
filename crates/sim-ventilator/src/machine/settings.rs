@@ -1,9 +1,9 @@
 //! 設定項目の範囲・刻み・設定どうしの制約(docs/models/ventilator.md「設定項目」)。
 //!
-//! いまあるのは VCV と PCV の項目だけ。SIMV・PSV・APRV・NPPV の項目は、そのモードを足す手順で足す。
+//! いまあるのは VCV・PCV・PSV/CPAP・SIMV(量規定・圧規定)の項目。APRV・NPPV の項目は、そのモードを足す手順で足す。
 //!
-//! 設定が効く時期: モード・1 回換気量・吸気圧・吸気時間・ポーズ・流量の形・回数・立ち上がりは、次の吸気の始まりから
-//! (`BreathPlan` が吸気の始まりに写し取る)。PEEP・酸素濃度・アラームの値は、確定した刻みから。
+//! 設定が効く時期: モード・1 回換気量・吸気圧・PS・吸気時間・ポーズ・流量の形・回数・立ち上がりは、次の吸気の始まりから
+//! (`BreathPlan` が吸気の始まりに写し取る)。PEEP・酸素濃度・トリガー・終了基準・無呼吸時間・アラームの値は、確定した刻みから。
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,15 @@ pub enum Mode {
     /// 圧規定の調節換気
     #[serde(rename = "PCV")]
     Pcv,
+    /// プレッシャーサポート(患者のトリガーだけで始まる)。PS 0 が CPAP
+    #[serde(rename = "PSV")]
+    Psv,
+    /// SIMV(強制換気は量規定)+ PS
+    #[serde(rename = "SIMV_VC")]
+    SimvVc,
+    /// SIMV(強制換気は圧規定)+ PS
+    #[serde(rename = "SIMV_PC")]
+    SimvPc,
 }
 
 impl Mode {
@@ -26,6 +35,52 @@ impl Mode {
         match self {
             Mode::Vcv => 1,
             Mode::Pcv => 2,
+            Mode::Psv => 3,
+            Mode::SimvVc => 4,
+            Mode::SimvPc => 5,
+        }
+    }
+
+    pub fn is_simv(self) -> bool {
+        matches!(self, Mode::SimvVc | Mode::SimvPc)
+    }
+
+    /// 無呼吸のバックアップ換気が働くモードか(強制換気が時間で必ず来るモードでは働かない)
+    pub fn has_apnea_backup(self) -> bool {
+        matches!(self, Mode::Psv | Mode::SimvVc | Mode::SimvPc)
+    }
+
+    /// PS の自発呼吸があるモードか
+    pub fn has_support(self) -> bool {
+        self.has_apnea_backup()
+    }
+
+    /// 強制換気が量規定か
+    pub fn volume_mandatory(self) -> bool {
+        matches!(self, Mode::Vcv | Mode::SimvVc)
+    }
+
+    /// 強制換気が圧規定か
+    pub fn pressure_mandatory(self) -> bool {
+        matches!(self, Mode::Pcv | Mode::SimvPc)
+    }
+}
+
+/// トリガーの種類
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerType {
+    /// 流量トリガー(「吸気弁の流量 − 呼気弁の流量」が設定以上)
+    Flow,
+    /// 圧トリガー(Y ピースの圧が「PEEP − 設定」以下)
+    Pressure,
+}
+
+impl TriggerType {
+    pub fn code(self) -> u64 {
+        match self {
+            TriggerType::Flow => 1,
+            TriggerType::Pressure => 2,
         }
     }
 }
@@ -83,6 +138,8 @@ impl Range {
 pub const VT_ML: Range = Range::new(100, 2000, 10);
 /// 呼吸回数(/分): 4〜60・1 刻み
 pub const RATE_BPM: Range = Range::new(4, 60, 1);
+/// 呼吸回数(/分。SIMV): 2〜60・1 刻み
+pub const RATE_SIMV_BPM: Range = Range::new(2, 60, 1);
 /// 吸気時間(ms): 0.3〜5.0 秒・0.1 秒刻み
 pub const TI_MS: Range = Range::new(300, 5000, 100);
 /// 吸気ポーズ(ms。VCV): 0〜1.0 秒・0.1 秒刻み
@@ -91,12 +148,24 @@ pub const PAUSE_MS: Range = Range::new(0, 1000, 100);
 pub const PEEP_CCM: Range = Range::new(0, 4000, 100);
 /// 吸気圧(0.01 cmH2O。PEEP からの高さ): 5〜60・1 刻み
 pub const PINSP_CCM: Range = Range::new(500, 6000, 100);
+/// PS(0.01 cmH2O。PEEP からの高さ): 0〜40・1 刻み。0 が CPAP
+pub const PS_CCM: Range = Range::new(0, 4000, 100);
+/// 流量トリガー(mL/min): 1.0〜15 L/min・0.5 刻み
+pub const FLOW_TRIGGER_MLPM: Range = Range::new(1000, 15_000, 500);
+/// 圧トリガー(0.01 cmH2O。PEEP より下): 0.5〜10・0.5 刻み
+pub const PRESSURE_TRIGGER_CCM: Range = Range::new(50, 1000, 50);
+/// PSV の終了基準(最大流量に対する %): 10〜70・5 刻み
+pub const PSV_CYCLE_PCT: Range = Range::new(10, 70, 5);
+/// 無呼吸時間(ms): 10〜60 秒・5 秒刻み
+pub const APNEA_MS: Range = Range::new(10_000, 60_000, 5000);
 /// 酸素濃度(%): 21〜100・1 刻み
 pub const FIO2_PCT: Range = Range::new(21, 100, 1);
 /// 圧の立ち上がり時間(ms): 0.05〜0.4 秒・0.05 秒刻み
 pub const RISE_MS: Range = Range::new(50, 400, 50);
 /// 気道内圧の上限のアラーム(0.01 cmH2O): 10〜80・1 刻み
 pub const PAW_HIGH_CCM: Range = Range::new(1000, 8000, 100);
+/// 1 回換気量の下限のアラーム(mL): 0〜2000・10 刻み。0 は鳴らない
+pub const VT_LOW_ML: Range = Range::new(0, 2000, 10);
 
 /// 吸気時間 + ポーズ が、周期に占めてよい割合の上限(%)
 const MAX_INSP_PCT: u64 = 80;
@@ -131,6 +200,18 @@ pub struct Settings {
     pub fio2_pct: u32,
     /// 圧の立ち上がり時間(ms)
     pub rise_ms: u32,
+    /// PS(0.01 cmH2O。PEEP からの高さ。PSV・SIMV の自発呼吸)。0 が CPAP
+    pub ps_ccm: i32,
+    /// トリガーの種類
+    pub trigger_type: TriggerType,
+    /// 流量トリガー(mL/min)
+    pub flow_trigger_mlpm: u32,
+    /// 圧トリガー(0.01 cmH2O。PEEP より下)
+    pub pressure_trigger_ccm: i32,
+    /// PSV の終了基準(最大流量に対する %)
+    pub psv_cycle_pct: u32,
+    /// 無呼吸時間(ms)
+    pub apnea_ms: u32,
 }
 
 /// 設定の変更。書いた項目だけが変わる(まとめて確定する)
@@ -157,6 +238,18 @@ pub struct SettingsChange {
     pub fio2_pct: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rise_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ps_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_type: Option<TriggerType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_trigger_mlpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressure_trigger_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psv_cycle_pct: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apnea_ms: Option<u32>,
 }
 
 impl SettingsChange {
@@ -166,13 +259,17 @@ impl SettingsChange {
     }
 }
 
-/// アラームの上下限。いまは、吸気を打ち切る気道内圧の上限だけ(ほかは、アラームを足す手順で足す)
+/// アラームの上下限。いまは、吸気を打ち切る気道内圧の上限と、1 回換気量の下限だけ(ほかは、アラームの一覧を足す手順で足す)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AlarmLimits {
     /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る
     #[serde(default = "default_paw_high_ccm")]
     pub paw_high_ccm: i32,
+    /// 1 回換気量の下限(mL)。呼気の量が 3 呼吸続けて下回ると鳴る。バックアップ換気から戻る基準にも使う。
+    /// 症例に書かなければ、準備の時間の終わりに「症例の始めの値(最後の呼吸の呼気の量)の 0.6 倍」に決まる
+    #[serde(default)]
+    pub vt_low_ml: Option<u32>,
 }
 
 fn default_paw_high_ccm() -> i32 {
@@ -183,17 +280,23 @@ impl Default for AlarmLimits {
     fn default() -> Self {
         AlarmLimits {
             paw_high_ccm: default_paw_high_ccm(),
+            vt_low_ml: None,
         }
     }
 }
 
 impl AlarmLimits {
     pub fn check(&self) -> Result<(), String> {
-        PAW_HIGH_CCM.check("paw_high_ccm", self.paw_high_ccm.into())
+        PAW_HIGH_CCM.check("paw_high_ccm", self.paw_high_ccm.into())?;
+        if let Some(vt_low_ml) = self.vt_low_ml {
+            VT_LOW_ML.check("vt_low_ml", vt_low_ml.into())?;
+        }
+        Ok(())
     }
 
     pub fn hash_into(&self, h: &mut Fnv) {
         h.write_u64(i64::from(self.paw_high_ccm) as u64);
+        h.write_opt(self.vt_low_ml.map(u64::from));
     }
 }
 
@@ -212,6 +315,12 @@ impl Settings {
             pinsp_ccm: 1500,
             fio2_pct: 40,
             rise_ms: 100,
+            ps_ccm: 800,
+            trigger_type: TriggerType::Flow,
+            flow_trigger_mlpm: 2000,
+            pressure_trigger_ccm: 200,
+            psv_cycle_pct: 25,
+            apnea_ms: 20_000,
         }
     }
 
@@ -228,6 +337,14 @@ impl Settings {
             pinsp_ccm: change.pinsp_ccm.unwrap_or(self.pinsp_ccm),
             fio2_pct: change.fio2_pct.unwrap_or(self.fio2_pct),
             rise_ms: change.rise_ms.unwrap_or(self.rise_ms),
+            ps_ccm: change.ps_ccm.unwrap_or(self.ps_ccm),
+            trigger_type: change.trigger_type.unwrap_or(self.trigger_type),
+            flow_trigger_mlpm: change.flow_trigger_mlpm.unwrap_or(self.flow_trigger_mlpm),
+            pressure_trigger_ccm: change
+                .pressure_trigger_ccm
+                .unwrap_or(self.pressure_trigger_ccm),
+            psv_cycle_pct: change.psv_cycle_pct.unwrap_or(self.psv_cycle_pct),
+            apnea_ms: change.apnea_ms.unwrap_or(self.apnea_ms),
         }
     }
 
@@ -237,45 +354,64 @@ impl Settings {
         u32::try_from(period).unwrap_or(u32::MAX)
     }
 
-    /// 吸気相の長さ(ms)。VCV は吸気時間 + ポーズ、PCV は吸気時間
+    /// 強制換気の吸気相の長さ(ms)。量規定は吸気時間 + ポーズ、圧規定は吸気時間。PSV には強制換気が無い(吸気時間を返す)
     pub fn insp_ms(&self) -> u32 {
-        match self.mode {
-            Mode::Vcv => self.ti_ms + self.pause_ms,
-            Mode::Pcv => self.ti_ms,
+        if self.mode.volume_mandatory() {
+            self.ti_ms + self.pause_ms
+        } else {
+            self.ti_ms
         }
     }
 
     /// 項目ごとの範囲・刻みと、設定どうしの制約を見る。どれかに当たれば、理由を返す
     pub fn check(&self, limits: &AlarmLimits) -> Result<(), String> {
         VT_ML.check("vt_ml", self.vt_ml.into())?;
-        RATE_BPM.check("rate_bpm", self.rate_bpm.into())?;
+        let rate_range = if self.mode.is_simv() {
+            RATE_SIMV_BPM
+        } else {
+            RATE_BPM
+        };
+        rate_range.check("rate_bpm", self.rate_bpm.into())?;
         TI_MS.check("ti_ms", self.ti_ms.into())?;
         PAUSE_MS.check("pause_ms", self.pause_ms.into())?;
         PEEP_CCM.check("peep_ccm", self.peep_ccm.into())?;
         PINSP_CCM.check("pinsp_ccm", self.pinsp_ccm.into())?;
         FIO2_PCT.check("fio2_pct", self.fio2_pct.into())?;
         RISE_MS.check("rise_ms", self.rise_ms.into())?;
+        PS_CCM.check("ps_ccm", self.ps_ccm.into())?;
+        FLOW_TRIGGER_MLPM.check("flow_trigger_mlpm", self.flow_trigger_mlpm.into())?;
+        PRESSURE_TRIGGER_CCM.check("pressure_trigger_ccm", self.pressure_trigger_ccm.into())?;
+        PSV_CYCLE_PCT.check("psv_cycle_pct", self.psv_cycle_pct.into())?;
+        APNEA_MS.check("apnea_ms", self.apnea_ms.into())?;
         self.check_constraints(limits)
     }
 
     /// 設定どうしの制約(まとめて確定する設定の全体を見て決める)。使っているモードに当たるものだけを見る
     fn check_constraints(&self, limits: &AlarmLimits) -> Result<(), String> {
-        let insp_ms = u64::from(self.insp_ms());
         let rate = u64::from(self.rate_bpm);
-        // 周期 = 60000 ÷ 回数。割り算を避けて、両辺に回数を掛けて比べる
-        if insp_ms * rate * 100 > MAX_INSP_PCT * MINUTE_MS {
-            return Err("吸気時間 + 吸気ポーズ が、周期(60 ÷ 回数)の 80 % を越えます".to_string());
-        }
-        if (insp_ms + MIN_EXP_MS) * rate > MINUTE_MS {
-            return Err("呼気の時間が 0.2 秒より短くなります".to_string());
-        }
-        match self.mode {
-            Mode::Vcv => {}
-            Mode::Pcv => {
-                if self.peep_ccm + self.pinsp_ccm > MAX_TOTAL_PRESSURE_CCM {
-                    return Err("PEEP + 吸気圧 が 80 cmH2O を越えます".to_string());
-                }
+        // PSV には強制換気が無いので、吸気時間と回数の制約は見ない
+        if self.mode != Mode::Psv {
+            let insp_ms = u64::from(self.insp_ms());
+            // 周期 = 60000 ÷ 回数。割り算を避けて、両辺に回数を掛けて比べる
+            if insp_ms * rate * 100 > MAX_INSP_PCT * MINUTE_MS {
+                return Err(
+                    "吸気時間 + 吸気ポーズ が、周期(60 ÷ 回数)の 80 % を越えます".to_string(),
+                );
             }
+            if (insp_ms + MIN_EXP_MS) * rate > MINUTE_MS {
+                return Err("呼気の時間が 0.2 秒より短くなります".to_string());
+            }
+        }
+        if self.mode.pressure_mandatory() && self.peep_ccm + self.pinsp_ccm > MAX_TOTAL_PRESSURE_CCM
+        {
+            return Err("PEEP + 吸気圧 が 80 cmH2O を越えます".to_string());
+        }
+        if self.mode.has_support() && self.peep_ccm + self.ps_ccm > MAX_TOTAL_PRESSURE_CCM {
+            return Err("PEEP + PS が 80 cmH2O を越えます".to_string());
+        }
+        // 無呼吸時間 ≤ 周期(= 60000 ÷ 回数)だと、強制換気の合間に毎周期バックアップに入る
+        if self.mode.is_simv() && u64::from(self.apnea_ms) * rate <= MINUTE_MS {
+            return Err("SIMV で、無呼吸時間が周期(60 ÷ 回数)以下になります".to_string());
         }
         if limits.paw_high_ccm <= self.peep_ccm + PAW_HIGH_ABOVE_PEEP_CCM {
             return Err("気道内圧の上限のアラームが、PEEP + 5 cmH2O 以下になります".to_string());
@@ -294,6 +430,12 @@ impl Settings {
         h.write_u64(i64::from(self.pinsp_ccm) as u64);
         h.write_u64(self.fio2_pct.into());
         h.write_u64(self.rise_ms.into());
+        h.write_u64(i64::from(self.ps_ccm) as u64);
+        h.write_u64(self.trigger_type.code());
+        h.write_u64(self.flow_trigger_mlpm.into());
+        h.write_u64(i64::from(self.pressure_trigger_ccm) as u64);
+        h.write_u64(self.psv_cycle_pct.into());
+        h.write_u64(self.apnea_ms.into());
     }
 }
 
@@ -485,7 +627,10 @@ mod tests {
     /// PEEP + 吸気圧 が 80 cmH2O を越える(PCV のときだけ見る)
     #[test]
     fn total_pressure_above_80() {
-        let high = AlarmLimits { paw_high_ccm: 8000 };
+        let high = AlarmLimits {
+            paw_high_ccm: 8000,
+            vt_low_ml: None,
+        };
         let change = SettingsChange {
             peep_ccm: Some(3000),
             pinsp_ccm: Some(5100),
@@ -513,7 +658,183 @@ mod tests {
             ..Default::default()
         };
         assert!(base(Mode::Vcv).with(&change).check(&limits()).is_ok());
-        assert!(AlarmLimits { paw_high_ccm: 900 }.check().is_err());
-        assert!(AlarmLimits { paw_high_ccm: 4050 }.check().is_err());
+        let with_paw_high = |paw_high_ccm: i32| AlarmLimits {
+            paw_high_ccm,
+            vt_low_ml: None,
+        };
+        assert!(with_paw_high(900).check().is_err());
+        assert!(with_paw_high(4050).check().is_err());
+        let with_vt_low = |vt_low_ml: u32| AlarmLimits {
+            vt_low_ml: Some(vt_low_ml),
+            ..AlarmLimits::default()
+        };
+        assert!(with_vt_low(250).check().is_ok());
+        assert!(with_vt_low(255).check().is_err());
+        assert!(with_vt_low(2010).check().is_err());
+    }
+
+    /// 仕様書の既定(PS 8・流量トリガー 2.0 L/min・圧トリガー 2.0・終了基準 25 %・無呼吸時間 20 秒)
+    #[test]
+    fn nominal_support_and_trigger_values() {
+        let s = base(Mode::Psv);
+        assert_eq!((s.ps_ccm, s.psv_cycle_pct, s.apnea_ms), (800, 25, 20_000));
+        assert_eq!(s.trigger_type, TriggerType::Flow);
+        assert_eq!((s.flow_trigger_mlpm, s.pressure_trigger_ccm), (2000, 200));
+        for mode in [Mode::Psv, Mode::SimvVc, Mode::SimvPc] {
+            assert!(base(mode).check(&limits()).is_ok());
+        }
+    }
+
+    /// 足した項目の範囲と刻み
+    #[test]
+    fn range_and_step_of_support_and_trigger_items() {
+        let bad = [
+            SettingsChange {
+                ps_ccm: Some(-100),
+                ..Default::default()
+            },
+            SettingsChange {
+                ps_ccm: Some(4100),
+                ..Default::default()
+            },
+            SettingsChange {
+                ps_ccm: Some(850),
+                ..Default::default()
+            },
+            SettingsChange {
+                flow_trigger_mlpm: Some(500),
+                ..Default::default()
+            },
+            SettingsChange {
+                flow_trigger_mlpm: Some(2200),
+                ..Default::default()
+            },
+            SettingsChange {
+                flow_trigger_mlpm: Some(15_500),
+                ..Default::default()
+            },
+            SettingsChange {
+                pressure_trigger_ccm: Some(0),
+                ..Default::default()
+            },
+            SettingsChange {
+                pressure_trigger_ccm: Some(1050),
+                ..Default::default()
+            },
+            SettingsChange {
+                psv_cycle_pct: Some(5),
+                ..Default::default()
+            },
+            SettingsChange {
+                psv_cycle_pct: Some(72),
+                ..Default::default()
+            },
+            SettingsChange {
+                apnea_ms: Some(5000),
+                ..Default::default()
+            },
+            SettingsChange {
+                apnea_ms: Some(22_000),
+                ..Default::default()
+            },
+        ];
+        for change in bad {
+            assert!(
+                base(Mode::Psv).with(&change).check(&limits()).is_err(),
+                "{change:?} が通ってしまった"
+            );
+        }
+        let edge = SettingsChange {
+            ps_ccm: Some(0),
+            trigger_type: Some(TriggerType::Pressure),
+            flow_trigger_mlpm: Some(15_000),
+            pressure_trigger_ccm: Some(1000),
+            psv_cycle_pct: Some(70),
+            apnea_ms: Some(60_000),
+            ..Default::default()
+        };
+        assert!(base(Mode::Psv).with(&edge).check(&limits()).is_ok());
+    }
+
+    /// 回数の範囲は、SIMV だけ 2 から。ほかのモードは 4 から
+    #[test]
+    fn simv_rate_range() {
+        let slow = SettingsChange {
+            rate_bpm: Some(2),
+            apnea_ms: Some(35_000),
+            ..Default::default()
+        };
+        assert!(base(Mode::SimvVc).with(&slow).check(&limits()).is_ok());
+        assert!(base(Mode::SimvPc).with(&slow).check(&limits()).is_ok());
+        assert!(base(Mode::Vcv).with(&slow).check(&limits()).is_err());
+        assert!(base(Mode::Psv).with(&slow).check(&limits()).is_err());
+        let too_slow = SettingsChange {
+            rate_bpm: Some(1),
+            apnea_ms: Some(60_000),
+            ..Default::default()
+        };
+        assert!(base(Mode::SimvVc).with(&too_slow).check(&limits()).is_err());
+    }
+
+    /// SIMV で、無呼吸時間が周期以下ならエラー(回数 4 = 周期 15 秒。15 秒はエラー、20 秒は通る)
+    #[test]
+    fn simv_apnea_time_must_exceed_period() {
+        let at_period = SettingsChange {
+            rate_bpm: Some(4),
+            apnea_ms: Some(15_000),
+            ..Default::default()
+        };
+        assert!(
+            base(Mode::SimvVc)
+                .with(&at_period)
+                .check(&limits())
+                .is_err()
+        );
+        assert!(
+            base(Mode::SimvPc)
+                .with(&at_period)
+                .check(&limits())
+                .is_err()
+        );
+        // SIMV でなければ、同じ値でも通る
+        assert!(base(Mode::Vcv).with(&at_period).check(&limits()).is_ok());
+        assert!(base(Mode::Psv).with(&at_period).check(&limits()).is_ok());
+        let above = SettingsChange {
+            apnea_ms: Some(20_000),
+            ..at_period
+        };
+        assert!(base(Mode::SimvVc).with(&above).check(&limits()).is_ok());
+    }
+
+    /// PSV は強制換気が無いので、吸気時間と回数の制約を見ない。PEEP + PS は 80 まで
+    #[test]
+    fn psv_constraints() {
+        let long = SettingsChange {
+            rate_bpm: Some(20),
+            ti_ms: Some(2500),
+            ..Default::default()
+        };
+        assert!(base(Mode::Psv).with(&long).check(&limits()).is_ok());
+        assert!(base(Mode::SimvPc).with(&long).check(&limits()).is_err());
+        let high = AlarmLimits {
+            paw_high_ccm: 8000,
+            vt_low_ml: None,
+        };
+        let over = SettingsChange {
+            peep_ccm: Some(4000),
+            ps_ccm: Some(4000),
+            pinsp_ccm: Some(500),
+            ..Default::default()
+        };
+        assert!(base(Mode::Psv).with(&over).check(&high).is_ok());
+        let over = SettingsChange {
+            peep_ccm: Some(4000),
+            ps_ccm: Some(4000),
+            pinsp_ccm: Some(4100),
+            ..Default::default()
+        };
+        // PSV は吸気圧を使わないので通る。圧規定の SIMV は PEEP + 吸気圧で当たる
+        assert!(base(Mode::Psv).with(&over).check(&high).is_ok());
+        assert!(base(Mode::SimvPc).with(&over).check(&high).is_err());
     }
 }

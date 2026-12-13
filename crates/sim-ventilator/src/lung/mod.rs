@@ -128,6 +128,16 @@ impl Lung {
             .sum()
     }
 
+    /// 区画の吸気の気道抵抗の並列(cmH2O/(L/s))。Y ピースの圧の半陰の積分の傾きに、チューブと直列で入れる
+    pub fn parallel_rin_cpls(&self) -> f64 {
+        let conductance: f64 = self
+            .compartments
+            .iter()
+            .map(|c| 1.0 / c.airway.rin_cpls)
+            .sum();
+        1.0 / conductance
+    }
+
     /// 肺胞内圧の、取り分で重み付けした平均(cmH2O。表示用)
     pub fn mean_palv_cmh2o(&self, volumes_l: &[f64], pmus_cmh2o: f64) -> f64 {
         self.compartments
@@ -206,6 +216,15 @@ mod tests {
                 .sum();
             assert!((volume_one - volume_two).abs() < 1e-9);
         }
+    }
+
+    /// 区画に分けても、吸気の気道抵抗の並列は 1 区画にまとめた値と同じ
+    #[test]
+    fn parallel_inspiratory_resistance() {
+        let one = lung(4.0, 8.0, 7.0, 3.0, 0.2, &[1.0]);
+        let two = lung(4.0, 8.0, 7.0, 3.0, 0.2, &[0.55, 0.45]);
+        assert!((one.parallel_rin_cpls() - 1.0).abs() < 1e-12);
+        assert!((two.parallel_rin_cpls() - 1.0).abs() < 1e-12);
     }
 
     /// 力を抜いたとき(量 0・努力なし)の肺胞内圧は 0。量の逆算も合う

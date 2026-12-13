@@ -51,6 +51,8 @@ pub struct Trend {
     pub rate_total_bpm: u32,
     /// 呼吸回数(/分。自発の数)
     pub rate_spont_bpm: u32,
+    /// RSBI: 回数 ÷ 1 回換気量(L)(/分/L)。自発呼吸のモード(PSV/CPAP)のときだけ出す
+    pub rsbi: Option<u32>,
 }
 
 /// 終わった呼吸の記録(分時換気量と呼吸回数に使う)
@@ -59,6 +61,8 @@ struct BreathRecord {
     /// 呼吸が終わった刻み(機械の時計)
     end_tick: u64,
     duration_ms: u32,
+    /// 吸気相の長さ(ms)
+    insp_ms: u32,
     /// 呼気相の流量の合計(mL/min × ms。吐いた量が正)
     exp_sum_mlpm_ms: i64,
     spontaneous: bool,
@@ -132,9 +136,43 @@ impl Monitor {
         self.insp_sum_mlpm_ms
     }
 
+    /// いまの呼吸に、吸気相の刻みがあったか(PSV の開始の直後は、吸気の無いまま最初のトリガーを待つ)
+    pub fn has_inspiration(&self) -> bool {
+        self.insp_ticks > 0
+    }
+
+    /// いまの呼気相で吐いた量(mL/min × ms。吐いた量が正)
+    pub fn exhaled_mlpm_ms(&self) -> i64 {
+        -self.exp_sum_mlpm_ms
+    }
+
     /// 最後に終わった呼吸の測定値
     pub fn last(&self) -> Option<BreathMeasure> {
         self.last
+    }
+
+    /// 分時換気量と呼吸回数に使う呼吸(直近 30 秒に終わった呼吸。足りなければ直近 4 呼吸)
+    fn recent(&self, now_tick: u64) -> &[BreathRecord] {
+        let in_window = self
+            .records
+            .iter()
+            .filter(|r| r.end_tick + TREND_WINDOW_MS > now_tick)
+            .count();
+        let used = in_window.max(TREND_MIN_BREATHS).min(self.records.len());
+        &self.records[self.records.len() - used..]
+    }
+
+    /// 平均の吸気時間(ms)。同じ呼吸の集まりから出す。吸気の無い記録(開始の直後)は入れない。無ければ 0
+    pub fn mean_insp_ms(&self, now_tick: u64) -> u32 {
+        let (mut sum, mut count) = (0_i64, 0_i64);
+        for record in self.recent(now_tick).iter().filter(|r| r.insp_ms > 0) {
+            sum += i64::from(record.insp_ms);
+            count += 1;
+        }
+        if count == 0 {
+            return 0;
+        }
+        u32::try_from(div_round(sum, count)).unwrap_or(0)
     }
 
     fn peep_ccm(&self) -> i32 {
@@ -180,6 +218,7 @@ impl Monitor {
         self.records.push(BreathRecord {
             end_tick,
             duration_ms: self.ticks,
+            insp_ms: self.insp_ticks,
             exp_sum_mlpm_ms: exhaled_mlpm_ms,
             spontaneous,
         });
@@ -198,28 +237,40 @@ impl Monitor {
         measure
     }
 
-    /// 分時換気量と呼吸回数。直近 30 秒に終わった呼吸から(足りなければ直近 4 呼吸)。終わった呼吸が無ければ無い
-    pub fn trend(&self, now_tick: u64) -> Option<Trend> {
-        let in_window = self
-            .records
-            .iter()
-            .filter(|r| r.end_tick + TREND_WINDOW_MS > now_tick)
-            .count();
-        let used = in_window.max(TREND_MIN_BREATHS).min(self.records.len());
-        let recent = &self.records[self.records.len() - used..];
+    /// いまの積み上げを捨てる(呼吸として記録しない)。PSV の開始の直後の、吸気の無い待ちの区間に使う
+    pub fn discard(&mut self) {
+        let records = std::mem::take(&mut self.records);
+        *self = Monitor {
+            records,
+            last: self.last,
+            ..Monitor::default()
+        };
+    }
+
+    /// 分時換気量と呼吸回数。直近 30 秒に終わった呼吸から(足りなければ直近 4 呼吸)。終わった呼吸が無ければ無い。
+    /// `with_rsbi` は、RSBI も出すか(自発呼吸のモードのときだけ)
+    pub fn trend(&self, now_tick: u64, with_rsbi: bool) -> Option<Trend> {
+        let recent = self.recent(now_tick);
         let duration_ms: i64 = recent.iter().map(|r| i64::from(r.duration_ms)).sum();
         if duration_ms == 0 {
             return None;
         }
         let exhaled: i64 = recent.iter().map(|r| r.exp_sum_mlpm_ms.max(0)).sum();
+        let count = recent.len() as i64;
         let spontaneous = recent.iter().filter(|r| r.spontaneous).count() as i64;
         let per_minute =
             |count: i64| u32::try_from(div_round(count * 60_000, duration_ms)).unwrap_or(0);
+        // 回数 = 数 × 60000 ÷ 時間(ms)。1 回換気量(L)= 合計 ÷ (60000 × 数 × 1000)。
+        // RSBI = 回数 ÷ 1 回換気量 = 数² × 3.6 × 10¹² ÷ (時間 × 合計)
+        let rsbi = (with_rsbi && exhaled > 0)
+            .then(|| div_round(count * count * 3_600_000_000_000, duration_ms * exhaled))
+            .and_then(|value| u32::try_from(value).ok());
         Some(Trend {
             // (mL/min × ms) ÷ ms = mL/min
             minute_volume_mlpm: u32::try_from(div_round(exhaled, duration_ms)).unwrap_or(0),
-            rate_total_bpm: per_minute(recent.len() as i64),
+            rate_total_bpm: per_minute(count),
             rate_spont_bpm: per_minute(spontaneous),
+            rsbi,
         })
     }
 
@@ -237,6 +288,7 @@ impl Monitor {
         for record in &self.records {
             h.write_u64(record.end_tick);
             h.write_u64(record.duration_ms.into());
+            h.write_u64(record.insp_ms.into());
             h.write_u64(record.exp_sum_mlpm_ms as u64);
             h.write_bool(record.spontaneous);
         }
@@ -333,19 +385,45 @@ mod tests {
     #[test]
     fn trend_from_finished_breaths() {
         let mut monitor = Monitor::default();
-        assert_eq!(monitor.trend(0), None);
+        assert_eq!(monitor.trend(0, false), None);
         for n in 1..=12 {
             one_breath(&mut monitor, n * 3000);
         }
         let trend = monitor
-            .trend(36_000)
+            .trend(36_000, false)
             .map(|t| (t.minute_volume_mlpm, t.rate_total_bpm, t.rate_spont_bpm));
         assert_eq!(trend, Some((10_000, 20, 0)));
+        assert_eq!(monitor.trend(36_000, false).and_then(|t| t.rsbi), None);
+        // RSBI = 20 /分 ÷ 0.5 L = 40
+        assert_eq!(monitor.trend(36_000, true).and_then(|t| t.rsbi), Some(40));
+        assert_eq!(monitor.mean_insp_ms(36_000), 1000);
         // 30 秒より古い記録は捨てている(4 つは残す)
         assert!(monitor.records.len() <= 11);
         // 30 秒の中に終わった呼吸が足りなければ、直近 4 呼吸から
-        let later = monitor.trend(200_000).map(|t| t.rate_total_bpm);
+        let later = monitor.trend(200_000, false).map(|t| t.rate_total_bpm);
         assert_eq!(later, Some(20));
+    }
+
+    /// 自発の回数は、自発呼吸として締めた呼吸だけを数える。呼気の途中の「吐いた量」も読める
+    #[test]
+    fn spontaneous_rate_and_running_exhaled_volume() {
+        let mut monitor = Monitor::default();
+        for n in 1..=4_u64 {
+            for _ in 0..1000 {
+                monitor.accumulate(true, &sensed(2000, 30_000));
+            }
+            for _ in 0..500 {
+                monitor.accumulate(false, &sensed(500, -30_000));
+            }
+            // 0.5 秒で 250 mL 吐いた
+            assert_eq!(monitor.exhaled_mlpm_ms(), 250 * 60_000);
+            for _ in 0..1500 {
+                monitor.accumulate(false, &sensed(500, -10_000));
+            }
+            monitor.finish_breath(n * 3000, n % 2 == 0);
+        }
+        let trend = monitor.trend(12_000, true).expect("値が無い");
+        assert_eq!((trend.rate_total_bpm, trend.rate_spont_bpm), (20, 10));
     }
 
     /// ピーク圧が PEEP 以下・呼気の量が 0 以下なら、動的コンプライアンスは出さない

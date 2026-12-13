@@ -49,6 +49,12 @@ pub fn linear(compliance_ml: f64, r_in: f64, r_ex: f64) -> Value {
     scenario
 }
 
+/// 呼気相の基礎流(流量トリガーで 4 L/min)が、呼気の枝と呼気弁の抵抗 `rexv`(cmH2O/(L/s))を通るときの圧(cmH2O)。
+/// 呼気の終わりの回路の圧は、設定の PEEP よりこれだけ高い(抵抗 2.0 で 0.13 cmH2O)
+pub fn base_flow_cmh2o(rexv: f64) -> f64 {
+    4.0 / 60.0 * rexv
+}
+
 pub fn sim(scenario: &Value) -> Sim {
     Sim::new(&scenario.to_string(), 1).unwrap_or_else(|e| panic!("症例が読めない: {e}"))
 }
@@ -148,4 +154,142 @@ pub fn settled_breath(sim: &mut Sim, breaths: usize) -> Breath {
         run_to_breath_start(sim);
     }
     record_breath(sim)
+}
+
+/// 吸気努力のある症例(`effort-psv.json`: 正常肺・気道抵抗 10・努力 16 /分・Ti 1.0 秒・強さ 10 cmH2O・PSV 8)。
+/// 時刻を突き合わせるテストのために、呼吸ごとのゆらぎを 0 にする
+pub fn effort_steady() -> Value {
+    let mut scenario = fixture("effort-psv");
+    set(&mut scenario, "/effort/variability_pct", 0);
+    scenario
+}
+
+/// ほぼ線形の肺(`linear`)に、ゆらぎの無い吸気努力を足す。`pmus1_ccm` は強さ(0.01 cmH2O)
+pub fn linear_with_effort(
+    compliance_ml: f64,
+    resistance: f64,
+    f0_bpm: u32,
+    ti_ms: u32,
+    pmus1_ccm: u32,
+) -> Value {
+    let mut scenario = linear(compliance_ml, resistance, resistance);
+    set(
+        &mut scenario,
+        "/effort",
+        serde_json::json!({
+            "f0_bpm": f0_bpm, "ti_ms": ti_ms, "pmus1_ccm": pmus1_ccm, "variability_pct": 0
+        }),
+    );
+    scenario
+}
+
+/// 1 刻みの記録
+pub struct Tick {
+    /// この刻みを進める前の、外に見せる刻み
+    pub tick: u64,
+    pub sensed: Sensed,
+    pub pmus_cmh2o: f64,
+    pub events: Vec<Event>,
+}
+
+/// `ticks` 刻みを 1 刻みずつ進めて、刻みごとの測定値・`Pmus`・出来事を記録する
+pub fn record(sim: &mut Sim, ticks: usize) -> Vec<Tick> {
+    (0..ticks)
+        .map(|_| {
+            let tick = sim.tick();
+            let events = sim.step(1).expect("数値の異常");
+            Tick {
+                tick,
+                sensed: sim.debug_sensed(),
+                pmus_cmh2o: sim.debug_pmus_cmh2o(),
+                events,
+            }
+        })
+        .collect()
+}
+
+/// 次の吸気努力が始まった所(その努力の最初の刻みを進める直前)まで進める。努力の始まりの刻みを返す
+pub fn run_to_effort_start(sim: &mut Sim) -> u64 {
+    let before = sim.debug_effort().map(|(start, _)| start);
+    for _ in 0..200_000 {
+        sim.step(1).expect("数値の異常");
+        let now = sim.debug_effort().map(|(start, _)| start);
+        if now != before {
+            // 努力は、進めた刻みの中で始まった(始まりの刻み = 進める前の刻み)
+            return u64::try_from(now.unwrap_or(0)).expect("準備の後の努力");
+        }
+    }
+    panic!("努力が始まらない");
+}
+
+/// 吸気の始まりの出来事(刻み・種類・きっかけ)
+pub fn breath_starts(
+    events: &[Event],
+) -> Vec<(
+    u64,
+    sim_ventilator::machine::BreathKind,
+    sim_ventilator::machine::Trigger,
+)> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::BreathStart {
+                tick,
+                kind,
+                trigger,
+            } => Some((tick, kind, trigger)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 呼吸の終わりの出来事(刻み・終わり方・測定値)
+pub fn breath_ends(
+    events: &[Event],
+) -> Vec<(
+    u64,
+    sim_ventilator::machine::CycledBy,
+    sim_ventilator::machine::measure::BreathMeasure,
+)> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::BreathEnd {
+                tick,
+                cycled_by,
+                measure,
+            } => Some((tick, cycled_by, measure)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 向きの変わった回数(`threshold` より大きい振れだけを数える)
+pub fn reversals(values: &[i32], threshold: i32) -> usize {
+    let mut count = 0;
+    let mut direction = 0;
+    let Some(&first) = values.first() else {
+        return 0;
+    };
+    let mut extreme = first;
+    for &value in values {
+        match direction {
+            0 => {
+                if (value - extreme).abs() > threshold {
+                    direction = (value - extreme).signum();
+                    extreme = value;
+                }
+            }
+            d => {
+                if (value - extreme) * d > 0 {
+                    extreme = value;
+                } else if (extreme - value) * d > threshold {
+                    count += 1;
+                    direction = -d;
+                    extreme = value;
+                }
+            }
+        }
+    }
+    count
 }

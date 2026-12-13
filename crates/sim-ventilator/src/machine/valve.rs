@@ -2,6 +2,8 @@
 //!
 //! - 吸気弁は流量の源で、流量の指令に時定数 15 ms の遅れで追従する。出せる流量は 0〜200 L/min。
 //! - 呼気弁は、決めた圧を越えた分を、呼気の枝と合わせた抵抗 `Rexv` で逃がす(`q_ex = max(0, (Py − 圧) / Rexv)`)。
+//!
+//! 呼気相の吸気弁の指令(基礎流と PEEP を保つ分)は `trigger` にある。
 
 use crate::units::mlpm_to_lps;
 
@@ -25,16 +27,10 @@ pub fn insp_valve_step(q_in_lps: f64, command_lps: f64, factor: f64) -> f64 {
     q_in_lps + (command_lps - q_in_lps) * factor
 }
 
-/// 呼気相の吸気弁の流量の指令(L/s)。
-/// 基礎流と PEEP を保つ分はトリガーの種類で決まるので、トリガーを足す手順でここに入れる。いまは流さない
-pub fn exp_phase_insp_command_lps() -> f64 {
-    0.0
-}
-
 /// 呼気弁の動き
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ExpValve {
-    /// 閉じる(量規定の吸気。後で、PS の吸気とホールドも)
+    /// 閉じる(量規定の吸気と、PS の吸気。後で、ホールドも)
     Closed,
     /// この圧(cmH2O)を越えた分を逃がす(呼気相の PEEP・時間で終わる圧の吸気の「目標 + 1」)
     Hold { threshold_cmh2o: f64 },

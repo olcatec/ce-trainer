@@ -1,7 +1,7 @@
 //! 症例(JSON)の形と検査。単位は名前の末尾に書く(`_ml`・`_ccm`・`_ulpc`・`_cres`・`_dmm`・`_pct`・`_cm`)。
 //!
-//! いま読むのは、患者・肺・胸壁・気道・気管チューブ・回路・機械の最初の設定まで。
-//! 吸気努力・ガス交換・循環・出来事・検査の記録・問い・所見は、それぞれの手順で節を足す
+//! いま読むのは、患者・肺・胸壁・気道・気管チューブ・回路・吸気努力(`effort`)・呼吸の駆動(`drive`)・機械の最初の設定まで。
+//! ガス交換・循環・出来事・検査の記録・問い・所見は、それぞれの手順で節を足す
 //! (`deny_unknown_fields` なので、足すまでは書くとエラーになる)。
 
 use serde::Deserialize;
@@ -30,6 +30,12 @@ pub struct Scenario {
     pub tube: TubeConfig,
     #[serde(default)]
     pub circuit: CircuitConfig,
+    /// 患者の吸気努力。書かなければ、努力は無い(`Pmus` は 0)
+    #[serde(default)]
+    pub effort: Option<EffortConfig>,
+    /// 呼吸の駆動。書かなければ、全部が既定(覚醒・設定点 40 mmHg)。`effort` が無いのに書くとエラー
+    #[serde(default)]
+    pub drive: Option<DriveConfig>,
     pub machine: MachineConfig,
 }
 
@@ -168,6 +174,73 @@ impl Default for CircuitConfig {
     }
 }
 
+/// 患者の吸気努力(docs/models/ventilator.md「患者の吸気努力」)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffortConfig {
+    /// 駆動が 1 のときの回数 `f0`(/分)
+    pub f0_bpm: u32,
+    /// 神経の吸気時間 `Ti`(ms)
+    pub ti_ms: u32,
+    /// 駆動が 1 のときの強さ `Pmus1`(0.01 cmH2O)
+    pub pmus1_ccm: u32,
+    /// 筋力の上限 `Pcap`(0.01 cmH2O)
+    #[serde(default = "nominal::pcap_ccm")]
+    pub pcap_ccm: u32,
+    /// 立ち上がりの時定数 `τc`(ms)
+    #[serde(default = "nominal::tau_c_ms")]
+    pub tau_c_ms: u32,
+    /// 弛緩の時定数 `τr`(ms)
+    #[serde(default = "nominal::tau_r_ms")]
+    pub tau_r_ms: u32,
+    /// 吸気の終了が遅いときの呼気の努力 `Pexp`(0.01 cmH2O)
+    #[serde(default = "nominal::pexp_ccm")]
+    pub pexp_ccm: u32,
+    /// 呼吸ごとの周期と強さのゆらぎの幅(± %)。0 にすると、ゆらぎが無い(時刻を突き合わせるテスト・基礎の課題)
+    #[serde(default = "nominal::variability_pct")]
+    pub variability_pct: u32,
+}
+
+/// 呼吸の駆動(docs/models/ventilator.md「呼吸の駆動」)
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DriveConfig {
+    /// 鎮静の深さ `σ`(%。100 = 覚醒、0 = 努力なし・筋弛緩)
+    #[serde(default)]
+    pub sigma_pct: Option<u32>,
+    /// 痛み・不安などの上乗せ `D0`(%。50 = 0.5)
+    #[serde(default)]
+    pub d0_pct: Option<i32>,
+    /// CO2 の設定点 `Pset`(0.1 mmHg)
+    #[serde(default)]
+    pub pset_dmmhg: Option<u32>,
+    /// 駆動が見る PaCO2 の開始の値(0.1 mmHg)。書かなければ設定点と同じ(駆動は 1 + D0 から)。
+    /// ガス交換を足す手順までは、この値のまま変わらない
+    #[serde(default)]
+    pub paco2_dmmhg: Option<u32>,
+    /// SpO2 の開始の値(0.1 %)。ガス交換を足す手順までは、この値のまま変わらない
+    #[serde(default)]
+    pub spo2_permil: Option<u32>,
+}
+
+impl DriveConfig {
+    pub fn sigma_pct(&self) -> u32 {
+        self.sigma_pct.unwrap_or(100)
+    }
+    pub fn d0_pct(&self) -> i32 {
+        self.d0_pct.unwrap_or(0)
+    }
+    pub fn pset_dmmhg(&self) -> u32 {
+        self.pset_dmmhg.unwrap_or(400)
+    }
+    pub fn paco2_dmmhg(&self) -> u32 {
+        self.paco2_dmmhg.unwrap_or(self.pset_dmmhg())
+    }
+    pub fn spo2_permil(&self) -> u32 {
+        self.spo2_permil.unwrap_or(970)
+    }
+}
+
 /// 症例に書かなかったときの値
 mod nominal {
     pub fn cc_ulpc() -> u32 {
@@ -175,6 +248,22 @@ mod nominal {
     }
     pub fn rexv_cres() -> u32 {
         200
+    }
+    pub fn pcap_ccm() -> u32 {
+        2500
+    }
+    /// 仕様書に既定が無い。P0.1 が「ふつうの強さ 8 cmH2O で 3 cmH2O 前後」になる値にした
+    pub fn tau_c_ms() -> u32 {
+        200
+    }
+    pub fn tau_r_ms() -> u32 {
+        80
+    }
+    pub fn pexp_ccm() -> u32 {
+        300
+    }
+    pub fn variability_pct() -> u32 {
+        5
     }
 }
 
@@ -218,6 +307,11 @@ impl Scenario {
     /// 機能的残気量(mL)。書かなければ予測体重 × 30 mL
     pub fn frc_ml(&self) -> u32 {
         self.lung.frc_ml.unwrap_or(self.pbw_g() * 30 / 1000)
+    }
+
+    /// 呼吸の駆動の節(書かなければ、全部が既定)
+    pub fn drive_config(&self) -> DriveConfig {
+        self.drive.clone().unwrap_or_default()
     }
 
     /// 機械の最初の設定(症例に書いた項目 + 既定)。範囲・刻み・設定どうしの制約も見る
@@ -296,7 +390,49 @@ impl Scenario {
         in_range("circuit.cc_ulpc", self.circuit.cc_ulpc.into(), 500, 2900)?;
         in_range("circuit.rexv_cres", self.circuit.rexv_cres.into(), 150, 300)?;
 
+        self.check_effort()?;
+
         self.initial_settings()?;
+        Ok(())
+    }
+
+    fn check_effort(&self) -> Result<(), SimError> {
+        let Some(effort) = &self.effort else {
+            if self.drive.is_some() {
+                return fail("drive を書くときは effort も要ります".to_string());
+            }
+            return Ok(());
+        };
+        in_range("effort.f0_bpm", effort.f0_bpm.into(), 4, 40)?;
+        in_range("effort.ti_ms", effort.ti_ms.into(), 300, 3000)?;
+        in_range("effort.pmus1_ccm", effort.pmus1_ccm.into(), 0, 4000)?;
+        in_range("effort.pcap_ccm", effort.pcap_ccm.into(), 100, 6000)?;
+        in_range("effort.tau_c_ms", effort.tau_c_ms.into(), 20, 1000)?;
+        in_range("effort.tau_r_ms", effort.tau_r_ms.into(), 20, 500)?;
+        in_range("effort.pexp_ccm", effort.pexp_ccm.into(), 0, 800)?;
+        in_range(
+            "effort.variability_pct",
+            effort.variability_pct.into(),
+            0,
+            10,
+        )?;
+        // いちばん短い周期(駆動が上限・ゆらぎが短い側)でも、前の努力の弛緩が次の努力の始まりまでに消えていること。
+        // 努力は 1 つずつ持つ(重なりを持たない)ので、重なる組み合わせは症例のエラーにする。4 時定数で 2 % 未満
+        let shortest_ms = 60_000 * (100 - i64::from(effort.variability_pct))
+            / (2 * i64::from(effort.f0_bpm) * 100);
+        let needed_ms = i64::from(effort.ti_ms) + 4 * i64::from(effort.tau_r_ms);
+        if shortest_ms < needed_ms {
+            return fail(format!(
+                "effort: いちばん短い周期({shortest_ms} ms)が ti_ms + 4 × tau_r_ms({needed_ms} ms)より短いです"
+            ));
+        }
+
+        let drive = self.drive_config();
+        in_range("drive.sigma_pct", drive.sigma_pct().into(), 0, 100)?;
+        in_range("drive.d0_pct", drive.d0_pct().into(), -100, 200)?;
+        in_range("drive.pset_dmmhg", drive.pset_dmmhg().into(), 300, 800)?;
+        in_range("drive.paco2_dmmhg", drive.paco2_dmmhg().into(), 100, 1500)?;
+        in_range("drive.spo2_permil", drive.spo2_permil().into(), 500, 1000)?;
         Ok(())
     }
 }

@@ -8,14 +8,17 @@
 //! - 同じ(シナリオ・seed・操作の記録)なら、必ず同じ結果になる。再現は、同じ `.wasm` でだけ約束する。
 //! - 波形(`wave`)は表示用で、採点にも状態のハッシュにも使わない。
 //!
-//! いまあるのは骨組み(手順 2): 肺・胸壁・気道・気管チューブ・回路と、VCV・PCV の時間で始まる呼吸。
-//! 吸気努力とトリガー・流量制限・リークと出来事・ガス交換・循環・検査の記録・ほかのモード・問いは、後の手順で足す。
+//! いまあるのは手順 3 まで: 肺・胸壁・気道・気管チューブ・回路、患者の吸気努力と駆動、トリガー、
+//! VCV・PCV・PSV/CPAP・SIMV、無呼吸のバックアップ換気、非同調の数え。
+//! 流量制限・リークと出来事・ガス交換・循環・検査の記録・ホールド・APRV・NPPV・アラームの全部・問いは、後の手順で足す。
 
+pub mod asynchrony;
 pub mod circuit;
 pub mod engine;
 pub mod error;
 pub mod lung;
 pub mod machine;
+pub mod patient;
 pub mod plant;
 pub mod replay;
 pub mod scenario;

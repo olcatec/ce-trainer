@@ -3,11 +3,15 @@
 //! 1 刻みの中の順番(`Sim::advance_one`)。後の手順は、この順番の決まった場所に足す。
 //!
 //! 1. 予定された出来事(気胸・痰・リークなど。まだ無い)
-//! 2. 患者の吸気努力 `Pmus`(まだ無い。0)
-//! 3. 機械の制御: 弁への指令を作る(**前の刻みの**整数の測定値と、整数の時刻から)
+//! 2. 患者の吸気努力 `Pmus`: 駆動 → 努力を始めるか(整数の刻みと、整数に丸めた駆動で決める)→ 呼気の努力の項 → `Pmus`。
+//!    機械の相は、前の刻みまでに決まったもの(この刻みに効いている相)を見る。続けて、非同調の数えのうち刻みで決まるもの
+//!    (収縮の終わりの「無効な吸気努力」・判定から 100 ms 後の「オートトリガー」)
+//! 3. 機械の制御: 弁への指令を作る(**前の刻みの**整数の測定値と、整数の時刻から)。呼気相は、基礎流と PEEP を保つ分
 //! 4. 力学: 1 刻みを 4 回(0.25 ms)に分けて解く(吸気弁の遅れ → 気管の圧 → Y ピースの圧 → 区画の量)
 //! 5. 測定値を作る: 浮動小数の状態を整数(`Sensed`)に丸める。有限でなければ、ここでエラーにして止める
-//! 6. 測定の積み上げと呼吸の区切り(整数だけで決める。決めた相は次の刻みから効く)
+//! 6. 測定の積み上げと呼吸の区切り(整数だけで決める。決めた相は次の刻みから効く)。
+//!    トリガーの判定・吸気の終わり(PSV の終了基準)・SIMV の窓・無呼吸とバックアップ換気・アラームもここ。
+//!    区切りを、出来事・指標・非同調の数えに渡す
 //! 7. 10 ms ごとの波形(表示用。ハッシュに入れない)
 //!
 //! その後に刻みを 1 つ進め、10,000 刻みごとに状態のハッシュを残す。
@@ -17,12 +21,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::asynchrony;
 use crate::error::SimError;
 use crate::hash::Fnv;
+use crate::machine::backup::AlarmKind;
 use crate::machine::measure::{BreathMeasure, Trend};
 use crate::machine::pressure::Gains;
 use crate::machine::settings::{AlarmLimits, Settings, SettingsChange};
 use crate::machine::{BreathKind, CycledBy, Machine, Phase, Trigger};
+use crate::patient::Patient;
 use crate::plant::{Continuous, Plant, Sensed, TickFlows};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
@@ -54,7 +61,7 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    /// 呼吸の始まり(吸気が始まった刻み)
+    /// 呼吸の始まり(吸気が始まった刻み)。種類(強制・補助・自発・バックアップ)と、きっかけ
     BreathStart {
         tick: u64,
         kind: BreathKind,
@@ -66,12 +73,64 @@ pub enum Event {
         cycled_by: CycledBy,
         measure: BreathMeasure,
     },
+    /// バックアップ換気に入った
+    BackupStarted {
+        tick: u64,
+    },
+    /// バックアップ換気から、元のモードに戻った
+    BackupEnded {
+        tick: u64,
+    },
+    /// アラームが鳴り始めた
+    AlarmStarted {
+        tick: u64,
+        alarm: AlarmKind,
+    },
+    /// アラームが止んだ
+    AlarmEnded {
+        tick: u64,
+        alarm: AlarmKind,
+    },
     SettingsChanged {
         tick: u64,
     },
     Finished {
         tick: u64,
     },
+}
+
+/// 同調の指標。種類ごとの数は、出来事としては渡さない(プレイ中に答えが見えるため)
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SyncMetrics {
+    /// 無効な吸気努力の数
+    pub ineffective_efforts: u32,
+    /// ダブルトリガーの数
+    pub double_triggers: u32,
+    /// オートトリガーの数
+    pub auto_triggers: u32,
+    /// 終了が早い吸気の数
+    pub early_cycles: u32,
+    /// 終了が遅い吸気の数
+    pub late_cycles: u32,
+    /// 流量の不足の数
+    pub flow_starvations: u32,
+    /// 機械の呼吸の数(始まった吸気)
+    pub machine_breaths: u32,
+    /// 非同調指数(0.1 %。全体)= 非同調の数 ÷ (機械の呼吸の数 + 無効な吸気努力の数)。分母が 0 なら無い
+    pub index_permil: Option<u32>,
+    /// 非同調指数(0.1 %。最後の 60 秒)
+    pub last_index_permil: Option<u32>,
+    /// 無呼吸のバックアップ換気に入った回数
+    pub backup_entries: u32,
+}
+
+/// アラームの指標(種類ごとの回数と、鳴っていた時間)。いまあるのは、無呼吸と 1 回換気量の下限だけ
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AlarmMetrics {
+    pub apnea_count: u32,
+    pub apnea_ms: u64,
+    pub vt_low_count: u32,
+    pub vt_low_ms: u64,
 }
 
 /// 採点の材料になる生の指標(点ではない)。準備の時間の分は入れない
@@ -82,10 +141,16 @@ pub struct Metrics {
     pub settings_changes: u32,
     /// 終わった呼吸の数
     pub breaths: u32,
+    /// そのうち、自発呼吸(PS の吸気)の数
+    pub spontaneous_breaths: u32,
     /// 気道内圧の上限で吸気を打ち切った呼吸の数
     pub pressure_limit_breaths: u32,
     /// ピーク圧の最高(0.01 cmH2O)。終わった呼吸が無ければ無い
     pub max_peak_ccm: Option<i32>,
+    /// 最後の RSBI(/分/L)。自発呼吸のモード(PSV/CPAP)で、バックアップ換気でないときだけ
+    pub rsbi: Option<u32>,
+    pub sync: SyncMetrics,
+    pub alarms: AlarmMetrics,
     /// 終えた刻み。終えていなければ無い
     pub finished_tick: Option<u64>,
 }
@@ -103,8 +168,12 @@ pub struct View {
     pub pbw_g: u32,
     /// 最後に終わった呼吸の測定値(開始の直後は、準備の時間の最後の呼吸)
     pub last_breath: Option<BreathMeasure>,
-    /// 分時換気量と呼吸回数
+    /// 分時換気量と呼吸回数(自発呼吸のモードでは RSBI も)
     pub trend: Option<Trend>,
+    /// バックアップ換気に入っている
+    pub backup: bool,
+    /// 鳴っているアラーム
+    pub alarms: Vec<AlarmKind>,
 }
 
 /// 指標のための数え
@@ -112,8 +181,14 @@ pub struct View {
 struct Tracker {
     settings_changes: u32,
     breaths: u32,
+    spontaneous_breaths: u32,
     pressure_limit_breaths: u32,
     max_peak_ccm: Option<i32>,
+    backup_entries: u32,
+    apnea_count: u32,
+    apnea_ms: u64,
+    vt_low_count: u32,
+    vt_low_ms: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -128,9 +203,13 @@ pub struct Sim {
     /// 前の刻みの整数の測定値
     sensed: Sensed,
     machine: Machine,
-    /// いまは引く所が無い(吸気努力のゆらぎ・出来事の時刻・選択肢の並びで使う)
+    /// 患者の吸気努力。症例に `effort` が無ければ無い
+    patient: Option<Patient>,
+    /// 吸気努力のゆらぎで引く(後の手順で、出来事の時刻・選択肢の並びでも使う)
     rng: Rng,
     tracker: Tracker,
+    /// 非同調の数え
+    asynchrony: asynchrony::Tracker,
     finished_tick: Option<u64>,
     /// 数値の異常で止まった理由
     failure: Option<String>,
@@ -151,7 +230,11 @@ impl Sim {
         let scenario = Scenario::from_json(scenario_json)?;
         let settings = scenario.initial_settings()?;
         let plant = Plant::from_scenario(&scenario);
-        let state = plant.initial(ccm_to_cmh2o(settings.peep_ccm));
+        let mut state = plant.initial(ccm_to_cmh2o(settings.peep_ccm));
+        let patient = Patient::from_scenario(&scenario);
+        if let Some(patient) = &patient {
+            patient.init_state(&mut state);
+        }
         let sensed = Sensed::measure(&state, &TickFlows::default())?;
         let machine = Machine::new(
             settings,
@@ -166,8 +249,10 @@ impl Sim {
             state,
             sensed,
             machine,
+            patient,
             rng: Rng::new(seed),
             tracker: Tracker::default(),
+            asynchrony: asynchrony::Tracker::default(),
             finished_tick: None,
             failure: None,
             events: Vec::new(),
@@ -178,9 +263,13 @@ impl Sim {
         for _ in 0..WARMUP_TICKS {
             sim.advance_one()?;
         }
+        // 準備の間の出来事・波形・指標は残さない。非同調は、ここから数える
         sim.events.clear();
         sim.wave.clear();
         sim.tracker = Tracker::default();
+        sim.asynchrony.start_counting();
+        // 症例に書かなかったアラームの上下限を、症例の始めの値(準備の時間の最後の呼吸)から決める
+        sim.machine.resolve_default_limits();
         Ok(sim)
     }
 
@@ -225,8 +314,22 @@ impl Sim {
 
         // 1. 予定された出来事(まだ無い)
 
-        // 2. 患者の吸気努力(まだ無い)
-        let pmus_cmh2o = 0.0;
+        // 2. 患者の吸気努力。機械の相は、この刻みに効いている相(前の刻みまでに決まったもの)
+        let mut pmus_cmh2o = 0.0;
+        if let Some(patient) = &mut self.patient {
+            let step = patient.advance(
+                clock,
+                self.machine.inspiring_since(),
+                &mut self.state,
+                &mut self.rng,
+            );
+            pmus_cmh2o = step.pmus_cmh2o;
+            if let Some(effort) = step.started {
+                self.asynchrony
+                    .on_effort(effort.start_tick, effort.ti_end_tick, effort.counted);
+            }
+        }
+        self.asynchrony.tick(clock);
 
         // 3. 機械の制御(前の刻みの測定値から)
         let valves = self
@@ -240,12 +343,26 @@ impl Sim {
         self.sensed = Sensed::measure(&self.state, &flows)?;
 
         // 6. 測定の積み上げと呼吸の区切り。区切りは次の刻みから効くので、出来事の刻みも次の刻み
+        let ended_kind = self.machine.breath_kind();
         let boundary = self.machine.observe(clock, &self.sensed);
         self.clock = clock + 1;
         let tick = self.tick();
+        // 非同調の数え(整数の刻みだけ)。種類は出来事にしない
+        if boundary.decided.is_some() {
+            self.asynchrony.on_patient_trigger(self.clock);
+        }
+        if boundary.insp_ended {
+            self.asynchrony.on_insp_end(self.clock);
+        }
+        if boundary.flow_starved {
+            self.asynchrony.on_flow_starved();
+        }
         if let Some((cycled_by, measure)) = boundary.ended {
             let tracker = &mut self.tracker;
             tracker.breaths += 1;
+            if ended_kind.spontaneous() {
+                tracker.spontaneous_breaths += 1;
+            }
             if cycled_by == CycledBy::PressureLimit {
                 tracker.pressure_limit_breaths += 1;
             }
@@ -260,12 +377,46 @@ impl Sim {
                 measure,
             });
         }
-        if let Some((kind, trigger)) = boundary.started {
+        if let Some(alarming) = boundary.vt_low_alarm {
+            let alarm = AlarmKind::VtLow;
+            if alarming {
+                self.tracker.vt_low_count += 1;
+                self.events.push(Event::AlarmStarted { tick, alarm });
+            } else {
+                self.events.push(Event::AlarmEnded { tick, alarm });
+            }
+        }
+        // バックアップ換気の出入り。無呼吸のアラームも、同じ時に始まり、終わる
+        if let Some(entered) = boundary.backup {
+            let alarm = AlarmKind::Apnea;
+            if entered {
+                self.tracker.backup_entries += 1;
+                self.tracker.apnea_count += 1;
+                self.events.push(Event::AlarmStarted { tick, alarm });
+                self.events.push(Event::BackupStarted { tick });
+            } else {
+                self.events.push(Event::BackupEnded { tick });
+                self.events.push(Event::AlarmEnded { tick, alarm });
+            }
+        }
+        if let Some(started) = boundary.started {
+            self.asynchrony.on_breath_start(
+                self.clock,
+                started.decided_tick,
+                self.machine.mean_insp_ms(self.clock),
+            );
             self.events.push(Event::BreathStart {
                 tick,
-                kind,
-                trigger,
+                kind: started.kind,
+                trigger: started.trigger,
             });
+        }
+        // アラームが鳴っていた時間
+        if self.machine.in_backup() {
+            self.tracker.apnea_ms += 1;
+        }
+        if self.machine.vt_low_alarming() {
+            self.tracker.vt_low_ms += 1;
         }
 
         // 7. 10 ms ごとの波形(表示用)
@@ -347,16 +498,40 @@ impl Sim {
             pbw_g: self.scenario.pbw_g(),
             last_breath: self.machine.last_breath(),
             trend: self.machine.trend(self.clock),
+            backup: self.machine.in_backup(),
+            alarms: self.machine.alarms(),
         }
     }
 
     pub fn metrics(&self) -> Metrics {
+        let tracker = &self.tracker;
+        let counts = self.asynchrony.counts();
         Metrics {
             final_settings: self.machine.settings().clone(),
-            settings_changes: self.tracker.settings_changes,
-            breaths: self.tracker.breaths,
-            pressure_limit_breaths: self.tracker.pressure_limit_breaths,
-            max_peak_ccm: self.tracker.max_peak_ccm,
+            settings_changes: tracker.settings_changes,
+            breaths: tracker.breaths,
+            spontaneous_breaths: tracker.spontaneous_breaths,
+            pressure_limit_breaths: tracker.pressure_limit_breaths,
+            max_peak_ccm: tracker.max_peak_ccm,
+            rsbi: self.machine.trend(self.clock).and_then(|trend| trend.rsbi),
+            sync: SyncMetrics {
+                ineffective_efforts: counts.ineffective_efforts,
+                double_triggers: counts.double_triggers,
+                auto_triggers: counts.auto_triggers,
+                early_cycles: counts.early_cycles,
+                late_cycles: counts.late_cycles,
+                flow_starvations: counts.flow_starvations,
+                machine_breaths: counts.machine_breaths,
+                index_permil: counts.index_permil(),
+                last_index_permil: self.asynchrony.last_index_permil(),
+                backup_entries: tracker.backup_entries,
+            },
+            alarms: AlarmMetrics {
+                apnea_count: tracker.apnea_count,
+                apnea_ms: tracker.apnea_ms,
+                vt_low_count: tracker.vt_low_count,
+                vt_low_ms: tracker.vt_low_ms,
+            },
             finished_tick: self.finished_tick,
         }
     }
@@ -375,11 +550,22 @@ impl Sim {
         h.write_u64(i64::from(self.sensed.q_ex_mlpm) as u64);
         h.write_u64(i64::from(self.sensed.q_lung_mlpm) as u64);
         self.rng.hash_into(&mut h);
+        h.write_bool(self.patient.is_some());
+        if let Some(patient) = &self.patient {
+            patient.hash_into(&mut h);
+        }
+        self.asynchrony.hash_into(&mut h);
         let tracker = &self.tracker;
         h.write_u64(tracker.settings_changes.into());
         h.write_u64(tracker.breaths.into());
+        h.write_u64(tracker.spontaneous_breaths.into());
         h.write_u64(tracker.pressure_limit_breaths.into());
         h.write_opt(tracker.max_peak_ccm.map(|peak| i64::from(peak) as u64));
+        h.write_u64(tracker.backup_entries.into());
+        h.write_u64(tracker.apnea_count.into());
+        h.write_u64(tracker.apnea_ms);
+        h.write_u64(tracker.vt_low_count.into());
+        h.write_u64(tracker.vt_low_ms);
         h.hex()
     }
 
@@ -415,6 +601,31 @@ impl Sim {
     #[doc(hidden)]
     pub fn debug_set_gains(&mut self, kp: f64, ki: f64) {
         self.machine.debug_set_gains(Gains { kp, ki });
+    }
+
+    /// テスト用: 駆動が見る PaCO2(0.1 mmHg)と SpO2(0.1 %)を差し替える。ガス交換を足す手順までは、
+    /// 症例の開始の値のままなので、駆動の動き(努力が止まる・戻る・強くなる)はこれで確かめる。リプレイには残らない
+    #[doc(hidden)]
+    pub fn debug_set_drive_inputs(&mut self, paco2d_dmmhg: u32, spo2_permil: u32) {
+        self.state.paco2d_mmhg = f64::from(paco2d_dmmhg) / 10.0;
+        self.state.spo2_ratio = f64::from(spo2_permil) / 1000.0;
+    }
+
+    /// テスト用: 最後に進めた刻みの `Pmus`(cmH2O)。努力の無い症例は 0
+    #[doc(hidden)]
+    pub fn debug_pmus_cmh2o(&self) -> f64 {
+        match &self.patient {
+            Some(patient) => patient.pmus_cmh2o(self.clock.saturating_sub(1), &self.state),
+            None => 0.0,
+        }
+    }
+
+    /// テスト用: いま(か最後)の努力の、始まりと神経の吸気の終わりの刻み(外に見せる刻み。準備の間に始まった努力は負)
+    #[doc(hidden)]
+    pub fn debug_effort(&self) -> Option<(i64, i64)> {
+        let effort = self.patient.as_ref()?.current()?;
+        let external = |clock: u64| clock as i64 - WARMUP_TICKS as i64;
+        Some((external(effort.start_tick), external(effort.ti_end_tick)))
     }
 
     /// テスト用: 連続量を有限でない値にする(数値の異常で止まることを確かめる)。リプレイには残らない

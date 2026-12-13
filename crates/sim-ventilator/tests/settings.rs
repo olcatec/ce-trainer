@@ -28,7 +28,7 @@ fn rejected_settings_change_nothing() {
         json!({ "rise_ms": 75 }),
         json!({ "fio2_pct": 20 }),
         // 無い項目・変える項目なし
-        json!({ "ps_ccm": 800 }),
+        json!({ "ipap_ccm": 800 }),
         json!({}),
     ];
     let before = (sim.view(), sim.state_hash(), sim.replay(), sim.metrics());
@@ -165,12 +165,14 @@ fn peep_applies_immediately() {
     run_to_breath_start(&mut sim);
     // 呼気の途中(吸気の始まりから 3 秒)
     sim.step(3000).expect("数値の異常");
-    assert!((sim.debug_sensed().py_ccm - 800).abs() <= 5);
+    // 呼気の終わりの圧は、PEEP + 基礎流が呼気弁を通る分(0.13 cmH2O)
+    let base_ccm = (base_flow_cmh2o(2.0) * 100.0).round() as i32;
+    assert!((sim.debug_sensed().py_ccm - 800 - base_ccm).abs() <= 5);
     set_settings(&mut sim, json!({ "peep_ccm": 400 }));
     sim.step(1500).expect("数値の異常");
     let py_ccm = sim.debug_sensed().py_ccm;
     println!("PEEP 8 → 4: 1.5 秒後の圧 {py_ccm}");
-    assert!((py_ccm - 400).abs() <= 10);
+    assert!((py_ccm - 400 - base_ccm).abs() <= 10);
     // まだ同じ呼吸の呼気の中
     assert_eq!(sim.view().phase, sim_ventilator::machine::Phase::Exp);
 }
@@ -206,7 +208,7 @@ fn command_json_shape() {
     for bad in [
         r#"{"type":"insp_hold"}"#,
         r#"{"type":"set_settings","peep_ccm":"8"}"#,
-        r#"{"type":"set_settings","peep_ccm":800,"ps_ccm":500}"#,
+        r#"{"type":"set_settings","peep_ccm":800,"ipap_ccm":500}"#,
         r#"{"peep_ccm":800}"#,
         r#"not json"#,
     ] {

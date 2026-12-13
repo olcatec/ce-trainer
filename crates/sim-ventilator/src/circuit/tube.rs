@@ -57,7 +57,14 @@ impl Tube {
 
     /// その流量での傾き dq/d(Py − Ptr)(L/s/cmH2O)
     pub fn conductance(&self, q_lps: f64) -> f64 {
-        1.0 / (self.r1_cpls + 2.0 * self.k2_cpls2 * q_lps.abs())
+        self.conductance_in_series(q_lps, 0.0)
+    }
+
+    /// チューブの先に抵抗 `series_cpls`(肺の側の気道抵抗)を直列につないだときの傾き(L/s/cmH2O)。
+    /// Y ピースの圧の半陰の積分で使う。チューブだけの傾きを使うと、流量が 0 の近くで傾きを大きく見積もりすぎて、
+    /// 回路のコンプライアンスが見かけの上で大きくなる
+    pub fn conductance_in_series(&self, q_lps: f64, series_cpls: f64) -> f64 {
+        1.0 / (self.r1_cpls + 2.0 * self.k2_cpls2 * q_lps.abs() + series_cpls)
     }
 }
 
@@ -95,6 +102,16 @@ mod tests {
             let numeric = (tube.flow_lps(dp + 1e-6) - tube.flow_lps(dp - 1e-6)) / 2e-6;
             assert!((tube.conductance(q) - numeric).abs() < 1e-5, "{q}");
         }
+    }
+
+    /// 直列の抵抗は、傾きの分母に足される
+    #[test]
+    fn conductance_with_series_resistance() {
+        let tube = Tube::new(8.0, 8.0, 0.0);
+        let alone = tube.conductance(0.3);
+        let with_airway = tube.conductance_in_series(0.3, 10.0);
+        assert!((1.0 / with_airway - 1.0 / alone - 10.0).abs() < 1e-12);
+        assert_eq!(tube.conductance_in_series(0.3, 0.0), alone);
     }
 
     /// 人工鼻は線形の項にだけ足される

@@ -1,0 +1,15 @@
+{
+  "id": "vent-test-effort-psv",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "case",
+  "patient": { "sex": "male", "height_cm": 170 },
+  "lung": { "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": [{ "w_pct": 100 }] },
+  "chest_wall": { "compliance_ulpc": 200000 },
+  "airway": { "rin_cres": 1000, "rex_cres": 1000 },
+  "tube": { "id_dmm": 80, "humidifier": { "type": "heated" } },
+  "circuit": { "cc_ulpc": 1500, "rexv_cres": 200 },
+  "effort": { "f0_bpm": 16, "ti_ms": 1000, "pmus1_ccm": 1000 },
+  "drive": { "sigma_pct": 100, "pset_dmmhg": 400 },
+  "machine": { "settings": { "mode": "PSV", "ps_ccm": 800 } }
+}

@@ -8,7 +8,7 @@ use std::time::Instant;
 #[test]
 #[ignore = "速さを測って表示する(release で)"]
 fn five_minutes_fast_forward() {
-    for name in ["normal", "normal-2c", "ards-pcv"] {
+    for name in ["normal", "normal-2c", "ards-pcv", "effort-psv"] {
         let scenario = fixture(name).to_string();
         let started = Instant::now();
         let mut sim = sim_ventilator::Sim::new(&scenario, 1).expect("症例が読めない");

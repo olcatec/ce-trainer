@@ -2,7 +2,12 @@
 //!
 //! 気管に量はためないので、`Ptr` は「チューブを通る流量 = 区画へ入る流量の合計 + カフ漏れ」になるように決める。
 //! 左辺は `Ptr` が上がると減り、右辺は増えるので、解は 1 つ(呼気の流量の頭打ちがかかっていても同じ)。
-//! 1 区画でカフ漏れが無いときは 2 次方程式の解の公式で、そのほかは決まった回数の二分法で解く。
+//!
+//! 解き方は 3 通り。どの道でも同じ解になる(下のテストで、二分法と突き合わせる)。
+//!
+//! - 1 区画でカフ漏れが無い: 2 次方程式の解の公式(頭打ちに当たるときは、流量を頭打ちの値に置いてチューブの式から圧を出す)。
+//! - 2 区画で頭打ちもカフ漏れも無い: 区画ごとの流量の向きの組み合わせごとの 2 次方程式。
+//! - そのほか: 決まった回数の二分法。
 
 use super::leak::Leak;
 use super::tube::Tube;
@@ -46,6 +51,9 @@ pub struct Trachea {
 pub fn solve(py_cmh2o: f64, tube: &Tube, branches: &[Branch], cuff: Option<&Leak>) -> Trachea {
     match (branches, cuff) {
         ([branch], None) => solve_closed(py_cmh2o, tube, branch),
+        ([first, second], None) if first.qlim_lps.is_none() && second.qlim_lps.is_none() => {
+            solve_closed_pair(py_cmh2o, tube, first, second)
+        }
         _ => solve_bisect(py_cmh2o, tube, branches, cuff),
     }
 }
@@ -78,7 +86,67 @@ pub fn solve_closed(py_cmh2o: f64, tube: &Tube, branch: &Branch) -> Trachea {
     }
 }
 
-/// 二分法の解(区画が 2 つ・カフ漏れがあるとき)。1 区画でも使える
+/// 2 区画・頭打ちなし・カフ漏れなしの解(区画ごとの流量の向きの組み合わせごとの 2 次方程式)。
+///
+/// 向きの組み合わせを決めれば、区画へ入る流量の合計は `Ptr` の 1 次式 `A·Ptr − B`
+/// (`A = Σ 1/R_i`、`B = Σ Palv_i/R_i`。`R_i` はその向きの抵抗)になり、
+/// 肺胞内圧 `B/A`・抵抗 `1/A` の 1 区画と同じ 2 次方程式になる。
+/// 組み合わせは、`Ptr` が 2 つの肺胞内圧の「上・間・下」のどこにあるかの 3 通り。
+/// 余り(チューブから入る流量 − 区画へ出ていく流量)は `Ptr` について単調に減るので、
+/// 2 つの肺胞内圧での余りの符号で、どこにあるかが決まる(試して確かめ直す必要が無い)
+pub fn solve_closed_pair(py_cmh2o: f64, tube: &Tube, first: &Branch, second: &Branch) -> Trachea {
+    let low_cmh2o = first.palv_cmh2o.min(second.palv_cmh2o);
+    let high_cmh2o = first.palv_cmh2o.max(second.palv_cmh2o);
+    let residual_lps = |ptr_cmh2o: f64| {
+        tube.flow_lps(py_cmh2o - ptr_cmh2o) - first.flow_lps(ptr_cmh2o) - second.flow_lps(ptr_cmh2o)
+    };
+    // その区画が吸気の向きか(`Ptr` が肺胞内圧以上か)
+    let (first_in, second_in) = if residual_lps(high_cmh2o) >= 0.0 {
+        (true, true)
+    } else if residual_lps(low_cmh2o) >= 0.0 {
+        // 間: 肺胞内圧の低い側だけが吸気(左右の間で気体が動く)
+        (
+            first.palv_cmh2o <= second.palv_cmh2o,
+            second.palv_cmh2o < first.palv_cmh2o,
+        )
+    } else {
+        (false, false)
+    };
+    let resistance = |branch: &Branch, inward: bool| {
+        if inward {
+            branch.airway.rin_cpls
+        } else {
+            branch.airway.rex_cpls
+        }
+    };
+    let (r_first, r_second) = (resistance(first, first_in), resistance(second, second_in));
+    let a = 1.0 / r_first + 1.0 / r_second;
+    let b = first.palv_cmh2o / r_first + second.palv_cmh2o / r_second;
+    // 肺胞内圧 B/A・抵抗 1/A の 1 区画として、チューブと直列に解く
+    let dp_cmh2o = py_cmh2o - b / a;
+    let magnitude = dp_cmh2o.abs();
+    let r_cpls = tube.r1_cpls + 1.0 / a;
+    let q_abs_lps =
+        2.0 * magnitude / (r_cpls + (r_cpls * r_cpls + 4.0 * tube.k2_cpls2 * magnitude).sqrt());
+    let q_total_lps = if dp_cmh2o < 0.0 {
+        -q_abs_lps
+    } else {
+        q_abs_lps
+    };
+    let ptr_cmh2o = (q_total_lps + b) / a;
+    let mut flows_lps = [0.0; MAX_COMPARTMENTS];
+    flows_lps[0] = (ptr_cmh2o - first.palv_cmh2o) / r_first;
+    flows_lps[1] = (ptr_cmh2o - second.palv_cmh2o) / r_second;
+    Trachea {
+        ptr_cmh2o,
+        q_lps: flows_lps,
+        q_cuff_lps: 0.0,
+        // 量の保存のために、Y ピースの流量は区画の合計で決める(丸めの差を区画に押し込まない)
+        q_y_lps: flows_lps[0] + flows_lps[1],
+    }
+}
+
+/// 二分法の解(頭打ちのある 2 区画・カフ漏れがあるとき)。どの場合でも使える
 pub fn solve_bisect(
     py_cmh2o: f64,
     tube: &Tube,
@@ -208,10 +276,81 @@ mod tests {
                 &[branch(palv, 0.55, None), branch(palv, 0.45, None)],
                 None,
             );
-            assert!((one.q_y_lps - two.q_y_lps).abs() < 2e-6);
-            assert!((two.q_lps[0] - 0.55 * one.q_y_lps).abs() < 2e-6);
-            assert!((two.q_lps[1] - 0.45 * one.q_y_lps).abs() < 2e-6);
+            assert!((one.q_y_lps - two.q_y_lps).abs() < 1e-12);
+            assert!((two.q_lps[0] - 0.55 * one.q_y_lps).abs() < 1e-12);
+            assert!((two.q_lps[1] - 0.45 * one.q_y_lps).abs() < 1e-12);
         }
+    }
+
+    /// 2 区画の解(向きの組み合わせごとの 2 次方程式)は、二分法と合う。
+    /// 両方が吸気・両方が呼気・片方ずつ(左右の間で気体が動く)・境目(気管の圧が肺胞内圧と同じ)を通す。
+    /// 吸気と呼気で抵抗が違うので、向きを取り違えると合わない
+    #[test]
+    fn pair_closed_form_matches_bisection() {
+        for tube in [tube(), Tube::new(6.0, 5.0, 3.0), Tube::new(12.0, 12.0, 0.0)] {
+            for (py, right, left) in [
+                (30.0, 5.0, 6.0),
+                (30.0, 12.0, 4.0),
+                (5.0, 25.0, 22.0),
+                (5.0, 9.0, 30.0),
+                (15.0, 20.0, 10.0),
+                (15.0, 10.0, 20.0),
+                (12.0, 12.0, 12.0),
+                (12.0, 12.0, 3.0),
+                (12.0, 40.0, 12.0),
+                (-3.0, -8.0, 2.0),
+                (0.0, 0.0, 1e-7),
+                (7.0, 7.0 + 1e-9, 7.0 - 1e-9),
+            ] {
+                let branches = [branch(right, 0.55, None), branch(left, 0.45, None)];
+                let closed = solve_closed_pair(py, &tube, &branches[0], &branches[1]);
+                let bisect = solve_bisect(py, &tube, &branches, None);
+                let name = format!("Py {py} 右 {right} 左 {left}");
+                assert!(
+                    (closed.ptr_cmh2o - bisect.ptr_cmh2o).abs() < 1e-5,
+                    "{name}: 気管の圧 {} と {}",
+                    closed.ptr_cmh2o,
+                    bisect.ptr_cmh2o
+                );
+                assert!((closed.q_y_lps - bisect.q_y_lps).abs() < 2e-6, "{name}");
+                for i in 0..2 {
+                    assert!((closed.q_lps[i] - bisect.q_lps[i]).abs() < 2e-6, "{name}");
+                    // 区画の流量は、気道の式を満たす
+                    let expected = branches[i].flow_lps(closed.ptr_cmh2o);
+                    assert!((closed.q_lps[i] - expected).abs() < 1e-10, "{name}");
+                }
+                // チューブの式も満たす
+                let through_tube = tube.flow_lps(py - closed.ptr_cmh2o);
+                assert!((through_tube - closed.q_y_lps).abs() < 1e-9, "{name}");
+            }
+        }
+    }
+
+    /// `solve` は、条件に合う速い道を選ぶ。頭打ちのある 2 区画・カフ漏れは二分法のまま
+    #[test]
+    fn solve_picks_the_matching_path() {
+        let tube = tube();
+        let pair = [branch(20.0, 0.55, None), branch(10.0, 0.45, None)];
+        assert_eq!(
+            solve(15.0, &tube, &pair, None),
+            solve_closed_pair(15.0, &tube, &pair[0], &pair[1])
+        );
+        let limited = [branch(20.0, 0.55, Some(0.2)), branch(10.0, 0.45, None)];
+        assert_eq!(
+            solve(5.0, &tube, &limited, None),
+            solve_bisect(5.0, &tube, &limited, None)
+        );
+        let cuff = Leak::new(1000, 50);
+        assert_eq!(
+            solve(15.0, &tube, &pair, Some(&cuff)),
+            solve_bisect(15.0, &tube, &pair, Some(&cuff))
+        );
+        // 1 区画は、頭打ちに当たっても解の公式(流量を頭打ちの値に置き、チューブの式から圧を出す)
+        let one = branch(25.0, 1.0, Some(0.3));
+        let closed = solve(5.0, &tube, &[one], None);
+        assert_eq!(closed, solve_closed(5.0, &tube, &one));
+        assert_eq!(closed.q_y_lps, -0.3);
+        assert!((closed.ptr_cmh2o - (5.0 + tube.dp_cmh2o(0.3))).abs() < 1e-12);
     }
 
     /// 左右の肺胞内圧が違えば、Y ピースの流量が 0 でも左右の間で気体が動く(振り子)
@@ -224,7 +363,7 @@ mod tests {
         assert!(solution.q_lps[0] < 0.0);
         assert!(solution.q_lps[1] > 0.0);
         let through_tube = tube.flow_lps(15.0 - solution.ptr_cmh2o);
-        assert!((through_tube - solution.q_y_lps).abs() < 1e-5);
+        assert!((through_tube - solution.q_y_lps).abs() < 1e-9);
         assert!(solution.ptr_cmh2o > 10.0 && solution.ptr_cmh2o < 20.0);
     }
 

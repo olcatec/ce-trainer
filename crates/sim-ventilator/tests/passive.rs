@@ -54,8 +54,9 @@ fn passive_expiration_with_real_tube() {
     let tube = Tube::new(7.5, 7.5, 0.0);
     let r_linear = resistance + tube.r1_cpls + 2.0;
     let flow_lps = |ms: usize| -f64::from(breath.sensed[ms].q_lung_mlpm) / 60_000.0;
-    // 呼気の始めの回路の圧の抜けが済んだ所から
-    let from = breath.insp_ms() + 60;
+    // 呼気の始めの回路の圧の抜けと、基礎流の始まり(呼気の始めから 150 ms。弁の遅れは時定数 15 ms)が済んだ所から。
+    // 基礎流が一定になった後は、呼気弁の所の圧が一定だけ上がるだけなので、流量の下がり方の式は変わらない
+    let from = breath.insp_ms() + 300;
     for span_ms in [300, 800, 1500] {
         let (q0, q1) = (flow_lps(from), flow_lps(from + span_ms));
         let expected_s =
@@ -140,9 +141,9 @@ fn linear_auto_peep() {
         let te_s = f64::from(breath.measure.exp_ms) / 1000.0;
         let x = (-te_s / tau_s).exp();
         let expected = f64::from(breath.measure.vte_ml) * x / (1.0 - x) / compliance_ml;
-        // 吸気の始まりの直前の肺胞内圧 − PEEP
+        // 吸気の始まりの直前の肺胞内圧 − 呼気の終わりの回路の圧(PEEP + 基礎流が呼気弁を通る分)
         let lung = &sim.debug_plant().lung;
-        let got = lung.mean_palv_cmh2o(&[breath.lung_start_l], 0.0) - 5.0;
+        let got = lung.mean_palv_cmh2o(&[breath.lung_start_l], 0.0) - 5.0 - base_flow_cmh2o(2.0);
         println!(
             "内因性 PEEP C {compliance_ml} R {resistance} VT {vt_ml} 回数 {rate_bpm}: 実測 {got:.3} cmH2O・式 {expected:.3}({:+.2} %)・呼気量 {} mL・測定値の PEEP {}",
             (got / expected - 1.0) * 100.0,
@@ -200,8 +201,21 @@ fn circuit_is_stable_with_small_compliance() {
         );
         let mut sim = sim(&scenario);
         let breath = settled_breath(&mut sim, 0);
-        let py: Vec<i32> = breath.sensed.iter().map(|s| s.py_ccm).collect();
+        // 吸気弁から来て呼気弁を通る流量(吸気の終わりの残りと、呼気の始めから 150 ms 後に始まる基礎流)の分の圧
+        // (流量 × 呼気弁の抵抗 1.5)を引いて見る。基礎流の始まりで圧が 0.1 cmH2O 上がるのは、振動ではないため
         let insp_ms = breath.insp_ms();
+        let py: Vec<i32> = breath
+            .sensed
+            .iter()
+            .enumerate()
+            .map(|(ms, s)| {
+                if ms < insp_ms {
+                    s.py_ccm
+                } else {
+                    s.py_ccm - (f64::from(s.q_in_mlpm) * 1.5 / 600.0).round() as i32
+                }
+            })
+            .collect();
         let in_insp = reversals(&py[..insp_ms], 3);
         let in_exp = reversals(&py[insp_ms..], 3);
         // 呼気の終わりの 1 秒は、PEEP に落ち着いている
