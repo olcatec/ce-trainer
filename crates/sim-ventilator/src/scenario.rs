@@ -626,7 +626,11 @@ pub struct MachineConfig {
     pub alarm_limits: AlarmLimits,
 }
 
-/// シャントと開きの係数の範囲(固定 + 開けば減る分は 100 % まで。`Pclosed` は `Popen` より低い)
+/// 区画のシャントの固定の分の既定(%)
+pub const SHUNT_FIXED_DEFAULT_PCT: u32 = 2;
+
+/// シャントと開きの係数の範囲(固定 + 開けば減る分は 100 % まで。`Pclosed` は `Popen` より低い)。
+/// 区画の値は、実際に使う値(区画に書いた値、無ければ `gas` の値)で呼ぶ
 fn check_shunt(
     own: &str,
     fixed_pct: Option<u32>,
@@ -634,7 +638,7 @@ fn check_shunt(
     popen_ccm: Option<i32>,
     pclosed_ccm: Option<i32>,
 ) -> Result<(), SimError> {
-    let fixed = fixed_pct.unwrap_or(0);
+    let fixed = fixed_pct.unwrap_or(SHUNT_FIXED_DEFAULT_PCT);
     let recruitable = recruitable_pct.unwrap_or(0);
     in_range(&format!("{own}.shunt_fixed_pct"), fixed.into(), 0, 100)?;
     in_range(
@@ -936,6 +940,9 @@ impl Scenario {
         if !(1..=crate::lung::MAX_COMPARTMENTS).contains(&lung.compartments.len()) {
             return fail("lung.compartments は 1 つか 2 つにしてください".to_string());
         }
+        // 全体の係数を先に確かめる(区画のシャントは、全体の値と合わせた実際に使う値で確かめるため)
+        self.check_gas()?;
+        let gas = self.gas.clone().unwrap_or_default();
         for compartment in &lung.compartments {
             in_range(
                 "lung.compartments[].w_pct",
@@ -963,15 +970,18 @@ impl Scenario {
             if let Some(pl0_ccm) = compartment.pl0_ccm {
                 in_range(&format!("{own}.pl0_ccm"), pl0_ccm.into(), -3000, 3000)?;
             }
+            // 実際に使う値(区画に書いた値、無ければ全体の値。gas::Gas::from_scenario と同じ)で確かめる。
+            // 区画と全体で書き分けた値が組み合わさって、範囲の外になるのを弾くため
             check_shunt(
                 own,
-                compartment.shunt_fixed_pct,
-                compartment.shunt_recruitable_pct,
-                compartment.popen_ccm,
-                compartment.pclosed_ccm,
+                compartment.shunt_fixed_pct.or(gas.shunt_fixed_pct),
+                compartment
+                    .shunt_recruitable_pct
+                    .or(gas.shunt_recruitable_pct),
+                compartment.popen_ccm.or(gas.popen_ccm),
+                compartment.pclosed_ccm.or(gas.pclosed_ccm),
             )?;
         }
-        self.check_gas()?;
         crate::records::check(self)?;
         let total_pct: u32 = lung.compartments.iter().map(|c| c.w_pct).sum();
         if total_pct != 100 {

@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use serde_json::Value;
-use sim_ventilator::{Command, Sim, WARMUP_MAX_TICKS, WARMUP_TICKS, WarmupMark};
+use sim_ventilator::{Command, Event, Sim, WARMUP_MAX_TICKS, WARMUP_TICKS, WarmupMark};
 
 fn scenario(id: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -98,6 +98,82 @@ fn time_events_count_from_tick_zero() {
     sim.apply(Command::Finish {}).expect("終える");
     let metrics = serde_json::to_value(sim.metrics()).expect("指標");
     assert_eq!(metrics["incidents"]["incidents"][0]["started_tick"], 5000);
+}
+
+/// 始めからの出来事を指す `after_event` は、刻み 0 から数える(準備の時間の中では起こさない)。
+/// 60 秒で落ち着く症例(vt-001)でも、準備を延ばす症例(vt-005。努力無し・閉塞)でも同じ
+#[test]
+fn after_initial_event_counts_from_tick_zero() {
+    for (id, extended) in [("vt-001", false), ("vt-005", true)] {
+        let mut value = scenario(id);
+        value["events"] = serde_json::json!([
+            {
+                "id": "a",
+                "trigger": { "type": "initial" },
+                "change": { "type": "patient_change", "vco2_pct": 100 }
+            },
+            {
+                "id": "b",
+                "trigger": { "type": "after_event", "event": "a", "delay_ms": 30000 },
+                "change": { "type": "patient_change", "vco2_pct": 120 }
+            }
+        ]);
+        let mut sim = Sim::new(&value.to_string(), 1).expect("症例");
+        assert_eq!(sim.debug_start_clock() > WARMUP_TICKS, extended, "{id}");
+        sim.step(29_999).expect("数値");
+        sim.apply(Command::Finish {}).expect("終える");
+        let early = serde_json::to_value(sim.metrics()).expect("指標");
+        assert!(
+            early["incidents"]["incidents"][1]["started_tick"].is_null(),
+            "{id}: 刻み 30,000 の前には起きない"
+        );
+        let mut sim = Sim::new(&value.to_string(), 1).expect("症例");
+        sim.step(31_000).expect("数値");
+        sim.apply(Command::Finish {}).expect("終える");
+        let metrics = serde_json::to_value(sim.metrics()).expect("指標");
+        let incidents = &metrics["incidents"]["incidents"];
+        // 始めからの出来事は、準備の時間の前(負の刻み)に起きている
+        let start = i64::try_from(sim.debug_start_clock()).expect("刻み");
+        assert_eq!(incidents[0]["started_tick"], -start, "{id}");
+        assert_eq!(incidents[1]["started_tick"], 30_000, "{id}");
+    }
+}
+
+/// 準備の時間に入ったバックアップ換気と、鳴り始めたアラームは、刻み 0 の開始の出来事として出し直し、回数に数える
+/// (vd-009 は、準備の間にバックアップ換気に入る)。患者のモニターのアラーム(vt-020 の SpO2・EtCO2)も同じ
+#[test]
+fn alarms_and_backup_at_start_are_counted() {
+    let mut sim = Sim::new(&scenario("vd-009").to_string(), 1).expect("症例");
+    assert!(sim.view().backup);
+    let events = sim.step(1).expect("数値");
+    let at_start: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::AlarmStarted { tick, alarm, .. } => Some(format!("{tick} {alarm:?}")),
+            Event::BackupStarted { tick } => Some(format!("{tick} backup")),
+            _ => None,
+        })
+        .collect();
+    assert!(at_start.contains(&"0 Apnea".to_string()), "{at_start:?}");
+    assert_eq!(at_start.last().map(String::as_str), Some("0 backup"));
+    let metrics = sim.metrics();
+    assert_eq!(metrics.sync.backup_entries, 1);
+    assert_eq!(metrics.alarms.apnea_count, 1);
+    // 鳴っているアラームは、出来事の数と回数が合う
+    let mut sim = Sim::new(&scenario("vt-020").to_string(), 1).expect("症例");
+    let alarming = sim.view().alarms.len();
+    let events = sim.step(1).expect("数値");
+    let started = events
+        .iter()
+        .filter(|event| matches!(event, Event::AlarmStarted { tick: 0, .. }))
+        .count();
+    assert!(alarming > 0);
+    assert_eq!(started, alarming);
+    let metrics = sim.metrics();
+    assert_eq!(
+        metrics.alarms.spo2_low_count + metrics.alarms.etco2_low_count,
+        2
+    );
 }
 
 /// 決定性: 延ばした症例でも、同じ seed なら開始の状態は同じ

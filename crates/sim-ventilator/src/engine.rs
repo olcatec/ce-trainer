@@ -43,7 +43,7 @@ use crate::gas::window::{SLOW_STEP_MS, SlowInputs, Window};
 use crate::gas::{self, Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
-use crate::incident::config::Change;
+use crate::incident::config::{Change, LOW_CUFF_CCM};
 use crate::machine::alarm::{ALARM_KINDS, AlarmChanges, AlarmKind, Priority};
 use crate::machine::maneuver::{
     ExpHoldResult, InspHoldResult, ManeuverKind, ManeuverResult, Measured,
@@ -119,8 +119,6 @@ const SETTLE_BREATHS: usize = 4;
 const SETTLE_EELV_UL: i64 = 2_000;
 const SETTLE_PEEP_CCM: i64 = 5;
 
-/// カフ圧がこれ未満(0.01 cmH2O)なら、点検で「漏れている」とみなす(指標の「見つけた」用)
-const LOW_CUFF_CCM: u32 = 2000;
 /// 症例に書いたカフ漏れを直した後のカフ圧(0.01 cmH2O)
 const NORMAL_CUFF_CCM: u32 = 2500;
 
@@ -428,10 +426,13 @@ pub struct GasMetrics {
     pub steady_ph_milli: Option<i32>,
     /// 採点に使う値: 終えたときに裏で同じ設定のまま `PROJECTION_TICKS`(15 分)先まで進め(遅い量だけを
     /// 大きな刻みで進める 2 つの速さ。`project_settled`)、最後の窓(30〜40 秒)の平均から出した PaCO2・pH・SpO2。呼吸の駆動も落ち着くので、`steady_*` より実際の落ち着きに近い。
-    /// 終える前・先読みで数値が破綻したときは無い
+    /// 終える前・先読みで数値が破綻したときは無い(破綻したときは `settled_failed` が立つ)
     pub settled_paco2_dmmhg: Option<i32>,
     pub settled_ph_milli: Option<i32>,
     pub settled_spo2_permil: Option<i32>,
+    /// 終えたときの先読みが、数値の異常(NaN・無限大)などで値を出せなかった。`settled_*` が無いのが、終える前か
+    /// 失敗かを見分けるため
+    pub settled_failed: bool,
 }
 
 /// 採点の材料になる生の指標(点ではない)。準備の時間の分は入れない
@@ -561,6 +562,8 @@ struct GasTrack {
     settled_paco2_dmmhg: Option<i32>,
     settled_ph_milli: Option<i32>,
     settled_spo2_permil: Option<i32>,
+    /// 終えたときの先読みが、数値の異常などで値を出せなかった
+    settled_failed: bool,
 }
 
 impl GasTrack {
@@ -586,6 +589,10 @@ impl GasTrack {
             self.settled_spo2_permil,
         ] {
             h.write_opt(value.map(|value| i64::from(value) as u64));
+        }
+        // 失敗の印は、立ったときだけ入れる(ふだんのハッシュを変えないため)
+        if self.settled_failed {
+            h.write_bool(true);
         }
     }
 }
@@ -762,10 +769,31 @@ struct DriveModel {
 }
 
 impl DriveModel {
-    /// 駆動 `d` のときの内挿の位置(base が 0・other が 1)。外挿は区間の差の 1 つぶんまで
+    /// 確かめた駆動の範囲(下・上)
+    fn range(&self) -> (f64, f64) {
+        let base = self.base.drive;
+        match self.other {
+            Some(other) => (base.min(other.drive), base.max(other.drive)),
+            None => (base, base),
+        }
+    }
+
+    /// 範囲の外の余裕: max(0.05, 区間の駆動 × 10 %, 2 つの区間の駆動の差の半分)。
+    /// 換気は駆動について曲がっているので、遠くまで外挿しない
+    fn margin(&self) -> f64 {
+        let (low, high) = self.range();
+        REDRIVE_MIN
+            .max(REDRIVE_RATIO * self.base.drive)
+            .max(EXTRAPOLATE_RATIO * (high - low))
+    }
+
+    /// 駆動 `d` のときの内挿の位置(base が 0・other が 1)。外挿は、範囲の外の余裕(`margin`。`left` と同じ)まで
     fn position(&self, d: f64) -> Option<f64> {
         let other = self.other?;
-        Some(((d - self.base.drive) / (other.drive - self.base.drive)).clamp(-1.0, 2.0))
+        let (low, high) = self.range();
+        let margin = self.margin();
+        let d = d.clamp(low - margin, high + margin);
+        Some((d - self.base.drive) / (other.drive - self.base.drive))
     }
 
     /// 駆動 `d` のときの大きな刻みの入力
@@ -787,17 +815,11 @@ impl DriveModel {
     }
 
     /// 駆動が、区間で確かめた範囲から閾値を越えて出たか(努力を止める閾値 0.05 をまたいだときも)。
-    /// 範囲の外の余裕は max(0.05, 区間の駆動 × 10 %, 2 つの区間の駆動の差 × 1/4)
+    /// 範囲の外の余裕は `margin`(max(0.05, 区間の駆動 × 10 %, 2 つの区間の駆動の差の半分))
     fn left(&self, drive: f64, rate_drive: f64) -> bool {
         let base = self.base.drive;
-        let (low, high) = match self.other {
-            Some(other) => (base.min(other.drive), base.max(other.drive)),
-            None => (base, base),
-        };
-        // 区間が 2 つなら、その差の 1/4 までは外挿を使う(換気は駆動について曲がっているので、遠くまで外挿しない)
-        let margin = REDRIVE_MIN
-            .max(REDRIVE_RATIO * base)
-            .max(EXTRAPOLATE_RATIO * (high - low));
+        let (low, high) = self.range();
+        let margin = self.margin();
         let silent = |d: f64| drive::drive_e4(d) <= drive::D_SILENT_E4;
         let expected_rate = self.rate_at(drive);
         silent(drive) != silent(base)
@@ -961,13 +983,35 @@ impl Sim {
             track.min_ph_milli = to_int(reading.ph * 1000.0);
             track.min_map_mmhg = to_int(reading.map_mmhg);
             Self::note_reading(track, &reading, hr_bpm, 0);
-            let changes = sim.machine.monitor(gas.etco2_dmmhg(), Some(spo2_permil));
-            sim.note_alarm_changes(0, &changes, false);
-            sim.events.clear();
+            // 開始の値でモニターのアラームを見直す(鳴り始めたものは、下で刻み 0 の開始として出す)
+            sim.machine.monitor(gas.etco2_dmmhg(), Some(spo2_permil));
         }
+        sim.restate_at_start();
         let start = sim.chest_snapshot();
         sim.records.add_history_xrays(&sim.scenario, &start);
         Ok(sim)
+    }
+
+    /// 準備の時間に鳴り始めて刻み 0 で鳴っているアラームと、入っているバックアップ換気を、刻み 0 の開始の出来事として
+    /// 出し直し、回数(`alarm_count`・`backup_entries`)に数える。準備の間の出来事と指標は捨てるので、そのままでは
+    /// 始めから鳴っているアラームが、出来事にも回数にも残らないため
+    fn restate_at_start(&mut self) {
+        self.events.clear();
+        for alarm in AlarmKind::ALL {
+            if self.machine.alarming(alarm) {
+                self.tracker.alarm_count[alarm.index()] += 1;
+                self.tracker.alarm_in_suction[alarm.index()] = false;
+                self.events.push(Event::AlarmStarted {
+                    tick: 0,
+                    alarm,
+                    during_suction: false,
+                });
+            }
+        }
+        if self.machine.in_backup() {
+            self.tracker.backup_entries += 1;
+            self.events.push(Event::BackupStarted { tick: 0 });
+        }
     }
 
     /// 外に見せる刻み(準備の時間が終わった所が 0)
@@ -1070,9 +1114,13 @@ impl Sim {
         self.sensed = Sensed::measure(&self.state, &flows)?;
         self.plant.observe(clock, &self.sensed);
         self.last_flows = flows;
-        // ガス交換(肺の流量から)。駆動が見る PaCO2・SpO2 を写す(テストで固定している間は写さない)
+        // ガス交換(肺の流量から)。駆動が見る PaCO2・SpO2 を写す(テストで固定している間は写さない)。
+        // 測定値と同じく、有限でなければここで止まる
         if self.gas.is_some() {
             self.advance_gas(clock, &flows, pmus_cmh2o);
+        }
+        if let Some(gas) = &self.gas {
+            gas.state.check_finite()?;
         }
         // 診察の間は、区画ごとの吸気の流量を積み上げる(整数に丸めたもの)
         if let Some(running) = &mut self.bedside.running
@@ -1663,11 +1711,16 @@ impl Sim {
 
     fn finish_now(&mut self) {
         let tick = self.tick();
-        if let Some(settled) = self.project_settled(None) {
-            let track = &mut self.tracker.gas;
-            track.settled_paco2_dmmhg = settled.paco2_dmmhg;
-            track.settled_ph_milli = settled.ph_milli;
-            track.settled_spo2_permil = Some(settled.spo2_permil);
+        // 先読みが値を出せなかった(数値の異常など)ときは、終える前の「無い」と分けて印を残す
+        let projection = self.project_settled(None);
+        let track = &mut self.tracker.gas;
+        match projection {
+            Some(settled) => {
+                track.settled_paco2_dmmhg = settled.paco2_dmmhg;
+                track.settled_ph_milli = settled.ph_milli;
+                track.settled_spo2_permil = Some(settled.spo2_permil);
+            }
+            None => track.settled_failed = true,
         }
         self.finished_tick = Some(tick);
         self.events.push(Event::Finished { tick });
@@ -1792,19 +1845,20 @@ impl Sim {
         }
     }
 
-    /// ゆっくり動く量だけを `SLOW_STEP_MS` 進め、駆動が見る値を写す
-    fn advance_slow(&mut self, inputs: &SlowInputs) {
+    /// ゆっくり動く量だけを `SLOW_STEP_MS` 進め、駆動が見る値を写す。
+    /// 進めた後の状態が有限でなければ(数値の異常)無い(先読みの失敗)
+    fn advance_slow(&mut self, inputs: &SlowInputs) -> Option<()> {
         let fio2 = self.effective_fio2(self.clock);
         let vco2_ratio = self.vco2_ratio();
-        let Some(gas) = &mut self.gas else {
-            return;
-        };
+        let gas = self.gas.as_mut()?;
         let reading = gas.advance_slow(inputs, &self.plant.lung, &self.state, fio2, vco2_ratio);
+        gas.state.check_finite().ok()?;
         if !self.drive_pinned {
             self.state.paco2d_mmhg = gas.state.paco2d_mmhg;
             self.state.spo2_ratio = gas.state.spo2_ratio;
             self.state.aerated_ratio = gas::aerated_mean(&self.plant.lung, &reading.aerated);
         }
+        Some(())
     }
 
     /// 区間の値(大きな刻みの入力と駆動)
@@ -1839,7 +1893,7 @@ impl Sim {
         probe.state.paco2d_mmhg = paco2d;
         let lead = probe.advance_marks(LEAD_IN_MARKS)?;
         let run = probe.run_window(WINDOW_MIN_MS)?;
-        let ticks = lead + run.window.ticks;
+        let ticks = lead + run.window.ticks_ms;
         if !run.representative {
             return None;
         }
@@ -1870,7 +1924,7 @@ impl Sim {
             paco2_dmmhg: paco2.map(|value| to_int(value * 10.0)),
             ph_milli: ph.map(|value| to_int(value * 1000.0)),
             spo2_permil: to_int(spo2 * 1000.0),
-            window_ms: window.ticks,
+            window_ms: window.ticks_ms,
             window_efforts: run.efforts,
             window_drive: run.drive,
             windows,
@@ -1888,30 +1942,30 @@ impl Sim {
     fn project_settled(&self, reseed: Option<u64>) -> Option<Projection> {
         self.gas.as_ref()?;
         let mut sim = self.projection_copy(reseed);
-        let (mut elapsed, mut fine_ticks, mut windows) = (0_u64, 0_u64, 0_u32);
+        let (mut elapsed_ms, mut fine_ticks, mut windows) = (0_u64, 0_u64, 0_u32);
         let mut samples: Vec<Sample> = Vec::new();
         // 最初の区間は、プレイの状態から続くので、機械の呼吸の区切りにそろえるだけ
-        let mut lead = 1;
+        let mut lead_marks = 1;
         let mut after_slow = false;
-        while elapsed < PROJECTION_TICKS {
+        while elapsed_ms < PROJECTION_TICKS {
             if sim.needs_fine() {
                 for _ in 0..SLOW_STEP_MS {
                     sim.advance_quiet()?;
                 }
-                elapsed += SLOW_STEP_MS;
+                elapsed_ms += SLOW_STEP_MS;
                 fine_ticks += SLOW_STEP_MS;
                 samples.clear();
-                lead = 1;
+                lead_marks = 1;
                 after_slow = false;
                 continue;
             }
-            let ticks = sim.advance_marks(lead)?;
+            let lead_ms = sim.advance_marks(lead_marks)?;
             let run = sim.run_window(WINDOW_MIN_MS)?;
-            elapsed += ticks + run.window.ticks;
-            fine_ticks += ticks + run.window.ticks;
+            elapsed_ms += lead_ms + run.window.ticks_ms;
+            fine_ticks += lead_ms + run.window.ticks_ms;
             windows += 1;
             after_slow = false;
-            lead = 1;
+            lead_marks = 1;
             if !run.representative {
                 samples.clear();
                 continue;
@@ -1919,7 +1973,9 @@ impl Sim {
             let base = sim.sample_of(&run)?;
             let mut other = None;
             if sim.drive_follows_gas() {
-                // 内挿の相手: 駆動が PAIR_MIN 以上離れた区間のうち、いちばん近いもの。無ければ駆動を変えた区間を流す
+                // 内挿の相手: 駆動が PAIR_MIN 以上離れた区間のうち、いちばん近いもの。無ければ駆動を変えた区間を流す。
+                // 試しの区間も、実際の駆動の差が PAIR_MIN に届かなければ(傾きを測れず、内挿の分母が 0 に近い)使わず、
+                // 1 つの区間の値で進める(駆動が範囲を出たら、`left` で取り直す)
                 other = samples
                     .iter()
                     .filter(|sample| (sample.drive - base.drive).abs() >= PAIR_MIN)
@@ -1934,7 +1990,9 @@ impl Sim {
                 {
                     fine_ticks += probe_ticks;
                     windows += 1;
-                    other = Some(probe);
+                    if (probe.drive - base.drive).abs() >= PAIR_MIN {
+                        other = Some(probe);
+                    }
                 }
             }
             samples.push(base);
@@ -1943,10 +2001,10 @@ impl Sim {
             let gas = sim.gas.as_mut()?;
             let offsets = gas.phase_offsets(&run.window);
             gas.shift_phase(&offsets, -1.0);
-            while elapsed < PROJECTION_TICKS {
+            while elapsed_ms < PROJECTION_TICKS {
                 let drive = sim.drives_now().map_or(base.drive, |(d, _)| d);
-                sim.advance_slow(&model.inputs_at(drive));
-                elapsed += SLOW_STEP_MS;
+                sim.advance_slow(&model.inputs_at(drive))?;
+                elapsed_ms += SLOW_STEP_MS;
                 after_slow = true;
                 if !sim.drive_pinned
                     && let Some((drive, rate_drive)) = sim.drives_now()
@@ -1957,12 +2015,12 @@ impl Sim {
             }
             sim.gas.as_mut()?.shift_phase(&offsets, 1.0);
             sim.copy_drive_inputs();
-            lead = LEAD_IN_MARKS;
+            lead_marks = LEAD_IN_MARKS;
         }
         // 最後の区間: 大きな刻みの後は、つなぎを流してから。区間の直後なら、そのまま続ける
-        let ticks = sim.advance_marks(if after_slow { LEAD_IN_MARKS } else { 0 })?;
+        let lead_ms = sim.advance_marks(if after_slow { LEAD_IN_MARKS } else { 0 })?;
         let run = sim.run_window(FINAL_WINDOW_MIN_MS)?;
-        fine_ticks += ticks + run.window.ticks;
+        fine_ticks += lead_ms + run.window.ticks_ms;
         sim.settled_from(&run, windows, fine_ticks)
     }
 
@@ -1975,7 +2033,7 @@ impl Sim {
         }
         let ticks = sim.advance_marks(1)?;
         let run = sim.run_window(FINAL_WINDOW_MIN_MS)?;
-        sim.settled_from(&run, 0, PROJECTION_TICKS + ticks + run.window.ticks)
+        sim.settled_from(&run, 0, PROJECTION_TICKS + ticks + run.window.ticks_ms)
     }
 
     fn test_lung(&self) -> bool {
@@ -2466,7 +2524,6 @@ impl Sim {
         u32::try_from(crate::units::div_round(sum, recent.len() as i64)).ok()
     }
 
-    /// NPPV の患者リーク(最後の 60 秒の平均。mL/min)
     /// 患者の様子(テスト肺は無い)
     fn patient_view(&self) -> Option<PatientView> {
         let gas = self.gas.as_ref()?;
@@ -2535,6 +2592,7 @@ impl Sim {
             steady_paco2_dmmhg: steady_paco2.map(|value| to_int(value * 10.0)),
             steady_ph_milli: steady_ph.map(|value| to_int(value * 1000.0)),
             settled_paco2_dmmhg: track.settled_paco2_dmmhg,
+            settled_failed: track.settled_failed,
             settled_ph_milli: track.settled_ph_milli,
             settled_spo2_permil: track.settled_spo2_permil,
         })

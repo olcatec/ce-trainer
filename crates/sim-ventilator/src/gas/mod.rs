@@ -32,11 +32,12 @@ pub mod window;
 
 use std::collections::VecDeque;
 
+use crate::error::SimError;
 use crate::hash::Fnv;
 use crate::lung::{Lung, MAX_COMPARTMENTS};
 use crate::plant::Continuous;
-use crate::scenario::{Humidifier, PatientKind, Scenario};
-use crate::units::round_i64;
+use crate::scenario::{Humidifier, PatientKind, SHUNT_FIXED_DEFAULT_PCT, Scenario};
+use crate::units::{check_finite, round_i64};
 use circulation::CirculationParams;
 use oxygen::{ArterialO2, SHUNT_MAX};
 
@@ -147,6 +148,29 @@ pub struct GasState {
     /// 本体が `Continuous` の同じ名前の値へ写す(テストで駆動の入力を固定している間は写さない)
     pub paco2d_mmhg: f64,
     pub spo2_ratio: f64,
+}
+
+impl GasState {
+    /// 浮動小数の状態がすべて有限か(NaN・無限大ならエラー。黙って続けない)
+    pub fn check_finite(&self) -> Result<(), SimError> {
+        check_finite("死腔の管の新しい気体の量", self.fresh_l)?;
+        check_finite("CO2 のため P1", self.p1_mmhg)?;
+        check_finite("CO2 のため P2", self.p2_mmhg)?;
+        check_finite("PaCO2", self.paco2_mmhg)?;
+        check_finite("肺胞の酸素分圧", self.pao2_alv_mmhg)?;
+        check_finite("肺胞の酸素分圧の遅れ", self.pao2_lag_mmhg)?;
+        check_finite("カプノグラム", self.cap_mmhg)?;
+        check_finite("過膨張の度合い", self.od)?;
+        for ((&a, &a_target), &v) in self.a.iter().zip(&self.a_target).zip(&self.v) {
+            check_finite("区画の開き", a)?;
+            check_finite("区画の開きの目標", a_target)?;
+            check_finite("区画の換気の有無", v)?;
+        }
+        check_finite("胸腔内圧の遅れ", self.ppl_lag_cmh2o)?;
+        check_finite("駆動が見る PaCO2(ガス交換)", self.paco2d_mmhg)?;
+        check_finite("駆動が見る SpO2(ガス交換)", self.spo2_ratio)?;
+        Ok(())
+    }
 }
 
 /// その刻みの入力
@@ -264,7 +288,10 @@ impl Gas {
                     .compartments
                     .iter()
                     .map(|c| ZoneParams {
-                        fixed: pct(c.shunt_fixed_pct.or(config.shunt_fixed_pct), 2),
+                        fixed: pct(
+                            c.shunt_fixed_pct.or(config.shunt_fixed_pct),
+                            SHUNT_FIXED_DEFAULT_PCT,
+                        ),
                         recruitable: pct(
                             c.shunt_recruitable_pct.or(config.shunt_recruitable_pct),
                             0,
@@ -810,4 +837,40 @@ pub fn aerated_mean(lung: &Lung, aerated: &[f64; MAX_COMPARTMENTS]) -> f64 {
 
 fn round_i32(value: f64) -> i32 {
     i32::try_from(round_i64(value)).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> GasState {
+        GasState {
+            fresh_l: 0.1,
+            p1_mmhg: 40.0,
+            p2_mmhg: 46.0,
+            paco2_mmhg: 40.0,
+            pao2_alv_mmhg: 100.0,
+            pao2_lag_mmhg: 100.0,
+            cap_mmhg: 35.0,
+            od: 0.0,
+            a: [1.0; MAX_COMPARTMENTS],
+            a_target: [1.0; MAX_COMPARTMENTS],
+            v: [1.0; MAX_COMPARTMENTS],
+            ppl_lag_cmh2o: -5.0,
+            paco2d_mmhg: 40.0,
+            spo2_ratio: 0.97,
+        }
+    }
+
+    /// 浮動小数の状態が NaN・無限大なら、数値の異常のエラーにする(黙って続けない)
+    #[test]
+    fn non_finite_state_is_an_error() {
+        assert!(state().check_finite().is_ok());
+        let mut broken = state();
+        broken.p1_mmhg = f64::NAN;
+        assert!(matches!(broken.check_finite(), Err(SimError::Numeric(_))));
+        let mut broken = state();
+        broken.v[MAX_COMPARTMENTS - 1] = f64::INFINITY;
+        assert!(matches!(broken.check_finite(), Err(SimError::Numeric(_))));
+    }
 }

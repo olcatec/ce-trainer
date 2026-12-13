@@ -30,6 +30,9 @@ pub const BRONCHOSPASM_RAMP_MS: u32 = 60_000;
 pub const MAINSTEM_RESISTANCE_PCT: u32 = 100_000;
 /// 痰の揺れの周波数(0.1 Hz)
 pub const SPUTUM_FREQ_DHZ: u32 = 120;
+/// カフ圧がこれ未満(0.01 cmH2O)なら、点検で「漏れている」とみなす(指標の「見つけた」用。カフ漏れの出来事の
+/// `cuff_ccm` はこれ未満に限る)
+pub const LOW_CUFF_CCM: u32 = 2000;
 
 /// 1 つの出来事
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -66,7 +69,8 @@ pub enum TriggerConfig {
         #[serde(default)]
         jitter_ms: u32,
     },
-    /// ほかの出来事が始まってから `delay_ms` 後
+    /// ほかの出来事が始まってから `delay_ms` 後。始めからの出来事(`initial`)を指すときは、刻み 0 から `delay_ms` 後
+    /// (始めからの出来事は準備の時間の前に起きるので、そこから数えると準備の時間の中で起きてしまうため)
     AfterEvent { event: String, delay_ms: u32 },
     /// ほかの出来事に対応して(直して・吸引して・報告して)から `delay_ms` 後
     AfterResolved { event: String, delay_ms: u32 },
@@ -472,7 +476,13 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
             cuff_ccm,
         } => {
             check_leak(&name("cuff_leak"), LeakConfig { k_clpm, n_centi })?;
-            in_range(&name("cuff_ccm"), cuff_ccm.into(), 0, 6000)?;
+            // 漏れている間のカフ圧は、点検で「漏れている」と読める値(`LOW_CUFF_CCM` 未満)にする
+            in_range(
+                &name("cuff_ccm"),
+                cuff_ccm.into(),
+                0,
+                i64::from(LOW_CUFF_CCM) - 1,
+            )?;
         }
         Change::CircuitLeak {
             k_clpm,
@@ -725,6 +735,15 @@ mod tests {
         broken(
             ONE,
             r#"[{ "id": "a", "trigger": { "type": "peak_at_least", "peak_ccm": 100 }, "change": { "type": "disconnection" } }]"#,
+        );
+        // カフ漏れのカフ圧は、点検で「漏れている」と読める値(20 cmH2O 未満)だけ
+        ok(
+            ONE,
+            r#"[{ "id": "a", "trigger": { "type": "initial" }, "change": { "type": "cuff_leak", "k_clpm": 150, "cuff_ccm": 1999 } }]"#,
+        );
+        broken(
+            ONE,
+            r#"[{ "id": "a", "trigger": { "type": "initial" }, "change": { "type": "cuff_leak", "k_clpm": 150, "cuff_ccm": 2000 } }]"#,
         );
     }
 }

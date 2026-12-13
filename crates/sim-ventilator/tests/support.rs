@@ -518,7 +518,8 @@ fn apnea_backup_and_return() {
 }
 
 /// 鎮静で努力が無い(σ 0)PSV は、準備の時間のうちにバックアップ換気に入っている。
-/// 開始の画面には「バックアップ換気・無呼吸のアラーム」が出ているが、準備の間の出来事と指標は残らない
+/// 開始の画面には「バックアップ換気・無呼吸のアラーム」が出ている。準備の間の出来事と指標は残らないが、
+/// 刻み 0 で鳴っているアラームと入っているバックアップ換気は、刻み 0 の開始の出来事として出し直し、回数に数える
 #[test]
 fn paralysed_patient_starts_in_backup() {
     let mut scenario = effort_steady();
@@ -536,10 +537,13 @@ fn paralysed_patient_starts_in_backup() {
             .iter()
             .all(|&(_, kind, trigger)| (kind, trigger) == (BreathKind::Backup, Trigger::Time))
     );
-    assert!(alarm_events(&events, &[AlarmKind::Apnea]).is_empty());
+    assert_eq!(
+        alarm_events(&events, &[AlarmKind::Apnea]),
+        vec!["0 alarm_started Apnea", "0 backup_started"]
+    );
     let metrics = sim.metrics();
-    assert_eq!(metrics.sync.backup_entries, 0);
-    assert_eq!(metrics.alarms.apnea_count, 0);
+    assert_eq!(metrics.sync.backup_entries, 1);
+    assert_eq!(metrics.alarms.apnea_count, 1);
     // 鳴っていた時間は、開始の後の分だけ数える
     assert_eq!(metrics.alarms.apnea_ms, 30_000);
     assert_eq!(metrics.sync.machine_breaths, 6);
@@ -564,7 +568,7 @@ fn low_tidal_volume_alarm() {
     );
     let mut sim = sim(&scenario);
     assert_eq!(sim.view().alarm_limits.vt_low_ml, Some(600));
-    // 準備の時間のうちに鳴り始めている(症例に下限を書いたときだけ。出来事は残らない)。
+    // 準備の時間のうちに鳴り始めている(症例に下限を書いたときだけ。刻み 0 の開始として出し直す)。
     // 症例に書かなかった上下限は、準備の時間の終わりに決まるので、開始の時点ではまだ鳴っていない
     assert_eq!(
         ventilator_alarms(&sim.view().alarms),
@@ -574,7 +578,11 @@ fn low_tidal_volume_alarm() {
     let vte_ml = breath_ends(&events).last().expect("呼吸が無い").2.vte_ml;
     assert!(vte_ml < 600);
     println!("CPAP の 20 秒: {:?}", all_alarm_events(&events));
-    assert!(alarm_events(&events, &[AlarmKind::VtLow]).is_empty());
+    assert_eq!(
+        alarm_events(&events, &[AlarmKind::VtLow]),
+        vec!["0 alarm_started VtLow"]
+    );
+    assert_eq!(sim.metrics().alarms.vt_low_count, 1);
     // PS を上げると、呼気量が下限を越えた最初の呼吸の終わりに止む
     set_settings(&mut sim, json!({ "ps_ccm": 1500 }));
     let events = sim.step(20_000).expect("数値の異常");
@@ -607,7 +615,8 @@ fn low_tidal_volume_alarm() {
     );
     assert_eq!(alarms, vec![format!("{} alarm_started VtLow", low[2])]);
     let metrics = sim.metrics();
-    assert_eq!(metrics.alarms.vt_low_count, 1);
+    // 刻み 0 の開始と、PS を戻した後の 2 回
+    assert_eq!(metrics.alarms.vt_low_count, 2);
     assert!(metrics.alarms.vt_low_ms > 20_000);
 }
 

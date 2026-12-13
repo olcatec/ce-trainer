@@ -125,6 +125,21 @@ pub struct Incidents {
     /// 症例の `circuit.leak_site`・チューブの `Deff`(µm)
     static_leak_site: Site,
     base_deff_um: u32,
+    /// 刻み 0 の通しの刻みの見込み(準備の時間の長さ)。時刻の出来事と、始めからの出来事を指す `after_event` の起点。
+    /// 準備を延ばすと `shift_time_triggers` で一緒にずらす
+    origin_clock: u64,
+}
+
+/// 予定の起点が刻み 0 の出来事か(時刻の出来事と、始めからの出来事の後に起きる出来事)
+fn timed_from_origin(trigger: &TriggerConfig, earlier: &[Incident]) -> bool {
+    match trigger {
+        TriggerConfig::Time { .. } => true,
+        TriggerConfig::AfterEvent { event, .. } => earlier
+            .iter()
+            .find(|other| other.config.id == *event)
+            .is_some_and(|other| matches!(other.config.trigger, TriggerConfig::Initial {})),
+        _ => false,
+    }
 }
 
 impl Incidents {
@@ -190,20 +205,27 @@ impl Incidents {
             base_patient: PatientMods::base(scenario),
             static_leak_site: scenario.circuit.leak_site,
             base_deff_um: base.deff_um,
+            origin_clock: warmup_ticks,
         }
     }
 
     /// 予定の刻みに来た出来事を起こす。起きた出来事の番号を返す。
-    /// ほかの出来事を待つ出来事は、待っている出来事が起きた・対応した刻みから予定を決める(先に書いたものだけを指す)
+    /// ほかの出来事を待つ出来事は、待っている出来事が起きた・対応した刻みから予定を決める(先に書いたものだけを指す)。
+    /// 始めからの出来事(準備の時間の前から起きている)を指す `after_event` は、刻み 0 から `delay_ms` 後にする
+    /// (準備の時間の中で起きないように)
     pub fn advance(&mut self, clock: u64) -> Vec<usize> {
         let mut started = Vec::new();
+        let origin = self.origin_clock;
         for index in 0..self.list.len() {
             if self.list[index].stage == Stage::Waiting && self.list[index].due_clock.is_none() {
                 let due = match &self.list[index].config.trigger {
                     TriggerConfig::AfterEvent { event, delay_ms } => self.list[..index]
                         .iter()
                         .find(|other| other.config.id == *event)
-                        .and_then(|other| other.started_clock)
+                        .and_then(|other| match other.config.trigger {
+                            TriggerConfig::Initial {} => other.started_clock.map(|_| origin),
+                            _ => other.started_clock,
+                        })
                         .map(|at| at + u64::from(*delay_ms)),
                     TriggerConfig::AfterResolved { event, delay_ms } => self.list[..index]
                         .iter()
@@ -235,11 +257,15 @@ impl Incidents {
         }
     }
 
-    /// 時刻で起きる、まだ起きていない出来事の予定を `delta_ms` ずらす(準備の時間を延ばすときに、刻み 0 の起点を付け替える)
+    /// 刻み 0 を起点にする、まだ起きていない出来事(時刻の出来事と、始めからの出来事を指す `after_event`)の予定を
+    /// `delta_ms` ずらす(準備の時間を延ばすときに、刻み 0 の起点を付け替える)
     pub fn shift_time_triggers(&mut self, delta_ms: i64) {
-        for incident in &mut self.list {
+        self.origin_clock = self.origin_clock.saturating_add_signed(delta_ms);
+        for index in 0..self.list.len() {
+            let (earlier, rest) = self.list.split_at_mut(index);
+            let incident = &mut rest[0];
             if incident.stage == Stage::Waiting
-                && matches!(incident.config.trigger, TriggerConfig::Time { .. })
+                && timed_from_origin(&incident.config.trigger, earlier)
                 && let Some(due) = incident.due_clock
             {
                 incident.due_clock = Some(due.saturating_add_signed(delta_ms));

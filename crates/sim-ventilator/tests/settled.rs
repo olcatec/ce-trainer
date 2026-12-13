@@ -38,12 +38,14 @@ fn settled_values_after_finish() {
     let mut sim = vt020_model();
     let before = gas(&sim);
     assert!(before["settled_paco2_dmmhg"].is_null(), "終える前は無い");
+    assert_eq!(before["settled_failed"], false, "終える前は失敗の印も無い");
     let hash_before = sim.state_hash();
     let started = Instant::now();
     sim.apply(Command::Finish {}).expect("終える");
     let elapsed = started.elapsed();
     let after = gas(&sim);
     let settled = after["settled_paco2_dmmhg"].as_i64().expect("PaCO2");
+    assert_eq!(after["settled_failed"], false, "先読みは値を出せた");
     let settled_ph = after["settled_ph_milli"].as_i64().expect("pH");
     let steady = after["steady_paco2_dmmhg"].as_i64().expect("PaCO2");
     let steady_ph = after["steady_ph_milli"].as_i64().expect("pH");

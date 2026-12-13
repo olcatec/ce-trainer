@@ -31,8 +31,8 @@ const A_BISECTION_STEPS: u32 = 40;
 /// 区間の集計(1 ms で流している間に足す)
 #[derive(Clone, Debug, Default)]
 pub struct Window {
-    /// 足した刻みの数
-    pub ticks: u64,
+    /// 足した刻みの数(= 区間の長さ ms)
+    pub ticks_ms: u64,
     /// 死腔を出切った呼気の量(L。肺胞死腔を引く前)と、有効な換気の量(L。引いた後)
     alveolar_l: f64,
     qa_l: f64,
@@ -73,7 +73,7 @@ impl Window {
         input: &GasInput,
         state: &GasState,
     ) {
-        self.ticks += 1;
+        self.ticks_ms += 1;
         self.alveolar_l += alveolar_l;
         self.qa_l += qa_l;
         self.p1_mmhg += state.p1_mmhg;
@@ -112,12 +112,12 @@ impl Window {
 
     /// 区間の長さ(分)
     fn minutes(&self) -> f64 {
-        self.ticks as f64 / 60_000.0
+        self.ticks_ms as f64 / 60_000.0
     }
 
     /// 区間の平均の肺胞換気量(有効な換気。mL/min)
     pub fn alveolar_ventilation_mlpm(&self) -> f64 {
-        if self.ticks == 0 {
+        if self.ticks_ms == 0 {
             return 0.0;
         }
         self.qa_l * 1000.0 / self.minutes()
@@ -242,10 +242,10 @@ impl Gas {
 
     /// 区間の終わり(いま)の値と区間の平均の差
     pub fn phase_offsets(&self, window: &Window) -> PhaseOffsets {
-        if window.ticks == 0 {
+        if window.ticks_ms == 0 {
             return PhaseOffsets::default();
         }
-        let n = window.ticks as f64;
+        let n = window.ticks_ms as f64;
         let state = &self.state;
         PhaseOffsets {
             p1_mmhg: state.p1_mmhg - window.p1_mmhg / n,
@@ -285,8 +285,8 @@ impl Gas {
         }
         SlowInputs {
             valv_mlpm: window.alveolar_l * 1000.0 / minutes,
-            vgas_ml: if window.ticks > 0 {
-                window.vgas_ml / window.ticks as f64
+            vgas_ml: if window.ticks_ms > 0 {
+                window.vgas_ml / window.ticks_ms as f64
             } else {
                 (lung.frc_l * 1000.0).max(super::VGAS_MIN_ML)
             },
@@ -297,8 +297,13 @@ impl Gas {
             od_target: (window.od_breaths > 0)
                 .then(|| window.od_sum / f64::from(window.od_breaths)),
             od_breaths_per_s: f64::from(window.od_breaths) / seconds,
-            co2_product: product_ratio(window.p1_qa, window.p1_mmhg, window.qa_l, window.ticks),
-            o2_product: product_ratio(window.pao2_qa, window.pao2_mmhg, window.qa_l, window.ticks),
+            co2_product: product_ratio(window.p1_qa, window.p1_mmhg, window.qa_l, window.ticks_ms),
+            o2_product: product_ratio(
+                window.pao2_qa,
+                window.pao2_mmhg,
+                window.qa_l,
+                window.ticks_ms,
+            ),
         }
     }
 

@@ -171,6 +171,46 @@ fn peep_and_recruitment() {
     assert!(high.pao2_mmhg > low.pao2_mmhg);
 }
 
+/// シャントと開きの係数は、区画ごとに実際に使う値(区画に書いた値、無ければ全体の値)で検査する。
+/// 区画と全体に書き分けて、組み合わせが範囲の外になる症例を弾く
+#[test]
+fn shunt_checks_use_effective_values() {
+    let build = |gas: serde_json::Value, compartment: serde_json::Value| {
+        let mut scenario = fixture("normal-2c");
+        set(&mut scenario, "/gas", gas);
+        let mut first = json!({ "w_pct": 55 });
+        for (key, value) in compartment.as_object().expect("オブジェクト") {
+            first[key] = value.clone();
+        }
+        set(
+            &mut scenario,
+            "/lung/compartments",
+            json!([first, { "w_pct": 45 }]),
+        );
+        Sim::new(&scenario.to_string(), 1)
+    };
+    // 固定(区画)50 % + 開けば減る分(全体)60 % = 110 %
+    let error = build(
+        json!({ "shunt_recruitable_pct": 60 }),
+        json!({ "shunt_fixed_pct": 50 }),
+    )
+    .expect_err("区画と全体を合わせて 100 % を越える");
+    assert!(error.to_string().contains("100 以下"), "{error}");
+    // 全部つぶれる経肺圧(区画)9 cmH2O が、全部開く経肺圧(全体)8 cmH2O より高い
+    let error = build(json!({ "popen_ccm": 800 }), json!({ "pclosed_ccm": 900 }))
+        .expect_err("pclosed が popen より高い");
+    assert!(error.to_string().contains("pclosed_ccm"), "{error}");
+    // 既定の固定の分(2 %)も数える
+    assert!(build(json!({}), json!({ "shunt_recruitable_pct": 99 })).is_err());
+    // 合っている組み合わせは通る
+    build(json!({ "popen_ccm": 800 }), json!({ "pclosed_ccm": 500 })).expect("通る");
+    build(
+        json!({ "shunt_recruitable_pct": 30 }),
+        json!({ "shunt_fixed_pct": 20 }),
+    )
+    .expect("通る");
+}
+
 /// 片肺挿管: 左は換気されず(`v` が 5 分の時定数で下がる)、5 分でシャントが約 24 %、酸素化が下がる。
 /// チューブを引き戻すと、換気が戻って(2 分の時定数)酸素化も戻る
 #[test]
