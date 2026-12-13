@@ -8,13 +8,22 @@ import { Application } from 'pixi.js'
 import 'pixi.js/unsafe-eval'
 import { SCREEN, THEME } from './theme'
 
-/** 機器の画面の PixiJS のアプリを作る(論理の大きさは SCREEN。表示の大きさは CSS で決める) */
-export async function createPixiApp(canvas: HTMLCanvasElement): Promise<Application> {
+/** 論理の大きさ(キャンバスの座標の幅と高さ) */
+export interface ScreenSize {
+  width: number
+  height: number
+}
+
+/** 機器の画面の PixiJS のアプリを作る(論理の大きさは既定で SCREEN。表示の大きさは CSS で決める) */
+export async function createPixiApp(
+  canvas: HTMLCanvasElement,
+  size: ScreenSize = SCREEN
+): Promise<Application> {
   const app = new Application()
   await app.init({
     canvas,
-    width: SCREEN.width,
-    height: SCREEN.height,
+    width: size.width,
+    height: size.height,
     background: THEME.bg,
     antialias: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -24,13 +33,17 @@ export async function createPixiApp(canvas: HTMLCanvasElement): Promise<Applicat
 }
 
 /** 表示の幅(CSS の px)に合わせて描く細かさを変える。変えたら true */
-export function fitResolution(app: Application, cssWidth: number): boolean {
-  const scale = (cssWidth / SCREEN.width) * (window.devicePixelRatio || 1)
+export function fitResolution(
+  app: Application,
+  cssWidth: number,
+  size: ScreenSize = SCREEN
+): boolean {
+  const scale = (cssWidth / size.width) * (window.devicePixelRatio || 1)
   const resolution = Math.min(3, Math.max(1, scale))
   const renderer = app.renderer
   if (Math.abs(renderer.resolution - resolution) < 0.05) return false
   renderer.resolution = resolution
-  renderer.resize(SCREEN.width, SCREEN.height)
+  renderer.resize(size.width, size.height)
   return true
 }
 

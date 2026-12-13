@@ -1,0 +1,22 @@
+---
+/**
+ * 人工呼吸器マスターの描画の試作(docs/specs/ventilator-screen.md の手順 1)。どこからもリンクせず、検索にも載せない。
+ * スマホの縦向きで、PixiJS のキャンバス 1 つと three.js のレンダラー 1 つを同時に動かして安定するかを実機で測る。
+ * 波形と 3D の場面は測定用の仮のもので、本物の生理・機器ではない
+ */
+import VentSpike from '@/components/ventilator/spike/VentSpike.vue'
+import { t } from '@/i18n'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+---
+
+<BaseLayout title={t('描画の試作(人工呼吸器マスター)')} noindex wide>
+  <section class="px-2 py-4">
+    <h1 class="text-xl font-bold">{t('描画の試作(人工呼吸器マスター)')}</h1>
+    <p class="mt-1 mb-4 text-sm text-slate-600">
+      {t(
+        'スマホの縦向きで、波形(PixiJS)と 3D(three.js)を同時に動かして安定するかを測ります。three.js の扱いを A か B に決め、自動の切り替えを選んで、画面を消さずに 30 分置いてください。終わったら「結果をコピー」で結果を送ってください。波形と 3D は測定用の仮のものです。'
+      )}
+    </p>
+    <VentSpike client:only="vue" />
+  </section>
+</BaseLayout>

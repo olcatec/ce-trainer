@@ -3,6 +3,7 @@
  * 日本語はキーをそのまま表示する。ほかの言語を足すときは、このキーに対する訳を書く。
  */
 import { CATH_MESSAGE_KEYS } from './keysCath'
+import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
 
 export const MESSAGE_KEYS = [
   '臨床工学技士の学習シミュレータ',
@@ -608,7 +609,8 @@ export const MESSAGE_KEYS = [
   'テスト用ログイン',
   'テスト用ログインで記録する(テスト系だけ)',
   'PVAB(心室の後の心房ブランキング)',
-  ...CATH_MESSAGE_KEYS
+  ...CATH_MESSAGE_KEYS,
+  ...VENTILATOR_MESSAGE_KEYS
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]
