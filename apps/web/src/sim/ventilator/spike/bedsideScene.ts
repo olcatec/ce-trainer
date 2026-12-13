@@ -21,6 +21,17 @@ import { BREATH_PERIOD_S, INSPIRATION_S, phaseOf } from './fakeSignals'
 
 export type BedsideView = 'device' | 'patient'
 
+/** レンダラーの作り方(診断で作り方を変えて試すため) */
+export interface BedsideOptions {
+  antialias: boolean
+  powerPreference?: WebGLPowerPreference
+  failIfMajorPerformanceCaveat?: boolean
+  /** 影(shadowMap)を使うか */
+  shadows: boolean
+}
+
+export const DEFAULT_BEDSIDE_OPTIONS: BedsideOptions = { antialias: true, shadows: true }
+
 const _VIEWS: Record<BedsideView, { eye: [number, number, number]; at: [number, number, number] }> =
   {
     device: { eye: [1.6, 1.6, 2.2], at: [0.9, 1.0, 0.2] },
@@ -35,17 +46,18 @@ export class BedsideScene {
   private readonly _materials: Material[] = []
   private readonly _geometries: BufferGeometry[] = []
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true })
+  constructor(canvas: HTMLCanvasElement, options: BedsideOptions = DEFAULT_BEDSIDE_OPTIONS) {
+    const { shadows, ...context } = options
+    this.renderer = new WebGLRenderer({ canvas, ...context })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.enabled = shadows
     this.renderer.shadowMap.type = PCFSoftShadowMap
     this._scene.background = new Color(0xe2e8f0)
 
     const hemi = new HemisphereLight(0xffffff, 0x94a3b8, 1.4)
     const sun = new DirectionalLight(0xffffff, 2.2)
     sun.position.set(2, 4, 2)
-    sun.castShadow = true
+    sun.castShadow = shadows
     sun.shadow.mapSize.set(1024, 1024)
     this._scene.add(hemi, sun)
 

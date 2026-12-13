@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 描画の試作の計測の欄: 方式(A・B)と自動の切り替えを選び、fps と結果の文を出す。
+ * 描画の試作の計測の欄: 方式(A・B と切り分けの C・D)・影・自動の切り替えを選び、fps と結果の文を出す。
  * 結果はコピーするか、欄を選んで写す(http で開いたスマホではクリップボードを使えないため)
  */
 import { ref } from 'vue'
@@ -16,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{ reset: [] }>()
 const mode = defineModel<SpikeMode>('mode', { required: true })
 const autoSeconds = defineModel<number | null>('autoSeconds', { required: true })
+const shadows = defineModel<boolean>('shadows', { required: true })
 
 const t = useT()
 const AUTO_CHOICES: Array<number | null> = [null, 5, 10, 30]
@@ -65,7 +66,35 @@ function resume(): void {
         />
         <span>{{ t('B: タブを離れたら捨てる(forceContextLoss)、戻ったら作り直す') }}</span>
       </label>
-      <p class="mt-1 text-xs text-slate-500">{{ t('方式を変えると測り直します。') }}</p>
+      <label class="mt-1 flex items-start gap-2">
+        <input
+          v-model="mode"
+          type="radio"
+          value="threeOnly"
+          class="mt-1"
+          data-testid="vent-spike-mode-three-only"
+        />
+        <span>{{
+          t('C(切り分け): PixiJS を止めて(destroy してキャンバスも外す)、three.js だけを作る')
+        }}</span>
+      </label>
+      <label class="mt-1 flex items-start gap-2">
+        <input
+          v-model="mode"
+          type="radio"
+          value="pixiWebgl"
+          class="mt-1"
+          data-testid="vent-spike-mode-pixi-webgl"
+        />
+        <span>{{
+          t('D(切り分け): PixiJS を WebGL に固定して作り直してから、three.js を作る')
+        }}</span>
+      </label>
+      <label class="mt-2 flex items-start gap-2">
+        <input v-model="shadows" type="checkbox" class="mt-1" data-testid="vent-spike-shadows" />
+        <span>{{ t('three.js の影(shadowMap)を使う') }}</span>
+      </label>
+      <p class="mt-1 text-xs text-slate-500">{{ t('方式・影を変えると測り直します。') }}</p>
     </fieldset>
     <label class="mt-3 flex items-center gap-2">
       <span class="font-bold">{{ t('自動でタブを切り替える') }}</span>

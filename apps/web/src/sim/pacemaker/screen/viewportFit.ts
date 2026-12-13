@@ -14,13 +14,18 @@ export interface ScreenSize {
   height: number
 }
 
-/** 機器の画面の PixiJS のアプリを作る(論理の大きさは既定で SCREEN。表示の大きさは CSS で決める) */
+/**
+ * 機器の画面の PixiJS のアプリを作る(論理の大きさは既定で SCREEN。表示の大きさは CSS で決める)。
+ * preference を渡さなければ PixiJS の既定の順(webgl → webgpu → canvas)で選ぶ
+ */
 export async function createPixiApp(
   canvas: HTMLCanvasElement,
-  size: ScreenSize = SCREEN
+  size: ScreenSize = SCREEN,
+  preference?: 'webgl' | 'webgpu'
 ): Promise<Application> {
   const app = new Application()
   await app.init({
+    ...(preference ? { preference } : {}),
     canvas,
     width: size.width,
     height: size.height,

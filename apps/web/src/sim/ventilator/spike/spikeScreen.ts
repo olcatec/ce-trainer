@@ -3,7 +3,7 @@
  * 波形は仮の式(fakeSignals.ts)から、いまの時刻に合わせてその場で描く(前の周を消去の帯の先に残す)
  */
 import type { Text } from 'pixi.js'
-import { Container, Graphics, type Application } from 'pixi.js'
+import { Container, Graphics, type Application, type WebGLRenderer } from 'pixi.js'
 import { t } from '@/i18n'
 import { THEME } from '@/sim/pacemaker/screen/theme'
 import { createPixiApp, fitResolution, type ScreenSize } from '@/sim/pacemaker/screen/viewportFit'
@@ -81,9 +81,14 @@ export class VentSpikeScreen {
 
   static async create(
     canvas: HTMLCanvasElement,
-    onFrame: (now: number) => void
+    onFrame: (now: number) => void,
+    preference?: 'webgl' | 'webgpu'
   ): Promise<VentSpikeScreen> {
-    const app = await createPixiApp(canvas, { width: SPIKE_WIDTH, height: SPIKE_TOP_HEIGHT })
+    const app = await createPixiApp(
+      canvas,
+      { width: SPIKE_WIDTH, height: SPIKE_TOP_HEIGHT },
+      preference
+    )
     return new VentSpikeScreen(app, onFrame)
   }
 
@@ -114,6 +119,22 @@ export class VentSpikeScreen {
     }
   }
 
+  /** 実際に使っているレンダラー(名前・種類の番号。WebGL なら版・GPU・コンテキストの属性) */
+  rendererInfo(): string {
+    const renderer = this._app.renderer
+    const head = `${renderer.name}(type ${renderer.type})`
+    if (renderer.name !== 'webgl') return head
+    const { gl, context } = renderer as WebGLRenderer
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : '?'
+    const attributes = gl.getContextAttributes()
+    const flags = attributes
+      ? `antialias=${attributes.antialias} stencil=${attributes.stencil} powerPreference=${attributes.powerPreference}`
+      : ''
+    return `${head}・WebGL ${context.webGLVersion}・GPU ${gpu}・${flags}`
+  }
+
+  /** 片付ける(PixiJS の WebGL のコンテキストも手放す) */
   destroy(): void {
     this._app.destroy({ removeView: false }, { children: true })
   }

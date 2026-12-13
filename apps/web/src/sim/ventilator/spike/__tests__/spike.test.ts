@@ -76,8 +76,34 @@ describe('結果の文', () => {
     autoSeconds: 10,
     tabSwitches: 180,
     hidden: { count: 0, seconds: 0 },
-    pixi: { summary: rate, lost: 0, restored: 0, resolution: 2, width: 1440, height: 1600 },
-    three: { summary: rate, lost: 1, restored: 1, created: 90, gpu: '' },
+    pixi: {
+      summary: rate,
+      lost: 0,
+      restored: 0,
+      resolution: 2,
+      width: 1440,
+      height: 1600,
+      config: 'auto',
+      renderer: 'webgl(type 1)・WebGL 1',
+      failed: ''
+    },
+    three: {
+      summary: rate,
+      lost: 1,
+      restored: 1,
+      created: 90,
+      gpu: '',
+      shadows: true,
+      reason: '',
+      attempts: [],
+      probe: null
+    },
+    contexts: {
+      three: { webgl2: { ok: 0, failed: 6 }, webgl: { ok: 0, failed: 0 } },
+      probe: { webgl2: { ok: 0, failed: 1 }, webgl: { ok: 1, failed: 0 } },
+      other: { webgl2: { ok: 0, failed: 1 }, webgl: { ok: 2, failed: 0 } }
+    },
+    webgpu: false,
     heap: null,
     viewport: '390×844 @3',
     userAgent: 'test'
@@ -96,6 +122,72 @@ describe('結果の文', () => {
     expect(text).toContain('three.js 1 回(戻った 1)')
     expect(text).toContain('JS のヒープ: (取れない)')
     expect(text).not.toContain('画面を離れた')
+    expect(text).not.toMatch(/\{\w+\}/)
+  })
+
+  it('three.js が作れなければ、理由・作り方の試し・事前の確認・作ったコンテキストの数を出す', () => {
+    const probeFail = {
+      ok: false,
+      status: 'Web page caused context loss and was blocked',
+      error: '',
+      maxTextureSize: 0,
+      attributes: '',
+      version: '',
+      gpu: ''
+    }
+    const text = formatSpikeReport(
+      {
+        ...report,
+        mode: 'threeOnly',
+        pixi: { ...report.pixi, config: 'off' },
+        three: {
+          ...report.three,
+          created: 0,
+          shadows: false,
+          reason: 'Error: THREE.WebGLRenderer: Error creating WebGL context.',
+          attempts: [
+            {
+              label: 'antialias:true',
+              ok: false,
+              error: 'Error: THREE.WebGLRenderer: Error creating WebGL context.',
+              status: null
+            },
+            { label: 'antialias:false', ok: false, error: 'Error: x', status: '' }
+          ],
+          probe: {
+            webgl2: probeFail,
+            webgl: {
+              ok: true,
+              status: null,
+              error: '',
+              maxTextureSize: 4096,
+              attributes: 'alpha=true antialias=true',
+              version: 'WebGL 1.0',
+              gpu: 'Mali-G52'
+            }
+          }
+        }
+      },
+      t
+    )
+    expect(text).toContain('C(PixiJS を止めて three.js だけ)')
+    expect(text).toContain(
+      'three.js の失敗: Error: THREE.WebGLRenderer: Error creating WebGL context.'
+    )
+    expect(text).toContain('  1. antialias:true → 失敗: Error: THREE.WebGLRenderer')
+    expect(text).toContain('statusMessage: (イベントなし)')
+    expect(text).toContain('  2. antialias:false → 失敗: Error: x・statusMessage: (空)')
+    expect(text).toContain(
+      '事前の確認 webgl2: 取れない・statusMessage: Web page caused context loss and was blocked'
+    )
+    expect(text).toContain(
+      '事前の確認 webgl: 取れた・MAX_TEXTURE_SIZE 4096・WebGL 1.0・GPU Mali-G52'
+    )
+    expect(text).toContain('PixiJS: 止めている(方式 C)')
+    expect(text).toContain('three.js webgl2 0/6・webgl 0/0')
+    expect(text).toContain('three.js の影(shadowMap): 使わない')
+    expect(text).toContain('navigator.gpu: ない')
+    expect(text).toContain('GPU: Mali-G52')
     expect(text).not.toMatch(/\{\w+\}/)
   })
 })

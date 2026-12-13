@@ -1,21 +1,33 @@
 /**
  * 描画の試作の PixiJS のキャンバス(モニターと呼吸器の波形)。いつも描き続ける。
- * 「操作」のタブのときだけ、キャンバスを伸ばして操作パネルを描く。コンテキストの喪失と復帰を数える
+ * 「操作」のタブのときだけ、キャンバスを伸ばして操作パネルを描く。コンテキストの喪失と復帰を数える。
+ * 切り分けのため、作り方(config)を変えると作り直す: auto は PixiJS の既定の順、webgl は WebGL に固定、
+ * off は止める(アプリを destroy して、キャンバスは呼ぶ側が外す)。settled は、いまの config で作り終えた(止め終えた)か
  */
-import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { RateMeter } from '@/sim/ventilator/spike/rateMeter'
-import type { SpikeReport } from '@/sim/ventilator/spike/spikeReport'
+import type { PixiConfig, SpikeReport } from '@/sim/ventilator/spike/spikeReport'
 import { VentSpikeScreen } from '@/sim/ventilator/spike/spikeScreen'
+import { describeError } from '@/sim/ventilator/spike/webglProbe'
 
-export function useSpikePixi(canvas: Ref<HTMLCanvasElement | null>, showPanel: Ref<boolean>) {
+export function useSpikePixi(
+  canvas: Ref<HTMLCanvasElement | null>,
+  showPanel: Ref<boolean>,
+  config: Ref<PixiConfig>
+) {
   const failed = ref('')
   const lostNow = ref(false)
+  /** 作り終えた(止め終えた)ときの config。いまの config と同じなら済んでいる */
+  const _settledFor = ref<PixiConfig | null>(null)
+  const settled = computed(() => _settledFor.value === config.value)
   let _screen: VentSpikeScreen | null = null
+  let _element: HTMLCanvasElement | null = null
   let _meter = new RateMeter(1000 / 60)
   let _lost = 0
   let _restored = 0
   let _observer: ResizeObserver | null = null
-  let _disposed = false
+  /** 作るたびに増やす(待っている間に作り直しになったら、古い方を捨てる) */
+  let _generation = 0
 
   function _onLost(event: Event): void {
     // PixiJS も自分で戻そうとする。既定の動き(戻さない)を止めて、戻るのを待つ
@@ -48,20 +60,39 @@ export function useSpikePixi(canvas: Ref<HTMLCanvasElement | null>, showPanel: R
       current: _meter.current(now),
       lost: _lost,
       restored: _restored,
-      ...info
+      ...info,
+      config: config.value,
+      renderer: _screen?.rendererInfo() ?? '',
+      failed: failed.value
     }
   }
 
-  watch(showPanel, show => _screen?.setPanel(show))
+  /** 片付ける(PixiJS の destroy はコンテキストも手放す) */
+  function _destroy(): void {
+    _generation++
+    _observer?.disconnect()
+    _observer = null
+    _element?.removeEventListener('webglcontextlost', _onLost)
+    _element?.removeEventListener('webglcontextrestored', _onRestored)
+    _screen?.destroy()
+    _screen = null
+    _element = null
+    lostNow.value = false
+  }
 
-  onMounted(async () => {
-    const element = canvas.value
-    if (!element) return
+  async function _create(element: HTMLCanvasElement, target: PixiConfig): Promise<void> {
+    const generation = ++_generation
+    _element = element
+    failed.value = ''
     element.addEventListener('webglcontextlost', _onLost)
     element.addEventListener('webglcontextrestored', _onRestored)
     try {
-      const screen = await VentSpikeScreen.create(element, now => _meter.add(now))
-      if (_disposed) {
+      const screen = await VentSpikeScreen.create(
+        element,
+        now => _meter.add(now),
+        target === 'webgl' ? 'webgl' : undefined
+      )
+      if (generation !== _generation) {
         screen.destroy()
         return
       }
@@ -71,18 +102,27 @@ export function useSpikePixi(canvas: Ref<HTMLCanvasElement | null>, showPanel: R
       _observer.observe(element)
       _fit()
     } catch (error) {
-      failed.value = error instanceof Error ? error.message : String(error)
+      if (generation !== _generation) return
+      failed.value = describeError(error)
     }
-  })
+    _settledFor.value = target
+  }
 
-  onBeforeUnmount(() => {
-    _disposed = true
-    _observer?.disconnect()
-    canvas.value?.removeEventListener('webglcontextlost', _onLost)
-    canvas.value?.removeEventListener('webglcontextrestored', _onRestored)
-    _screen?.destroy()
-    _screen = null
-  })
+  watch(showPanel, show => _screen?.setPanel(show))
 
-  return { failed, lostNow, reset, report }
+  watch(
+    [canvas, config],
+    ([element, target]) => {
+      if (element === _element && _settledFor.value === target) return
+      _destroy()
+      _settledFor.value = null
+      if (target === 'off') _settledFor.value = 'off'
+      else if (element) void _create(element, target)
+    },
+    { immediate: true, flush: 'post' }
+  )
+
+  onBeforeUnmount(_destroy)
+
+  return { failed, lostNow, settled, reset, report }
 }

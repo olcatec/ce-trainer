@@ -2,13 +2,17 @@
 /**
  * 人工呼吸器マスターの描画の試作(docs/specs/ventilator-screen.md の手順 1)。
  * スマホの縦向きの配置で、PixiJS のキャンバス 1 つ(モニター+呼吸器の波形)と three.js のレンダラー 1 つを同時に動かし、
- * タブの切り替えとコンテキストの安定を実機で測る。波形・場面は仮のもので、WebAssembly は使わない
+ * タブの切り替えとコンテキストの安定を実機で測る。波形・場面は仮のもので、WebAssembly は使わない。
+ * three.js が作れない端末の切り分けのため、方式 C(PixiJS を止める)・D(PixiJS を WebGL に固定)と、
+ * WebGL の診断(事前の確認・作り方の試し・作ったコンテキストの数)を結果の文に出す
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import type { BedsideView } from '@/sim/ventilator/spike/bedsideScene'
+import { glContextCounts, installGlContextCounter } from '@/sim/ventilator/spike/glContextCounter'
 import {
   formatSpikeReport,
+  pixiConfigOf,
   type SpikeMode,
   type SpikeReport
 } from '@/sim/ventilator/spike/spikeReport'
@@ -25,11 +29,15 @@ const TABS: Array<{ id: SpikeTab; label: MessageKey }> = [
   { id: 'exam', label: '検査' }
 ]
 
+// PixiJS・three.js がコンテキストを作る前に数え始める
+installGlContextCounter()
+
 const t = useT()
 const pixiCanvas = ref<HTMLCanvasElement | null>(null)
 const threeCanvas = ref<HTMLCanvasElement | null>(null)
 const tab = ref<SpikeTab>('control')
 const mode = ref<SpikeMode>('keep')
+const shadows = ref(true)
 const autoSeconds = ref<number | null>(null)
 const switches = ref(0)
 const nowMs = ref(performance.now())
@@ -43,14 +51,19 @@ const is3d = computed(() => tab.value === 'device' || tab.value === 'patient')
 const view = computed<BedsideView>(() => (tab.value === 'device' ? 'device' : 'patient'))
 const showPanel = computed(() => tab.value === 'control')
 
-const pixi = useSpikePixi(pixiCanvas, showPanel)
+const pixiConfig = computed(() => pixiConfigOf(mode.value))
+const pixi = useSpikePixi(pixiCanvas, showPanel, pixiConfig)
+// C・D は PixiJS を止める・作り直すのが済んでから three.js を作る(A・B はこれまでどおりすぐ作る)
+const threeAllowed = computed(
+  () => mode.value === 'keep' || mode.value === 'discard' || pixi.settled.value
+)
 const {
   state: threeState,
   reason: threeReason,
   canvasKey,
   placed,
   ...three
-} = useSpikeThree(threeCanvas, is3d, view, mode)
+} = useSpikeThree(threeCanvas, is3d, view, mode, shadows, threeAllowed)
 
 const live = computed(() => {
   const now = nowMs.value
@@ -64,6 +77,8 @@ const live = computed(() => {
     hidden: { count: hidden.count, seconds: Math.round(hidden.ms / 100) / 10 },
     pixi: pixiReport,
     three: threeReport,
+    contexts: glContextCounts(),
+    webgpu: 'gpu' in navigator,
     heap: _heap(),
     viewport: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}`,
     userAgent: navigator.userAgent
@@ -113,8 +128,8 @@ function _onVisibility(): void {
   }
 }
 
-// 方式を変えたら測り直す(結果は方式ごとに 1 つ)
-watch(mode, reset)
+// 方式・影を変えたら測り直す(結果は方式ごとに 1 つ)
+watch([mode, shadows], reset)
 
 watch(autoSeconds, seconds => {
   clearInterval(_autoTimer)
@@ -137,12 +152,21 @@ onBeforeUnmount(() => {
   <div class="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
     <div class="mx-auto w-full max-w-[420px]" data-testid="vent-spike-stage">
       <canvas
+        v-if="pixiConfig !== 'off'"
         ref="pixiCanvas"
+        :key="pixiConfig"
         class="block w-full rounded-xl bg-[#070b14]"
         :class="showPanel ? 'aspect-[720/1400]' : 'aspect-[720/800]'"
         role="img"
         :aria-label="t('生体情報モニタと呼吸器の波形(試作の仮の波形)')"
       />
+      <p
+        v-else
+        class="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600"
+        data-testid="vent-spike-pixi-off"
+      >
+        {{ t('方式 C: PixiJS を止めています(three.js だけを動かしています)。') }}
+      </p>
       <div
         v-show="is3d"
         class="relative mt-2 aspect-[720/600] overflow-hidden rounded-xl bg-slate-200"
@@ -198,6 +222,7 @@ onBeforeUnmount(() => {
     <SpikeMeasurePanel
       v-model:mode="mode"
       v-model:auto-seconds="autoSeconds"
+      v-model:shadows="shadows"
       :text="live.text"
       :pixi-fps="live.pixiFps"
       :three-fps="live.threeFps"
