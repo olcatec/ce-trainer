@@ -36,7 +36,7 @@ debrief:
       problems: [hypoventilation, under_support],
       asynchrony: [ineffective_effort, late_cycle]
     }
-exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-abg-acidbase, rtce-acute-vent]
+exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-abg-acidbase, rtce-acute-vent, rt3-failure]
 rubric:
   version: 1
   # 非同調指数 10 % 以下(症例「目標の数値」)・1 回換気量は正常肺の 6〜8 mL/kg を少し広げた

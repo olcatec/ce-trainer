@@ -35,7 +35,8 @@ debrief:
     - title: 小谷透. 呼吸管理の実際(日本内科学会雑誌 100(6), 2011)
       url: https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja
   findings: { location: lung, problems: [excessive_vt], asynchrony: [none] }
-exam_topics: [rt3-vent-setting, rt3-failure-disease, rtce-acute-vent, rt3-monitor-vent]
+exam_topics:
+  [rt3-vent-setting, rt3-failure-disease, rtce-acute-vent, rt3-monitor-vent, rtce-practice-acute]
 rubric:
   version: 1
   # 1 回換気量 4〜8(目標 6)mL/kg・プラトー圧 30 以下・pH 7.30〜7.45 は A・B。駆動圧 15 以下は Q の提案。

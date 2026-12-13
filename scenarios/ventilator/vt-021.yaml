@@ -21,7 +21,15 @@ debrief:
     - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
       url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
   findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
-exam_topics: [rt3-nppv-setting, rtce-nppv-hfnc, rt3-abg-hypoxemia, rt3-nppv-indication]
+exam_topics:
+  [
+    rt3-nppv-setting,
+    rtce-nppv-hfnc,
+    rt3-abg-hypoxemia,
+    rt3-nppv-indication,
+    rtce-practice-acute,
+    rt3-monitor-spo2
+  ]
 rubric:
   version: 1
   # オーナー決定: 正しい圧の範囲は決めず、結果の値(SpO2・血圧)だけで見る(呼吸回数は採点の項目に無いので、リプレイで確かめる)

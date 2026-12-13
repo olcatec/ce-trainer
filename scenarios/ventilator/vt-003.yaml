@@ -33,7 +33,8 @@ debrief:
     - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
       url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5543756/fullTextXML
   findings: { location: lung, problems: [excessive_vt, hypoventilation], asynchrony: [none] }
-exam_topics: [rt3-vent-setting, rt3-failure-disease, rt3-abg-acidbase, rtce-acute-vent]
+exam_topics:
+  [rt3-vent-setting, rt3-failure-disease, rt3-abg-acidbase, rtce-acute-vent, rtce-practice-acute]
 rubric:
   version: 1
   # 1 回換気量 4 mL/kg まで・プラトー圧 30 以下・pH 7.15 以上を許容・SpO2 88〜95 % は A。

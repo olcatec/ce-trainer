@@ -31,7 +31,8 @@ debrief:
     - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
   findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
-exam_topics: [rt3-vent-setting, rt3-abg-hypoxemia, rt3-failure-gasexchange, rtce-acute-vent]
+exam_topics:
+  [rt3-vent-setting, rt3-abg-hypoxemia, rt3-failure-gasexchange, rtce-acute-vent, rt3-monitor-spo2]
 rubric:
   version: 1
   # PEEP 7〜20 は AL。SpO2 の上限 98 % は O・M(一般の目標 94〜98 %)。SpO2 の下限 92 %・FiO2 60 % 以下・
