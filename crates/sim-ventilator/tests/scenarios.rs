@@ -6,6 +6,8 @@
 //! - 基礎の課題(`kind: drill`)は問いが 1 個以上。
 //! - `reflects_start: true` の血液ガスの記録が、コアの開始時の値と合う(PaCO2 ± 3 mmHg・pH ± 0.03・PaO2 ± 10 %)。
 //! - リプレイ `replays/<id>.yaml`(あれば)の各 run を流し、期待に合う。症例の無いリプレイのファイルは失敗。
+//! - 所見の問 3(同調の問題)の正解が、`name: untreated`(何もしない)の run でコアが数えた非同調と合う
+//!   (`check_asynchrony_answer`)。正解に書いた種類は「ある」、書かない種類は「目立たない」こと。
 //! - 最初の版の範囲(オーナー決定 2026-12-13。本物の `scenarios/ventilator/` だけ): 出来事 `tension_pneumothorax`・
 //!   `mainstem_intubation`・`secretions` を使わない、テスト肺(`patient.kind: test_lung`)にしない、リプレイの操作に
 //!   `examine`・`suction`・`report`・`occlude_y`・`set_circuit` を含めない(どれもコアには残す)。
@@ -294,6 +296,56 @@ fn check_scenario(path: &Path, first_release: bool, failures: &mut Vec<String>) 
     Some(json)
 }
 
+/// 問 3 で「ある」とみなす数: 3 回以上、かつ (機械の呼吸 + 無効な吸気努力) の 5 % 以上
+const ASYNC_PRESENT_MIN: u64 = 3;
+const ASYNC_PRESENT_PERMIL: u64 = 50;
+/// 正解に書かない種類が「目立つ」とみなす数: 5 回以上、かつ同じ分母の 10 % 以上
+const ASYNC_PROMINENT_MIN: u64 = 5;
+const ASYNC_PROMINENT_PERMIL: u64 = 100;
+/// 問 3 の種類と、指標 `metrics.sync` の項目
+const ASYNC_KINDS: [(&str, &str); 6] = [
+    ("ineffective_effort", "ineffective_efforts"),
+    ("double_trigger", "double_triggers"),
+    ("auto_trigger", "auto_triggers"),
+    ("early_cycle", "early_cycles"),
+    ("late_cycle", "late_cycles"),
+    ("flow_starvation", "flow_starvations"),
+];
+
+/// 何もしない run の非同調の数えと、症例の問 3 の正解を照らす
+fn check_asynchrony_answer(
+    id: &str,
+    scenario: &Value,
+    metrics: &Value,
+    failures: &mut Vec<String>,
+) {
+    let Some(answer) = scenario
+        .pointer("/debrief/findings/asynchrony")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    let answer: Vec<&str> = answer.iter().filter_map(Value::as_str).collect();
+    let sync = &metrics["sync"];
+    let count = |key: &str| sync[key].as_u64().unwrap_or(0);
+    let denominator = count("machine_breaths") + count("ineffective_efforts");
+    let over = |n: u64, min: u64, permil: u64| n >= min && n * 1000 >= denominator * permil;
+    for (kind, key) in ASYNC_KINDS {
+        let n = count(key);
+        if answer.contains(&kind) {
+            if !over(n, ASYNC_PRESENT_MIN, ASYNC_PRESENT_PERMIL) {
+                failures.push(format!(
+                    "{id} / 問 3: 正解の {kind} を、何もしない run でコアがほとんど数えていません({n} 回・分母 {denominator})"
+                ));
+            }
+        } else if over(n, ASYNC_PROMINENT_MIN, ASYNC_PROMINENT_PERMIL) {
+            failures.push(format!(
+                "{id} / 問 3: 何もしない run でコアが {kind} を {n} 回数えています(分母 {denominator})が、正解にありません"
+            ));
+        }
+    }
+}
+
 /// リプレイのファイルの run を全部流して照らす
 fn check_replay(
     path: &Path,
@@ -311,6 +363,7 @@ fn check_replay(
             return;
         }
     };
+    let scenario: Value = serde_json::from_str(scenario_json).unwrap_or(Value::Null);
     for run in &file.runs {
         if first_release {
             for timed in &run.commands {
@@ -330,6 +383,9 @@ fn check_replay(
                 continue;
             }
         };
+        if run.name == "untreated" {
+            check_asynchrony_answer(id, &scenario, &metrics, failures);
+        }
         for (path, expected) in &run.expect {
             if !(path.starts_with("metrics.") || path.starts_with("view.")) {
                 failures.push(format!(
@@ -595,6 +651,33 @@ fn unreadable_scenario_fails() {
 }
 
 /// 期待の照らし方: 範囲(片側 null)・値そのもの・数の型の違い
+#[test]
+fn asynchrony_answer_matches_counts() {
+    let scenario =
+        serde_json::json!({ "debrief": { "findings": { "asynchrony": ["ineffective_effort"] } } });
+    let metrics = |ineffective: u64, late: u64| serde_json::json!({ "sync": { "machine_breaths": 100, "ineffective_efforts": ineffective, "late_cycles": late } });
+    let failures_for = |metrics: &Value| {
+        let mut failures = Vec::new();
+        check_asynchrony_answer("vt-x", &scenario, metrics, &mut failures);
+        failures
+    };
+    // 正解どおり(無効な吸気努力が目立ち、ほかは少ない)
+    assert!(failures_for(&metrics(20, 4)).is_empty());
+    // 正解の種類を数えていない(3 回未満)
+    let failures = failures_for(&metrics(2, 0));
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("ineffective_effort"));
+    // 正解に無い種類が目立つ(12 回 ≥ 分母 120 の 10 %)
+    let failures = failures_for(&metrics(20, 12));
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("late_cycle"));
+    // none は全部が目立たないこと
+    let none = serde_json::json!({ "debrief": { "findings": { "asynchrony": ["none"] } } });
+    let mut failures = Vec::new();
+    check_asynchrony_answer("vt-x", &none, &metrics(30, 0), &mut failures);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+}
+
 #[test]
 fn expectation_matching() {
     use serde_json::json;
