@@ -1,0 +1,38 @@
+# vd-012 のリプレイ(正答・誤答)。人工鼻の目詰まりは 20 ± 5 秒に始まり、30 秒かけて詰まる
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 160000
+    commands:
+      - { at_ms: 70000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 75000, command: { type: answer_question, index: 0, choice: cut } }
+      - { at_ms: 76000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 80000, command: { type: answer_question, index: 1, choice: resistance } }
+      - { at_ms: 81000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 85000, command: { type: inspect, site: humidifier } }
+      - { at_ms: 105000, command: { type: fix, site: humidifier } }
+      - { at_ms: 130000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.alarms.paw_high_count: [1, null]
+      view.alarms: []
+      view.last_breath.vte_ml: [440, 500]
+  - name: wrong
+    seed: 2
+    end_ms: 160000
+    commands:
+      - { at_ms: 70000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 75000, command: { type: answer_question, index: 0, choice: keep } }
+      - { at_ms: 76000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 80000, command: { type: answer_question, index: 1, choice: compliance } }
+      - { at_ms: 81000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: 原因を探さずに上限を上げてアラームを止める
+      - { at_ms: 85000, command: { type: set_alarm_limits, paw_high_ccm: 4500 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      view.last_breath.peak_ccm: [3200, null]

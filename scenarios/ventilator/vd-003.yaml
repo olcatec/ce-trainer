@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: ピーク圧が上がった原因が、気道抵抗か、コンプライアンスかを吸気ホールドで見分ける(読み取り)。
+# 鎮静中で自発呼吸の無い患者・VCV(矩形波・吸気流量 30 L/min = 0.5 L/s)。始めから気道抵抗が上がっている
+# (気管支攣縮の出来事を initial で置く)。vent_probe で一度流した値: 出来事なしでピーク圧 17.8・プラトー圧 13.5、
+# 出来事ありでピーク圧 約 29・プラトー圧 約 15・内因性 PEEP 約 1。問いの文の「1 時間前」の値は出来事なしの値から。
+id: vd-003
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: ピーク圧の上がりの原因の見分け(気道抵抗の上がり)
+  explanation: >-
+    量規定換気(VCV)では 1 回換気量と流量が決まっているので、ピーク圧は「気道抵抗 × 流量」の分と「肺と胸郭を
+    膨らませておく圧(プラトー圧)」の分の和になります。ピーク圧が上がったときは、吸気ホールドでプラトー圧を測って
+    どちらが上がったかを見ます。この課題では、ピーク圧が 1 時間前の 約 18 から 約 29 cmH2O に上がったのに、プラトー圧は
+    約 14 から 約 15 とほとんど変わらず、差(約 4 → 約 14)が大きく広がっていました。これは気道抵抗が上がった形です
+    (気管支攣縮・痰・チューブの折れや閉塞などで起きる)。気道抵抗は (ピーク圧 − プラトー圧) ÷ 0.5 L/秒 で、
+    約 8 から 約 28 cmH2O/(L/s) に上がっています。反対に、プラトー圧もピーク圧と同じだけ上がり、差が変わらなければ、
+    肺や胸郭が硬くなった(コンプライアンスが下がった)形です。この課題のプラトー圧のわずかな上がりは、呼気が
+    延びて吐き切れない分(内因性 PEEP)によるものです。
+  exam_note: >-
+    最高気道内圧とプラトー圧の差が気道抵抗を、プラトー圧が肺・胸郭のコンプライアンスを反映すること、量規定換気で
+    気道内圧が上がったときの原因の切り分けが問われる。呼吸のメカニクスと、人工呼吸器から得られる指標の範囲に当たる。
+  references:
+    - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8360707/fullTextXML
+    - title: 'Grinnan DC, Truwit JD. Clinical review: Respiratory mechanics in spontaneous and assisted ventilation(Critical Care, 2005)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1297597/fullTextXML
+    - title: 'Stather DR, Stewart TE. Clinical review: Mechanical ventilation in severe asthma(Critical Care, 2005)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1414026/fullTextXML
+exam_topics:
+  [rt3-failure-mechanics, rt3-monitor-vent, rtce-monitoring, kokushi-principle-monitoring]
+questions:
+  - type: action
+    text: >-
+      1 時間前は、同じ設定でピーク圧 18・プラトー圧 14 cmH2O でした。いまはピーク圧が上がっています。吸気ホールドを押して、
+      いまのプラトー圧を測ってください。測れたら「できた」を押してください
+    condition: { type: insp_hold_done }
+  - type: read
+    text: 1 時間前の値(ピーク圧 18・プラトー圧 14 cmH2O)と比べて、ピーク圧が上がった原因として考えられるのはどれですか
+    choices:
+      - { id: resistance, text: 気道抵抗が上がった(ピーク圧とプラトー圧の差が広がった) }
+      - {
+          id: compliance,
+          text: 肺・胸郭のコンプライアンスが下がった(プラトー圧もピーク圧と同じだけ上がった)
+        }
+      - { id: volume, text: 1 回換気量が増えた(呼気の 1 回換気量が設定より大きい) }
+      - { id: leak, text: 回路にリークがある(呼気の 1 回換気量が設定より大きく減った) }
+    answer: resistance
+  - type: calc
+    text: 画面の値と設定の吸気流量から、いまの気道抵抗(cmH2O/(L/s))を求めてください
+    quantity: airway_resistance
+rubric: { version: 1, time_limit_ms: 150000 }
+patient: { sex: male, height_cm: 168 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 50 mL/cmH2O)
+lung:
+  b_ml: 2200
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: 下気道の抵抗と呼気の流量の頭打ち(vt-007 と同じ)
+airway: { rin_cres: 400, rex_cres: 500, flow_limit: { q0_mlps: 300, g_mlps_per_l: 400 } }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+events:
+  # 推定: 気道抵抗 5.4 倍・流量の頭打ちを 50 % に。ピーク圧が 約 29 になり、内因性 PEEP は 約 1 にとどまる強さ
+  - id: bs
+    trigger: { type: initial }
+    change: { type: bronchospasm, resistance_pct: 540, q0_pct: 50, g_pct: 50 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から。-240 分は出来事の前(回数 12・FiO2 50 %)、
+  # -20 分は開始時点(回数 14・FiO2 40 %・抵抗が上がった後)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7375,
+        paco2_dmmhg: 430,
+        pao2_dmmhg: 2706,
+        hco3_dmmol: 243,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 450 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7420,
+        paco2_dmmhg: 375,
+        pao2_dmmhg: 2091,
+        hco3_dmmol: 235,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: VCV, vt_ml: 450, rate_bpm: 14, ti_ms: 900, peep_ccm: 500, fio2_pct: 40 }

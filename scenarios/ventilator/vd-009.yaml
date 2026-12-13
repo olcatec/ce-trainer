@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: 流量トリガーの感度が鈍すぎて吸気努力を拾えない状態を見つけ、感度を合わせる(読み取り+操作)。
+# 吸気努力の弱い自発呼吸の患者・PSV(PS 6・PEEP 5)。始めは流量トリガーが 15 L/min(いちばん鈍い)。
+# vent_probe と一度流した結果(seed 1〜4): 15 L/min では無効な吸気努力が 20 秒に 3〜8 回・多くの seed で無呼吸の
+# アラームとバックアップ換気。2 L/min にすると 30 秒ほどで、努力ごとに PS の呼吸が始まる(回数 15〜20・1 回換気量 約 420)。
+# 読み取りの正解はこの結果から書いた。
+id: vd-009
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: トリガー感度が鈍すぎることによる無効な吸気努力
+  explanation: >-
+    流量トリガーは、患者が吸い込んで回路の中の流れ(吸気側 − 呼気側)が設定の値を越えたときに、吸気を始めます。
+    この課題では感度が 15 L/min といちばん鈍く、吸う力の弱い患者は届きませんでした。気道内圧と流量の波形には、患者が
+    吸おうとしてできるわずかな振れが出ているのに呼吸が始まらず(無効な吸気努力)、PSV では呼吸が来ないので無呼吸の
+    アラームとバックアップ換気に入りました。感度を 2 L/min 前後に戻すと、吸おうとするたびに PS の呼吸が始まり、無呼吸は
+    解消します。反対に、感度を鋭くしすぎると、回路のリークや回路の水による揺れ・心臓の拍動による小さな流れでも吸気が
+    始まり、患者が吸っていないのに呼吸が次々に始まる(オートトリガー)ことがあります。感度は、患者の努力を拾える範囲で、
+    揺れやリークに反応しない値に合わせます。
+  exam_note: >-
+    トリガー感度(流量トリガー・圧トリガー)の意味と、鈍すぎるときの無効な吸気努力(呼吸仕事量の増加)、鋭すぎるときの
+    オートトリガーが問われる。人工呼吸の設定と、換気モードの範囲に当たる。
+  references:
+    - title: 川村篤. Trigger による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_23/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+exam_topics: [rt3-vent-setting, rt3-vent-mode, kokushi-tech-setting, rtce-start-setting]
+questions:
+  - type: read
+    text: 波形とアラームを見てください。いま起きていることに当てはまるのはどれですか
+    choices:
+      - {
+          id: missed,
+          text: 患者が吸おうとして気道内圧と流量がわずかに振れているのに、呼吸が始まらないことがある
+        }
+      - { id: auto, text: 患者が吸っていないのに、呼吸が次々に始まっている }
+      - { id: early, text: PS の吸気が、患者が吸い終わる前に早く終わっている }
+      - { id: disconnect, text: 回路が外れて、気道内圧が 0 になっている }
+    answer: missed
+  - type: action
+    text: 患者の吸気努力を拾えるように、流量トリガーの感度を合わせてください(鋭すぎない値に)。合わせたら「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PSV }
+        - { type: setting_in_range, field: flow_trigger_mlpm, min: 1500, max: 3000 }
+  - type: read
+    text: 感度を合わせた後、波形とアラームはどう変わりましたか
+    choices:
+      - { id: synced, text: 吸おうとするたびに呼吸が始まり、無呼吸のアラームが鳴らなくなった }
+      - { id: unchanged, text: 呼吸が始まらないまま、変わらなかった }
+      - { id: auto, text: 患者と関係なく、呼吸が次々に始まるようになった }
+    answer: synced
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 170 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 吸う力の弱い自発呼吸(回数 16・駆動 1 で 1.8 cmH2O)。15 L/min の流量トリガーには届かないことがある強さ
+effort: { f0_bpm: 16, ti_ms: 1000, pmus1_ccm: 180 }
+# 推定: 駆動の設定点と、駆動の見る始めの PaCO2(vent_probe で、2 L/min にした後に無呼吸にならない値に合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 360, paco2_dmmhg: 360 }
+# 推定: CO2 の産生(既定 200 の 1.2 倍)
+gas: { vco2_mlpm: 240 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PS 8・FiO2 40 %・感度 2 L/min → PS 6・FiO2 35 %・感度 15 L/min)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7456,
+        paco2_dmmhg: 333,
+        pao2_dmmhg: 2084,
+        hco3_dmmol: 227,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 800 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7398,
+        paco2_dmmhg: 404,
+        pao2_dmmhg: 1690,
+        hco3_dmmol: 240,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 600 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 600, peep_ccm: 500, fio2_pct: 35, flow_trigger_mlpm: 15000 }
+  # 推定: 1 回換気量の下限は、始めのバックアップ換気の大きな量で決まらないよう、PS の呼吸の量(約 400)の下に置いた
+  alarm_limits: { vt_low_ml: 250 }

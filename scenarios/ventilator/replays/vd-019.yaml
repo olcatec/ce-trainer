@@ -1,0 +1,39 @@
+# vd-019 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 0, choice: stop_back } }
+      - { at_ms: 41000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 1, choice: rate } }
+      - { at_ms: 51000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 55000, command: { type: set_settings, ps_ccm: 1000 } }
+      - { at_ms: 60000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      view.trend.rate_total_bpm: [null, 29]
+      metrics.rsbi: [null, 104]
+  - name: wrong
+    seed: 2
+    end_ms: 120000
+    commands:
+      - { at_ms: 25000, command: { type: ask_question, index: 0 } }
+      # このとき SBT の基準に当たる測定値(回数 30 以上・SpO2 は保たれる・心拍は 140 未満)
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: fio2 } }
+      - { at_ms: 41000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 1, choice: spo2 } }
+      - { at_ms: 51000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: 酸素濃度を上げて続ける
+      - { at_ms: 55000, command: { type: set_settings, fio2_pct: 60 } }
+      - { at_ms: 60000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      view.trend.rate_total_bpm: [32, null]
+      view.monitor.spo2_permil: [940, 1000]
+      view.monitor.hr_bpm: [null, 139]

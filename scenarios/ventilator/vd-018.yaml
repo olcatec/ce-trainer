@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 術後 2 日目、PS 8・PEEP 5・FiO2 35 % の PSV で落ち着いている。画面の回数と 1 回換気量から RSBI を計算し、
+# SBT の開始の基準と照らして、SBT の設定(PS 5 以下・PEEP 5 以下)に進める。
+id: vd-018
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 浅速換気指数(RSBI)の計算と、SBT を始めてよいかの判断
+  explanation: >-
+    画面の回数は 15〜16 回/分、呼気の 1 回換気量は 360 mL 前後です。RSBI は回数 ÷ 1 回換気量(L)で、16 ÷ 0.36 = 44 前後
+    になります。1 回換気量を mL のまま割ると 0.04 前後になり、逆に 1 回換気量 ÷ 回数にすると 23 前後になるので、単位と
+    向きに注意します。SBT を始める基準(3 学会合同のプロトコル)は、FiO2 50 % 以下・PEEP 8 以下で SpO2 90 % 超、
+    1 回換気量 5 mL/kg 超、分時換気量 15 L/min 未満、RSBI 105 未満、pH 7.25 超などで、この患者は FiO2 35 %・PEEP 5 で
+    SpO2 99 % 台、1 回換気量は予測体重あたり 7 mL/kg 前後、RSBI 44 前後と、どれも満たしています。そこで PS を 5 以下・
+    PEEP を 5 以下にして SBT を始めます。PS 5 にすると 1 回換気量は 290 mL 前後に減り、回数は 18 回/分前後に増え、RSBI は
+    60 前後になりますが、105 未満にとどまります。SBT は 30 分続けて判定します(シミュレータで見ているのは始めの数分です)。
+  exam_note: >-
+    RSBI(回数 ÷ 1 回換気量[L]。SBT の開始の目安は 105 未満)の計算と、SBT の開始の基準(FiO2 50 % 以下・PEEP 8 以下で
+    SpO2 90 % 超など)・SBT の方法(CPAP 5 以下・PS 5 以下か T ピースで 30 分)が、人工呼吸からの離脱の範囲に当たります。
+    1 回換気量を mL のまま使う誤りが問われます。
+  references:
+    - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
+      url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+    - title: Yang KL, Tobin MJ. A prospective study of indexes predicting the outcome of trials of weaning from mechanical ventilation(N Engl J Med, 1991)
+      url: https://pubmed.ncbi.nlm.nih.gov/2023603/
+exam_topics: [rt3-vent-weaning, kokushi-tech-weaning, rt3-monitor-vent, rtce-acute-vent]
+questions:
+  - type: calc
+    text: 画面の呼吸回数と呼気の 1 回換気量から、浅速換気指数(RSBI)を計算してください
+    quantity: rsbi
+  - type: read
+    text: この患者で、SBT(自発呼吸トライアル)を始めてよいですか
+    choices:
+      - { id: start, text: 始めてよい(RSBI 105 未満で、FiO2・PEEP・SpO2 などの基準も満たす) }
+      - { id: no_rsbi, text: 始めない(RSBI が 105 以上) }
+      - { id: no_oxygen, text: 始めない(FiO2 か PEEP の基準を満たさない) }
+      - { id: no_vt, text: 始めない(1 回換気量が 5 mL/kg 以下) }
+    answer: start
+  - type: action
+    text: SBT の設定(PS 5 cmH2O 以下・PEEP 5 cmH2O 以下・FiO2 50 % 以下の PSV)にしてください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PSV }
+        - { type: setting_in_range, field: ps_ccm, min: 0, max: 500 }
+        - { type: setting_in_range, field: peep_ccm, min: 0, max: 500 }
+        - { type: setting_in_range, field: fio2_pct, min: 21, max: 50 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 158 }
+# 推定: 術後の肺(呼吸器系のコンプライアンス 約 35 mL/cmH2O)
+lung:
+  b_ml: 1500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 130000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 落ち着いた自発呼吸(回数 14・弱めの努力)
+effort: { f0_bpm: 14, ti_ms: 1000, pmus1_ccm: 250 }
+# 推定: 駆動が見る開始の PaCO2 は、PS 8 で落ち着いたときの値に近づけた(書かないと開始の 1 分に回数が跳ねる)
+drive: { sigma_pct: 100, paco2_dmmhg: 407 }
+gas: { vco2_mlpm: 200 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(術後の鎮静中の量規定)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":380,"rate_bpm":16,"fio2_pct":50,"peep_ccm":800}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7420,
+        paco2_dmmhg: 375,
+        pao2_dmmhg: 2774,
+        hco3_dmmol: 235,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 380 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -30,
+        ph_milli: 7385,
+        paco2_dmmhg: 418,
+        pao2_dmmhg: 1721,
+        hco3_dmmol: 242,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 800 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 800, peep_ccm: 500, fio2_pct: 35 }

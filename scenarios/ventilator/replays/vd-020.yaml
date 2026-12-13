@@ -1,0 +1,36 @@
+# vd-020 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 180000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: port } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 40000, command: { type: set_settings, ipap_ccm: 1500 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 120000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 2, choice: up } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      view.last_breath.vte_ml: [380, 540]
+      view.trend.minute_volume_mlpm: [11000, null]
+  - name: wrong
+    seed: 2
+    end_ms: 180000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: mask } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      # よくある誤り: IPAP と EPAP を一緒に上げて、圧の差を変えない
+      - { at_ms: 40000, command: { type: set_settings, ipap_ccm: 1200, epap_ccm: 800 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 120000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 2, choice: same } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      view.last_breath.vte_ml: [null, 380]

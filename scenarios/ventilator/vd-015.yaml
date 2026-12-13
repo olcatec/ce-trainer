@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 肺炎で挿管された後の量規定。シャントが多く、FiO2 50 %・PEEP 8 で PaO2 は 90 mmHg 前後。
+# 最新の血液ガスの記録から P/F 比と A-aDO2 を計算する(正解はコアが記録の値から出す)。
+id: vd-015
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: P/F 比と A-aDO2 の計算(シャントによる酸素化の障害)
+  explanation: >-
+    最新の血液ガスは FiO2 50 % で PaO2 89 mmHg 前後・PaCO2 36 mmHg 前後です。P/F 比は PaO2 を酸素濃度の小数で割り、
+    89 ÷ 0.5 で 178 前後になります。酸素濃度を % のまま割ったり(1.8 前後)、PaO2 の代わりに SaO2 を使ったりしないように
+    します。A-aDO2 は、肺胞の酸素分圧 PAO2 = 酸素濃度 ×(760 − 47)− PaCO2 ÷ 0.8 から PaO2 を引きます。0.5 × 713 − 36 ÷ 0.8
+    で PAO2 は 311 前後、A-aDO2 は 220 前後と、室内気の正常の目安(15 程度まで)よりずっと大きい値です。換気が足りない
+    だけ(低換気)のときは、PaCO2 が上がった分だけ PAO2 と PaO2 が一緒に下がるので、A-aDO2 は大きくなりません。
+    A-aDO2 が大きいのは、肺の中で血液に酸素が移りにくい(この課題ではシャント)ためです。4 時間前の記録(FiO2 40 %)と
+    比べると、酸素濃度を上げて PaO2 は上がりましたが、P/F 比は 199 前後から 178 前後になり、良くなってはいません。
+  exam_note: >-
+    P/F 比(PaO2 ÷ FiO2)と A-aDO2(PAO2 − PaO2、PAO2 = FiO2 × 713 − PaCO2 ÷ 0.8)の計算と、低酸素血症の原因
+    (低換気・シャント・換気血流比の不均等・拡散障害)の見分けが、血液ガスの解釈の範囲に当たります。FiO2 を % のまま
+    使う、713 の代わりに 760 を使う、PaCO2 の項を落とす、という誤りが問われます。
+  references:
+    - title: 日本呼吸療法医学会. 用語集 第 3 版(2025)
+      url: https://square.umin.ac.jp/jrcm/pdf/yougo3_ry.pdf
+    - title: Web 医事新報. 動脈血ガス所見から算出する A-aDO2 の正常値(日本医事新報社)
+      url: https://www.jmedj.co.jp/journal/paper/detail.php?id=3555
+    - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
+      url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
+exam_topics: [rt3-abg, rt3-abg-aado2, rt3-abg-hypoxemia, rtce-abg, kokushi-tech-general]
+questions:
+  - type: calc
+    text: 最新の血液ガスの記録から、P/F 比を計算してください
+    quantity: pf_ratio
+  - type: calc
+    text: >-
+      同じ記録から、A-aDO2 を計算してください(PAO2 = 酸素濃度 ×(760 − 47)− PaCO2 ÷ 0.8 とします)
+    quantity: aado2
+  - type: read
+    text: この患者の A-aDO2 の大きさから言えることはどれですか
+    choices:
+      - {
+          id: exchange,
+          text: 肺の中で血液に酸素が移りにくい(シャントなど)ことが、低酸素血症の主な原因である
+        }
+      - { id: hypovent, text: 換気が足りない(低換気)ことだけが、低酸素血症の原因である }
+      - { id: normal, text: A-aDO2 は正常の範囲で、肺のガス交換に問題はない }
+      - { id: fio2, text: 酸素濃度が低すぎることだけが原因で、肺には問題がない }
+    answer: exchange
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 165 }
+# 推定: 肺炎の肺(やや硬い)
+lung:
+  b_ml: 2800
+  c_ccm: 700
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 215 }
+# 推定: 固定のシャント 18 %・PEEP で開く分 15 %(PaO2 が FiO2 50 % で 90 mmHg 前後になる値)
+gas: { shunt_fixed_pct: 18, shunt_recruitable_pct: 15, popen_ccm: 1000 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7431,
+        paco2_dmmhg: 362,
+        pao2_dmmhg: 794,
+        hco3_dmmol: 232,
+        sao2_permil: 956,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 400 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7431,
+        paco2_dmmhg: 362,
+        pao2_dmmhg: 885,
+        hco3_dmmol: 232,
+        sao2_permil: 968,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 400 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: VCV, vt_ml: 400, rate_bpm: 16, ti_ms: 1000, peep_ccm: 800, fio2_pct: 50 }

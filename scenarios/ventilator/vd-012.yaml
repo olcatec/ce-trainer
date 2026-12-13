@@ -1,0 +1,117 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定で落ち着いていたところ、開始の約 20 秒後から人工鼻が目詰まりし始め、気道内圧の上限のアラームが鳴る。
+# 上限で吸気が打ち切られるので吸気ホールドはできない(コアの決まり)。呼気の 1 回換気量の減り方と、
+# 呼気が延びる(内因性 PEEP が出る)ことから抵抗の上昇を考え、点検で人工鼻を見つけて換える。
+id: vd-012
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 気道内圧の上限のアラーム(人工鼻の目詰まりによる抵抗の上昇)
+  explanation: >-
+    始めはピーク圧 18 cmH2O 前後・呼気の 1 回換気量 470 mL 前後でしたが、30 秒ほどからピーク圧が上がり、上限の
+    30 cmH2O に当たって気道内圧の上限のアラームが鳴りました。量規定でも、圧が上限に達するとその場で吸気が打ち切られる
+    ので、呼気の 1 回換気量は設定の 480 mL に届かず 370 mL 前後に減り、分時換気量も下がります。このとき吸気ホールドは
+    かけられません(打ち切られた吸気ではプラトー圧が測れない)。手がかりは呼気の側です。抵抗が上がると吐くのにも
+    時間がかかり、呼気の流量が基線に戻るまでが長くなって、内因性 PEEP が少し出ます。肺や胸郭が硬くなったとき
+    (気胸・無気肺など)は、反対に呼気が速く終わります。抵抗が上がる場所は、患者の側(痰・気管支攣縮・チューブの
+    折れや噛みつき)と回路の側(人工鼻・フィルターの目詰まり)に分けて、患者から機械までをたどって確かめます。この課題では、
+    人工鼻が目詰まりしていました。人工鼻を換えると、ピーク圧・呼気の 1 回換気量・アラームはすぐに元に戻ります。
+    上限の値を上げてアラームを止めるのは、原因を残したまま圧を上げるだけで、対応になりません。
+  exam_note: >-
+    気道内圧の上限のアラームの原因(痰・気管支攣縮・チューブの屈曲・人工鼻やフィルターの目詰まり・咳やファイティング・
+    肺や胸郭のコンプライアンスの低下)と、鳴ったときの動き(吸気が打ち切られ、量規定でも換気量が減る)が、警報時の処置の
+    範囲に当たります。上限の目安は、いつもの気道内圧 + 10 cmH2O 程度とされます。原因を除かずに上限だけを上げない、
+    という対応の順番も問われます。
+  references:
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10(警報装置(アラーム)ガイドライン)
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
+      url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
+exam_topics:
+  [rtce-alarm-response, rtce-alarm-complication, rt3-machine-alarm, kokushi-safety-measures]
+questions:
+  - type: read
+    text: 気道内圧の上限のアラームが鳴っている呼吸で、人工呼吸器は何をしていますか
+    choices:
+      - {
+          id: cut,
+          text: 圧が上限に達したところで吸気を打ち切っている(そのため 1 回換気量が設定より少ない)
+        }
+      - { id: keep, text: 上限の圧を保ったまま、設定の 1 回換気量を最後まで送っている }
+      - { id: switch, text: 自動で圧規定に切り替えて、設定の 1 回換気量を送っている }
+      - { id: stop, text: 換気を止めて、次の呼吸を待っている }
+    answer: cut
+  - type: read
+    text: >-
+      ピーク圧が上限に当たり、呼気の流量が基線に戻るまでの時間も長くなっています。原因として、まず考えるものはどれですか
+    choices:
+      - {
+          id: resistance,
+          text: 気道か回路の抵抗が上がった(痰・チューブの折れ・人工鼻やフィルターの目詰まりなど)
+        }
+      - { id: compliance, text: 肺や胸郭が硬くなった(気胸・無気肺など) }
+      - { id: leak, text: 回路かカフからのリーク }
+      - { id: disconnect, text: 回路の外れ }
+      - { id: weak, text: 患者の吸気努力が弱くなった }
+    answer: resistance
+  - type: action
+    text: 呼吸器と回路を点検して原因の箇所を見つけ、直してください
+    condition:
+      {
+        type: all_of,
+        conditions: [{ type: found, site: humidifier }, { type: fixed, site: humidifier }]
+      }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 172 }
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+# 推定: 人工鼻のふだんの抵抗 1.5 cmH2O/(L/s)
+tube: { id_dmm: 75, humidifier: { type: hme, rhme_cres: 150 }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 10 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 10, popen_ccm: 800 }
+events:
+  # 推定: 目詰まりした人工鼻の抵抗 25 cmH2O/(L/s)。30 秒かけて詰まる
+  - id: clog
+    trigger: { type: time, at_ms: 20000, jitter_ms: 5000 }
+    ramp_ms: 30000
+    change: { type: hme_clog, rhme_cres: 2500 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(目詰まりの前の落ち着いた経過)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7403,
+        paco2_dmmhg: 397,
+        pao2_dmmhg: 2135,
+        hco3_dmmol: 239,
+        sao2_permil: 998,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 14, vt_ml: 480 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7403,
+        paco2_dmmhg: 397,
+        pao2_dmmhg: 1523,
+        hco3_dmmol: 239,
+        sao2_permil: 993,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 480 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: VCV, vt_ml: 480, rate_bpm: 14, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
+  # 上限はいつものピーク圧(約 18)+ 10 cmH2O 程度
+  alarm_limits: { paw_high_ccm: 3000 }

@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定で落ち着いている患者を、検査のために病棟の外へ運ぶ準備。酸素ボンベの使用可能時間を計算する。
+# ボンベの容積・圧力計の表示・酸素の流量は問いの文で与える(医療安全情報 No.48 の式。安全係数は掛けない)。
+id: vd-022
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 酸素ボンベの使用可能時間の計算
+  explanation: >-
+    酸素ボンベの使用可能時間(分)は、ボンベの容積(L)× 圧力計の表示(MPa)× 10 ÷ 酸素の流量(L/分)で求めます
+    (医療安全情報 No.48 の換算式)。容積 3.5 L・10 MPa のボンベなら、中の酸素は 3.5 × 10 × 10 = 350 L 前後で、
+    5 L/分で使うと 70 分です。同じ 3.5 L のボンベで 12 MPa・2 L/分なら 3.5 × 12 × 10 ÷ 2 = 210 分です。× 10 を忘れる
+    (7 分・21 分)、流量で割らずに残量の L を答える(350・420)、分と時間を取り違える、という誤りに注意します。この式の
+    値には、ボンベの中に残って使い切れない酸素の分も入っているので、実際に使える時間はこれより短くなります。人工呼吸器を
+    つないで運ぶときは、患者が吸う分に加えて、機器が動くのに使う酸素の量も考え、余裕を持って予備のボンベを用意します。
+  exam_note: >-
+    酸素ボンベの残量(容積 × 圧力計の表示 × 10)と使用可能時間(残量 ÷ 流量)の計算と、搬送の前に残量と使用可能時間を
+    確かめること(予備のボンベ・人工呼吸器の作動に使う酸素の分)が、医療ガスと搬送の範囲に当たります。安全係数を掛ける
+    式もあるので、問いの条件に合わせます。
+  references:
+    - title: 日本医療機能評価機構. 医療安全情報 No.48「酸素残量の未確認」(2010)
+      url: https://www.med-safe.jp/pdf/med-safe_48.pdf
+    - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
+      url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
+    - title: 臨床工学技士国家試験出題基準 令和 8 年版(医療機器センター)
+      url: https://jaame.or.jp/ce/criteria/R8kijun_all.pdf
+exam_topics: [rt3-machine-gas, rtce-transport, rtce-facility-gas, rt3-machine]
+questions:
+  - type: calc
+    text: >-
+      容積 3.5 L の酸素ボンベの圧力計が 10 MPa を示しています。酸素を 5 L/分で流すと、何分使えますか
+      (容積 × 圧力計の表示 × 10 ÷ 流量 で計算します)
+    quantity: o2_cylinder_time
+    cylinder_volume_dl: 35
+    cylinder_pressure_dmpa: 100
+    o2_flow_dlpm: 50
+  - type: calc
+    text: 同じ容積 3.5 L のボンベで、圧力計が 12 MPa、酸素の流量が 2 L/分なら、何分使えますか
+    quantity: o2_cylinder_time
+    cylinder_volume_dl: 35
+    cylinder_pressure_dmpa: 120
+    o2_flow_dlpm: 20
+rubric: { version: 1, time_limit_ms: 120000 }
+patient: { sex: female, height_cm: 152 }
+# 推定: 術後の肺(やや硬い)
+lung:
+  b_ml: 2800
+  c_ccm: 700
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 205 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7385,
+        paco2_dmmhg: 418,
+        pao2_dmmhg: 2070,
+        hco3_dmmol: 242,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 340 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7385,
+        paco2_dmmhg: 418,
+        pao2_dmmhg: 1457,
+        hco3_dmmol: 242,
+        sao2_permil: 993,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 340 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: VCV, vt_ml: 340, rate_bpm: 16, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }

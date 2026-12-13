@@ -1,0 +1,39 @@
+# vd-013 のリプレイ(正答・誤答)。Y ピースの漏れは 20 ± 5 秒に始まり、10 秒かけて増える
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 160000
+    commands:
+      - { at_ms: 80000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 84000, command: { type: answer_question, index: 0, choice: leak } }
+      - { at_ms: 85000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 88000, command: { type: answer_question, index: 1, choice: leak_vt } }
+      - { at_ms: 89000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 90000, command: { type: inspect, site: y_piece } }
+      - { at_ms: 110000, command: { type: fix, site: y_piece } }
+      - { at_ms: 135000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.alarms.paw_low_count: [1, null]
+      metrics.alarms.mv_low_count: [1, null]
+      view.alarms: []
+      view.last_breath.vte_ml: [370, 420]
+  - name: wrong
+    seed: 2
+    end_ms: 160000
+    commands:
+      - { at_ms: 80000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 84000, command: { type: answer_question, index: 0, choice: resistance } }
+      - { at_ms: 85000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 88000, command: { type: answer_question, index: 1, choice: peak_high } }
+      - { at_ms: 89000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: 原因を探さずに 1 回換気量を増やす
+      - { at_ms: 90000, command: { type: set_settings, vt_ml: 550 } }
+      - { at_ms: 135000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      view.last_breath.leak_pct: [40, null]

@@ -1,0 +1,103 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: 圧の立ち上がり時間を変えて、気道内圧と流量の波形の変化を読む(操作+読み取り)。
+# 鎮静中で自発呼吸の無い患者・PCV(吸気圧 10・PEEP 5・吸気時間 1.0 秒・回数 14・立ち上がり 0.1 秒)。
+# drillrun(コアを直接流す道具)の波形で一度確かめた値: 立ち上がり 0.1 秒で目標の圧の 90 % まで 約 0.08 秒・吸気の流量の
+# 山 約 49 L/min・1 回換気量 約 435 mL。0.4 秒では 約 0.34 秒・約 40 L/min・約 411 mL。0.05 秒では 約 0.04 秒・約 51 L/min・
+# 約 437 mL(目標の圧を 0.2 cmH2O ほど越える)。読み取りの正解はこの値から書いた(モデルに乱数は無い)。
+id: vd-011
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 圧の立ち上がり時間と気道内圧・流量の波形
+  explanation: >-
+    圧規定換気(PCV)や PSV では、吸気の始めに目標の圧(PEEP + 吸気圧)まで上げる速さを「立ち上がり時間」で決めます。
+    この課題では、立ち上がり 0.1 秒では気道内圧がほぼ四角く立ち上がり(約 0.08 秒で目標の 90 %)、吸気の始めに大きな
+    流量(約 49 L/分)が流れました。0.4 秒にすると、気道内圧は目標まで斜めにゆっくり上がり(約 0.34 秒)、流量の山は
+    約 40 L/分に低くなり、1 回換気量も 約 435 → 411 mL と少し減りました。圧をかけている時間の平均が下がるためです。
+    立ち上がりを短くすると流量の山が高くなり、短すぎると圧が目標をわずかに越えることがあります。自発呼吸のある患者では、
+    吸う力が強いのに立ち上がりが遅いと流量が足りずに息苦しく、速すぎると不快や吸気の早い終わりの原因になるので、
+    圧と流量の波形を見ながら合わせます。
+  exam_note: >-
+    圧規定換気・PSV の立ち上がり時間(ライズタイム)の意味と、変えたときの気道内圧・流量の波形と 1 回換気量の変化が
+    問われる。人工呼吸の設定と、グラフィックモニターの読み方の範囲に当たる。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: 野中樹, 文屋尚史. Flow による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_28/_pdf/-char/ja
+exam_topics: [rt3-vent-setting, rt3-monitor-vent, rt3-vent-mode, kokushi-tech-setting]
+questions:
+  - type: action
+    text: 圧の立ち上がり時間を 0.4 秒に延ばして、気道内圧と流量の波形を見てください。見たら「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PCV }
+        - { type: setting_in_range, field: rise_ms, min: 400, max: 400 }
+  - type: read
+    text: 立ち上がり時間を 0.1 秒から 0.4 秒に延ばすと、気道内圧の波形はどう変わりましたか
+    choices:
+      - { id: ramp, text: 吸気の始めに、目標の圧まで斜めにゆっくり上がるようになった }
+      - { id: square, text: 吸気の始めに、すぐ目標の圧に届く四角い形になった }
+      - { id: lower, text: 目標の圧(ピーク圧)が下がった }
+      - { id: longer, text: 吸気時間が長くなった }
+    answer: ramp
+  - type: read
+    text: そのとき、流量の波形と 1 回換気量はどう変わりましたか
+    choices:
+      - { id: lower_peak, text: 吸気の始めの流量の山が低くなり、1 回換気量が少し減った }
+      - { id: higher_peak, text: 吸気の始めの流量の山が高くなり、1 回換気量が増えた }
+      - { id: exp_change, text: 呼気の流量だけが変わり、吸気は変わらなかった }
+      - { id: no_change, text: どちらも変わらなかった }
+    answer: lower_peak
+rubric: { version: 1, time_limit_ms: 120000 }
+patient: { sex: male, height_cm: 172 }
+# 推定: 術後の正常に近い肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O。vd-001 と同じ)
+lung:
+  b_ml: 2000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス
+chest_wall: { compliance_ulpc: 150000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(VCV 500 mL・回数 12・FiO2 50 % → PCV 10・回数 14・FiO2 40 %)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7414,
+        paco2_dmmhg: 382,
+        pao2_dmmhg: 2765,
+        hco3_dmmol: 236,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 500 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7415,
+        paco2_dmmhg: 381,
+        pao2_dmmhg: 2083,
+        hco3_dmmol: 236,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PCV, peep_ccm: 500, pinsp_ccm: 1000, rate_bpm: 14 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -60 }]
+machine:
+  settings:
+    {
+      mode: PCV,
+      pinsp_ccm: 1000,
+      rate_bpm: 14,
+      ti_ms: 1000,
+      peep_ccm: 500,
+      fio2_pct: 40,
+      rise_ms: 100
+    }

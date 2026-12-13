@@ -1,0 +1,112 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 長い人工呼吸の後で呼吸筋が弱っている。3 時間前は PS 10 で落ち着いていた。25 分ほど前から SBT(PS 5・PEEP 5)を
+# 続けているが、浅く速い呼吸になっている。測定値を SBT の成功の基準と照らして判定し、前の設定に戻す。
+id: vd-019
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: SBT の失敗(浅く速い呼吸)。中止して前の設定に戻す
+  explanation: >-
+    PS 5・PEEP 5 の SBT で、回数は 36〜38 回/分、1 回換気量は 250 mL 前後(予測体重あたり 4〜5 mL/kg)と、浅く速い呼吸に
+    なっています。分時換気量は 9 L/min 台と多いのに、1 回ごとの換気の多くが死腔にとどまるので、PaCO2 は 3 時間前の
+    38 前後から 46 前後に上がっています。SBT の成功の基準(3 学会合同のプロトコル)は、回数 30 未満、SpO2 94 % 以上・
+    PaO2 70 mmHg 以上、心拍 140 未満、呼吸促迫の徴候が無いことなどで、この患者は SpO2 99 % 台・心拍 80 前後と酸素化と
+    循環は保たれていますが、回数の基準を満たしません。耐えられないときは前の設定(PS 10)に戻します。PS 10 に戻すと、
+    数分で回数は 25 回/分前後に下がり、1 回換気量は 420 mL 前後に増えます。酸素化の問題ではないので、FiO2 を上げても
+    呼吸は楽になりません。
+  exam_note: >-
+    SBT の成功の基準(回数 30 未満・SpO2 94 % 以上・PaO2 70 mmHg 以上・心拍 140 未満・過度の血圧上昇や呼吸促迫の徴候が
+    無い)と、耐えられないときに前の設定に戻す手順が、人工呼吸からの離脱の範囲に当たります。浅く速い呼吸では、分時換気量が
+    保たれていても CO2 がたまることも問われます。
+  references:
+    - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
+      url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+exam_topics: [rt3-vent-weaning, kokushi-tech-weaning, rt3-monitor-vent, rtce-monitoring]
+questions:
+  - type: read
+    text: いまの測定値から、この SBT をどう判定しますか
+    choices:
+      - { id: stop_back, text: 失敗と判定し、SBT を中止して前の設定に戻す }
+      - { id: success, text: 成功と判定し、抜管を考える }
+      - { id: fio2, text: 酸素濃度を上げて SBT を続ける }
+      - { id: ps0, text: PS を 0 にして SBT を続ける }
+    answer: stop_back
+  - type: read
+    text: その判定の根拠になる測定値はどれですか
+    choices:
+      - { id: rate, text: 呼吸回数が 30 回/分以上の浅く速い呼吸 }
+      - { id: spo2, text: SpO2 が 94 % 未満 }
+      - { id: hr, text: 心拍数が 140 回/分以上 }
+      - { id: pao2, text: PaO2 が 70 mmHg 未満 }
+    answer: rate
+  - type: action
+    text: 前の設定(PS 10 cmH2O・PEEP 5 cmH2O の PSV)に戻してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PSV }
+        - { type: setting_in_range, field: ps_ccm, min: 1000, max: 1000 }
+        - { type: setting_in_range, field: peep_ccm, min: 500, max: 500 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 162 }
+# 推定: やや硬い肺(呼吸器系のコンプライアンス 約 35 mL/cmH2O)
+lung:
+  b_ml: 1600
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+# 人工鼻の抵抗 1.5 cmH2O/(L/s)・死腔 50 mL(仕様書の既定)
+tube: { id_dmm: 75, humidifier: { type: hme, rhme_cres: 150 }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 呼吸筋の弱り(筋力の上限 5 cmH2O)・回数 20
+effort: { f0_bpm: 20, ti_ms: 700, pmus1_ccm: 400, pcap_ccm: 500 }
+# 開始時点の PaCO2(46 前後)から駆動を始める(準備の時間の駆動を開始の状態に合わせる)
+drive: { sigma_pct: 100, paco2_dmmhg: 468 }
+# 推定: 肺胞死腔 0.2(長い人工呼吸の後の肺)
+gas: { ad0_permil: 200 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・状態で流した値(鎮静中の量規定 → PS 10 → SBT の開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":400,"rate_bpm":18,"fio2_pct":40}}}'
+    - {
+        at_min: -2880,
+        ph_milli: 7360,
+        paco2_dmmhg: 448,
+        pao2_dmmhg: 2007,
+        hco3_dmmol: 245,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 18, vt_ml: 400 }
+      }
+    # --override '{"drive":{"paco2_dmmhg":400},"machine":{"settings":{"ps_ccm":1000}}}'
+    - {
+        at_min: -180,
+        ph_milli: 7419,
+        paco2_dmmhg: 376,
+        pao2_dmmhg: 2089,
+        hco3_dmmol: 235,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1000 }
+      }
+    # 開始時点(SBT を始めて約 25 分。vent_probe --abg-at-start)
+    - {
+        at_min: -3,
+        ph_milli: 7350,
+        paco2_dmmhg: 462,
+        pao2_dmmhg: 1991,
+        hco3_dmmol: 246,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1440 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 500, peep_ccm: 500, fio2_pct: 40 }

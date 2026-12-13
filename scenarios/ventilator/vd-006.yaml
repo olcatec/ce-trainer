@@ -1,0 +1,104 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: 駆動圧と、予測体重あたりの 1 回換気量を求め、1 回換気量を 6 mL/kg に合わせる(操作+計算)。
+# 鎮静中で自発呼吸の無い ARDS の患者(女性・身長 160 cm・体重 68 kg・予測体重 52.4 kg)・VCV(1 回換気量 500 mL・PEEP 10)。
+# vent_probe で一度流した値: ピーク圧 約 32・プラトー圧 約 28 → 駆動圧 約 18、呼気の 1 回換気量 493 mL → 約 9.4 mL/kg。
+# 1 回換気量 310 mL・回数 28 では、プラトー圧 約 20・駆動圧 約 10。
+id: vd-006
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 駆動圧と予測体重あたりの 1 回換気量
+  explanation: >-
+    駆動圧は「プラトー圧 − 総 PEEP」で、1 回換気量を入れるために肺と胸郭にかかる圧の大きさです。この課題では
+    プラトー圧 約 28・PEEP 10 で 約 18 cmH2O でした(内因性 PEEP はほとんど無いので、総 PEEP は設定の PEEP と同じと
+    みなせます)。ピーク圧から PEEP を引くと、気道抵抗の分まで含んだ 約 22 になってしまいます。1 回換気量は、実際の
+    体重ではなく予測体重で考えます。女性の予測体重は 45.5 + 0.91 × (身長 − 152.4) で、身長 160 cm なら 52.4 kg です。
+    呼気の 1 回換気量 約 490 mL は 約 9.4 mL/kg で、実体重 68 kg で割った 約 7 mL/kg では少なく見誤ります(男性の式の
+    56.9 kg で割っても小さく出ます)。ARDS の肺保護換気では、1 回換気量を予測体重あたり 6 mL/kg(4〜8)にし、
+    プラトー圧 30 cmH2O 以下を保ちます。駆動圧はできれば 15 以下にするという提案もあります。この課題で 1 回換気量を
+    約 310 mL(6 mL/kg)に下げると、駆動圧は 約 10 になります。分時換気量が減るので、回数を上げて pH を保ちます。
+  exam_note: >-
+    予測体重(男女の式)の計算と、予測体重あたりの 1 回換気量(6 mL/kg・4〜8 の範囲)、駆動圧 = プラトー圧 − PEEP の
+    計算と目安、プラトー圧 30 cmH2O 以下の肺保護換気が問われる。人工呼吸の設定と、呼吸のメカニクスの範囲に当たる。
+  references:
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+    - title: ARDS 診療ガイドライン 2021(日本集中治療医学会・日本呼吸器学会・日本呼吸療法医学会)
+      url: https://www.jstage.jst.go.jp/article/jsicm/29/4/29_29_295/_pdf/-char/ja
+    - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5543756/fullTextXML
+exam_topics:
+  [rt3-vent-setting, rt3-failure-mechanics, rt3-monitor-vent, rtce-acute-vent, rtce-start-setting]
+questions:
+  - type: action
+    text: 患者は身長 160 cm・体重 68 kg の女性です。吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください
+    condition: { type: insp_hold_done }
+  - type: calc
+    text: 画面の値から、駆動圧(cmH2O)を求めてください
+    quantity: driving_pressure
+  - type: calc
+    text: 画面の呼気の 1 回換気量から、予測体重あたりの 1 回換気量(mL/kg)を求めてください(身長 160 cm・体重 68 kg の女性)
+    quantity: vt_per_pbw
+    actual_weight_dkg: 680
+  - type: action
+    text: 1 回換気量を、予測体重あたり 6 mL/kg に近い値(5.5〜6.5 mL/kg)に設定してください。設定したら「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: VCV }
+        - { type: setting_in_range, field: vt_ml, min: 290, max: 340 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 160 }
+# 推定: 中等症の ARDS の圧–量曲線(vt-002 の肺を、小柄な女性に合わせて b 1000 に縮めた)。呼気の 1 回換気量 約 490 mL・
+# PEEP 10 でプラトー圧 約 28(静的コンプライアンス 約 27 mL/cmH2O)
+lung:
+  b_ml: 1000
+  c_ccm: 1400
+  d_ccm: 600
+  pl0_ccm: 200
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 600, rex_cres: 700 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 固定のシャント 13 %・PEEP で開く分 30 %・肺胞死腔の基準 35 %・CO2 の産生 270 mL/分(炎症で多め)。
+# P/F 比が 120 前後(S の 122〜138 の下側)になるように合わせた
+gas:
+  {
+    shunt_fixed_pct: 13,
+    shunt_recruitable_pct: 30,
+    popen_ccm: 1400,
+    ad0_permil: 350,
+    vco2_mlpm: 270
+  }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PEEP 8・FiO2 60 %・回数 16 → PEEP 10・FiO2 50 %・回数 18)
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7296,
+        paco2_dmmhg: 539,
+        pao2_dmmhg: 643,
+        hco3_dmmol: 254,
+        sao2_permil: 922,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 500 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7308,
+        paco2_dmmhg: 521,
+        pao2_dmmhg: 680,
+        hco3_dmmol: 252,
+        sao2_permil: 933,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 1000, rate_bpm: 18, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }, { at_min: -60 }]
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 18, ti_ms: 1000, peep_ccm: 1000, fio2_pct: 50 }
+  # 推定: 気道内圧の上限は始めのピーク圧(32)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある(vt-002 と同じ)
+  alarm_limits: { paw_high_ccm: 4500, etco2_low_dmmhg: 150 }
