@@ -43,6 +43,9 @@ pub use sim_common::{hash, rng};
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-pub use engine::{Command, Debrief, ENGINE_VERSION, Event, Metrics, Sim, View, WARMUP_TICKS};
+pub use engine::{
+    Command, Debrief, ENGINE_VERSION, Event, Metrics, Projection, Sim, View, WARMUP_MAX_TICKS,
+    WARMUP_TICKS, WarmupMark,
+};
 pub use error::SimError;
 pub use replay::{ReplayCore, ReplayOutcome, run_replay};

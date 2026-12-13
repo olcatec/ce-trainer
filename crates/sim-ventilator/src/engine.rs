@@ -22,8 +22,9 @@
 //!
 //! その後に刻みを 1 つ進め、10,000 刻みごとに状態のハッシュを残す。
 //!
-//! 時計: 機械と力学は、準備の時間(`WARMUP_TICKS`)を含めた通しの刻み(`clock`)で動く。
-//! 外に見せる刻み(`tick`・出来事・リプレイ)は、準備の時間が終わった所を 0 とする。
+//! 時計: 機械と力学は、準備の時間を含めた通しの刻み(`clock`)で動く。
+//! 外に見せる刻み(`tick`・出来事・リプレイ)は、準備の時間が終わった所(`start_clock`)を 0 とする。
+//! 準備の時間は `WARMUP_TICKS`(60 秒)で、呼吸が落ち着いていなければ、落ち着くまで(最長 `WARMUP_MAX_TICKS`)延ばす。
 
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,7 @@ use crate::bedside::{
 use crate::chest_view::{self, ChestView, GasShadow};
 use crate::error::SimError;
 use crate::findings::{Findings, FindingsAnswer, FindingsMetrics};
+use crate::gas::window::{SLOW_STEP_MS, SlowInputs, Window};
 use crate::gas::{self, Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
@@ -48,10 +50,10 @@ use crate::machine::maneuver::{
 };
 use crate::machine::measure::{BreathMeasure, Trend};
 use crate::machine::pressure::Gains;
-use crate::machine::settings::{AlarmLimits, AlarmLimitsChange, Settings, SettingsChange};
+use crate::machine::settings::{AlarmLimits, AlarmLimitsChange, Mode, Settings, SettingsChange};
 use crate::machine::{BreathKind, CycledBy, Machine, Phase, Trigger};
 use crate::modifiers::PatientMods;
-use crate::patient::Patient;
+use crate::patient::{Patient, drive};
 use crate::plant::{Continuous, Plant, Sensed, TickFlows};
 use crate::protection::{self, EndedBreath, ProtectionMetrics};
 use crate::questions::{
@@ -71,8 +73,11 @@ use crate::wave::{SAMPLE_INTERVAL_MS, Wave, WaveSample};
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 準備の時間(刻み)。`Sim::new` の中で、最初の設定のままこれだけ進めてから、刻み 0 にする。
-/// 開始の状態(吐ききれずに残った量 = 内因性 PEEP を含む)を、落ち着いた状態にするため
+/// 開始の状態(吐ききれずに残った量 = 内因性 PEEP を含む)を、落ち着いた状態にするため。
+/// この時点で呼吸が落ち着いていなければ(`warmup_settled`)、落ち着くまで `WARMUP_MAX_TICKS` まで延ばす
 pub const WARMUP_TICKS: u64 = 60_000;
+/// 準備の時間の上限(刻み)。閉塞性で内因性 PEEP が育つ症例(時定数 約 14 秒)でも、ここまでに落ち着く
+pub const WARMUP_MAX_TICKS: u64 = 180_000;
 
 /// この刻みごとに状態のハッシュを残す
 const CHECKPOINT_INTERVAL: u64 = 10_000;
@@ -83,6 +88,36 @@ const LAST_WINDOW_MS: u64 = 60_000;
 pub const PROJECTION_TICKS: u64 = 900_000;
 /// 先読みの間に、波形・出来事・記録を捨てる間隔(刻み)
 const PROJECTION_CHUNK: u64 = 10_000;
+/// 先読みの区間(代表の区間と、採点の値を出す最後の区間)の長さの下限・上限(ms)。区間は機械の呼吸の区切りで終わり、
+/// 機械の呼吸の周期を `WINDOW_MIN_CYCLES` 個以上、努力のある症例は努力を `WINDOW_MIN_EFFORTS` 回以上含む
+const WINDOW_MIN_MS: u64 = 12_000;
+const WINDOW_MAX_MS: u64 = 40_000;
+/// 採点の値を出す最後の区間の長さの下限(ms)。努力のゆらぎ・非同調による区間ごとのぶれを小さくするため、
+/// 代表の区間より長くする(上限は同じ 40 秒)
+const FINAL_WINDOW_MIN_MS: u64 = 30_000;
+const WINDOW_MIN_CYCLES: u32 = 2;
+const WINDOW_MIN_EFFORTS: u32 = 6;
+/// 大きな刻みの後に流し直すときの、つなぎ(集計に入れない機械の呼吸の区切りの数)。駆動が変わった直後の過渡を入れない
+const LEAD_IN_MARKS: u32 = 2;
+/// 流し直しの閾値: 駆動(と回数に使う駆動)が、区間で確かめた範囲から max(この下限, 区間の値 × この割合)を越えて出たら
+const REDRIVE_MIN: f64 = 0.05;
+const REDRIVE_RATIO: f64 = 0.10;
+/// 駆動を変えて流す区間(換気の駆動への傾きを測る)の、駆動の差: max(この下限, 区間の駆動 × この割合)。
+/// 区間ごとの換気のゆらぎ(数 %)より十分大きな差にして、傾きがゆらぎに埋もれないようにする
+const PROBE_MIN: f64 = 0.2;
+const PROBE_RATIO: f64 = 0.25;
+/// 2 つの区間で内挿するのに要る駆動の差(これより近い区間どうしは、傾きを測れない)
+const PAIR_MIN: f64 = 0.1;
+/// 2 つの区間の外へ外挿してよい幅(区間どうしの駆動の差に対する割合)
+const EXTRAPOLATE_RATIO: f64 = 0.5;
+
+/// 準備の時間が落ち着いたかの判定: 直近 `SETTLE_BREATHS` 呼吸の平均と、その前の同じ数の平均の差が、
+/// 呼気の終わりの肺の量で `SETTLE_EELV_UL`(2 mL)、総 PEEP で `SETTLE_PEEP_CCM`(0.05 cmH2O)以内。
+/// 内因性 PEEP が育つ形(1 呼吸ごとに残りが 0.77 倍)では、4 呼吸の平均どうしの差が d のとき、この先の動きの合計は
+/// 約 0.5 d なので、残りは 1 mL・0.03 cmH2O ほど。落ち着いた受け身の症例は差が 0.1 mL 未満で、ここに十分入る
+const SETTLE_BREATHS: usize = 4;
+const SETTLE_EELV_UL: i64 = 2_000;
+const SETTLE_PEEP_CCM: i64 = 5;
 
 /// カフ圧がこれ未満(0.01 cmH2O)なら、点検で「漏れている」とみなす(指標の「見つけた」用)
 const LOW_CUFF_CCM: u32 = 2000;
@@ -391,8 +426,8 @@ pub struct GasMetrics {
     pub alveolar_ventilation_mlpm: i32,
     pub steady_paco2_dmmhg: Option<i32>,
     pub steady_ph_milli: Option<i32>,
-    /// 採点に使う値: 終えたときに裏で同じ設定のまま `PROJECTION_TICKS`(15 分)進め、その最後の 60 秒の換気から出した
-    /// 落ち着いた後の PaCO2・pH と、その時の SpO2。呼吸の駆動も落ち着くので、`steady_*` より実際の落ち着きに近い。
+    /// 採点に使う値: 終えたときに裏で同じ設定のまま `PROJECTION_TICKS`(15 分)先まで進め(遅い量だけを
+    /// 大きな刻みで進める 2 つの速さ。`project_settled`)、最後の窓(30〜40 秒)の平均から出した PaCO2・pH・SpO2。呼吸の駆動も落ち着くので、`steady_*` より実際の落ち着きに近い。
     /// 終える前・先読みで数値が破綻したときは無い
     pub settled_paco2_dmmhg: Option<i32>,
     pub settled_ph_milli: Option<i32>,
@@ -612,6 +647,13 @@ pub struct Sim {
     seed: u64,
     /// 準備の時間を含めた通しの刻み
     clock: u64,
+    /// 刻み 0(準備の時間が終わった所)の通しの刻み。準備の間は `u64::MAX`
+    start_clock: u64,
+    /// 準備の間の、機械の呼吸の始まりごとの呼気の終わりの肺の量と総 PEEP(落ち着いたかの判定。ハッシュに入れない)
+    warmup_marks: Vec<WarmupMark>,
+    /// 機械の呼吸の区切り(SIMV は強制換気の始まりだけ)と、努力の始まりの数(先読みの区間を決める。ハッシュに入れない)
+    cycle_marks: u32,
+    effort_starts: u32,
     plant: Plant,
     /// 連続量の状態(f64 はここだけ)
     state: Continuous,
@@ -658,10 +700,143 @@ fn reject<T>(message: &str) -> Result<T, SimError> {
     Err(SimError::Command(message.to_string()))
 }
 
+/// 準備の間の、機械の呼吸の始まりの値
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WarmupMark {
+    /// 通しの刻み
+    pub clock: u64,
+    /// 呼気の終わりの肺の量(µL)と総 PEEP(0.01 cmH2O)
+    pub eelv_ul: i64,
+    pub total_peep_ccm: i32,
+}
+
+/// 準備の時間が落ち着いたか: 直近 4 呼吸の平均と、その前の 4 呼吸の平均の差が、呼気の終わりの肺の量で 2 mL 以内・
+/// 総 PEEP で 0.05 cmH2O 以内。呼吸が 8 回に足りなければ、落ち着いたとみなす(無呼吸で始まる症例・回数の少ない症例は延ばさない)
+fn warmup_settled(marks: &[WarmupMark]) -> bool {
+    let n = SETTLE_BREATHS;
+    if marks.len() < 2 * n {
+        return true;
+    }
+    let recent = &marks[marks.len() - n..];
+    let before = &marks[marks.len() - 2 * n..marks.len() - n];
+    let mean = |list: &[WarmupMark], f: fn(&WarmupMark) -> i64| -> i64 {
+        crate::units::div_round(list.iter().map(f).sum(), n as i64)
+    };
+    let eelv = |m: &WarmupMark| m.eelv_ul;
+    let peep = |m: &WarmupMark| i64::from(m.total_peep_ccm);
+    (mean(recent, eelv) - mean(before, eelv)).abs() <= SETTLE_EELV_UL
+        && (mean(recent, peep) - mean(before, peep)).abs() <= SETTLE_PEEP_CCM
+}
+
+/// 先読みの結果(採点の値と、確かめ用の数)
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Projection {
+    /// 最後の区間の平均の換気から出した PaCO2(0.1 mmHg)・pH(0.001)と、区間の平均の SpO2(0.1 %)
+    pub paco2_dmmhg: Option<i32>,
+    pub ph_milli: Option<i32>,
+    pub spo2_permil: i32,
+    /// 最後の区間の長さ(ms)と、その間の努力の数・平均の駆動
+    pub window_ms: u64,
+    pub window_efforts: u32,
+    pub window_drive: f64,
+    /// 1 ms で流した代表の区間の数(最後の区間を除く)と、1 ms で流した刻みの数(最後の区間を含む)
+    pub windows: u32,
+    pub fine_ticks: u64,
+}
+
+/// 代表の区間の値(大きな刻みの入力と、そのときの駆動)
+#[derive(Clone, Copy, Debug)]
+struct Sample {
+    drive: f64,
+    rate_drive: f64,
+    inputs: SlowInputs,
+}
+
+/// 大きな刻みの入力の、駆動についての直線の見込み(区間 1 つなら一定)
+#[derive(Clone, Copy, Debug)]
+struct DriveModel {
+    base: Sample,
+    other: Option<Sample>,
+}
+
+impl DriveModel {
+    /// 駆動 `d` のときの内挿の位置(base が 0・other が 1)。外挿は区間の差の 1 つぶんまで
+    fn position(&self, d: f64) -> Option<f64> {
+        let other = self.other?;
+        Some(((d - self.base.drive) / (other.drive - self.base.drive)).clamp(-1.0, 2.0))
+    }
+
+    /// 駆動 `d` のときの大きな刻みの入力
+    fn inputs_at(&self, d: f64) -> SlowInputs {
+        match (self.other, self.position(d)) {
+            (Some(other), Some(t)) => self.base.inputs.lerp(&other.inputs, t),
+            _ => self.base.inputs,
+        }
+    }
+
+    /// 駆動 `d` のときに見込む、回数に使う駆動
+    fn rate_at(&self, d: f64) -> f64 {
+        match (self.other, self.position(d)) {
+            (Some(other), Some(t)) => {
+                self.base.rate_drive + (other.rate_drive - self.base.rate_drive) * t
+            }
+            _ => self.base.rate_drive + (d - self.base.drive),
+        }
+    }
+
+    /// 駆動が、区間で確かめた範囲から閾値を越えて出たか(努力を止める閾値 0.05 をまたいだときも)。
+    /// 範囲の外の余裕は max(0.05, 区間の駆動 × 10 %, 2 つの区間の駆動の差 × 1/4)
+    fn left(&self, drive: f64, rate_drive: f64) -> bool {
+        let base = self.base.drive;
+        let (low, high) = match self.other {
+            Some(other) => (base.min(other.drive), base.max(other.drive)),
+            None => (base, base),
+        };
+        // 区間が 2 つなら、その差の 1/4 までは外挿を使う(換気は駆動について曲がっているので、遠くまで外挿しない)
+        let margin = REDRIVE_MIN
+            .max(REDRIVE_RATIO * base)
+            .max(EXTRAPOLATE_RATIO * (high - low));
+        let silent = |d: f64| drive::drive_e4(d) <= drive::D_SILENT_E4;
+        let expected_rate = self.rate_at(drive);
+        silent(drive) != silent(base)
+            || drive < low - margin
+            || drive > high + margin
+            || (rate_drive - expected_rate).abs() > REDRIVE_MIN.max(REDRIVE_RATIO * expected_rate)
+    }
+}
+
+/// 1 ms で流した区間
+struct WindowRun {
+    window: Box<Window>,
+    /// 区間の平均の駆動と、回数に使う駆動
+    drive: f64,
+    rate_drive: f64,
+    /// 区間の努力の数
+    efforts: u32,
+    /// 代表にできる(大きな刻みに入れる)か
+    representative: bool,
+}
+
 impl Sim {
-    /// 症例(JSON)と seed から作る。中で準備の時間(`WARMUP_TICKS`)を黙って進める。
-    /// 準備の間の出来事・波形・指標・リプレイの記録は残さない。最後の呼吸の測定値と、測定の積み上げは残す
+    /// 症例(JSON)と seed から作る。中で準備の時間(`WARMUP_TICKS`。落ち着いていなければ最長 `WARMUP_MAX_TICKS`)を
+    /// 黙って進める。準備の間の出来事・波形・指標・リプレイの記録は残さない。最後の呼吸の測定値と、測定の積み上げは残す
     pub fn new(scenario_json: &str, seed: u64) -> Result<Self, SimError> {
+        Self::build(scenario_json, seed, None)
+    }
+
+    /// テスト用: 準備の時間を `warmup_ticks` に固定して作る(落ち着いたかを見ない)
+    #[doc(hidden)]
+    pub fn debug_new_with_warmup(
+        scenario_json: &str,
+        seed: u64,
+        warmup_ticks: u64,
+    ) -> Result<Self, SimError> {
+        Self::build(scenario_json, seed, Some(warmup_ticks))
+    }
+
+    fn build(scenario_json: &str, seed: u64, fixed_warmup: Option<u64>) -> Result<Self, SimError> {
         let scenario = Scenario::from_json(scenario_json)?;
         let settings = scenario.initial_settings()?;
         // 始めからの出来事(`initial`)は、開始の状態を作る前に効かせる
@@ -694,6 +869,10 @@ impl Sim {
             scenario,
             seed,
             clock: 0,
+            start_clock: u64::MAX,
+            warmup_marks: Vec::new(),
+            cycle_marks: 0,
+            effort_starts: 0,
             plant,
             state,
             sensed,
@@ -719,9 +898,35 @@ impl Sim {
             log: Vec::new(),
             checkpoints: Vec::new(),
         };
-        for _ in 0..WARMUP_TICKS {
+        if let Some(ticks) = fixed_warmup {
+            sim.incidents
+                .shift_time_triggers(ticks as i64 - WARMUP_TICKS as i64);
+        }
+        for _ in 0..fixed_warmup.unwrap_or(WARMUP_TICKS) {
             sim.advance_one()?;
         }
+        // 呼吸が落ち着いていなければ、機械の呼吸の始まりごとに見直して、落ち着くまで延ばす。延ばす間に時刻の出来事が
+        // 起きないよう、予定をいったん上限の後へずらし、終わった所(刻み 0)を起点に付け直す。
+        // 努力のある症例は延ばさない: ゆらぎ ±5 %・非同調で呼吸どうしの値が 4 呼吸の平均でも数十 mL・1 cmH2O ほど
+        // 揺れ(ダブルトリガーは 1 呼吸おきに倍)、落ち着いていく動きと見分けられないため
+        let effort_active = sim
+            .patient
+            .as_ref()
+            .is_some_and(|patient| patient.last_effort_start().is_some());
+        if fixed_warmup.is_none() && !effort_active && !warmup_settled(&sim.warmup_marks) {
+            let extra = (WARMUP_MAX_TICKS - WARMUP_TICKS) as i64;
+            sim.incidents.shift_time_triggers(extra);
+            while sim.clock < WARMUP_MAX_TICKS {
+                let marks = sim.warmup_marks.len();
+                sim.advance_one()?;
+                if sim.warmup_marks.len() > marks && warmup_settled(&sim.warmup_marks) {
+                    break;
+                }
+            }
+            sim.incidents
+                .shift_time_triggers(sim.clock as i64 - WARMUP_MAX_TICKS as i64);
+        }
+        sim.start_clock = sim.clock;
         // 準備の間の出来事・波形・指標は残さない。非同調は、ここから数える
         sim.events.clear();
         sim.wave.clear();
@@ -734,7 +939,13 @@ impl Sim {
         let fio2 = sim.effective_fio2(sim.clock);
         let vco2_ratio = sim.vco2_ratio();
         if let Some(gas) = &mut sim.gas {
-            let reading = gas.finish_warmup(&sim.plant.lung, &sim.state, fio2, vco2_ratio);
+            let reading = gas.finish_warmup(
+                &sim.plant.lung,
+                &sim.state,
+                fio2,
+                vco2_ratio,
+                sim.start_clock,
+            );
             if !sim.drive_pinned {
                 sim.state.paco2d_mmhg = gas.state.paco2d_mmhg;
                 sim.state.spo2_ratio = gas.state.spo2_ratio;
@@ -761,7 +972,12 @@ impl Sim {
 
     /// 外に見せる刻み(準備の時間が終わった所が 0)
     pub fn tick(&self) -> u64 {
-        self.clock.saturating_sub(WARMUP_TICKS)
+        self.clock.saturating_sub(self.start_clock)
+    }
+
+    /// 外に見せる刻みにする(準備の間は負)
+    fn external(&self, clock: u64) -> i64 {
+        clock as i64 - self.start_clock as i64
     }
 
     fn check_alive(&self) -> Result<(), SimError> {
@@ -830,6 +1046,7 @@ impl Sim {
             );
             pmus_cmh2o = step.pmus_cmh2o;
             if let Some(effort) = step.started {
+                self.effort_starts = self.effort_starts.wrapping_add(1);
                 self.asynchrony
                     .on_effort(effort.start_tick, effort.ti_end_tick, effort.counted);
             }
@@ -923,7 +1140,7 @@ impl Sim {
                     .max_peak_ccm
                     .map_or(measure.peak_ccm, |peak| peak.max(measure.peak_ccm)),
             );
-            if self.clock > WARMUP_TICKS {
+            if self.clock > self.start_clock {
                 self.incidents.on_breath_end(self.clock, measure.peak_ccm);
             }
             self.events.push(Event::BreathEnd {
@@ -982,6 +1199,18 @@ impl Sim {
                 pbw_g: self.scenario.pbw_g(),
             });
             self.protection.on_breath_start(total_peep_ccm, ended);
+            // SIMV は強制換気の周期で区切る(自発呼吸の始まりは数えない)
+            let simv = matches!(self.machine.settings().mode, Mode::SimvVc | Mode::SimvPc);
+            if !(simv && started.kind.spontaneous()) {
+                self.cycle_marks = self.cycle_marks.wrapping_add(1);
+            }
+            if self.start_clock == u64::MAX {
+                self.warmup_marks.push(WarmupMark {
+                    clock: self.clock,
+                    eelv_ul: crate::units::round_i64(self.state.lung_volume_l() * 1e6),
+                    total_peep_ccm,
+                });
+            }
             self.events.push(Event::BreathStart {
                 tick,
                 kind: started.kind,
@@ -1027,7 +1256,7 @@ impl Sim {
             self.wave.push(self.wave_sample(pmus_cmh2o));
         }
 
-        if self.clock > WARMUP_TICKS && tick.is_multiple_of(CHECKPOINT_INTERVAL) {
+        if self.clock > self.start_clock && tick.is_multiple_of(CHECKPOINT_INTERVAL) {
             let state_hash = self.state_hash();
             self.checkpoints.push(Checkpoint { tick, state_hash });
         }
@@ -1434,35 +1663,319 @@ impl Sim {
 
     fn finish_now(&mut self) {
         let tick = self.tick();
-        if let Some(settled) = self.project_settled() {
+        if let Some(settled) = self.project_settled(None) {
             let track = &mut self.tracker.gas;
-            track.settled_paco2_dmmhg = settled.steady_paco2_dmmhg;
-            track.settled_ph_milli = settled.steady_ph_milli;
-            track.settled_spo2_permil = Some(settled.last_spo2_permil);
+            track.settled_paco2_dmmhg = settled.paco2_dmmhg;
+            track.settled_ph_milli = settled.ph_milli;
+            track.settled_spo2_permil = Some(settled.spo2_permil);
         }
         self.finished_tick = Some(tick);
         self.events.push(Event::Finished { tick });
     }
 
-    /// 裏で同じ設定のまま `PROJECTION_TICKS` 進めた写しのガスの指標。まだ起きていない出来事は起こさない。
-    /// 写しは捨てるので、この Sim の状態・乱数・記録は変わらない
-    fn project_settled(&self) -> Option<GasMetrics> {
-        self.gas.as_ref()?;
+    /// 先読みの写しを作る。まだ起きていない出来事は起こさない。`reseed` があれば、写しの努力の乱数を引き直す(テスト用)
+    fn projection_copy(&self, reseed: Option<u64>) -> Sim {
         let mut sim = self.clone();
         sim.incidents.freeze_pending();
         sim.log.clear();
-        let mut done = 0;
-        while done < PROJECTION_TICKS {
-            let chunk = PROJECTION_CHUNK.min(PROJECTION_TICKS - done);
-            for _ in 0..chunk {
-                sim.advance_one().ok()?;
-            }
-            sim.wave.clear();
-            sim.events.clear();
-            sim.checkpoints.clear();
-            done += chunk;
+        sim.wave.clear();
+        sim.events.clear();
+        sim.checkpoints.clear();
+        if let Some(seed) = reseed {
+            sim.rng = Rng::new(seed);
         }
-        sim.gas_metrics()
+        sim
+    }
+
+    /// 先読みの写しを 1 刻み進める(波形・出来事・チェックポイントは捨てる)
+    fn advance_quiet(&mut self) -> Option<()> {
+        self.advance_one().ok()?;
+        if self.clock.is_multiple_of(PROJECTION_CHUNK) {
+            self.wave.clear();
+            self.events.clear();
+            self.checkpoints.clear();
+        }
+        Some(())
+    }
+
+    /// 機械の呼吸の区切りを `marks` 個進める(長くても `WINDOW_MAX_MS`)。進めた刻みの数を返す
+    fn advance_marks(&mut self, marks: u32) -> Option<u64> {
+        let mut seen = 0;
+        let mut ticks = 0;
+        while seen < marks && ticks < WINDOW_MAX_MS {
+            let before = self.cycle_marks;
+            self.advance_quiet()?;
+            ticks += 1;
+            if self.cycle_marks != before {
+                seen += 1;
+            }
+        }
+        Some(ticks)
+    }
+
+    /// 大きな刻みにできない(1 ms で流し続ける)状態か: 機器の外の操作・100 % 酸素・ramp の途中の出来事・
+    /// ホールドと P0.1・回路が外れている
+    fn needs_fine(&self) -> bool {
+        self.bedside.running.is_some()
+            || self.bedside.o2_boost_left_ms(self.clock).is_some()
+            || self.incidents.ramping(self.clock)
+            || self.machine.maneuver().is_some()
+            || self.plant.is_disconnected()
+    }
+
+    /// 駆動と回数に使う駆動(いまの駆動の入力から)。努力の無い症例は無い
+    fn drives_now(&self) -> Option<(f64, f64)> {
+        let patient = self.patient.as_ref()?;
+        Some(patient.drives(
+            self.state.paco2d_mmhg,
+            self.state.spo2_ratio,
+            self.state.aerated_ratio,
+        ))
+    }
+
+    /// 区間を 1 ms で流す。機械の呼吸の区切りで終わり、`WINDOW_MIN_MS` 以上・周期 2 つ以上・努力のある症例は努力 6 回以上
+    /// (長くても `WINDOW_MAX_MS`)
+    fn run_window(&mut self, min_ms: u64) -> Option<WindowRun> {
+        let needs_efforts = self
+            .patient
+            .as_ref()
+            .is_some_and(|patient| patient.last_effort_start().is_some());
+        let (marks0, efforts0) = (self.cycle_marks, self.effort_starts);
+        let (backup0, entries0) = (self.machine.in_backup(), self.tracker.backup_entries);
+        let mut fine = self.needs_fine();
+        self.gas.as_mut()?.start_window();
+        let (mut ticks, mut drive_sum, mut aerated_sum) = (0_u64, 0.0, 0.0);
+        loop {
+            let before = self.cycle_marks;
+            self.advance_quiet()?;
+            ticks += 1;
+            drive_sum += self.state.drive;
+            aerated_sum += self.state.aerated_ratio;
+            fine |= self.needs_fine();
+            if ticks >= WINDOW_MAX_MS {
+                break;
+            }
+            if self.cycle_marks != before
+                && ticks >= min_ms
+                && self.cycle_marks.wrapping_sub(marks0) >= WINDOW_MIN_CYCLES
+                && (!needs_efforts
+                    || self.effort_starts.wrapping_sub(efforts0) >= WINDOW_MIN_EFFORTS)
+            {
+                break;
+            }
+        }
+        let window = self.gas.as_mut()?.take_window()?;
+        let drive = drive_sum / ticks as f64;
+        let rate_drive = match &self.patient {
+            Some(patient) => patient.rate_drive(drive, aerated_sum / ticks as f64),
+            None => drive,
+        };
+        let representative = !fine
+            && !window.long_exhale
+            && self.machine.in_backup() == backup0
+            && self.tracker.backup_entries == entries0;
+        Some(WindowRun {
+            window,
+            drive,
+            rate_drive,
+            efforts: self.effort_starts.wrapping_sub(efforts0),
+            representative,
+        })
+    }
+
+    /// ガス交換の駆動が見る PaCO2 を、駆動の入力へ写す(テストで固定している間は写さない)
+    fn copy_drive_inputs(&mut self) {
+        if let Some(gas) = &self.gas
+            && !self.drive_pinned
+        {
+            self.state.paco2d_mmhg = gas.state.paco2d_mmhg;
+        }
+    }
+
+    /// ゆっくり動く量だけを `SLOW_STEP_MS` 進め、駆動が見る値を写す
+    fn advance_slow(&mut self, inputs: &SlowInputs) {
+        let fio2 = self.effective_fio2(self.clock);
+        let vco2_ratio = self.vco2_ratio();
+        let Some(gas) = &mut self.gas else {
+            return;
+        };
+        let reading = gas.advance_slow(inputs, &self.plant.lung, &self.state, fio2, vco2_ratio);
+        if !self.drive_pinned {
+            self.state.paco2d_mmhg = gas.state.paco2d_mmhg;
+            self.state.spo2_ratio = gas.state.spo2_ratio;
+            self.state.aerated_ratio = gas::aerated_mean(&self.plant.lung, &reading.aerated);
+        }
+    }
+
+    /// 区間の値(大きな刻みの入力と駆動)
+    fn sample_of(&self, run: &WindowRun) -> Option<Sample> {
+        Some(Sample {
+            drive: run.drive,
+            rate_drive: run.rate_drive,
+            inputs: self
+                .gas
+                .as_ref()?
+                .slow_inputs(&run.window, &self.plant.lung),
+        })
+    }
+
+    /// 駆動を変えた区間: 写しの駆動の入力を固定して駆動を `base_drive` から離し、つなぎの後に区間を流す。
+    /// 換気などの駆動への傾きを測るため(写しは捨てる)。流した刻みの数も返す
+    fn probe_sample(&self, base_drive: f64) -> Option<(Sample, u64)> {
+        let patient = self.patient.as_ref()?;
+        let delta = PROBE_MIN.max(PROBE_RATIO * base_drive);
+        let silent = drive::D_SILENT_E4 as f64 / 10_000.0;
+        let target = if base_drive + delta < patient.max_drive() {
+            base_drive + delta
+        } else {
+            base_drive - delta
+        };
+        if target <= silent + REDRIVE_MIN {
+            return None;
+        }
+        let paco2d = patient.paco2d_for_drive(target, self.state.spo2_ratio)?;
+        let mut probe = self.clone();
+        probe.drive_pinned = true;
+        probe.state.paco2d_mmhg = paco2d;
+        let lead = probe.advance_marks(LEAD_IN_MARKS)?;
+        let run = probe.run_window(WINDOW_MIN_MS)?;
+        let ticks = lead + run.window.ticks;
+        if !run.representative {
+            return None;
+        }
+        Some((probe.sample_of(&run)?, ticks))
+    }
+
+    /// 努力が出ていて、駆動がガス交換から決まる(流し直しが要る)か
+    fn drive_follows_gas(&self) -> bool {
+        !self.drive_pinned
+            && self
+                .patient
+                .as_ref()
+                .is_some_and(|patient| patient.last_effort_start().is_some())
+    }
+
+    /// 最後の区間から、採点の値を出す
+    fn settled_from(&self, run: &WindowRun, windows: u32, fine_ticks: u64) -> Option<Projection> {
+        let gas = self.gas.as_ref()?;
+        let window = &run.window;
+        let va_mlpm = window.alveolar_ventilation_mlpm();
+        let vco2_mlpm = gas.params.vco2_mlpm * self.vco2_ratio();
+        let paco2 = (va_mlpm >= 1.0).then(|| gas::K_863 * vco2_mlpm / va_mlpm);
+        let ph = paco2.map(|paco2| {
+            acid_base::ph(paco2, acid_base::hco3_mmol(paco2, gas.params.hco3_40_mmol))
+        });
+        let spo2 = window.mean_spo2().unwrap_or(gas.state.spo2_ratio);
+        Some(Projection {
+            paco2_dmmhg: paco2.map(|value| to_int(value * 10.0)),
+            ph_milli: ph.map(|value| to_int(value * 1000.0)),
+            spo2_permil: to_int(spo2 * 1000.0),
+            window_ms: window.ticks,
+            window_efforts: run.efforts,
+            window_drive: run.drive,
+            windows,
+            fine_ticks,
+        })
+    }
+
+    /// 終えたときの先読み(オーナー決定 2026-12-13): 同じ設定のまま `PROJECTION_TICKS` 先へ進め、最後の区間の平均から
+    /// 採点の PaCO2・pH・SpO2 を出す。代表の区間を 1 ms で流し、その後はゆっくり動く量だけを大きな刻み(1 秒)で進める。
+    ///
+    /// 努力のある症例は、換気が駆動で変わり、駆動は PaCO2 で変わる(輪の利得が 1 を越える)ので、区間の値に固定したまま
+    /// 進めると、落ち着く先がずれる。そこで、駆動を変えた区間をもう 1 つ流し、2 つの区間の間を駆動について直線で
+    /// 内挿した入力で進める。駆動が確かめた範囲から閾値を越えて出たら、つなぎの後に区間を流し直す。
+    /// 写しは捨てるので、この Sim の状態・乱数・記録は変わらない
+    fn project_settled(&self, reseed: Option<u64>) -> Option<Projection> {
+        self.gas.as_ref()?;
+        let mut sim = self.projection_copy(reseed);
+        let (mut elapsed, mut fine_ticks, mut windows) = (0_u64, 0_u64, 0_u32);
+        let mut samples: Vec<Sample> = Vec::new();
+        // 最初の区間は、プレイの状態から続くので、機械の呼吸の区切りにそろえるだけ
+        let mut lead = 1;
+        let mut after_slow = false;
+        while elapsed < PROJECTION_TICKS {
+            if sim.needs_fine() {
+                for _ in 0..SLOW_STEP_MS {
+                    sim.advance_quiet()?;
+                }
+                elapsed += SLOW_STEP_MS;
+                fine_ticks += SLOW_STEP_MS;
+                samples.clear();
+                lead = 1;
+                after_slow = false;
+                continue;
+            }
+            let ticks = sim.advance_marks(lead)?;
+            let run = sim.run_window(WINDOW_MIN_MS)?;
+            elapsed += ticks + run.window.ticks;
+            fine_ticks += ticks + run.window.ticks;
+            windows += 1;
+            after_slow = false;
+            lead = 1;
+            if !run.representative {
+                samples.clear();
+                continue;
+            }
+            let base = sim.sample_of(&run)?;
+            let mut other = None;
+            if sim.drive_follows_gas() {
+                // 内挿の相手: 駆動が PAIR_MIN 以上離れた区間のうち、いちばん近いもの。無ければ駆動を変えた区間を流す
+                other = samples
+                    .iter()
+                    .filter(|sample| (sample.drive - base.drive).abs() >= PAIR_MIN)
+                    .min_by(|a, b| {
+                        (a.drive - base.drive)
+                            .abs()
+                            .total_cmp(&(b.drive - base.drive).abs())
+                    })
+                    .copied();
+                if other.is_none()
+                    && let Some((probe, probe_ticks)) = sim.probe_sample(base.drive)
+                {
+                    fine_ticks += probe_ticks;
+                    windows += 1;
+                    other = Some(probe);
+                }
+            }
+            samples.push(base);
+            let model = DriveModel { base, other };
+            // 大きな刻みは区間の平均の値から進め、力学を動かし直す前に、止めた所の位相のぶんを戻す
+            let gas = sim.gas.as_mut()?;
+            let offsets = gas.phase_offsets(&run.window);
+            gas.shift_phase(&offsets, -1.0);
+            while elapsed < PROJECTION_TICKS {
+                let drive = sim.drives_now().map_or(base.drive, |(d, _)| d);
+                sim.advance_slow(&model.inputs_at(drive));
+                elapsed += SLOW_STEP_MS;
+                after_slow = true;
+                if !sim.drive_pinned
+                    && let Some((drive, rate_drive)) = sim.drives_now()
+                    && model.left(drive, rate_drive)
+                {
+                    break;
+                }
+            }
+            sim.gas.as_mut()?.shift_phase(&offsets, 1.0);
+            sim.copy_drive_inputs();
+            lead = LEAD_IN_MARKS;
+        }
+        // 最後の区間: 大きな刻みの後は、つなぎを流してから。区間の直後なら、そのまま続ける
+        let ticks = sim.advance_marks(if after_slow { LEAD_IN_MARKS } else { 0 })?;
+        let run = sim.run_window(FINAL_WINDOW_MIN_MS)?;
+        fine_ticks += ticks + run.window.ticks;
+        sim.settled_from(&run, windows, fine_ticks)
+    }
+
+    /// 1 ms だけで `PROJECTION_TICKS` 進め、同じ定義(最後の区間の平均)で採点の値を出す(簡素な先読みの確かめ用)
+    fn project_settled_reference(&self, reseed: Option<u64>) -> Option<Projection> {
+        self.gas.as_ref()?;
+        let mut sim = self.projection_copy(reseed);
+        for _ in 0..PROJECTION_TICKS {
+            sim.advance_quiet()?;
+        }
+        let ticks = sim.advance_marks(1)?;
+        let run = sim.run_window(FINAL_WINDOW_MIN_MS)?;
+        sim.settled_from(&run, 0, PROJECTION_TICKS + ticks + run.window.ticks)
     }
 
     fn test_lung(&self) -> bool {
@@ -1568,7 +2081,7 @@ impl Sim {
         if clock < running.done_clock {
             return;
         }
-        let tick = clock.saturating_sub(WARMUP_TICKS);
+        let tick = clock.saturating_sub(self.start_clock);
         let window_ms = running.done_clock - running.start_clock;
         let weights: Vec<f64> = self.plant.lung.compartments.iter().map(|c| c.w).collect();
         let result = match running.action {
@@ -1819,8 +2332,8 @@ impl Sim {
             measured: self.machine.measured(),
             bedside: self.bedside.running.map(|running| BedsideProgress {
                 action: running.action,
-                started_tick: running.start_clock.saturating_sub(WARMUP_TICKS),
-                done_tick: running.done_clock.saturating_sub(WARMUP_TICKS),
+                started_tick: running.start_clock.saturating_sub(self.start_clock),
+                done_tick: running.done_clock.saturating_sub(self.start_clock),
             }),
             bedside_results: self.bedside.results.clone(),
             o2_boost_left_ms: self.bedside.o2_boost_left_ms(self.clock),
@@ -1847,11 +2360,11 @@ impl Sim {
             abg_done_tick: self
                 .records
                 .abg_done_clock()
-                .map(|clock| clock.saturating_sub(WARMUP_TICKS)),
+                .map(|clock| clock.saturating_sub(self.start_clock)),
             xray_done_tick: self
                 .records
                 .xray_done_clock()
-                .map(|clock| clock.saturating_sub(WARMUP_TICKS)),
+                .map(|clock| clock.saturating_sub(self.start_clock)),
             questions: self.questions.view(&self.scenario.questions),
         }
     }
@@ -2029,7 +2542,7 @@ impl Sim {
 
     /// 出来事の記録と報告の正誤
     fn incident_debrief(&self) -> IncidentDebrief {
-        let external = |clock: u64| clock as i64 - WARMUP_TICKS as i64;
+        let external = |clock: u64| self.external(clock);
         let incidents = self
             .incidents
             .list
@@ -2048,7 +2561,7 @@ impl Sim {
             .reports
             .iter()
             .map(|report| {
-                let clock = report.tick + WARMUP_TICKS;
+                let clock = report.tick + self.start_clock;
                 let correct = self.incidents.list.iter().any(|incident| {
                     incident.started_clock.is_some_and(|at| at <= clock)
                         && report_matches(&incident.config.change, report.finding, report.side)
@@ -2300,8 +2813,47 @@ impl Sim {
     #[doc(hidden)]
     pub fn debug_effort(&self) -> Option<(i64, i64)> {
         let effort = self.patient.as_ref()?.current()?;
-        let external = |clock: u64| clock as i64 - WARMUP_TICKS as i64;
-        Some((external(effort.start_tick), external(effort.ti_end_tick)))
+        Some((
+            self.external(effort.start_tick),
+            self.external(effort.ti_end_tick),
+        ))
+    }
+
+    /// テスト用: 刻み 0 の通しの刻み(準備の時間の長さ)
+    #[doc(hidden)]
+    pub fn debug_start_clock(&self) -> u64 {
+        self.start_clock
+    }
+
+    /// テスト用: 準備の間の、機械の呼吸の始まりごとの呼気の終わりの肺の量と総 PEEP
+    #[doc(hidden)]
+    pub fn debug_warmup_marks(&self) -> &[WarmupMark] {
+        &self.warmup_marks
+    }
+
+    /// テスト用: 終えたときの先読み(簡素な先読み)を、終えずに流す
+    #[doc(hidden)]
+    pub fn debug_project_settled(&self) -> Option<Projection> {
+        self.project_settled(None)
+    }
+
+    #[doc(hidden)]
+    pub fn debug_project_settled_seeded(&self, reseed: Option<u64>) -> Option<Projection> {
+        self.project_settled(reseed)
+    }
+
+    /// テスト用: 1 ms だけの先読みを流す。`reseed` があれば、写しの努力の乱数をその seed で引き直す
+    #[doc(hidden)]
+    pub fn debug_project_settled_reference(&self, reseed: Option<u64>) -> Option<Projection> {
+        self.project_settled_reference(reseed)
+    }
+
+    /// テスト用: この症例で、PaCO2(mmHg)から出る pH(0.001)。テスト肺は無い
+    #[doc(hidden)]
+    pub fn debug_ph_for_paco2(&self, paco2_mmhg: f64) -> Option<i32> {
+        let hco3_40 = self.gas.as_ref()?.params.hco3_40_mmol;
+        let ph = acid_base::ph(paco2_mmhg, acid_base::hco3_mmol(paco2_mmhg, hco3_40));
+        Some(to_int(ph * 1000.0))
     }
 
     /// テスト用: 連続量を有限でない値にする(数値の異常で止まることを確かめる)。リプレイには残らない

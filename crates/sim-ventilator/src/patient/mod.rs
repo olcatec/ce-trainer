@@ -127,6 +127,27 @@ impl Patient {
         self.schedule.current.map(|effort| effort.start_tick)
     }
 
+    /// 駆動の入力(駆動が見る PaCO2・SpO2・含気)から、駆動 `D` と回数に使う駆動(終えたときの先読みの流し直しの判定)
+    pub fn drives(&self, paco2d_mmhg: f64, spo2_ratio: f64, aerated: f64) -> (f64, f64) {
+        let d = drive::drive(&self.drive, paco2d_mmhg, spo2_ratio);
+        (d, drive::rate_drive(&self.drive, d, aerated))
+    }
+
+    /// 駆動 `d` と含気から、回数に使う駆動
+    pub fn rate_drive(&self, d: f64, aerated: f64) -> f64 {
+        drive::rate_drive(&self.drive, d, aerated)
+    }
+
+    /// 駆動の上限(σ × Dmax)
+    pub fn max_drive(&self) -> f64 {
+        self.drive.sigma * drive::D_MAX
+    }
+
+    /// 駆動が `d` になる、駆動が見る PaCO2(mmHg)。範囲の外なら無い
+    pub fn paco2d_for_drive(&self, d: f64, spo2_ratio: f64) -> Option<f64> {
+        drive::paco2d_for_drive(&self.drive, d, spo2_ratio)
+    }
+
     /// ゆらぎ(千分率)を引く。幅が 0 なら、乱数を引かずに 0(引いても結果は同じだが、幅 0 は「乱数に依らない」ことを保つ)
     fn jitter_permil(&self, rng: &mut Rng) -> i32 {
         let width = self.params.variability_permil;
