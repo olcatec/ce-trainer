@@ -44,17 +44,19 @@ questions:
     answer: missed
   - type: action
     text: 患者の吸気努力を拾えるように、流量トリガーの感度を合わせてください。合わせたら「できた」を押してください
+    # 推定: 正しい範囲はコアの既定値 2.0 L/min を中心に 1〜3 L/min とした(成人の流量トリガーのよく使う値)。
+    # 1 L/min は鋭いが、このモデルではリークや回路の水が無いのでオートトリガーは起きず、誤りにしない
     condition:
       type: all_of
       conditions:
         - { type: mode_is, mode: PSV }
         - { type: setting_in_range, field: flow_trigger_mlpm, min: 1000, max: 3000 }
   - type: read
-    text: 感度を合わせた後、波形とアラームはどう変わりましたか
+    text: 流量トリガーの感度を 2 L/min 前後に合わせると、波形とアラームはどう変わりますか
     choices:
-      - { id: synced, text: 吸おうとするたびに呼吸が始まり、無呼吸のアラームが鳴らなくなった }
-      - { id: unchanged, text: 呼吸が始まらないまま、変わらなかった }
-      - { id: auto, text: 患者と関係なく、呼吸が次々に始まるようになった }
+      - { id: synced, text: 吸おうとするたびに呼吸が始まり、無呼吸のアラームが鳴らなくなる }
+      - { id: unchanged, text: 呼吸が始まらないまま、変わらない }
+      - { id: auto, text: 患者と関係なく、呼吸が次々に始まるようになる }
     answer: synced
 rubric: { version: 1, time_limit_ms: 180000 }
 patient: { sex: male, height_cm: 170 }

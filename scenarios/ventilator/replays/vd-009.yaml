@@ -30,7 +30,8 @@ runs:
       - { at_ms: 40000, command: { type: set_settings, flow_trigger_mlpm: 8000 } }
       - { at_ms: 45000, command: { type: answer_question, index: 1 } }
       - { at_ms: 90000, command: { type: ask_question, index: 2 } }
-      - { at_ms: 100000, command: { type: answer_question, index: 2, choice: unchanged } }
+      # 感度を合わせた結果を、オートトリガーと取り違える
+      - { at_ms: 100000, command: { type: answer_question, index: 2, choice: auto } }
     expect:
       metrics.questions.0.correct: false
       metrics.questions.1.correct: false
