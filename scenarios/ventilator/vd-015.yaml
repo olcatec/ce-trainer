@@ -11,14 +11,15 @@ debrief:
     最新の血液ガスは FiO2 50 % で PaO2 89 mmHg 前後・PaCO2 36 mmHg 前後です。P/F 比は PaO2 を酸素濃度の小数で割り、
     89 ÷ 0.5 で 178 前後になります。酸素濃度を % のまま割ったり(1.8 前後)、PaO2 の代わりに SaO2 を使ったりしないように
     します。A-aDO2 は、肺胞の酸素分圧 PAO2 = 酸素濃度 ×(760 − 47)− PaCO2 ÷ 0.8 から PaO2 を引きます。0.5 × 713 − 36 ÷ 0.8
-    で PAO2 は 311 前後、A-aDO2 は 220 前後と、室内気の正常の目安(15 程度まで)よりずっと大きい値です。換気が足りない
+    で PAO2 は 311 前後、A-aDO2 は 220 前後と、室内気の正常の目安(15 程度まで)よりずっと大きい値です(A-aDO2 は酸素濃度が高いほど
+    正常でも大きくなるので、15 は室内気での目安です)。換気が足りない
     だけ(低換気)のときは、PaCO2 が上がった分だけ PAO2 と PaO2 が一緒に下がるので、A-aDO2 は大きくなりません。
     A-aDO2 が大きいのは、肺の中で血液に酸素が移りにくい(この課題ではシャント)ためです。4 時間前の記録(FiO2 40 %)と
     比べると、酸素濃度を上げて PaO2 は上がりましたが、P/F 比は 199 前後から 178 前後になり、良くなってはいません。
   exam_note: >-
     P/F 比(PaO2 ÷ FiO2)と A-aDO2(PAO2 − PaO2、PAO2 = FiO2 × 713 − PaCO2 ÷ 0.8)の計算と、低酸素血症の原因
-    (低換気・シャント・換気血流比の不均等・拡散障害)の見分けが、血液ガスの解釈の範囲に当たります。FiO2 を % のまま
-    使う、713 の代わりに 760 を使う、PaCO2 の項を落とす、という誤りが問われます。
+    (低換気・シャント・換気血流比の不均等・拡散障害)の見分けが、血液ガスの解釈の範囲に当たる。FiO2 を % のまま
+    使う、713 の代わりに 760 を使う、PaCO2 の項を落とす、という誤りが問われる。
   references:
     - title: 日本呼吸療法医学会. 用語集 第 3 版(2025)
       url: https://square.umin.ac.jp/jrcm/pdf/yougo3_ry.pdf
@@ -26,7 +27,8 @@ debrief:
       url: https://www.jmedj.co.jp/journal/paper/detail.php?id=3555
     - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
       url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
-exam_topics: [rt3-abg, rt3-abg-aado2, rt3-abg-hypoxemia, rtce-abg, kokushi-tech-general]
+exam_topics:
+  [rt3-failure, rt3-abg, rt3-abg-aado2, rt3-abg-hypoxemia, rtce-abg, kokushi-tech-assessment]
 questions:
   - type: calc
     text: 最新の血液ガスの記録から、P/F 比を計算してください

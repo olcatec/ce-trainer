@@ -12,6 +12,11 @@ runs:
       - { at_ms: 120000, command: { type: ask_question, index: 2 } }
       - { at_ms: 130000, command: { type: answer_question, index: 2, choice: up } }
     expect:
+      # 既定の上限・下限で鳴らない(課題の alarm_limits)
+      metrics.alarms.spo2_low_count: 0
+      metrics.alarms.etco2_low_count: 0
+      metrics.alarms.mv_high_count: 0
+      metrics.alarms.vt_high_count: 0
       metrics.questions.0.correct: true
       metrics.questions.1.correct: true
       metrics.questions.2.correct: true

@@ -1,5 +1,5 @@
 # vd-017 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ。
-# correct では、答えた後に回数を 2 倍にして、先読みの PaCO2 が約半分になることも確かめる
+# correct では、記録の 2 件が画面に出ていることも確かめる
 runs:
   - name: correct
     seed: 1
@@ -12,15 +12,17 @@ runs:
       # seed 1 では d が 35(正解: (444 − 150) × 12)
       - { at_ms: 35000, command: { type: answer_question, index: 1, choice: d } }
       - { at_ms: 36000, command: { type: ask_question, index: 2 } }
-      - { at_ms: 40000, command: { type: answer_question, index: 2, choice: half } }
-      - { at_ms: 45000, command: { type: set_settings, rate_bpm: 24 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 2, choice: inverse } }
     expect:
       metrics.questions.0.correct: true
       metrics.questions.0.correct_value: [50, 56]
       metrics.questions.1.correct: true
       metrics.questions.1.correct_value: [33, 37]
       metrics.questions.2.correct: true
-      metrics.gas.settled_paco2_dmmhg: [200, 245]
+      view.blood_gases.0.settings.rate_bpm: 8
+      view.blood_gases.0.paco2_dmmhg: [640, 680]
+      view.blood_gases.1.settings.rate_bpm: 12
+      view.blood_gases.1.paco2_dmmhg: [420, 460]
   - name: wrong
     seed: 2
     end_ms: 60000

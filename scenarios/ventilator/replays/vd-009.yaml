@@ -24,10 +24,10 @@ runs:
     end_ms: 150000
     commands:
       - { at_ms: 15000, command: { type: ask_question, index: 0 } }
-      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: auto } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: ps_long } }
       - { at_ms: 31000, command: { type: ask_question, index: 1 } }
-      # いちばん鋭い値にしてしまう
-      - { at_ms: 40000, command: { type: set_settings, flow_trigger_mlpm: 1000 } }
+      # 感度を少しだけ鋭くするが、まだ鈍すぎる
+      - { at_ms: 40000, command: { type: set_settings, flow_trigger_mlpm: 8000 } }
       - { at_ms: 45000, command: { type: answer_question, index: 1 } }
       - { at_ms: 90000, command: { type: ask_question, index: 2 } }
       - { at_ms: 100000, command: { type: answer_question, index: 2, choice: unchanged } }

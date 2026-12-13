@@ -2,45 +2,64 @@
 runs:
   - name: correct
     seed: 1
-    end_ms: 150000
+    end_ms: 190000
     commands:
       - { at_ms: 3000, command: { type: ask_question, index: 0 } }
-      - { at_ms: 10000, command: { type: set_settings, peep_ccm: 1800 } }
-      - { at_ms: 40000, command: { type: answer_question, index: 0 } }
-      - { at_ms: 41000, command: { type: ask_question, index: 1 } }
-      - { at_ms: 48000, command: { type: answer_question, index: 1, choice: pressure_up } }
-      - { at_ms: 49000, command: { type: ask_question, index: 2 } }
-      - { at_ms: 50000, command: { type: set_settings, peep_ccm: 1000 } }
-      - { at_ms: 60000, command: { type: set_settings, mode: PCV, pinsp_ccm: 1200 } }
-      - { at_ms: 90000, command: { type: set_settings, peep_ccm: 1800 } }
-      - { at_ms: 120000, command: { type: answer_question, index: 2 } }
-      - { at_ms: 121000, command: { type: ask_question, index: 3 } }
-      - { at_ms: 130000, command: { type: answer_question, index: 3, choice: volume_down } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 15000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 16000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 18000, command: { type: set_settings, peep_ccm: 1800 } }
+      - { at_ms: 45000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 51000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 54000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 55000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 60000, command: { type: answer_question, index: 2, choice: doubled } }
+      - { at_ms: 61000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 62000, command: { type: set_settings, peep_ccm: 1000 } }
+      - { at_ms: 72000, command: { type: set_settings, mode: PCV, pinsp_ccm: 1200 } }
+      - { at_ms: 100000, command: { type: set_settings, peep_ccm: 1800 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 3 } }
+      - { at_ms: 131000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 140000, command: { type: answer_question, index: 4, choice: volume_down } }
+      - { at_ms: 141000, command: { type: ask_question, index: 5 } }
+      - { at_ms: 143000, command: { type: set_settings, peep_ccm: 1000 } }
+      - { at_ms: 150000, command: { type: answer_question, index: 5 } }
     expect:
       metrics.questions.0.correct: true
       metrics.questions.1.correct: true
       metrics.questions.2.correct: true
       metrics.questions.3.correct: true
-      view.last_breath.vte_ml: [280, 360]
-      view.last_breath.peak_ccm: [2800, 3200]
+      metrics.questions.4.correct: true
+      metrics.questions.5.correct: true
+      metrics.final_settings.peep_ccm: 1000
   - name: wrong
     seed: 2
-    end_ms: 150000
+    end_ms: 190000
     commands:
       - { at_ms: 3000, command: { type: ask_question, index: 0 } }
-      - { at_ms: 10000, command: { type: set_settings, peep_ccm: 1800 } }
-      - { at_ms: 40000, command: { type: answer_question, index: 0 } }
-      - { at_ms: 41000, command: { type: ask_question, index: 1 } }
-      # 量規定と圧規定を取り違える
-      - { at_ms: 48000, command: { type: answer_question, index: 1, choice: volume_down } }
-      - { at_ms: 49000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 15000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 16000, command: { type: ask_question, index: 1 } }
+      # PEEP は上げたが、吸気ポーズを測り直さない
+      - { at_ms: 18000, command: { type: set_settings, peep_ccm: 1800 } }
+      - { at_ms: 54000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 55000, command: { type: ask_question, index: 2 } }
+      # プラトー圧は PEEP の分だけ上がったと思い込む
+      - { at_ms: 60000, command: { type: answer_question, index: 2, choice: same } }
+      - { at_ms: 61000, command: { type: ask_question, index: 3 } }
       # PEEP を戻さずにモードだけ切り替え、吸気圧も変える
-      - { at_ms: 60000, command: { type: set_settings, mode: PCV, pinsp_ccm: 1500 } }
-      - { at_ms: 120000, command: { type: answer_question, index: 2 } }
-      - { at_ms: 121000, command: { type: ask_question, index: 3 } }
-      - { at_ms: 130000, command: { type: answer_question, index: 3, choice: pressure_up } }
+      - { at_ms: 72000, command: { type: set_settings, mode: PCV, pinsp_ccm: 1500 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 3 } }
+      - { at_ms: 131000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 140000, command: { type: answer_question, index: 4, choice: pressure_up } }
+      - { at_ms: 141000, command: { type: ask_question, index: 5 } }
+      - { at_ms: 150000, command: { type: answer_question, index: 5 } }
     expect:
       metrics.questions.0.correct: true
       metrics.questions.1.correct: false
       metrics.questions.2.correct: false
       metrics.questions.3.correct: false
+      metrics.questions.4.correct: false
+      metrics.questions.5.correct: false

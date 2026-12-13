@@ -17,7 +17,7 @@ debrief:
     確かめの採血は時間をおいて行います。
   exam_note: >-
     pH・PaCO2・HCO3 から酸塩基の異常(呼吸性か代謝性か、急性か代償されたか)を読み、PaCO2 は換気(回数・1 回換気量)で、
-    PaO2 は FiO2 と PEEP で動かす、という設定の選び方が、血液ガスの解釈と人工呼吸の設定の範囲に当たります。
+    PaO2 は FiO2 と PEEP で動かす、という設定の選び方が、血液ガスの解釈と人工呼吸の設定の範囲に当たる。
   references:
     - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
       url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
@@ -25,7 +25,8 @@ debrief:
       url: https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja
     - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
       url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
-exam_topics: [rt3-abg, rt3-abg-acidbase, rtce-abg, rt3-vent-setting, kokushi-tech-setting]
+exam_topics:
+  [rt3-failure, rt3-abg, rt3-abg-acidbase, rtce-abg, rt3-vent-setting, kokushi-tech-setting]
 questions:
   - type: read
     text: 最新の血液ガスの解釈として正しいものはどれですか

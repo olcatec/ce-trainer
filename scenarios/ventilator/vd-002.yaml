@@ -12,20 +12,21 @@ debrief:
   explanation: >-
     矩形波の量規定換気(VCV)では、吸気の間ずっと同じ流量が流れます。ピーク圧は「気道の抵抗に流量を通すための圧」と
     「肺と胸郭を膨らませておくための圧」の和で、吸気ホールドで流れを止めると抵抗の分が消えてプラトー圧になります。
-    そのため、気道抵抗は「(ピーク圧 − プラトー圧) ÷ 吸気流量(L/秒)」で求めます。この課題では 1 回換気量 400 mL を
-    0.8 秒で送るので、吸気流量は 30 L/分 = 0.5 L/秒です。ピーク圧 約 22・プラトー圧 約 12 なら、差の 約 10 cmH2O を
-    0.5 で割って 約 20 cmH2O/(L/s) になります。流量を L/分のまま 30 で割ると 0 に近い値に、ピーク圧から PEEP を
+    そのため、気道抵抗は「(ピーク圧 − プラトー圧) ÷ 吸気流量(L/s)」で求めます。この課題では 1 回換気量 400 mL を
+    0.8 秒で送るので、吸気流量は 30 L/min = 0.5 L/s です。ピーク圧 約 22・プラトー圧 約 12 なら、差の 約 10 cmH2O を
+    0.5 で割って 約 20 cmH2O/(L/s) になります。流量を L/min のまま 30 で割ると 0 に近い値に、ピーク圧から PEEP を
     引いた圧で計算すると肺を膨らませる圧まで含んだ大きすぎる値になります。Y ピースで測った抵抗には、気管チューブの
     抵抗も含まれます。流量が一定でない圧規定換気や漸減波では、この式はそのままでは使えません。
   exam_note: >-
-    気道抵抗 =(最高気道内圧 − プラトー圧)÷ 吸気流量 の計算と、流量の単位(L/分から L/秒への換算)が問われる。
+    気道抵抗 =(ピーク圧 − プラトー圧)÷ 吸気流量 の計算と、流量の単位(L/min から L/s への換算)が問われる。
     呼吸のメカニクスと、人工呼吸器から得られる指標の範囲に当たる。
   references:
     - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
       url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8360707/fullTextXML
     - title: 'Grinnan DC, Truwit JD. Clinical review: Respiratory mechanics in spontaneous and assisted ventilation(Critical Care, 2005)'
       url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1297597/fullTextXML
-exam_topics: [rt3-failure-mechanics, rt3-monitor-vent, rt3-pft, rtce-monitoring]
+exam_topics:
+  [rt3-failure-mechanics, rt3-monitor-vent, rtce-monitoring, kokushi-principle-monitoring]
 questions:
   - type: action
     text: 吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください

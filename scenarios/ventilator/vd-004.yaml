@@ -103,3 +103,6 @@ history:
   chest_xrays: [{ at_min: -60 }]
 machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 12, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
+  # 推定: 分時換気量の上限は、操作の範囲(回数 20〜30・1 回換気量 500 mL で 10〜15 L/min)で鳴らないよう、既定(始めの 1.4 倍・
+  # 約 8.3 L/min)より上に置いた。EtCO2 の下限も、回数 30 で 約 18 mmHg まで下がるので既定(28)より下げた
+  alarm_limits: { mv_high_mlpm: 16000, etco2_low_dmmhg: 150 }

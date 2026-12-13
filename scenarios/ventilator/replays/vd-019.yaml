@@ -12,6 +12,9 @@ runs:
       - { at_ms: 55000, command: { type: set_settings, ps_ccm: 1000 } }
       - { at_ms: 60000, command: { type: answer_question, index: 2 } }
     expect:
+      # SBT の頻呼吸で回数の上限は鳴る(PS 10 に戻すと止む)。戻した後の 1 回換気量で上限は鳴らない
+      metrics.alarms.rate_high_count: 1
+      metrics.alarms.vt_high_count: 0
       metrics.questions.0.correct: true
       metrics.questions.1.correct: true
       metrics.questions.2.correct: true

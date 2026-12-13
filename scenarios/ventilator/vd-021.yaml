@@ -18,7 +18,7 @@ debrief:
   exam_note: >-
     カプノグラムの相(第 I〜IV 相)と正常の形、閉塞性の換気障害での第 III 相の傾き、EtCO2 と PaCO2 の差が死腔(肺胞死腔)で
     広がること、EtCO2 が急に 0 になるとき(回路の外れ・食道挿管・心停止)などが、カプノメーターとモニタリングの範囲に
-    当たります。
+    当たる。
   references:
     - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
       url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
@@ -42,7 +42,7 @@ questions:
     choices:
       - { id: sloped, text: 平らにならず、右上がりに傾いたまま次の吸気に入る }
       - { id: flat, text: すぐに平らになり、四角い形になる }
-      - { id: baseline, text: 吸気でも 0 に戻らない(基線が上がっている) }
+      - { id: drop, text: 呼気の途中で急に 0 に落ちる }
       - { id: flatline, text: 0 のまま平らで、波形が出ない }
     answer: sloped
   - type: action

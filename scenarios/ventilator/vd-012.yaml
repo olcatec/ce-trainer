@@ -21,8 +21,8 @@ debrief:
   exam_note: >-
     気道内圧の上限のアラームの原因(痰・気管支攣縮・チューブの屈曲・人工鼻やフィルターの目詰まり・咳やファイティング・
     肺や胸郭のコンプライアンスの低下)と、鳴ったときの動き(吸気が打ち切られ、量規定でも換気量が減る)が、警報時の処置の
-    範囲に当たります。上限の目安は、いつもの気道内圧 + 10 cmH2O 程度とされます。原因を除かずに上限だけを上げない、
-    という対応の順番も問われます。
+    範囲に当たる。上限の目安は、いつもの気道内圧 + 10 cmH2O 程度とされる。原因を除かずに上限だけを上げない、
+    という対応の順番も問われる。
   references:
     - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10(警報装置(アラーム)ガイドライン)
       url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
@@ -31,7 +31,14 @@ debrief:
     - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
       url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
 exam_topics:
-  [rtce-alarm-response, rtce-alarm-complication, rt3-machine-alarm, kokushi-safety-measures]
+  [
+    rtce-alarm-response,
+    rtce-alarm-complication,
+    rtce-humidification,
+    rt3-machine-alarm,
+    rt3-airway-humid,
+    kokushi-safety-measures
+  ]
 questions:
   - type: read
     text: 気道内圧の上限のアラームが鳴っている呼吸で、人工呼吸器は何をしていますか

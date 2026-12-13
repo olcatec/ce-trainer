@@ -29,7 +29,14 @@ debrief:
     - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
       url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5543756/fullTextXML
 exam_topics:
-  [rt3-vent-setting, rt3-failure-mechanics, rt3-monitor-vent, rtce-acute-vent, rtce-start-setting]
+  [
+    rt3-vent-setting,
+    rt3-failure-mechanics,
+    rt3-monitor-vent,
+    rtce-acute-vent,
+    rtce-start-setting,
+    rtce-practice-acute
+  ]
 questions:
   - type: action
     text: 患者は身長 160 cm・体重 68 kg の女性です。吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください
