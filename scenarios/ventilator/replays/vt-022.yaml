@@ -4,9 +4,8 @@ runs:
     seed: 1
     end_ms: 300000
     expect:
-      # マスクがずれたまま。リークが大きく、圧が届かず下限のアラームが鳴る。ずれるたびにオートトリガーが出る
-      metrics.incidents.incidents.0.started_tick: [25000, 35000]
-      metrics.incidents.incidents.3.started_tick: [67000, 77000]
+      # マスクがずれたまま。リークが大きく、圧が届かず下限のアラームが鳴る。ずれていく間にオートトリガーが出る
+      metrics.incidents.incidents.0.started_tick: [29000, 31000]
       metrics.incidents.incidents.0.resolved_tick: null
       metrics.nppv_patient_leak_mlpm: [60000, null]
       metrics.alarms.paw_low_count: [1, null]
@@ -34,7 +33,6 @@ runs:
       metrics.findings.asynchrony_correct: true
       metrics.incidents.incidents.0.found_tick: [90000, 120000]
       metrics.incidents.incidents.0.resolved_tick: [120000, 150000]
-      metrics.incidents.incidents.3.resolved_tick: [120000, 150000]
       metrics.nppv_patient_leak_mlpm: [null, 20000]
       metrics.gas.last_spo2_permil: [880, null]
   - name: common_error
@@ -47,3 +45,15 @@ runs:
       metrics.incidents.incidents.0.resolved_tick: null
       metrics.nppv_patient_leak_mlpm: [60000, null]
       metrics.max_peak_ccm: [null, 1300]
+  - name: early_fix
+    seed: 4
+    end_ms: 240000
+    commands:
+      # ずれている途中(40 秒台)に点検して直すと、その後はリークが残らない
+      - { at_ms: 40000, command: { type: inspect, site: mask } }
+      - { at_ms: 52000, command: { type: fix, site: mask } }
+    expect:
+      metrics.incidents.incidents.0.found_tick: [40000, 52000]
+      metrics.incidents.incidents.0.resolved_tick: [52000, 70000]
+      metrics.nppv_patient_leak_mlpm: [null, 5000]
+      view.alarms: []

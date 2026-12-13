@@ -7,11 +7,12 @@ debrief:
   diagnosis: NPPV のマスクがずれて大きなリークが起き、吸気の圧が届かず、同調が乱れた
   explanation: >-
     COPD の増悪からの回復中で、NPPV(S/T・IPAP 12・EPAP 5 cmH2O)で落ち着いていました。始めて 30 秒ほどからマスクが
-    少しずつずれ、1 分あまりで患者側のリーク(意図しないリーク)が 150 L/min を超えました。機器はリークを補おうと送気を増やしますが、補える量を超えたため
-    吸気の圧が IPAP に届かず(ピーク圧 8 cmH2O 前後)、気道内圧の下限のアラームが鳴りました。リークが増えるたびに、
+    段々ずれ、75 秒ほどで患者側のリーク(意図しないリーク)が 150 L/min を超えました。機器はリークを補おうと送気を増やしますが、補える量を超えたため
+    吸気の圧が IPAP に届かず(ピーク圧 8 cmH2O 前後)、気道内圧の下限のアラームが鳴りました。リークが増えていく間は、
     機器のリークの見積もりが追いつかず、患者が吸っていないのに送気が始まる呼吸(オートトリガー)が続けて出ました。
     無効な吸気努力も少し混じりますが、この症例では見積もりが追いつくと、どちらも収まります。SpO2 も少し下がっています。
-    3DCG の呼吸器でマスクを点検すると「ずれている」と分かり、マスクを付け直すとリークが消えて IPAP に届くようになります。
+    3DCG の呼吸器でマスクを点検すると「ずれている」と分かり、マスクを付け直すと、ずれている途中でも
+    ずれ終わった後でもリークが消えて、IPAP に届くようになります。
     IPAP を上げても、リークが増えるだけで圧は届きません。
   exam_note: >-
     NPPV ではリークがつきもので、機器は意図的なリーク(呼気ポート)と意図しないリーク(マスクの隙間)を見積もって補います。
@@ -56,24 +57,12 @@ drive: { sigma_pct: 100, pset_dmmhg: 480, paco2_dmmhg: 468 }
 # 推定: 慢性の代償(PaCO2 40 での HCO3 29)・肺胞死腔・混ざりの容量・酸素を少し上げると良くなる低酸素
 gas: { hco3_40_dmmol: 290, ad0_permil: 250, vmix_ml: 200, low_vq_pct: 30, low_vq_m_x10: 30 }
 events:
-  # 推定: マスクが 4 回に分けて少しずつずれる(30〜75 秒。合わせて患者リーク 約 155 L/min。機器が補える量を超える)
-  # リークが増えるたびに、見積もりが追いつくまでオートトリガーが続けて出る
+  # 推定: マスクが 30 秒から 45 秒かけて段々ずれる(患者リーク 約 155 L/min。機器が補える量を超える)
+  # リークが増えていく間は、見積もりが追いつかず、オートトリガーが続けて出る
   - id: m1
-    trigger: { type: time, at_ms: 30000, jitter_ms: 4000 }
-    ramp_ms: 3000
-    change: { type: mask_leak, k_clpm: 2000 }
-  - id: m2
-    trigger: { type: time, at_ms: 44000, jitter_ms: 4000 }
-    ramp_ms: 3000
-    change: { type: mask_leak, k_clpm: 1500 }
-  - id: m3
-    trigger: { type: time, at_ms: 58000, jitter_ms: 4000 }
-    ramp_ms: 3000
-    change: { type: mask_leak, k_clpm: 1500 }
-  - id: m4
-    trigger: { type: time, at_ms: 72000, jitter_ms: 4000 }
-    ramp_ms: 3000
-    change: { type: mask_leak, k_clpm: 2000 }
+    trigger: { type: time, at_ms: 30000 }
+    ramp_ms: 45000
+    change: { type: mask_leak, k_clpm: 7000 }
 history:
   blood_gases:
     # その時点の設定・状態で vent_probe --override … --abg-at-start を流した値
