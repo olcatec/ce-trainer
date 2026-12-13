@@ -2,6 +2,7 @@
 // 出力: apps/web/public/scenarios/{sim}/{id}@{version}.{中身のハッシュの先頭 12 字}.json と index.json
 import Ajv from 'ajv'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,10 +29,50 @@ async function _listSims() {
   return entries.filter(e => e.isDirectory() && e.name !== 'schema').map(e => e.name)
 }
 
+/**
+ * 出題範囲の項目の一覧(scenarios/{sim}/exam-topics.json)を読む。無い sim は null。
+ * 症例と基礎の課題の exam_topics は、この一覧の id でなければならない。
+ */
+async function _loadExamTopics(sim) {
+  const path = join(SRC, sim, 'exam-topics.json')
+  if (!existsSync(path)) return null
+  const { topics } = JSON.parse(await readFile(path, 'utf8'))
+  return new Map(topics.map(topic => [topic.id, topic]))
+}
+
+/** 症例の exam_topics が一覧にあるかを確かめる */
+export function checkExamTopics(scenario, topics, label) {
+  const tags = scenario.exam_topics ?? []
+  if (tags.length > 0 && !topics)
+    throw new Error(`${label}: exam_topics があるのに出題範囲の項目の一覧がありません`)
+  for (const tag of tags) {
+    const topic = topics.get(tag)
+    if (!topic)
+      throw new Error(`${label}: exam_topics の「${tag}」が出題範囲の項目の一覧にありません`)
+    if (topic.simulatable === 'no')
+      throw new Error(`${label}: 「${tag}」は動かして確かめられない項目です(印 no)`)
+  }
+  if (new Set(tags).size !== tags.length)
+    throw new Error(`${label}: exam_topics に同じ id が重なっています`)
+}
+
+/** 動かして確かめられる項目(印 yes)のうち、症例にも課題にも付いていないものを返す */
+export function uncoveredTopics(scenarios, topics) {
+  if (!topics) return []
+  const used = new Set(scenarios.flatMap(scenario => scenario.exam_topics ?? []))
+  return [...topics.values()]
+    .filter(topic => topic.simulatable === 'yes' && !used.has(topic.id))
+    .map(topic => topic.id)
+}
+
 async function _buildSim(sim, ajv) {
+  const files = (await readdir(join(SRC, sim))).filter(f => f.endsWith('.yaml')).sort()
+  // 症例がまだ無い sim(作っている途中)は飛ばす
+  if (files.length === 0) return []
   const schema = JSON.parse(await readFile(join(SRC, 'schema', `${sim}.schema.json`), 'utf8'))
   const validate = ajv.compile(schema)
-  const files = (await readdir(join(SRC, sim))).filter(f => f.endsWith('.yaml')).sort()
+  const topics = await _loadExamTopics(sim)
+  const parsed = []
   const built = []
   for (const file of files) {
     const scenario = parse(await readFile(join(SRC, sim, file), 'utf8'))
@@ -42,6 +83,8 @@ async function _buildSim(sim, ajv) {
     if (`${scenario.id}.yaml` !== file) {
       throw new Error(`${sim}/${file}: ファイル名は id(${scenario.id})と同じにしてください`)
     }
+    checkExamTopics(scenario, topics, `${sim}/${file}`)
+    parsed.push(scenario)
     const json = canonicalJson(scenario)
     const sha256 = createHash('sha256').update(json).digest('hex')
     // ファイル名に中身のハッシュを入れる(1 年キャッシュして immutable で配るので、中身が変われば URL も変える。
@@ -49,8 +92,15 @@ async function _buildSim(sim, ajv) {
     const path = `${sim}/${scenario.id}@${scenario.version}.${sha256.slice(0, 12)}.json`
     await mkdir(join(OUT, sim), { recursive: true })
     await writeFile(join(OUT, path), json)
-    // 一覧には症例の内容(診断・解説)を入れない
+    // 一覧には症例の内容(診断・解説・出題範囲のタグ)を入れない。「症例を選ぶ」の一覧や試験の範囲での絞り込みは、
+    // ビルドのときにページが症例の JSON から読む(apps/web/src/scenarios/buildIndex.ts の readCaseSummaries と同じ形)
     built.push({ sim, id: scenario.id, version: scenario.version, sha256, path })
+  }
+  const uncovered = uncoveredTopics(parsed, topics)
+  if (uncovered.length > 0) {
+    console.log(
+      `${sim}: 症例にも課題にも付いていない、動かして確かめられる出題範囲の項目 ${uncovered.length} 個: ${uncovered.join(', ')}`
+    )
   }
   return built
 }
