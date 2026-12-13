@@ -8,6 +8,7 @@
 //! - リプレイ `replays/<id>.yaml`(あれば)の各 run を流し、期待に合う。症例の無いリプレイのファイルは失敗。
 //! - 所見の問 3(同調の問題)の正解が、`name: untreated`(何もしない)の run でコアが数えた非同調と合う
 //!   (`check_asynchrony_answer`)。正解に書いた種類は「ある」、書かない種類は「目立たない」こと。run の seed と +1・+2 の 3 つで確かめる。
+//! - 同じ直す箇所の出来事を 2 つ以上書かない(`same_site_violations`)。
 //! - 最初の版の範囲(オーナー決定 2026-12-13。本物の `scenarios/ventilator/` だけ): 出来事 `tension_pneumothorax`・
 //!   `mainstem_intubation`・`secretions` を使わない、テスト肺(`patient.kind: test_lung`)にしない、リプレイの操作に
 //!   `examine`・`suction`・`report`・`occlude_y`・`set_circuit` を含めない(どれもコアには残す)。
@@ -70,6 +71,48 @@ fn first_release_violations(file: &str, scenario: &Value) -> Vec<String> {
                 "{file}: 最初の版では出来事 {kind} を使いません(events の {})",
                 event["id"].as_str().unwrap_or("?")
             ));
+        }
+    }
+    violations
+}
+
+/// 直す箇所(`fix` の箇所)。コアの `Change::fix_site` と同じ対応。直せない出来事は無い
+fn fix_site(event: &Value) -> Option<String> {
+    let change = &event["change"];
+    let site = match change["type"].as_str()? {
+        "mainstem_intubation" => "tube_depth",
+        "cuff_leak" => "cuff_pilot",
+        "circuit_leak" | "circuit_water" => change["site"].as_str()?,
+        "disconnection" => "y_piece",
+        "mask_leak" => "mask",
+        "hme_clog" => "humidifier",
+        "filter_clog" => "exp_filter",
+        _ => return None,
+    };
+    Some(site.to_string())
+}
+
+/// 同じ箇所の出来事を 2 つ以上書いた症例を探す。`fix` はその時点で起きている出来事だけを止めるので、
+/// 早く直すと後の出来事が残り、正しい操作が採点で落ちる(vt-022 の照らし合わせの指摘)。
+/// 段々悪くなる形は、1 つの出来事の `ramp_ms` で書く
+fn same_site_violations(file: &str, scenario: &Value) -> Vec<String> {
+    let events = scenario["events"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+    let mut violations = Vec::new();
+    for event in events {
+        let Some(site) = fix_site(event) else {
+            continue;
+        };
+        let id = event["id"].as_str().unwrap_or("?");
+        if let Some(first) = seen.get(&site) {
+            violations.push(format!(
+                "{file}: 直す箇所 {site} の出来事が 2 つあります({first} と {id})。1 つの出来事の ramp_ms で書きます"
+            ));
+        } else {
+            seen.insert(site, id);
         }
     }
     violations
@@ -284,6 +327,7 @@ fn check_scenario(path: &Path, first_release: bool, failures: &mut Vec<String>) 
     if first_release {
         failures.extend(first_release_violations(&file, &scenario));
     }
+    failures.extend(same_site_violations(&file, &scenario));
     let json = scenario.to_string();
     let sim = match Sim::new(&json, 1) {
         Ok(sim) => sim,
@@ -677,6 +721,25 @@ fn unreadable_scenario_fails() {
 }
 
 /// 期待の照らし方: 範囲(片側 null)・値そのもの・数の型の違い
+#[test]
+fn same_site_events_are_rejected() {
+    let scenario = serde_json::json!({ "events": [
+        { "id": "m1", "change": { "type": "mask_leak", "k_clpm": 2000 } },
+        { "id": "w1", "change": { "type": "circuit_water", "site": "exp_limb" } },
+        { "id": "w2", "change": { "type": "circuit_water", "site": "insp_limb" } },
+        { "id": "s1", "change": { "type": "secretions" } },
+        { "id": "s2", "change": { "type": "secretions" } },
+    ] });
+    assert!(same_site_violations("vt-x.yaml", &scenario).is_empty());
+    let scenario = serde_json::json!({ "events": [
+        { "id": "m1", "change": { "type": "mask_leak", "k_clpm": 2000 } },
+        { "id": "m2", "change": { "type": "mask_leak", "k_clpm": 1500 } },
+    ] });
+    let violations = same_site_violations("vt-x.yaml", &scenario);
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert!(violations[0].contains("m1 と m2"));
+}
+
 #[test]
 fn asynchrony_answer_matches_counts() {
     let scenario =
