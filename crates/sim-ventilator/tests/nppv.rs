@@ -35,9 +35,8 @@ fn with_leak(mut scenario: Value, k_clpm: u32) -> Value {
 
 /// 途中でマスクがずれる(`at_ms` 刻みから。係数 k)
 fn with_displacement(mut scenario: Value, at_ms: u32, k_clpm: u32) -> Value {
-    set(
-        &mut scenario,
-        "/events",
+    scenario = with_events(
+        scenario,
         json!([{ "id": "mask", "trigger": { "type": "time", "at_ms": at_ms },
                  "change": { "type": "mask_leak", "k_clpm": k_clpm } }]),
     );
@@ -530,16 +529,14 @@ fn nppv_scenario_checks() {
     );
     broken(nppv_tube, "チューブで NPPV");
     let mut cuff = nppv(json!({}));
-    set(
-        &mut cuff,
-        "/events",
+    cuff = with_events(
+        cuff,
         json!([{ "id": "a", "trigger": { "type": "initial" }, "change": { "type": "cuff_leak", "k_clpm": 100 } }]),
     );
     broken(cuff, "マスクにカフ漏れ");
     let mut mask_on_tube = fixture("normal");
-    set(
-        &mut mask_on_tube,
-        "/events",
+    mask_on_tube = with_events(
+        mask_on_tube,
         json!([{ "id": "a", "trigger": { "type": "initial" }, "change": { "type": "mask_leak", "k_clpm": 100 } }]),
     );
     broken(mask_on_tube, "チューブにマスクのずれ");

@@ -161,9 +161,8 @@ fn draw_abg_and_xray() {
 #[test]
 fn xray_snapshot_is_taken_at_the_next_inspiration_end() {
     let mut scenario = fixture("normal-2c");
-    set(
-        &mut scenario,
-        "/events",
+    scenario = with_events(
+        scenario,
         json!([{ "id": "tube", "trigger": { "type": "time", "at_ms": 20000 },
                  "change": { "type": "mainstem_intubation" } }]),
     );
@@ -237,6 +236,8 @@ fn scenario_checks() {
 fn fixture_test_lung() -> Value {
     json!({
         "id": "t", "version": 1, "sim": "ventilator", "kind": "drill",
+        "debrief": { "diagnosis": "テスト用", "explanation": "テスト用", "exam_note": "テスト用" },
+        "exam_topics": ["rt3-abg"],
         "patient": { "kind": "test_lung", "compliance_ulpc": 20000, "resistance_cres": 2000 },
         "machine": { "settings": { "mode": "VCV" } }
     })

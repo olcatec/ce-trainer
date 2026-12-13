@@ -2,9 +2,9 @@
 //!
 //! いま読むのは、患者(テスト肺を含む)・肺・胸壁・気道(呼気の流量の頭打ち)・気管チューブ(カフ漏れ)・回路(リーク)・
 //! 吸気努力(`effort`)・呼吸の駆動(`drive`)・途中の出来事(`events`。形は `incident::config`)・
-//! 機械の最初の設定とアラームの上下限まで。
-//! ガス交換・循環・検査の記録・問い・所見は、それぞれの手順で節を足す
-//! (`deny_unknown_fields` なので、足すまでは書くとエラーになる)。
+//! 機械の最初の設定とアラームの上下限・ガス交換・循環・検査の記録・解説と所見の正解(`findings`)・
+//! 基礎の課題の問い(`questions`)まで。採点の基準(`rubric`)と出題範囲のタグ(`exam_topics`)は読み飛ばす
+//! (`deny_unknown_fields` なので、知らない項目はエラーになる)。
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -20,12 +20,16 @@ pub struct Scenario {
     pub version: u32,
     pub sim: String,
     pub kind: Kind,
-    /// 終了した後に画面が見せる解説(コアは使わないので、中身を読み飛ばす)
+    /// 終了した後に画面が見せる解説。コアが使うのは所見の正解(`findings`)だけ
+    pub debrief: crate::findings::Debrief,
+    /// 出題範囲の項目のタグ(1 個以上・重なりなし。コアは使わない。一覧にあるかは build-scenarios が検査する)
+    pub exam_topics: Vec<String>,
+    /// 採点の基準(版つき。画面の採点が使う。コアは中身を読み飛ばす。形はスキーマで決める)。症例では必ず書く
     #[serde(default)]
-    pub debrief: Option<IgnoredAny>,
-    /// 出題範囲の項目のタグ(コアは使わないので、中身を読み飛ばす)
+    pub rubric: Option<IgnoredAny>,
+    /// 基礎の課題の問い(`kind: drill` だけ。docs/models/ventilator.md「基礎の課題と問い」)
     #[serde(default)]
-    pub exam_topics: Option<IgnoredAny>,
+    pub questions: Vec<crate::questions::QuestionConfig>,
     pub patient: Patient,
     /// 肺・胸壁・気道・気管チューブ。患者(`patient.kind` が `human`)では必ず書く。テスト肺では書かない
     #[serde(default)]
@@ -776,6 +780,18 @@ impl Scenario {
         if self.id.is_empty() || self.version == 0 {
             return fail("id と 1 以上の version が要ります".to_string());
         }
+        if self.exam_topics.is_empty()
+            || self
+                .exam_topics
+                .iter()
+                .enumerate()
+                .any(|(index, topic)| topic.is_empty() || self.exam_topics[..index].contains(topic))
+        {
+            return fail("exam_topics は 1 個以上の、重ならない id にしてください".to_string());
+        }
+        if self.kind == Kind::Case && self.rubric.is_none() {
+            return fail("症例(kind が case)には rubric が要ります".to_string());
+        }
         match self.patient.kind {
             PatientKind::Human => self.check_human()?,
             PatientKind::TestLung => self.check_test_lung()?,
@@ -798,6 +814,8 @@ impl Scenario {
 
         self.check_effort()?;
         crate::incident::config::check(self)?;
+        crate::findings::check(self)?;
+        crate::questions::check(self)?;
 
         let settings = self.initial_settings()?;
         // NPPV はマスクの症例だけ(呼気弁の無い 1 本の回路)。マスクの症例はほかのモードにできない

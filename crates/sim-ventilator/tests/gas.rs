@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use serde_json::{Value, json};
+use serde_json::json;
 use sim_ventilator::gas::GasReading;
 use sim_ventilator::machine::alarm::AlarmKind;
 use sim_ventilator::{Event, Sim};
@@ -16,12 +16,6 @@ fn reading(sim: &Sim) -> GasReading {
 fn step_ms(sim: &mut Sim, ms: u64) -> Vec<Event> {
     sim.step(u32::try_from(ms).unwrap_or(u32::MAX))
         .expect("数値の異常")
-}
-
-/// 症例に出来事を書く
-fn with_events(mut scenario: Value, events: Value) -> Value {
-    set(&mut scenario, "/events", events);
-    scenario
 }
 
 /// 肺胞換気量の式: 落ち着いた PaCO2 = 0.863 × V̇CO2 ÷ V̇A(± 2 mmHg)。設定を変えて 40 分流した後の PaCO2 と、

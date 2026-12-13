@@ -1,8 +1,12 @@
 {
-  "id": "vent-test-nppv",
+  "id": "vt-904",
   "version": 1,
   "sim": "ventilator",
   "kind": "case",
+  "debrief": { "diagnosis": "テスト用", "explanation": "テスト用の症例", "exam_note": "テスト用",
+    "findings": { "location": "settings", "problems": ["none"], "asynchrony": ["none"] } },
+  "exam_topics": ["rt3-abg"],
+  "rubric": { "version": 1, "targets": { "vt_per_pbw_dmlpkg": [60, 80] } },
   "patient": { "sex": "male", "height_cm": 170 },
   "lung": { "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": [{ "w_pct": 100 }] },
   "chest_wall": { "compliance_ulpc": 200000 },

@@ -36,6 +36,7 @@ use crate::bedside::{
 };
 use crate::chest_view::{self, ChestView, GasShadow};
 use crate::error::SimError;
+use crate::findings::{Findings, FindingsAnswer, FindingsMetrics};
 use crate::gas::{Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
@@ -52,6 +53,10 @@ use crate::modifiers::PatientMods;
 use crate::patient::Patient;
 use crate::plant::{Continuous, Plant, Sensed, TickFlows};
 use crate::protection::{self, EndedBreath, ProtectionMetrics};
+use crate::questions::{
+    ActionContext, Asked, Choice, Need, Picked, QuestionMetrics, QuestionView, Questions, Shown,
+    ShownGas,
+};
 use crate::records::{
     BloodGasRecord, Completed, ExamMetrics, RecordSettings, Records, Source, XraySummary,
 };
@@ -130,6 +135,18 @@ pub enum Command {
     OccludeY { occluded: bool },
     /// 始業点検(テスト肺)だけ: 回路を外す(`connected: false`)・つなぐ
     SetCircuit { connected: bool },
+    /// 基礎の課題の問いを出す。計算の問いは、この刻みの表示の値で正解と選択肢を決める。
+    /// 測定が足りなければ、問いは「先に測定が要る」の状態になる(エラーではない。測ってから、もう一度出せる)
+    AskQuestion { index: usize },
+    /// 出している問いに答える。計算・読み取りは選択肢の id(読み取りの複数の正解は id の配列)、
+    /// 操作の問いは `choice` を書かずに「できた」と答える(条件をこの時点で確かめる)。1 回だけ
+    AnswerQuestion {
+        index: usize,
+        #[serde(default)]
+        choice: Option<Picked>,
+    },
+    /// 所見を答える(症例だけ・1 回だけ・終える前)。問 1 は 1 つ、問 2 は 1〜2 個、問 3 はあるものを全部
+    AnswerFindings(Findings),
     /// 終える。この後は刻みが進まず、操作も受け付けない
     Finish {},
 }
@@ -206,6 +223,27 @@ pub enum Event {
     XrayResult {
         tick: u64,
         index: usize,
+    },
+    /// 問いを出した(選択肢。正解は出さない)
+    QuestionAsked {
+        tick: u64,
+        index: usize,
+        choices: Vec<Choice>,
+    },
+    /// 問いを出そうとしたが、先に測定が要る
+    QuestionNeedsMeasurement {
+        tick: u64,
+        index: usize,
+        needs: Vec<Need>,
+    },
+    /// 問いに答えた(正誤は出さない)
+    QuestionAnswered {
+        tick: u64,
+        index: usize,
+    },
+    /// 所見を答えた(正誤は出さない)
+    FindingsAnswered {
+        tick: u64,
     },
     Finished {
         tick: u64,
@@ -383,6 +421,10 @@ pub struct Metrics {
     pub exams: ExamMetrics,
     /// 出来事の記録と報告の正誤。終えた後だけ(プレイ中は無い)
     pub incidents: Option<IncidentDebrief>,
+    /// 所見の回答と、正解・正誤(正解と正誤は終えた後だけ)。症例だけ(基礎の課題は無い)
+    pub findings: Option<FindingsMetrics>,
+    /// 基礎の課題の問いごとの、出した・答えた刻み・選んだ選択肢と値(正しい値・正誤は終えた後だけ)
+    pub questions: Vec<QuestionMetrics>,
     /// 終えた刻み。終えていなければ無い
     pub finished_tick: Option<u64>,
 }
@@ -434,6 +476,8 @@ pub struct View {
     /// 待っている血液ガス・レントゲンの結果が出る刻み
     pub abg_done_tick: Option<u64>,
     pub xray_done_tick: Option<u64>,
+    /// 基礎の課題の問い(状態・選択肢。正誤と正しい値は入れない)
+    pub questions: Vec<QuestionView>,
 }
 
 /// 患者のモニターの値
@@ -524,6 +568,14 @@ struct Tracker {
     releases: Vec<(u64, u32)>,
     /// NPPV の呼吸の患者リーク(終わった通しの刻み・mL/min)。直近 60 秒ぶんだけ残す
     patient_leaks: Vec<(u64, i32)>,
+    /// 所見の回答(症例だけ・1 回だけ)
+    findings_answer: Option<FindingsAnswer>,
+    /// 吸気ホールドの結果の刻みと、そのとき Y ピースをふさいでいたか(操作の問い)
+    insp_hold_occluded: Vec<(u64, bool)>,
+    /// Y ピースをふさいだ最後の吸気ホールドの結果(回路のコンプライアンスの問い)
+    last_leak_hold: Option<InspHoldResult>,
+    /// 点検の結果の刻み・箇所・異常があったか(操作の問い)
+    inspections: Vec<(u64, Site, bool)>,
 }
 
 #[derive(Clone, Debug)]
@@ -554,6 +606,8 @@ pub struct Sim {
     gas: Option<Gas>,
     /// 検査の記録
     records: Records,
+    /// 基礎の課題の問い
+    questions: Questions,
     /// テスト用に駆動の入力(PaCO2d・SpO2)を固定している(`debug_set_drive_inputs`)。ガス交換から写さない
     drive_pinned: bool,
     tracker: Tracker,
@@ -597,6 +651,7 @@ impl Sim {
         let sensed = Sensed::measure(&state, &TickFlows::default())?;
         let gas = Gas::from_scenario(&scenario, &plant.lung, &state);
         let records = Records::from_scenario(&scenario);
+        let questions = Questions::from_scenario(&scenario);
         let machine = Machine::new(
             settings,
             scenario.machine.alarm_limits.clone(),
@@ -619,6 +674,7 @@ impl Sim {
             debug_disconnected: false,
             gas,
             records,
+            questions,
             drive_pinned: false,
             tracker: Tracker::default(),
             asynchrony: asynchrony::Tracker::default(),
@@ -856,6 +912,11 @@ impl Sim {
         match boundary.maneuver {
             Some(ManeuverResult::InspHold(result)) => {
                 self.tracker.insp_hold_ticks.push(tick);
+                let occluded = self.bedside.y_occluded;
+                self.tracker.insp_hold_occluded.push((tick, occluded));
+                if occluded {
+                    self.tracker.last_leak_hold = Some(result);
+                }
                 self.events.push(Event::InspHoldResult { tick, result });
             }
             Some(ManeuverResult::ExpHold(result)) => {
@@ -1216,11 +1277,122 @@ impl Sim {
                 );
                 Ok(())
             }
+            Command::AskQuestion { index } => self.ask_question(*index),
+            Command::AnswerQuestion { index, choice } => {
+                let cx = ActionContext {
+                    since_tick: 0,
+                    insp_holds: &self.tracker.insp_hold_occluded,
+                    exp_hold_ticks: &self.tracker.exp_hold_ticks,
+                    p01_ticks: &self.tracker.p01_ticks,
+                    inspections: &self.tracker.inspections,
+                    bedside: &self.bedside.results,
+                    abg_ticks: self.records.abg_ticks(),
+                    xray_ticks: self.records.xray_ticks(),
+                    settings: self.machine.settings(),
+                    limits: self.machine.limits(),
+                };
+                self.questions.answer(
+                    &self.scenario.questions,
+                    *index,
+                    choice.as_ref(),
+                    &cx,
+                    tick,
+                )?;
+                self.events.push(Event::QuestionAnswered {
+                    tick,
+                    index: *index,
+                });
+                Ok(())
+            }
+            Command::AnswerFindings(findings) => self.answer_findings(findings),
             Command::Finish {} => {
                 self.finish_now();
                 Ok(())
             }
         }
+    }
+
+    /// 問いを出す(基礎の課題だけ)
+    fn ask_question(&mut self, index: usize) -> Result<(), SimError> {
+        let tick = self.tick();
+        let shown = self.shown();
+        match self
+            .questions
+            .ask(&self.scenario.questions, index, &shown, self.seed, tick)?
+        {
+            Asked::Asked { choices } => self.events.push(Event::QuestionAsked {
+                tick,
+                index,
+                choices,
+            }),
+            Asked::NeedsMeasurement { needs } => self
+                .events
+                .push(Event::QuestionNeedsMeasurement { tick, index, needs }),
+        }
+        Ok(())
+    }
+
+    /// いまの刻みの表示の値(整数に丸めたもの)。計算の問いの正解は、この値から決まる
+    fn shown(&self) -> Shown {
+        let cmh2o = |ccm: i32| crate::units::div_round(ccm.into(), 100);
+        let settings = self.machine.settings();
+        let last = self.machine.last_breath();
+        let measured = self.machine.measured();
+        let square_volume = matches!(
+            settings.mode,
+            crate::machine::settings::Mode::Vcv | crate::machine::settings::Mode::SimvVc
+        ) && settings.flow_shape == crate::machine::settings::FlowShape::Square;
+        let flow_ms = i64::from(settings.ti_ms) - i64::from(settings.pause_ms);
+        let human = !self.test_lung();
+        let pbw_dkg = i64::from(self.scenario.pbw_g()) / 100;
+        // 男女の式の差は 4.5 kg
+        let other_dkg = match self.scenario.patient.sex {
+            Some(crate::scenario::Sex::Male) => pbw_dkg - 45,
+            _ => pbw_dkg + 45,
+        };
+        Shown {
+            vt_ml: last.map(|breath| i64::from(breath.vte_ml)),
+            peak_cmh2o: last.map(|breath| cmh2o(breath.peak_ccm)),
+            rate_bpm: self
+                .machine
+                .trend(self.clock)
+                .map(|trend| i64::from(trend.rate_total_bpm)),
+            set_peep_cmh2o: cmh2o(settings.peep_ccm),
+            pplat_cmh2o: measured.pplat_ccm.map(cmh2o),
+            total_peep_cmh2o: measured.total_peep_ccm.map(cmh2o),
+            flow_lpm: (square_volume && flow_ms > 0)
+                .then(|| crate::units::div_round(i64::from(settings.vt_ml) * 60, flow_ms)),
+            pbw_dkg: human.then_some(pbw_dkg),
+            pbw_other_sex_dkg: human.then_some(other_dkg),
+            gas: self.records.blood_gases.last().map(|record| ShownGas {
+                pao2_mmhg: crate::units::div_round(record.pao2_dmmhg.into(), 10),
+                paco2_mmhg: crate::units::div_round(record.paco2_dmmhg.into(), 10),
+                fio2_pct: record.fio2_pct.into(),
+                sao2_pct: crate::units::div_round(record.sao2_permil.into(), 10),
+            }),
+            leak_hold: self
+                .tracker
+                .last_leak_hold
+                .map(|hold| (i64::from(hold.delivered_ml), cmh2o(hold.pplat_ccm))),
+        }
+    }
+
+    /// 所見を答える(症例だけ・1 回だけ)
+    fn answer_findings(&mut self, findings: &Findings) -> Result<(), SimError> {
+        if self.scenario.debrief.findings.is_none() {
+            return reject("所見を答えるのは、症例(kind が case)だけです");
+        }
+        if self.tracker.findings_answer.is_some() {
+            return reject("所見は 1 回だけ答えられます");
+        }
+        findings.check_shape().map_err(SimError::Command)?;
+        let tick = self.tick();
+        self.tracker.findings_answer = Some(FindingsAnswer {
+            tick,
+            findings: findings.clone(),
+        });
+        self.events.push(Event::FindingsAnswered { tick });
+        Ok(())
     }
 
     fn finish_now(&mut self) {
@@ -1408,6 +1580,7 @@ impl Sim {
                     },
                     _ => true,
                 };
+                self.tracker.inspections.push((tick, site, abnormal));
                 if abnormal {
                     for incident in &mut self.incidents.list {
                         if incident.active() && incident.config.change.fix_site() == Some(site) {
@@ -1605,6 +1778,7 @@ impl Sim {
                 .records
                 .xray_done_clock()
                 .map(|clock| clock.saturating_sub(WARMUP_TICKS)),
+            questions: self.questions.view(&self.scenario.questions),
         }
     }
 
@@ -1675,6 +1849,16 @@ impl Sim {
             gas: self.gas_metrics(),
             exams: self.records.metrics(),
             incidents: self.finished_tick.map(|_| self.incident_debrief()),
+            findings: self.scenario.debrief.findings.as_ref().map(|truth| {
+                FindingsMetrics::new(
+                    tracker.findings_answer.as_ref(),
+                    truth,
+                    self.finished_tick.is_some(),
+                )
+            }),
+            questions: self
+                .questions
+                .metrics(&self.scenario.questions, self.finished_tick.is_some()),
             finished_tick: self.finished_tick,
         }
     }
@@ -1871,6 +2055,25 @@ impl Sim {
         for &(clock, mlpm) in &tracker.patient_leaks {
             h.write_u64(clock);
             h.write_u64(i64::from(mlpm) as u64);
+        }
+        self.questions.hash_into(&mut h);
+        h.write_u64(tracker.insp_hold_occluded.len() as u64);
+        for &(tick, occluded) in &tracker.insp_hold_occluded {
+            h.write_u64(tick);
+            h.write_bool(occluded);
+        }
+        h.write_opt(tracker.last_leak_hold.map(|hold| {
+            (i64::from(hold.delivered_ml) as u64) ^ ((i64::from(hold.pplat_ccm) as u64) << 32)
+        }));
+        h.write_u64(tracker.inspections.len() as u64);
+        for &(tick, site, abnormal) in &tracker.inspections {
+            h.write_u64(tick);
+            h.write_u64(site.code());
+            h.write_bool(abnormal);
+        }
+        h.write_opt(tracker.findings_answer.as_ref().map(|answer| answer.tick));
+        if let Some(answer) = &tracker.findings_answer {
+            answer.findings.hash_into(&mut h);
         }
         self.incidents.hash_into(&mut h);
         self.bedside.hash_into(&mut h);

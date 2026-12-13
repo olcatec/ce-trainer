@@ -10,12 +10,6 @@ use sim_ventilator::machine::maneuver::{ExpHoldResult, InspHoldResult};
 use sim_ventilator::machine::measure::BreathMeasure;
 use sim_ventilator::{Event, Sim};
 
-/// 症例に出来事を書く
-fn with_events(mut scenario: Value, events: Value) -> Value {
-    set(&mut scenario, "/events", events);
-    scenario
-}
-
 /// 次の吸気で吸気ホールドをして(吸気の終わりから 0.5 秒)、結果を返す
 fn insp_hold(sim: &mut Sim) -> InspHoldResult {
     run_to_breath_start(sim);

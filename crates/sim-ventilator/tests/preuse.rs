@@ -18,7 +18,9 @@ fn test_lung(settings: Value, leak: Option<u32>) -> Value {
         set(&mut circuit, "/leak_site", "insp_limb");
     }
     json!({
-        "id": "vent-test-preuse", "version": 1, "sim": "ventilator", "kind": "drill",
+        "id": "vd-903", "version": 1, "sim": "ventilator", "kind": "drill",
+        "debrief": { "diagnosis": "テスト用", "explanation": "テスト用", "exam_note": "テスト用" },
+        "exam_topics": ["rt3-abg"],
         "patient": { "kind": "test_lung", "compliance_ulpc": 20000, "resistance_cres": 2000 },
         "circuit": circuit,
         "machine": { "settings": settings, "alarm_limits": { "paw_high_ccm": 4000 } }
@@ -193,9 +195,8 @@ fn preuse_commands_and_scenario_checks() {
     );
     assert!(sim_ventilator::Sim::new(&broken.to_string(), 1).is_err());
     let mut broken = test_lung(settings, None);
-    set(
-        &mut broken,
-        "/events",
+    broken = with_events(
+        broken,
         json!([{ "id": "s", "trigger": { "type": "initial" }, "change": { "type": "secretions", "deff_dmm": 60 } }]),
     );
     assert!(sim_ventilator::Sim::new(&broken.to_string(), 1).is_err());

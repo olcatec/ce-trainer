@@ -22,9 +22,8 @@ fn busy_events() -> Value {
         "/effort",
         json!({ "f0_bpm": 14, "ti_ms": 900, "pmus1_ccm": 300 }),
     );
-    set(
-        &mut scenario,
-        "/events",
+    scenario = with_events(
+        scenario,
         json!([
             { "id": "evt-sputum", "trigger": { "type": "time", "at_ms": 8000, "jitter_ms": 3000 },
               "change": { "type": "secretions", "deff_dmm": 60, "resistance_pct": 150 } },
@@ -247,9 +246,8 @@ fn command_shapes_and_busy() {
 #[test]
 fn disconnection_event() {
     let mut scenario = fixture("normal");
-    set(
-        &mut scenario,
-        "/events",
+    scenario = with_events(
+        scenario,
         json!([{ "id": "off", "trigger": { "type": "time", "at_ms": 5000 }, "change": { "type": "disconnection" } }]),
     );
     let mut sim = sim(&scenario);

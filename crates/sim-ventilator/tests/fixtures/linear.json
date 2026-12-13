@@ -1,8 +1,10 @@
 {
-  "id": "vent-test-linear",
+  "id": "vd-902",
   "version": 1,
   "sim": "ventilator",
   "kind": "drill",
+  "debrief": { "diagnosis": "テスト用", "explanation": "テスト用の症例", "exam_note": "テスト用" },
+  "exam_topics": ["rt3-abg"],
   "patient": { "sex": "male", "height_cm": 170 },
   "lung": { "b_ml": 84211, "c_ccm": 0, "d_ccm": 40000, "pl0_ccm": 0, "compartments": [{ "w_pct": 100 }] },
   "chest_wall": { "compliance_ulpc": 1000000 },

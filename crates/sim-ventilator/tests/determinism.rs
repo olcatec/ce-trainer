@@ -523,20 +523,42 @@ fn waveform_samples() {
     assert!(max(&palv) < max(&paw) && max(&palv) > 9.0);
 }
 
-/// 症例の検査: 知らない項目・範囲の外・区画の取り分はエラー。`debrief` と `exam_topics` は読み飛ばす
+/// 症例の検査: 知らない項目・範囲の外・区画の取り分はエラー。`rubric`・`debrief.figures` の中身は読み飛ばす。
+/// `debrief` は要る(形も検査する)
 #[test]
 fn scenario_validation() {
     let load = |scenario: &serde_json::Value| Sim::new(&scenario.to_string(), 1);
-    // そのままなら読める(debrief・exam_topics あり)。無くても読める
+    // そのままなら読める。exam_topics・rubric(症例)は要る。rubric と debrief.figures の中身は読まない
     assert!(load(&fixture("normal")).is_ok());
-    let mut bare = fixture("normal");
-    for key in ["debrief", "exam_topics"] {
+    for key in ["exam_topics", "rubric"] {
+        let mut bare = fixture("normal");
         bare.as_object_mut().expect("オブジェクト").remove(key);
+        assert!(load(&bare).is_err(), "{key}");
     }
-    assert!(load(&bare).is_ok());
+    for topics in [
+        json!([]),
+        json!(["rt3-abg", "rt3-abg"]),
+        json!([""]),
+        json!("rt3-abg"),
+    ] {
+        let mut odd = fixture("normal");
+        set(&mut odd, "/exam_topics", topics);
+        assert!(load(&odd).is_err());
+    }
     let mut odd = fixture("normal");
-    set(&mut odd, "/debrief", json!([1, { "x": null }]));
+    set(&mut odd, "/rubric", json!([1, { "x": null }]));
+    set(&mut odd, "/debrief/figures", json!([1, { "x": null }]));
     assert!(load(&odd).is_ok());
+    // debrief が無い・形が違うのはエラー
+    let mut no_debrief = fixture("normal");
+    no_debrief
+        .as_object_mut()
+        .expect("オブジェクト")
+        .remove("debrief");
+    assert!(load(&no_debrief).is_err());
+    let mut odd_debrief = fixture("normal");
+    set(&mut odd_debrief, "/debrief", json!([1, { "x": null }]));
+    assert!(load(&odd_debrief).is_err());
 
     let broken: [(&str, serde_json::Value); 21] = [
         ("/unknown", json!(1)),

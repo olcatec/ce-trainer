@@ -1,6 +1,8 @@
 //! テストの共通の部品。症例は `tests/fixtures/*.json`(コアが受け取る JSON の形)から読み、値を差し替えて使う。
 #![allow(dead_code)]
 
+pub mod schema;
+
 use serde_json::Value;
 use sim_ventilator::plant::Sensed;
 use sim_ventilator::{Command, Event, Sim};
@@ -49,6 +51,51 @@ pub fn linear(compliance_ml: f64, r_in: f64, r_ex: f64) -> Value {
     scenario
 }
 
+/// 症例に出来事を書き、解説の所見の正解を出来事に合わせる(出来事の場所と答え。読み込みの食い違いの検査を通す)。
+/// 基礎の課題(`kind: drill`)は所見を書かない。答えの種類が 3 つ以上になる症例(同時に色々起こすテスト)は、
+/// 所見の問いが成り立たないので、基礎の課題にする
+pub fn with_events(mut scenario: Value, events: Value) -> Value {
+    use sim_ventilator::findings::expected_of;
+    use sim_ventilator::incident::config::EventConfig;
+    let mut location = None;
+    let mut problems: Vec<Value> = Vec::new();
+    for event in events.as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let Ok(config) = serde_json::from_value::<EventConfig>(event.clone()) else {
+            continue;
+        };
+        if let Some((at, problem)) = expected_of(&config.change) {
+            location.get_or_insert(serde_json::to_value(at).expect("JSON"));
+            let problem = serde_json::to_value(problem).expect("JSON");
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
+        }
+    }
+    set(&mut scenario, "/events", events);
+    if scenario["kind"] == "drill" {
+        return scenario;
+    }
+    if problems.len() > 2 {
+        set(&mut scenario, "/kind", "drill");
+        if let Some(debrief) = scenario["debrief"].as_object_mut() {
+            debrief.remove("findings");
+        }
+        scenario
+            .as_object_mut()
+            .expect("オブジェクト")
+            .remove("rubric");
+        return scenario;
+    }
+    if let Some(location) = location {
+        set(
+            &mut scenario,
+            "/debrief/findings",
+            serde_json::json!({ "location": location, "problems": problems, "asynchrony": ["none"] }),
+        );
+    }
+    scenario
+}
+
 /// 症例から作る。吸気努力のある症例は、駆動の入力(PaCO2d・SpO2)を症例の開始の値に固定する(`pin_drive`)。
 /// 努力・トリガー・非同調のテストは、ガス交換の結果で駆動が変わらない条件(ガス交換を足す前と同じ)で確かめる。
 /// ガス交換を駆動へつないだまま流すときは `sim_linked`
@@ -60,8 +107,10 @@ pub fn sim(scenario: &Value) -> Sim {
     sim
 }
 
-/// 症例から作る(ガス交換を駆動へつないだまま)
+/// 症例から作る(ガス交換を駆動へつないだまま)。テストで作る症例も、スキーマ
+/// (`scenarios/schema/ventilator.schema.json`)に合うことを確かめる(コアの型とスキーマの食い違いを見つける)
 pub fn sim_linked(scenario: &Value) -> Sim {
+    schema::assert_schema(scenario);
     Sim::new(&scenario.to_string(), 1).unwrap_or_else(|e| panic!("症例が読めない: {e}"))
 }
 

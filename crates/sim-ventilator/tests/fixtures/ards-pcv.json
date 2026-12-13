@@ -1,8 +1,10 @@
 {
-  "id": "vent-test-ards-pcv",
+  "id": "vd-901",
   "version": 1,
   "sim": "ventilator",
   "kind": "drill",
+  "debrief": { "diagnosis": "テスト用", "explanation": "テスト用の症例", "exam_note": "テスト用" },
+  "exam_topics": ["rt3-abg"],
   "patient": { "sex": "female", "height_cm": 158 },
   "lung": {
     "b_ml": 1600, "c_ccm": 1400, "d_ccm": 600, "pl0_ccm": 200, "frc_ml": 1100,

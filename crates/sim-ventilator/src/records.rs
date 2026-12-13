@@ -487,6 +487,16 @@ impl Records {
             .collect()
     }
 
+    /// 血液ガスを採った刻み
+    pub fn abg_ticks(&self) -> &[u64] {
+        &self.abg_ticks
+    }
+
+    /// レントゲンを撮った(操作した)刻み
+    pub fn xray_ticks(&self) -> &[u64] {
+        &self.xray_ticks
+    }
+
     pub fn metrics(&self) -> ExamMetrics {
         ExamMetrics {
             abg_ticks: self.abg_ticks.clone(),

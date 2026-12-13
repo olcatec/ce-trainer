@@ -587,7 +587,8 @@ mod tests {
     fn scenario(compartments: &str, events: &str) -> Result<Scenario, crate::error::SimError> {
         Scenario::from_json(&format!(
             r#"{{
-              "id": "t", "version": 1, "sim": "ventilator", "kind": "case",
+              "id": "t", "version": 1, "sim": "ventilator", "kind": "drill",
+              "debrief": {{ "diagnosis": "t", "explanation": "t", "exam_note": "t" }}, "exam_topics": ["t"],
               "patient": {{ "sex": "male", "height_cm": 170 }},
               "history": {{ "blood_gases": [
                 {{ "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 }},
