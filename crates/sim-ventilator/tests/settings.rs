@@ -165,14 +165,13 @@ fn peep_applies_immediately() {
     run_to_breath_start(&mut sim);
     // 呼気の途中(吸気の始まりから 3 秒)
     sim.step(3000).expect("数値の異常");
-    // 呼気の終わりの圧は、PEEP + 基礎流が呼気弁を通る分(0.13 cmH2O)
-    let base_ccm = (base_flow_cmh2o(2.0) * 100.0).round() as i32;
-    assert!((sim.debug_sensed().py_ccm - 800 - base_ccm).abs() <= 5);
+    // 呼気の終わりの圧は、設定の PEEP
+    assert!((sim.debug_sensed().py_ccm - 800).abs() <= 5);
     set_settings(&mut sim, json!({ "peep_ccm": 400 }));
     sim.step(1500).expect("数値の異常");
     let py_ccm = sim.debug_sensed().py_ccm;
     println!("PEEP 8 → 4: 1.5 秒後の圧 {py_ccm}");
-    assert!((py_ccm - 400 - base_ccm).abs() <= 10);
+    assert!((py_ccm - 400).abs() <= 10);
     // まだ同じ呼吸の呼気の中
     assert_eq!(sim.view().phase, sim_ventilator::machine::Phase::Exp);
 }

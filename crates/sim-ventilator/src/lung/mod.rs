@@ -3,8 +3,10 @@
 //! 区画の量 `V_i`(L)は、気道を大気に開いて力を抜いたときの量を 0 とする(PEEP 0 の呼気終末)。
 //! 内因性 PEEP は入力にせず、吐ききれずに残った量の結果として出る。
 //!
-//! 1 区画の係数を区画に分ける決まり: `b_i = w_i · b`・`Rin_i = Rin / w_i`・`Rex_i = Rex / w_i`・`Ecw_i = Ecw / w_i`。
-//! 左右が同じ状態なら、1 区画と同じ結果になる。
+//! 1 区画の係数を区画に分ける決まり: `b_i = w_i · b`・`Rin_i = Rin / w_i`・`Rex_i = Rex / w_i`・
+//! `q0_i = w_i · q0`・`g_i = g`・`qs_i = w_i · qs`・`Ecw_i = Ecw / w_i`。
+//! 左右が同じ状態なら、1 区画と同じ結果になる。左右で違う病変は、症例が区画ごとに上書きする
+//! (気道抵抗の倍率と、圧–量曲線の係数。係数は 1 区画にまとめたときの値で書き、同じ決まりで分ける)。
 
 pub mod airway;
 pub mod chest;
@@ -12,7 +14,7 @@ pub mod curve;
 
 use crate::scenario::Scenario;
 use crate::units::{ccm_to_cmh2o, cres_to_cpls, ml_to_l, pct_to_ratio, ulpc_to_lpc};
-use airway::Airway;
+use airway::{Airway, FlowLimit};
 use chest::ChestWall;
 use curve::Curve;
 
@@ -27,6 +29,8 @@ pub struct Compartment {
     pub curve: Curve,
     pub chest: ChestWall,
     pub airway: Airway,
+    /// 呼気の流量の頭打ち(流量制限の無い症例は無い)
+    pub flow_limit: Option<FlowLimit>,
 }
 
 impl Compartment {
@@ -35,7 +39,8 @@ impl Compartment {
         self.curve.pl_cmh2o(volume_l)
     }
 
-    /// 胸腔内圧(cmH2O)。気胸はまだ無いので、胸腔の空気と反対側からの押しは 0
+    /// 胸腔内圧(cmH2O)。`Ppl_i = Ppl0 + Ecw_i · (V_i + Vpx_i) − Pmus`。
+    /// 気胸はまだ無いので、胸腔の空気 `Vpx_i` と反対側からの押しは 0 の項として通す
     pub fn ppl_cmh2o(&self, volume_l: f64, pmus_cmh2o: f64) -> f64 {
         self.chest.ppl_cmh2o(volume_l, 0.0, pmus_cmh2o, 0.0)
     }
@@ -101,16 +106,33 @@ impl Lung {
         let ecw_cpl = 1.0 / ulpc_to_lpc(to_i32(scenario.chest_wall.compliance_ulpc));
         let rin_cpls = cres_to_cpls(to_i32(scenario.airway.rin_cres));
         let rex_cpls = cres_to_cpls(to_i32(scenario.airway.rex_cres));
+        let limit = scenario.airway.flow_limit.as_ref();
         let compartments = config
             .compartments
             .iter()
             .map(|compartment| {
                 let w = pct_to_ratio(to_i32(compartment.w_pct));
+                // 区画ごとの上書き(左右で違う病変)。書かなければ、全体の値
+                let b_l = compartment.b_ml.map_or(b_l, |b_ml| ml_to_l(to_i32(b_ml)));
+                let c_cmh2o = compartment.c_ccm.map_or(c_cmh2o, ccm_to_cmh2o);
+                let d_cmh2o = compartment
+                    .d_ccm
+                    .map_or(d_cmh2o, |d_ccm| ccm_to_cmh2o(to_i32(d_ccm)));
+                let pl0_cmh2o = compartment.pl0_ccm.map_or(pl0_cmh2o, ccm_to_cmh2o);
+                let factor = pct_to_ratio(to_i32(compartment.resistance_pct.unwrap_or(100)));
                 Compartment {
                     w,
                     curve: Curve::new(w * b_l, c_cmh2o, d_cmh2o, pl0_cmh2o),
                     chest: ChestWall::new(ecw_cpl, w, pl0_cmh2o),
-                    airway: Airway::new(rin_cpls, rex_cpls, w),
+                    airway: Airway::new(rin_cpls * factor, rex_cpls * factor, w),
+                    flow_limit: limit.map(|limit| {
+                        FlowLimit::new(
+                            ml_to_l(to_i32(limit.q0_mlps)),
+                            ml_to_l(to_i32(limit.g_mlps_per_l)),
+                            ml_to_l(to_i32(limit.qs_mlps)),
+                            w,
+                        )
+                    }),
                 }
             })
             .collect();
@@ -136,6 +158,24 @@ impl Lung {
             .map(|c| 1.0 / c.airway.rin_cpls)
             .sum();
         1.0 / conductance
+    }
+
+    /// 力を抜いたとき(`Pmus` 0)の肺胞内圧の、区画の中の最高(cmH2O)。吸気の終わりなら「プラトー圧に当たる値」
+    pub fn max_static_palv_cmh2o(&self, volumes_l: &[f64]) -> f64 {
+        self.compartments
+            .iter()
+            .zip(volumes_l)
+            .map(|(c, &v)| c.palv_cmh2o(v, 0.0))
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    /// 経肺圧の、区画の中の最高(cmH2O)
+    pub fn max_pl_cmh2o(&self, volumes_l: &[f64]) -> f64 {
+        self.compartments
+            .iter()
+            .zip(volumes_l)
+            .map(|(c, &v)| c.pl_cmh2o(v))
+            .fold(f64::NEG_INFINITY, f64::max)
     }
 
     /// 肺胞内圧の、取り分で重み付けした平均(cmH2O。表示用)
@@ -175,6 +215,7 @@ mod tests {
                     curve: Curve::new(w * b_l, c, d, pl0),
                     chest: ChestWall::new(1.0 / ccw_lpc, w, pl0),
                     airway: Airway::new(1.0, 1.0, w),
+                    flow_limit: None,
                 })
                 .collect(),
             frc_l: 2.0,

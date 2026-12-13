@@ -85,6 +85,11 @@ impl Schedule {
         }
     }
 
+    /// 予定の並びを、`ms` だけ後ろへずらす(吸気ホールドの間は、周期を止めておく)
+    pub fn delay(&mut self, ms: u64) {
+        self.due_tick += ms;
+    }
+
     /// 予定の並び(周期ごと)を保ったまま、`tick` より後の最初の予定へ進める。
     /// 強制換気が大きく遅れたときに、過ぎた予定を続けて出さないため
     fn advance_past(&mut self, tick: u64, period_ms: u32) {

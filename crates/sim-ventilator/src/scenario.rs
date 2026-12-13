@@ -1,6 +1,7 @@
 //! 症例(JSON)の形と検査。単位は名前の末尾に書く(`_ml`・`_ccm`・`_ulpc`・`_cres`・`_dmm`・`_pct`・`_cm`)。
 //!
-//! いま読むのは、患者・肺・胸壁・気道・気管チューブ・回路・吸気努力(`effort`)・呼吸の駆動(`drive`)・機械の最初の設定まで。
+//! いま読むのは、患者・肺・胸壁・気道(呼気の流量の頭打ち)・気管チューブ(カフ漏れ)・回路(リーク)・
+//! 吸気努力(`effort`)・呼吸の駆動(`drive`)・機械の最初の設定とアラームの上下限まで。
 //! ガス交換・循環・出来事・検査の記録・問い・所見は、それぞれの手順で節を足す
 //! (`deny_unknown_fields` なので、足すまでは書くとエラーになる)。
 
@@ -99,6 +100,20 @@ pub struct LungConfig {
 pub struct CompartmentConfig {
     /// 区画の取り分 `w`(%)
     pub w_pct: u32,
+    /// この区画の気道抵抗の倍率(%。吸気・呼気とも。書かなければ 100 = 全体の値を取り分で分けたまま)
+    #[serde(default)]
+    pub resistance_pct: Option<u32>,
+    /// この区画だけの圧–量曲線の係数(左右で違う病変)。1 区画にまとめたときの値で書き、取り分で分ける。
+    /// 書かなければ `lung` の値
+    #[serde(default)]
+    pub b_ml: Option<u32>,
+    #[serde(default)]
+    pub c_ccm: Option<i32>,
+    #[serde(default)]
+    pub d_ccm: Option<u32>,
+    /// この区画の、力を抜いたときの経肺圧 `PL0`(0.01 cmH2O)。その側の `Ppl0 = −PL0` も、この値から決まる
+    #[serde(default)]
+    pub pl0_ccm: Option<i32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -116,6 +131,33 @@ pub struct AirwayConfig {
     pub rin_cres: u32,
     /// 呼気の抵抗 `Rex`(0.01 cmH2O/(L/s))
     pub rex_cres: u32,
+    /// 呼気の流量の頭打ち。書かなければ、頭打ちなし(流量制限の無い症例)
+    #[serde(default)]
+    pub flow_limit: Option<FlowLimitConfig>,
+}
+
+/// 呼気の流量の頭打ち `Qlim = q0 + g · max(V, 0) + qs · e^(−t_e / 0.08 秒)`(1 区画にまとめたときの係数)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowLimitConfig {
+    /// 量が 0 のときの頭打ち `q0`(mL/s。0.04 L/s = 40)
+    pub q0_mlps: u32,
+    /// 量に比例する分 `g`(量 1 L あたりの mL/s。0.1 /s = 100)
+    pub g_mlps_per_l: u32,
+    /// 呼気の始めの尖り `qs`(mL/s)。書かなければ 400(区画には取り分で分ける = `w_i × 0.4 L/s`)
+    #[serde(default = "nominal::qs_mlps")]
+    pub qs_mlps: u32,
+}
+
+/// リーク `q = k · |P|^n`(`|P| < 1` は直線)。`k` は 1 cmH2O での流量
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeakConfig {
+    /// 係数 `k`(0.01 L/min。30 L/min = 3000)
+    pub k_clpm: u32,
+    /// 指数 `n` の 100 倍(0.5 = 50)
+    #[serde(default = "nominal::leak_n_centi")]
+    pub n_centi: u32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -127,6 +169,9 @@ pub struct TubeConfig {
     #[serde(default)]
     pub deff_dmm: Option<u32>,
     pub humidifier: Humidifier,
+    /// カフ漏れ(気管の圧で漏れる)。書かなければ漏れない
+    #[serde(default)]
+    pub cuff_leak: Option<LeakConfig>,
 }
 
 impl TubeConfig {
@@ -163,6 +208,9 @@ pub struct CircuitConfig {
     /// 呼気の枝と呼気弁を合わせた抵抗 `Rexv`(0.01 cmH2O/(L/s))
     #[serde(default = "nominal::rexv_cres")]
     pub rexv_cres: u32,
+    /// 回路のリーク(Y ピースの圧で漏れる)。書かなければ漏れない
+    #[serde(default)]
+    pub leak: Option<LeakConfig>,
 }
 
 impl Default for CircuitConfig {
@@ -170,6 +218,7 @@ impl Default for CircuitConfig {
         CircuitConfig {
             cc_ulpc: nominal::cc_ulpc(),
             rexv_cres: nominal::rexv_cres(),
+            leak: None,
         }
     }
 }
@@ -249,6 +298,12 @@ mod nominal {
     pub fn rexv_cres() -> u32 {
         200
     }
+    pub fn qs_mlps() -> u32 {
+        400
+    }
+    pub fn leak_n_centi() -> u32 {
+        50
+    }
     pub fn pcap_ccm() -> u32 {
         2500
     }
@@ -272,7 +327,7 @@ mod nominal {
 pub struct MachineConfig {
     /// 最初の設定。`mode` は必ず書く。ほかは、書かなければ仕様書の既定
     pub settings: SettingsChange,
-    /// アラームの始めの上下限。いまは気道内圧の上限だけ(吸気を打ち切る)
+    /// アラームの始めの上下限。書かなかった項目は、準備の時間の終わりに既定に決まる
     #[serde(default)]
     pub alarm_limits: AlarmLimits,
 }
@@ -357,6 +412,26 @@ impl Scenario {
                 5,
                 100,
             )?;
+            // 上は、片肺挿管(気道をほぼ閉じる)を書けるように広く取る
+            in_range(
+                "lung.compartments[].resistance_pct",
+                compartment.resistance_pct.unwrap_or(100).into(),
+                10,
+                100_000,
+            )?;
+            let own = "lung.compartments[]";
+            if let Some(b_ml) = compartment.b_ml {
+                in_range(&format!("{own}.b_ml"), b_ml.into(), 300, 1_000_000)?;
+            }
+            if let Some(c_ccm) = compartment.c_ccm {
+                in_range(&format!("{own}.c_ccm"), c_ccm.into(), -2000, 10_000)?;
+            }
+            if let Some(d_ccm) = compartment.d_ccm {
+                in_range(&format!("{own}.d_ccm"), d_ccm.into(), 100, 100_000)?;
+            }
+            if let Some(pl0_ccm) = compartment.pl0_ccm {
+                in_range(&format!("{own}.pl0_ccm"), pl0_ccm.into(), -3000, 3000)?;
+            }
         }
         let total_pct: u32 = lung.compartments.iter().map(|c| c.w_pct).sum();
         if total_pct != 100 {
@@ -374,6 +449,16 @@ impl Scenario {
         )?;
         in_range("airway.rin_cres", self.airway.rin_cres.into(), 10, 20_000)?;
         in_range("airway.rex_cres", self.airway.rex_cres.into(), 10, 20_000)?;
+        if let Some(limit) = &self.airway.flow_limit {
+            in_range("airway.flow_limit.q0_mlps", limit.q0_mlps.into(), 0, 2000)?;
+            in_range(
+                "airway.flow_limit.g_mlps_per_l",
+                limit.g_mlps_per_l.into(),
+                0,
+                5000,
+            )?;
+            in_range("airway.flow_limit.qs_mlps", limit.qs_mlps.into(), 0, 2000)?;
+        }
 
         // 式のもとの実測は 6.0〜9.0 mm。上は、流量の 2 乗の項を小さくした条件(解析解と突き合わせるテスト)のために広く取る
         in_range("tube.id_dmm", self.tube.id_dmm.into(), 50, 120)?;
@@ -389,6 +474,15 @@ impl Scenario {
 
         in_range("circuit.cc_ulpc", self.circuit.cc_ulpc.into(), 500, 2900)?;
         in_range("circuit.rexv_cres", self.circuit.rexv_cres.into(), 150, 300)?;
+        for (name, leak) in [
+            ("circuit.leak", self.circuit.leak),
+            ("tube.cuff_leak", self.tube.cuff_leak),
+        ] {
+            if let Some(leak) = leak {
+                in_range(&format!("{name}.k_clpm"), leak.k_clpm.into(), 0, 10_000)?;
+                in_range(&format!("{name}.n_centi"), leak.n_centi.into(), 30, 100)?;
+            }
+        }
 
         self.check_effort()?;
 

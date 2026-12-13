@@ -66,6 +66,22 @@ impl Tube {
     pub fn conductance_in_series(&self, q_lps: f64, series_cpls: f64) -> f64 {
         1.0 / (self.r1_cpls + 2.0 * self.k2_cpls2 * q_lps.abs() + series_cpls)
     }
+
+    /// チューブの先で、抵抗 `series_cpls`(肺の側)と、傾き `shunt_lps_per_cmh2o` の漏れ(カフ漏れ)が並列に
+    /// つながっているときの傾き(L/s/cmH2O)。漏れの傾きが 0 なら `conductance_in_series` と同じ
+    pub fn conductance_with_shunt(
+        &self,
+        q_lps: f64,
+        series_cpls: f64,
+        shunt_lps_per_cmh2o: f64,
+    ) -> f64 {
+        let tube_cpls = self.r1_cpls + 2.0 * self.k2_cpls2 * q_lps.abs();
+        // 肺の側の抵抗が 0 のときは、チューブだけの傾き(漏れと並列にしても、気管の圧は肺で決まる)
+        if series_cpls <= 0.0 {
+            return 1.0 / tube_cpls;
+        }
+        1.0 / (tube_cpls + 1.0 / (1.0 / series_cpls + shunt_lps_per_cmh2o))
+    }
 }
 
 #[cfg(test)]

@@ -119,6 +119,300 @@ fn replay_reproduces_the_run() {
     ));
 }
 
+/// 手順 4a で足した物を全部使う症例: 2 区画(左の気道抵抗 2 倍・左だけ硬い)・呼気の流量の頭打ち・カフ漏れ・回路のリーク・吸気努力
+fn busy_scenario() -> serde_json::Value {
+    let mut scenario = fixture("effort-psv");
+    set(
+        &mut scenario,
+        "/lung/compartments",
+        json!([{ "w_pct": 55 }, { "w_pct": 45, "resistance_pct": 200, "b_ml": 3000 }]),
+    );
+    set(
+        &mut scenario,
+        "/airway/flow_limit",
+        json!({ "q0_mlps": 150, "g_mlps_per_l": 800, "qs_mlps": 500 }),
+    );
+    set(&mut scenario, "/tube/cuff_leak", json!({ "k_clpm": 50 }));
+    set(
+        &mut scenario,
+        "/circuit/leak",
+        json!({ "k_clpm": 30, "n_centi": 50 }),
+    );
+    set(
+        &mut scenario,
+        "/machine/settings",
+        json!({ "mode": "VCV", "vt_ml": 450, "rate_bpm": 14 }),
+    );
+    scenario
+}
+
+/// 手順 4a の操作(アラームの上下限・ホールド・P0.1・消音)を混ぜて 90 秒流す。
+/// 刻みごとに呼ぶ単位を変えても、状態のハッシュと出来事は同じ
+fn play_maneuvers(sim: &mut Sim, chunk: u32) -> (Vec<String>, Vec<Event>) {
+    let mut hashes = Vec::new();
+    let mut events = Vec::new();
+    let mut advance = |sim: &mut Sim, ticks: u32| {
+        let mut left = ticks;
+        while left > 0 {
+            let step = left.min(chunk);
+            events.extend(sim.step(step).expect("数値の異常"));
+            sim.take_samples();
+            left -= step;
+        }
+        hashes.push(sim.state_hash());
+    };
+    advance(sim, 4_321);
+    command(
+        sim,
+        r#"{"type":"set_alarm_limits","paw_low_ccm":2500,"vt_high_ml":400,"rate_high_bpm":12}"#,
+    );
+    advance(sim, 9_000);
+    command(sim, r#"{"type":"silence_alarm"}"#);
+    command(sim, r#"{"type":"insp_hold","pressed":true}"#);
+    advance(sim, 6_789);
+    command(sim, r#"{"type":"insp_hold","pressed":false}"#);
+    advance(sim, 5_000);
+    command(sim, r#"{"type":"exp_hold","pressed":true}"#);
+    // 押したまま(12 秒で終わる)
+    advance(sim, 20_000);
+    command(sim, r#"{"type":"exp_hold","pressed":false}"#);
+    command(sim, r#"{"type":"measure_p01"}"#);
+    advance(sim, 12_000);
+    command(
+        sim,
+        r#"{"type":"set_alarm_limits","paw_low_ccm":800,"vt_high_ml":900,"rate_high_bpm":35}"#,
+    );
+    set_settings(
+        sim,
+        json!({ "peep_ccm": 800, "mode": "PSV", "ps_ccm": 1000 }),
+    );
+    advance(sim, 15_000);
+    command(sim, r#"{"type":"measure_p01"}"#);
+    advance(sim, 17_890);
+    (hashes, events)
+}
+
+/// 手順 4a の操作を入れても、刻みごとに呼ぶ単位によらず同じ結果になり、`replay()` を `run_replay` に通すと一致する
+#[test]
+fn maneuvers_and_alarm_commands_are_deterministic() {
+    let scenario = busy_scenario();
+    let text = scenario.to_string();
+    let mut runs = Vec::new();
+    for chunk in [1, 7, 250, 100_000] {
+        let mut sim = Sim::new(&text, 77).expect("症例が読めない");
+        let (hashes, events) = play_maneuvers(&mut sim, chunk);
+        runs.push((sim, hashes, events));
+    }
+    let (first, hashes, events) = &runs[0];
+    for (sim, other_hashes, other_events) in &runs[1..] {
+        assert_eq!(hashes, other_hashes);
+        assert_eq!(events, other_events);
+        assert_eq!(first.metrics(), sim.metrics());
+        assert_eq!(first.view(), sim.view());
+    }
+    let mut unique = hashes.clone();
+    unique.dedup();
+    assert_eq!(unique.len(), hashes.len());
+    // 足した出来事が、実際に出ている(種類ごとの数)
+    let count = |name: &str| {
+        events
+            .iter()
+            .filter(|event| serde_json::to_value(event).expect("JSON にできない")["type"] == name)
+            .count()
+    };
+    let metrics = first.metrics();
+    println!(
+        "手順 4a の操作を混ぜた 90 秒: 出来事 {} 件(alarm_started {}・alarm_ended {}・alarm_limits_changed {}・insp_hold_result {}・exp_hold_result {}・p01_result {})・\
+         アラームの指標 {:?}・測った値 {:?}・肺保護 {:?}・最後のハッシュ {}",
+        events.len(),
+        count("alarm_started"),
+        count("alarm_ended"),
+        count("alarm_limits_changed"),
+        count("insp_hold_result"),
+        count("exp_hold_result"),
+        count("p01_result"),
+        metrics.alarms,
+        metrics.measured,
+        metrics.protection,
+        hashes.last().expect("ハッシュ")
+    );
+    assert!(count("alarm_started") >= 2 && count("alarm_ended") >= 2);
+    assert_eq!(count("alarm_limits_changed"), 2);
+    assert_eq!(count("insp_hold_result"), 1);
+    assert_eq!(count("exp_hold_result"), 1);
+    assert_eq!(count("p01_result"), 2);
+    assert_eq!(metrics.alarms.silences, 1);
+
+    // リプレイ
+    let mut sim = Sim::new(&text, 77).expect("症例が読めない");
+    let (replayed_hashes, _) = play_maneuvers(&mut sim, 33);
+    assert_eq!(&replayed_hashes, hashes);
+    finish(&mut sim);
+    let replay = sim.replay();
+    assert_eq!(replay.end_tick, 90_000);
+    assert_eq!(replay.commands.len(), 11);
+    let json = serde_json::to_string(&replay).expect("JSON にできない");
+    for shape in [
+        r#"{"tick":4321,"cmd":{"type":"set_alarm_limits","paw_low_ccm":2500,"vt_high_ml":400,"rate_high_bpm":12}}"#,
+        r#"{"tick":13321,"cmd":{"type":"silence_alarm"}}"#,
+        r#"{"tick":13321,"cmd":{"type":"insp_hold","pressed":true}}"#,
+        r#"{"tick":20110,"cmd":{"type":"insp_hold","pressed":false}}"#,
+        r#"{"tick":25110,"cmd":{"type":"exp_hold","pressed":true}}"#,
+        r#"{"tick":45110,"cmd":{"type":"measure_p01"}}"#,
+    ] {
+        assert!(json.contains(shape), "{shape} が無い: {json}");
+    }
+    let parsed: ReplayCore = serde_json::from_str(&json).expect("JSON から戻せない");
+    assert_eq!(parsed, replay);
+    let outcome = run_replay(&text, &parsed).expect("リプレイを流せない");
+    assert!(outcome.checkpoints_match);
+    assert_eq!(outcome.state_hash, sim.state_hash());
+    assert_eq!(outcome.metrics, sim.metrics());
+    // ホールドを離す刻みをずらすと、途中のハッシュが合わない
+    let mut tampered = replay.clone();
+    tampered.commands[3].tick -= 1000;
+    let outcome = run_replay(&text, &tampered).expect("リプレイを流せない");
+    assert!(!outcome.checkpoints_match);
+}
+
+/// 足した操作・出来事・指標・画面の JSON の形
+#[test]
+fn step_4a_json_shapes() {
+    let mut sim = sim(&busy_scenario());
+    for bad in [
+        r#"{"type":"insp_hold"}"#,
+        r#"{"type":"insp_hold","pressed":1}"#,
+        r#"{"type":"exp_hold","pressed":true,"ms":500}"#,
+        r#"{"type":"p01"}"#,
+        r#"{"type":"silence"}"#,
+        r#"{"type":"set_alarm_limits"}"#,
+    ] {
+        assert!(
+            matches!(sim.apply_json(bad), Err(SimError::Command(_))),
+            "{bad}"
+        );
+    }
+    assert!(sim.replay().commands.is_empty());
+    let (_, events) = play_maneuvers(&mut sim, 500);
+    let find = |name: &str| {
+        events
+            .iter()
+            .map(|event| serde_json::to_value(event).expect("JSON にできない"))
+            .find(|value| value["type"] == name)
+            .unwrap_or_else(|| panic!("{name} が無い"))
+    };
+    for name in [
+        "alarm_started",
+        "alarm_ended",
+        "alarm_limits_changed",
+        "insp_hold_result",
+        "exp_hold_result",
+        "p01_result",
+    ] {
+        println!("出来事の形: {}", find(name));
+    }
+    let insp = find("insp_hold_result");
+    for key in [
+        "pplat_ccm",
+        "cstat_ulpc",
+        "rinsp_cres",
+        "driving_ccm",
+        "effort",
+        "hold_ms",
+    ] {
+        assert!(insp["result"].get(key).is_some(), "{key}");
+    }
+    let exp = find("exp_hold_result");
+    for key in ["total_peep_ccm", "intrinsic_peep_ccm", "effort", "hold_ms"] {
+        assert!(exp["result"].get(key).is_some(), "{key}");
+    }
+    assert!(find("p01_result").get("p01_ccm").is_some());
+    assert!(find("alarm_started")["alarm"].is_string());
+
+    let metrics = serde_json::to_value(sim.metrics()).expect("JSON にできない");
+    println!(
+        "指標の形(足した節): alarms {}・protection {}・measured {}",
+        metrics["alarms"], metrics["protection"], metrics["measured"]
+    );
+    for key in [
+        "paw_high_count",
+        "paw_high_ms",
+        "paw_low_count",
+        "paw_low_ms",
+        "mv_high_count",
+        "mv_high_ms",
+        "mv_low_count",
+        "mv_low_ms",
+        "apnea_count",
+        "apnea_ms",
+        "vt_high_count",
+        "vt_high_ms",
+        "vt_low_count",
+        "vt_low_ms",
+        "rate_high_count",
+        "rate_high_ms",
+        "limit_changes",
+        "limit_change_ticks",
+        "silences",
+    ] {
+        assert!(metrics["alarms"].get(key).is_some(), "{key}");
+    }
+    for part in ["last", "worst"] {
+        for key in [
+            "vt_per_pbw_dmlpkg",
+            "plateau_ccm",
+            "driving_ccm",
+            "total_peep_ccm",
+            "intrinsic_peep_ccm",
+            "peak_ccm",
+            "transpulmonary_ccm",
+        ] {
+            assert!(
+                metrics["protection"][part].get(key).is_some(),
+                "{part}.{key}"
+            );
+        }
+    }
+    for key in ["last", "insp_hold_ticks", "exp_hold_ticks", "p01_ticks"] {
+        assert!(metrics["measured"].get(key).is_some(), "{key}");
+    }
+    let view = serde_json::to_value(sim.view()).expect("JSON にできない");
+    println!(
+        "画面の形(足した項目): alarm_limits {}・alarms {}・alarm_status {}・silence_left_ms {}・maneuver {}・measured {}",
+        view["alarm_limits"],
+        view["alarms"],
+        view["alarm_status"],
+        view["silence_left_ms"],
+        view["maneuver"],
+        view["measured"]
+    );
+    for key in [
+        "alarm_limits",
+        "alarms",
+        "alarm_status",
+        "silence_left_ms",
+        "maneuver",
+        "measured",
+    ] {
+        assert!(view.get(key).is_some(), "{key}");
+    }
+    for key in [
+        "pplat_ccm",
+        "cstat_ulpc",
+        "rinsp_cres",
+        "driving_ccm",
+        "total_peep_ccm",
+        "intrinsic_peep_ccm",
+        "p01_ccm",
+    ] {
+        assert!(view["measured"].get(key).is_some(), "{key}");
+    }
+    let last = &view["last_breath"];
+    for key in ["pplat_ccm", "leak_pct", "exp_tau_ms"] {
+        assert!(last.get(key).is_some(), "{key}");
+    }
+}
+
 /// 準備の時間: 開始は刻み 0 で、準備の間の出来事・波形・指標・リプレイの記録は残らない。
 /// 最後の呼吸の測定値は残っていて、開始の直後から画面に値が出る
 #[test]
@@ -138,9 +432,8 @@ fn warmup_is_silent_but_leaves_measurements() {
     let last = view.last_breath.expect("最後の呼吸の測定値が無い");
     println!("開始の直後の測定値: {last:?} {:?}", view.trend);
     assert!((450..=470).contains(&last.vti_ml));
-    // 呼気相の基礎流(流量トリガーで 4 L/min)が呼気弁(2.0 cmH2O/(L/s))を通るので、呼気の終わりの圧は
-    // 設定の PEEP より 0.067 L/s × 2.0 = 0.13 cmH2O 高い
-    assert!((508..=518).contains(&last.peep_ccm));
+    // 呼気弁は、基礎流が通る分の圧を目標から引いているので、呼気の終わりの圧は設定の PEEP
+    assert!((495..=505).contains(&last.peep_ccm));
     let trend = view.trend.expect("分時換気量が無い");
     assert_eq!(trend.rate_total_bpm, 12);
     assert!((5300..=5700).contains(&trend.minute_volume_mlpm));

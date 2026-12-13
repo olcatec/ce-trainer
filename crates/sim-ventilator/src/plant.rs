@@ -3,7 +3,10 @@
 //! - 連続量の状態(f64)は `Continuous` の 1 つにまとめる。状態のハッシュには、決まった単位で整数に丸めて入れる。
 //! - 判定に使う値は、毎刻み `Sensed`(整数の測定値)に丸めて渡す。機械は `Sensed` と整数の時刻だけを見る。
 //!
-//! 小さい刻みの中の順番: 吸気弁の遅れ → 肺胞内圧 → 気管の圧 `Ptr` の解 → Y ピースの圧(半陰)→ 区画の量(陽)。
+//! 小さい刻みの中の順番: 吸気弁の遅れ → 肺胞内圧と呼気の流量の頭打ち → 気管の圧 `Ptr` の解 → Y ピースの圧(半陰)→ 区画の量(陽)。
+//!
+//! 力学の側が持つ整数の状態は 2 つ: 呼気の始まりの刻み(流量の頭打ちの尖りの `t_e`。整数の測定値で決める)と、
+//! 回路が外れているか。どちらも状態のハッシュに入れる(`Plant::hash_into`)。
 
 use serde::Serialize;
 
@@ -12,6 +15,7 @@ use crate::circuit::solve::{Branch, solve, step_py};
 use crate::circuit::tube::Tube;
 use crate::error::SimError;
 use crate::hash::Fnv;
+use crate::lung::airway::ExpOnset;
 use crate::lung::{Lung, MAX_COMPARTMENTS};
 use crate::machine::valve::{ValveCommand, insp_valve_step, lag_factor};
 use crate::scenario::Scenario;
@@ -101,13 +105,18 @@ impl Continuous {
     }
 }
 
-/// 1 刻みの流量の平均(L/s)。`Sensed` を作るためだけに使う
+/// 1 刻みの流量の平均(L/s)。`Sensed` を作るためと、テストの量の保存の確かめに使う
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TickFlows {
+    /// Y ピースの流量(患者へ向かう向きが正)。回路が外れている間は、弁から大気へ逃げる流量
     pub q_y_lps: f64,
     pub q_in_lps: f64,
     pub q_ex_lps: f64,
     pub q_lung_lps: f64,
+    /// 回路のリーク(Y ピースの圧で漏れる。外へ出る向きが正)
+    pub q_leak_lps: f64,
+    /// カフ漏れ(気管の圧で漏れる。外へ出る向きが正)
+    pub q_cuff_lps: f64,
 }
 
 /// 整数の測定値。相の切り替え・測定・打ち切りは、これと整数の時刻だけで決める
@@ -144,7 +153,7 @@ impl Sensed {
     }
 }
 
-/// 患者と回路の係数(症例から決まり、いまは途中で変わらない)
+/// 患者と回路の係数(症例から決まる)と、力学の側の整数の状態
 #[derive(Clone, Debug)]
 pub struct Plant {
     pub lung: Lung,
@@ -153,14 +162,18 @@ pub struct Plant {
     pub cc_lpc: f64,
     /// 呼気の枝と呼気弁を合わせた抵抗 `Rexv`(cmH2O/(L/s))
     pub rexv_cpls: f64,
-    /// 回路のリーク(Y ピースの圧で漏れる)。出来事を足す手順までは無い
+    /// 回路のリーク(Y ピースの圧で漏れる)。症例に書いたときだけ。途中の出来事は、ここを差し替える
     pub circuit_leak: Option<Leak>,
-    /// カフ漏れ(気管の圧で漏れる)。出来事を足す手順までは無い
+    /// カフ漏れ(気管の圧で漏れる)。症例に書いたときだけ。途中の出来事は、ここを差し替える
     pub cuff_leak: Option<Leak>,
     /// 吸気弁の遅れの、小さい刻みあたりの割合
     valve_factor: f64,
     /// 区画の吸気の気道抵抗の並列(cmH2O/(L/s))。半陰の傾きに、チューブと直列で入れる
     rlung_cpls: f64,
+    /// 呼気の始まりの刻み(流量の頭打ちの尖り)
+    exp_onset: ExpOnset,
+    /// 回路が外れている(Y ピースの圧を 0 に固定する)
+    disconnected: bool,
 }
 
 impl Plant {
@@ -179,10 +192,42 @@ impl Plant {
             ),
             cc_lpc: ulpc_to_lpc(to_i32(scenario.circuit.cc_ulpc)),
             rexv_cpls: cres_to_cpls(to_i32(scenario.circuit.rexv_cres)),
-            circuit_leak: None,
-            cuff_leak: None,
+            circuit_leak: scenario
+                .circuit
+                .leak
+                .map(|leak| Leak::new(leak.k_clpm, leak.n_centi)),
+            cuff_leak: tube
+                .cuff_leak
+                .map(|leak| Leak::new(leak.k_clpm, leak.n_centi)),
             valve_factor: lag_factor(DT_S),
+            exp_onset: ExpOnset::default(),
+            disconnected: false,
         }
+    }
+
+    /// 回路が外れている状態に入る(気管吸引・回路外れの出来事)。`Py` を 0(大気)に固定する。
+    /// 弁の流量は大気へ逃げ、患者は大気とチューブでつながる
+    pub fn disconnect(&mut self) {
+        self.disconnected = true;
+    }
+
+    /// 回路をつなぎ直す。`Py` は 0 から、弁の流量で上がっていく
+    pub fn reconnect(&mut self) {
+        self.disconnected = false;
+    }
+
+    pub fn is_disconnected(&self) -> bool {
+        self.disconnected
+    }
+
+    /// この刻みの整数の測定値を見て、呼気の始まりを決める(次の刻みから効く)
+    pub fn observe(&mut self, tick: u64, sensed: &Sensed) {
+        self.exp_onset.observe(tick, sensed.q_lung_mlpm);
+    }
+
+    pub fn hash_into(&self, h: &mut Fnv) {
+        self.exp_onset.hash_into(h);
+        h.write_bool(self.disconnected);
     }
 
     /// 始めの状態: 気道内圧 `paw_cmh2o`(PEEP)で流量が無く、釣り合っている
@@ -205,15 +250,21 @@ impl Plant {
         }
     }
 
-    /// 1 刻み(1 ms)進める。`pmus_cmh2o` は吸気筋の圧(吸気で正)
+    /// 1 刻み(1 ms)進める。`tick` はこの刻み、`pmus_cmh2o` は吸気筋の圧(吸気で正)
     pub fn advance(
         &self,
+        tick: u64,
         state: &mut Continuous,
         valves: &ValveCommand,
         pmus_cmh2o: f64,
     ) -> TickFlows {
         let count = state.compartments;
         let mut sum = TickFlows::default();
+        // 呼気の始めの尖りの割合は、1 刻みに 1 回だけ計算する(刻みの中では動かさない)
+        let spike = self.exp_onset.spike(tick);
+        if self.disconnected {
+            state.py_cmh2o = 0.0;
+        }
         for _ in 0..SUBSTEPS {
             state.q_in_lps = insp_valve_step(state.q_in_lps, valves.insp_lps, self.valve_factor);
 
@@ -228,8 +279,9 @@ impl Plant {
                 *branch = Branch {
                     palv_cmh2o: compartment.palv_cmh2o(volume_l, pmus_cmh2o),
                     airway: compartment.airway,
-                    // 呼気の流量の頭打ちは、流量制限を足す手順でここに入れる
-                    qlim_lps: None,
+                    qlim_lps: compartment
+                        .flow_limit
+                        .map(|limit| limit.qlim_lps(volume_l, spike)),
                 };
             }
             let trachea = solve(
@@ -239,23 +291,38 @@ impl Plant {
                 self.cuff_leak.as_ref(),
             );
 
-            // Y ピースの圧(半陰)。F はいまの Py での正味の流量、G は Py についての傾きの見積もり
-            let (q_ex_lps, g_ex) = valves
-                .exp_valve
-                .flow_and_slope(state.py_cmh2o, self.rexv_cpls);
-            let (q_leak_lps, g_leak) = match &self.circuit_leak {
-                Some(leak) => (
-                    leak.flow_lps(state.py_cmh2o),
-                    leak.slope_lps_per_cmh2o(state.py_cmh2o),
-                ),
-                None => (0.0, 0.0),
+            let (q_y_lps, q_ex_lps, q_leak_lps) = if self.disconnected {
+                // 回路が外れている: `Py` は 0 のまま。弁の流量は、全部が大気へ逃げる(呼気弁へは戻らない)。
+                // 機械の側の Y ピースの流量は、この逃げる流量(患者の流量ではない)
+                (state.q_in_lps, 0.0, 0.0)
+            } else {
+                // Y ピースの圧(半陰)。F はいまの Py での正味の流量、G は Py についての傾きの見積もり
+                let (q_ex_lps, g_ex) = valves
+                    .exp_valve
+                    .flow_and_slope(state.py_cmh2o, self.rexv_cpls);
+                let (q_leak_lps, g_leak) = match &self.circuit_leak {
+                    Some(leak) => (
+                        leak.flow_lps(state.py_cmh2o),
+                        leak.slope_lps_per_cmh2o(state.py_cmh2o),
+                    ),
+                    None => (0.0, 0.0),
+                };
+                let f_lps = state.q_in_lps - q_ex_lps - q_leak_lps - trachea.q_y_lps;
+                let g_patient = match &self.cuff_leak {
+                    // カフ漏れは、チューブの先で肺の側と並列。漏れの傾きの分だけ、患者の側の傾きが大きくなる
+                    Some(leak) => self.tube.conductance_with_shunt(
+                        trachea.q_y_lps,
+                        self.rlung_cpls,
+                        leak.slope_lps_per_cmh2o(trachea.ptr_cmh2o),
+                    ),
+                    None => self
+                        .tube
+                        .conductance_in_series(trachea.q_y_lps, self.rlung_cpls),
+                };
+                let g = g_ex + g_patient + g_leak;
+                state.py_cmh2o = step_py(state.py_cmh2o, f_lps, g, self.cc_lpc, DT_S);
+                (trachea.q_y_lps, q_ex_lps, q_leak_lps)
             };
-            let f_lps = state.q_in_lps - q_ex_lps - q_leak_lps - trachea.q_y_lps;
-            let g_patient = self
-                .tube
-                .conductance_in_series(trachea.q_y_lps, self.rlung_cpls);
-            let g = g_ex + g_patient + g_leak;
-            state.py_cmh2o = step_py(state.py_cmh2o, f_lps, g, self.cc_lpc, DT_S);
 
             // 区画の量(陽)。使わない区画の流量は 0
             let mut q_lung_lps = 0.0;
@@ -264,10 +331,12 @@ impl Plant {
                 q_lung_lps += q_lps;
             }
 
-            sum.q_y_lps += trachea.q_y_lps;
+            sum.q_y_lps += q_y_lps;
             sum.q_in_lps += state.q_in_lps;
             sum.q_ex_lps += q_ex_lps;
             sum.q_lung_lps += q_lung_lps;
+            sum.q_leak_lps += q_leak_lps;
+            sum.q_cuff_lps += trachea.q_cuff_lps;
         }
         let n = f64::from(SUBSTEPS);
         TickFlows {
@@ -275,6 +344,8 @@ impl Plant {
             q_in_lps: sum.q_in_lps / n,
             q_ex_lps: sum.q_ex_lps / n,
             q_lung_lps: sum.q_lung_lps / n,
+            q_leak_lps: sum.q_leak_lps / n,
+            q_cuff_lps: sum.q_cuff_lps / n,
         }
     }
 }
@@ -305,6 +376,7 @@ mod tests {
             q_in_lps: 0.5004,
             q_ex_lps: 0.0,
             q_lung_lps: -0.25,
+            ..TickFlows::default()
         };
         let sensed = Sensed::measure(&state(), &flows);
         assert_eq!(

@@ -49,12 +49,6 @@ pub fn linear(compliance_ml: f64, r_in: f64, r_ex: f64) -> Value {
     scenario
 }
 
-/// 呼気相の基礎流(流量トリガーで 4 L/min)が、呼気の枝と呼気弁の抵抗 `rexv`(cmH2O/(L/s))を通るときの圧(cmH2O)。
-/// 呼気の終わりの回路の圧は、設定の PEEP よりこれだけ高い(抵抗 2.0 で 0.13 cmH2O)
-pub fn base_flow_cmh2o(rexv: f64) -> f64 {
-    4.0 / 60.0 * rexv
-}
-
 pub fn sim(scenario: &Value) -> Sim {
     Sim::new(&scenario.to_string(), 1).unwrap_or_else(|e| panic!("症例が読めない: {e}"))
 }
@@ -292,4 +286,22 @@ pub fn reversals(values: &[i32], threshold: i32) -> usize {
         }
     }
     count
+}
+
+/// アラームの開始(`true`)・終了(`false`)の出来事(刻み・種類・開始か)
+pub fn alarm_log(events: &[Event]) -> Vec<(u64, sim_ventilator::machine::alarm::AlarmKind, bool)> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::AlarmStarted { tick, alarm } => Some((tick, alarm, true)),
+            Event::AlarmEnded { tick, alarm } => Some((tick, alarm, false)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 操作を JSON で渡す(受け付けられなければ止まる)
+pub fn command(sim: &mut Sim, json: &str) {
+    sim.apply_json(json)
+        .unwrap_or_else(|e| panic!("{json}: {e}"));
 }

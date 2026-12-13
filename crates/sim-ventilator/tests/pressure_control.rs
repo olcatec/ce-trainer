@@ -29,15 +29,12 @@ fn volume_matches_exponential() {
         let tau_s = r_total * compliance_ml / 1000.0;
         let t_s = ti_ms as f64 / 1000.0;
         let dp = f64::from(pinsp_ccm) / 100.0;
-        // 吸気の始まりの肺は、PEEP ではなく「PEEP + 基礎流が呼気弁を通る分」と釣り合っている。その分だけ、入る量が減る
-        let offset_ml = compliance_ml * base_flow_cmh2o(2.0) * (1.0 - (-t_s / tau_s).exp());
-        let ideal_ml = compliance_ml * dp * (1.0 - (-t_s / tau_s).exp()) - offset_ml;
+        let ideal_ml = compliance_ml * dp * (1.0 - (-t_s / tau_s).exp());
         // 目標が立ち上がり時間 tr で直線に上がる分を入れた式(t ≥ tr)
         let tr_s = 0.05;
         let ramp_ml = compliance_ml
             * dp
-            * (1.0 - tau_s / tr_s * ((tr_s / tau_s).exp() - 1.0) * (-t_s / tau_s).exp())
-            - offset_ml;
+            * (1.0 - tau_s / tr_s * ((tr_s / tau_s).exp() - 1.0) * (-t_s / tau_s).exp());
         println!(
             "圧規定の量 C {compliance_ml} ΔP {dp} Ti {t_s}: 実測 {got_ml:.1} mL・式 {ideal_ml:.1}({:+.2} %)・立ち上がりを入れた式 {ramp_ml:.1}({:+.2} %)",
             (got_ml / ideal_ml - 1.0) * 100.0,

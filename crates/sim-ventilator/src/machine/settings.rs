@@ -1,6 +1,7 @@
 //! 設定項目の範囲・刻み・設定どうしの制約(docs/models/ventilator.md「設定項目」)。
 //!
-//! いまあるのは VCV・PCV・PSV/CPAP・SIMV(量規定・圧規定)の項目。APRV・NPPV の項目は、そのモードを足す手順で足す。
+//! いまあるのは VCV・PCV・PSV/CPAP・SIMV(量規定・圧規定)の項目と、アラームの上下限。
+//! APRV・NPPV の項目は、そのモードを足す手順で足す。
 //!
 //! 設定が効く時期: モード・1 回換気量・吸気圧・PS・吸気時間・ポーズ・流量の形・回数・立ち上がりは、次の吸気の始まりから
 //! (`BreathPlan` が吸気の始まりに写し取る)。PEEP・酸素濃度・トリガー・終了基準・無呼吸時間・アラームの値は、確定した刻みから。
@@ -166,6 +167,38 @@ pub const RISE_MS: Range = Range::new(50, 400, 50);
 pub const PAW_HIGH_CCM: Range = Range::new(1000, 8000, 100);
 /// 1 回換気量の下限のアラーム(mL): 0〜2000・10 刻み。0 は鳴らない
 pub const VT_LOW_ML: Range = Range::new(0, 2000, 10);
+/// 気道内圧の下限のアラーム(0.01 cmH2O): 0〜60・1 刻み。0 は鳴らない
+pub const PAW_LOW_CCM: Range = Range::new(0, 6000, 100);
+/// 分時換気量の上限のアラーム(mL/min): 1.0〜60 L/min・0.1 刻み
+pub const MV_HIGH_MLPM: Range = Range::new(1000, 60_000, 100);
+/// 分時換気量の下限のアラーム(mL/min): 0〜40 L/min・0.1 刻み。0 は鳴らない
+pub const MV_LOW_MLPM: Range = Range::new(0, 40_000, 100);
+/// 1 回換気量の上限のアラーム(mL): 50〜3000・10 刻み
+pub const VT_HIGH_ML: Range = Range::new(50, 3000, 10);
+/// 呼吸回数の上限のアラーム(/分): 10〜80・1 刻み
+pub const RATE_HIGH_BPM: Range = Range::new(10, 80, 1);
+/// EtCO2 の上限のアラーム(0.1 mmHg): 20〜100 mmHg・1 刻み
+pub const ETCO2_HIGH_DMMHG: Range = Range::new(200, 1000, 10);
+/// EtCO2 の下限のアラーム(0.1 mmHg): 0〜60 mmHg・1 刻み。0 は鳴らない
+pub const ETCO2_LOW_DMMHG: Range = Range::new(0, 600, 10);
+/// SpO2 の下限のアラーム(0.1 %): 70〜100 %・1 刻み
+pub const SPO2_LOW_PERMIL: Range = Range::new(700, 1000, 10);
+
+/// 既定: 気道内圧の下限は、PEEP よりこれだけ上(0.01 cmH2O)
+pub const PAW_LOW_ABOVE_PEEP_CCM: i32 = 300;
+/// 既定: 分時換気量の上限・下限は、症例の始めの値に対する %
+pub const MV_HIGH_DEFAULT_PCT: i64 = 140;
+pub const MV_LOW_DEFAULT_PCT: i64 = 70;
+/// 既定: 1 回換気量の上限・下限は、症例の始めの値に対する %
+pub const VT_HIGH_DEFAULT_PCT: i64 = 160;
+pub const VT_LOW_DEFAULT_PCT: i64 = 60;
+/// 既定: 呼吸回数の上限(/分)
+pub const RATE_HIGH_DEFAULT_BPM: u32 = 35;
+/// 既定: EtCO2 の上限・下限(0.1 mmHg)
+pub const ETCO2_HIGH_DEFAULT_DMMHG: u32 = 550;
+pub const ETCO2_LOW_DEFAULT_DMMHG: u32 = 280;
+/// 既定: SpO2 の下限(0.1 %)
+pub const SPO2_LOW_DEFAULT_PERMIL: u32 = 900;
 
 /// 吸気時間 + ポーズ が、周期に占めてよい割合の上限(%)
 const MAX_INSP_PCT: u64 = 80;
@@ -259,17 +292,44 @@ impl SettingsChange {
     }
 }
 
-/// アラームの上下限。いまは、吸気を打ち切る気道内圧の上限と、1 回換気量の下限だけ(ほかは、アラームの一覧を足す手順で足す)
+/// アラームの上下限(docs/models/ventilator.md「アラーム」)。
+///
+/// 気道内圧の上限のほかは、症例に書かなければ、準備の時間の終わりに既定に決まる(`Machine::resolve_default_limits`)。
+/// 決まるまでは `None` で、そのアラームは鳴らない。EtCO2 と SpO2 は、値を持つだけ(鳴るのは、ガス交換を足す手順から)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AlarmLimits {
     /// 気道内圧の上限(0.01 cmH2O)。達したら、その場で吸気を打ち切る
     #[serde(default = "default_paw_high_ccm")]
     pub paw_high_ccm: i32,
+    /// 気道内圧の下限(0.01 cmH2O)。2 呼吸続けてピーク圧が届かないと鳴る。既定は、開始の PEEP + 3 cmH2O。0 は鳴らない
+    #[serde(default)]
+    pub paw_low_ccm: Option<i32>,
+    /// 分時換気量の上限(mL/min)。既定は、症例の始めの値の 1.4 倍(0.1 L/min に丸める)
+    #[serde(default)]
+    pub mv_high_mlpm: Option<u32>,
+    /// 分時換気量の下限(mL/min)。既定は、症例の始めの値の 0.7 倍(0.1 L/min に丸める)。0 は鳴らない
+    #[serde(default)]
+    pub mv_low_mlpm: Option<u32>,
+    /// 1 回換気量の上限(mL)。呼気の量が 3 呼吸続けて越えると鳴る。既定は、症例の始めの値の 1.6 倍(10 mL に丸める)
+    #[serde(default)]
+    pub vt_high_ml: Option<u32>,
     /// 1 回換気量の下限(mL)。呼気の量が 3 呼吸続けて下回ると鳴る。バックアップ換気から戻る基準にも使う。
-    /// 症例に書かなければ、準備の時間の終わりに「症例の始めの値(最後の呼吸の呼気の量)の 0.6 倍」に決まる
+    /// 既定は、症例の始めの値(最後の呼吸の呼気の量)の 0.6 倍(10 mL に丸める)。0 は鳴らない
     #[serde(default)]
     pub vt_low_ml: Option<u32>,
+    /// 呼吸回数の上限(/分)。既定 35
+    #[serde(default)]
+    pub rate_high_bpm: Option<u32>,
+    /// EtCO2 の上限(0.1 mmHg)。既定 55 mmHg
+    #[serde(default)]
+    pub etco2_high_dmmhg: Option<u32>,
+    /// EtCO2 の下限(0.1 mmHg)。既定 28 mmHg。0 は鳴らない
+    #[serde(default)]
+    pub etco2_low_dmmhg: Option<u32>,
+    /// SpO2 の下限(0.1 %)。既定 90 %。患者のモニターのアラーム
+    #[serde(default)]
+    pub spo2_low_permil: Option<u32>,
 }
 
 fn default_paw_high_ccm() -> i32 {
@@ -280,23 +340,122 @@ impl Default for AlarmLimits {
     fn default() -> Self {
         AlarmLimits {
             paw_high_ccm: default_paw_high_ccm(),
+            paw_low_ccm: None,
+            mv_high_mlpm: None,
+            mv_low_mlpm: None,
+            vt_high_ml: None,
             vt_low_ml: None,
+            rate_high_bpm: None,
+            etco2_high_dmmhg: None,
+            etco2_low_dmmhg: None,
+            spo2_low_permil: None,
         }
     }
 }
 
+/// アラームの上下限の変更。書いた項目だけが変わる(まとめて確定する)
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AlarmLimitsChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paw_high_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paw_low_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mv_high_mlpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mv_low_mlpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vt_high_ml: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vt_low_ml: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_high_bpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub etco2_high_dmmhg: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub etco2_low_dmmhg: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spo2_low_permil: Option<u32>,
+}
+
+impl AlarmLimitsChange {
+    /// 変える項目が 1 つも無い
+    pub fn is_empty(&self) -> bool {
+        *self == AlarmLimitsChange::default()
+    }
+}
+
 impl AlarmLimits {
+    /// 変更を当てた後の上下限(自分は変えない)
+    pub fn with(&self, change: &AlarmLimitsChange) -> Self {
+        AlarmLimits {
+            paw_high_ccm: change.paw_high_ccm.unwrap_or(self.paw_high_ccm),
+            paw_low_ccm: change.paw_low_ccm.or(self.paw_low_ccm),
+            mv_high_mlpm: change.mv_high_mlpm.or(self.mv_high_mlpm),
+            mv_low_mlpm: change.mv_low_mlpm.or(self.mv_low_mlpm),
+            vt_high_ml: change.vt_high_ml.or(self.vt_high_ml),
+            vt_low_ml: change.vt_low_ml.or(self.vt_low_ml),
+            rate_high_bpm: change.rate_high_bpm.or(self.rate_high_bpm),
+            etco2_high_dmmhg: change.etco2_high_dmmhg.or(self.etco2_high_dmmhg),
+            etco2_low_dmmhg: change.etco2_low_dmmhg.or(self.etco2_low_dmmhg),
+            spo2_low_permil: change.spo2_low_permil.or(self.spo2_low_permil),
+        }
+    }
+
+    /// 項目ごとの範囲と刻みを見る(決まっていない項目は見ない)
     pub fn check(&self) -> Result<(), String> {
         PAW_HIGH_CCM.check("paw_high_ccm", self.paw_high_ccm.into())?;
-        if let Some(vt_low_ml) = self.vt_low_ml {
-            VT_LOW_ML.check("vt_low_ml", vt_low_ml.into())?;
+        let optional = [
+            (PAW_LOW_CCM, "paw_low_ccm", self.paw_low_ccm.map(i64::from)),
+            (
+                MV_HIGH_MLPM,
+                "mv_high_mlpm",
+                self.mv_high_mlpm.map(i64::from),
+            ),
+            (MV_LOW_MLPM, "mv_low_mlpm", self.mv_low_mlpm.map(i64::from)),
+            (VT_HIGH_ML, "vt_high_ml", self.vt_high_ml.map(i64::from)),
+            (VT_LOW_ML, "vt_low_ml", self.vt_low_ml.map(i64::from)),
+            (
+                RATE_HIGH_BPM,
+                "rate_high_bpm",
+                self.rate_high_bpm.map(i64::from),
+            ),
+            (
+                ETCO2_HIGH_DMMHG,
+                "etco2_high_dmmhg",
+                self.etco2_high_dmmhg.map(i64::from),
+            ),
+            (
+                ETCO2_LOW_DMMHG,
+                "etco2_low_dmmhg",
+                self.etco2_low_dmmhg.map(i64::from),
+            ),
+            (
+                SPO2_LOW_PERMIL,
+                "spo2_low_permil",
+                self.spo2_low_permil.map(i64::from),
+            ),
+        ];
+        for (range, name, value) in optional {
+            if let Some(value) = value {
+                range.check(name, value)?;
+            }
         }
         Ok(())
     }
 
     pub fn hash_into(&self, h: &mut Fnv) {
         h.write_u64(i64::from(self.paw_high_ccm) as u64);
+        h.write_opt(self.paw_low_ccm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.mv_high_mlpm.map(u64::from));
+        h.write_opt(self.mv_low_mlpm.map(u64::from));
+        h.write_opt(self.vt_high_ml.map(u64::from));
         h.write_opt(self.vt_low_ml.map(u64::from));
+        h.write_opt(self.rate_high_bpm.map(u64::from));
+        h.write_opt(self.etco2_high_dmmhg.map(u64::from));
+        h.write_opt(self.etco2_low_dmmhg.map(u64::from));
+        h.write_opt(self.spo2_low_permil.map(u64::from));
     }
 }
 
@@ -629,7 +788,7 @@ mod tests {
     fn total_pressure_above_80() {
         let high = AlarmLimits {
             paw_high_ccm: 8000,
-            vt_low_ml: None,
+            ..AlarmLimits::default()
         };
         let change = SettingsChange {
             peep_ccm: Some(3000),
@@ -660,7 +819,7 @@ mod tests {
         assert!(base(Mode::Vcv).with(&change).check(&limits()).is_ok());
         let with_paw_high = |paw_high_ccm: i32| AlarmLimits {
             paw_high_ccm,
-            vt_low_ml: None,
+            ..AlarmLimits::default()
         };
         assert!(with_paw_high(900).check().is_err());
         assert!(with_paw_high(4050).check().is_err());
@@ -818,7 +977,7 @@ mod tests {
         assert!(base(Mode::SimvPc).with(&long).check(&limits()).is_err());
         let high = AlarmLimits {
             paw_high_ccm: 8000,
-            vt_low_ml: None,
+            ..AlarmLimits::default()
         };
         let over = SettingsChange {
             peep_ccm: Some(4000),

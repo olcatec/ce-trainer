@@ -141,9 +141,9 @@ fn linear_auto_peep() {
         let te_s = f64::from(breath.measure.exp_ms) / 1000.0;
         let x = (-te_s / tau_s).exp();
         let expected = f64::from(breath.measure.vte_ml) * x / (1.0 - x) / compliance_ml;
-        // 吸気の始まりの直前の肺胞内圧 − 呼気の終わりの回路の圧(PEEP + 基礎流が呼気弁を通る分)
+        // 吸気の始まりの直前の肺胞内圧 − PEEP
         let lung = &sim.debug_plant().lung;
-        let got = lung.mean_palv_cmh2o(&[breath.lung_start_l], 0.0) - 5.0 - base_flow_cmh2o(2.0);
+        let got = lung.mean_palv_cmh2o(&[breath.lung_start_l], 0.0) - 5.0;
         println!(
             "内因性 PEEP C {compliance_ml} R {resistance} VT {vt_ml} 回数 {rate_bpm}: 実測 {got:.3} cmH2O・式 {expected:.3}({:+.2} %)・呼気量 {} mL・測定値の PEEP {}",
             (got / expected - 1.0) * 100.0,

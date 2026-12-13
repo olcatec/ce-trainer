@@ -1,13 +1,11 @@
-//! 無呼吸のバックアップ換気と、いまあるアラーム(無呼吸・1 回換気量の下限)。
+//! 無呼吸のバックアップ換気。
 //!
 //! 吸気の始まり(強制・自発とも)から無呼吸時間が過ぎても次の吸気が無いと、アラームを出してバックアップ換気
 //! (圧規定。回数 12・吸気圧 15・吸気時間 1.2 秒)に入る。患者のトリガーが 3 回続き、その 3 回の呼気の量が
 //! どれも「1 回換気量の下限」のアラームの値以上なら、元に戻る。
 //!
 //! 3 回目は、呼気の量が下限に届いた刻みに戻る(次の吸気の始まりを待たない。元のモードの決まりで次の吸気を待つため)。
-//! アラームの一覧の全部(優先度・消音・ほかの項目)は、アラームを足す手順で足す。
-
-use serde::Serialize;
+//! 無呼吸のアラームは、バックアップ換気に入っている間ずっと鳴る(アラームの一覧は `alarm`)。
 
 use crate::hash::Fnv;
 
@@ -19,20 +17,8 @@ pub const BACKUP_PINSP_CCM: i32 = 1500;
 pub const BACKUP_TI_MS: u32 = 1200;
 /// 元に戻るのに要る、続けての患者のトリガーの数
 const RETURN_BREATHS: u32 = 3;
-/// 1 回換気量の下限のアラームが鳴るまでの、続けての呼吸の数
-const VT_LOW_BREATHS: u32 = 3;
 /// 流量(mL/min)を 1 ms ずつ足した合計を mL に直す割る数
 const MLPM_MS_PER_ML: i64 = 60_000;
-
-/// アラームの種類
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AlarmKind {
-    /// 無呼吸(バックアップ換気に入っている間)
-    Apnea,
-    /// 1 回換気量の下限(呼気の量が 3 呼吸続けて下回った)
-    VtLow,
-}
 
 /// バックアップ換気の状態
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,42 +83,6 @@ impl Backup {
     }
 }
 
-/// 1 回換気量の下限のアラーム
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct VtLowAlarm {
-    /// 鳴っている
-    pub active: bool,
-    /// 続けて下限を下回った呼吸の数
-    run: u32,
-}
-
-impl VtLowAlarm {
-    /// 呼吸が終わるたびに呼ぶ。鳴り始めたら `Some(true)`、止んだら `Some(false)` を返す。
-    /// 下限が決まっていない(準備の時間の間)・0 のときは鳴らない
-    pub fn breath_ended(&mut self, vte_ml: i32, vt_low_ml: Option<u32>) -> Option<bool> {
-        let below = vt_low_ml.is_some_and(|limit| i64::from(vte_ml) < i64::from(limit));
-        if below {
-            self.run = (self.run + 1).min(VT_LOW_BREATHS);
-            if self.run >= VT_LOW_BREATHS && !self.active {
-                self.active = true;
-                return Some(true);
-            }
-            return None;
-        }
-        self.run = 0;
-        if self.active {
-            self.active = false;
-            return Some(false);
-        }
-        None
-    }
-
-    pub fn hash_into(&self, h: &mut Fnv) {
-        h.write_bool(self.active);
-        h.write_u64(self.run.into());
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,26 +134,5 @@ mod tests {
             assert_eq!(backup.observe_expiration(400 * ML, 300), n == 2);
         }
         assert!(!backup.active);
-    }
-
-    /// 1 回換気量の下限: 3 呼吸続けて下回ると鳴り、下限以上の呼吸で止む
-    #[test]
-    fn vt_low_alarm_needs_three_breaths() {
-        let mut alarm = VtLowAlarm::default();
-        assert_eq!(alarm.breath_ended(200, Some(300)), None);
-        assert_eq!(alarm.breath_ended(200, Some(300)), None);
-        assert_eq!(alarm.breath_ended(300, Some(300)), None);
-        assert_eq!(alarm.breath_ended(299, Some(300)), None);
-        assert_eq!(alarm.breath_ended(100, Some(300)), None);
-        assert_eq!(alarm.breath_ended(100, Some(300)), Some(true));
-        assert_eq!(alarm.breath_ended(100, Some(300)), None);
-        assert!(alarm.active);
-        assert_eq!(alarm.breath_ended(350, Some(300)), Some(false));
-        assert!(!alarm.active);
-        // 下限が決まっていない・0 のときは鳴らない
-        for _ in 0..5 {
-            assert_eq!(alarm.breath_ended(10, None), None);
-            assert_eq!(alarm.breath_ended(10, Some(0)), None);
-        }
     }
 }

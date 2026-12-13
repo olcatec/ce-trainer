@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use serde_json::json;
-use sim_ventilator::machine::backup::AlarmKind;
+use sim_ventilator::machine::alarm::AlarmKind;
 use sim_ventilator::machine::{BreathKind, CycledBy, Trigger};
 use sim_ventilator::{Event, Sim};
 
@@ -363,17 +363,28 @@ fn simv_without_effort_and_its_constraint() {
     assert!(sim.metrics().sync.backup_entries == 0);
 }
 
-fn alarm_events(events: &[Event]) -> Vec<String> {
+/// バックアップ換気の出入りと、`kinds` の種類のアラームの開始・終了。
+/// アラームの一覧を足してからは、同じ場面でほかの種類(分時換気量の下限など)も鳴るので、確かめる種類だけを取り出す
+fn alarm_events(events: &[Event], kinds: &[AlarmKind]) -> Vec<String> {
     events
         .iter()
         .filter_map(|event| match event {
             Event::BackupStarted { tick } => Some(format!("{tick} backup_started")),
             Event::BackupEnded { tick } => Some(format!("{tick} backup_ended")),
-            Event::AlarmStarted { tick, alarm } => Some(format!("{tick} alarm_started {alarm:?}")),
-            Event::AlarmEnded { tick, alarm } => Some(format!("{tick} alarm_ended {alarm:?}")),
+            Event::AlarmStarted { tick, alarm } if kinds.contains(alarm) => {
+                Some(format!("{tick} alarm_started {alarm:?}"))
+            }
+            Event::AlarmEnded { tick, alarm } if kinds.contains(alarm) => {
+                Some(format!("{tick} alarm_ended {alarm:?}"))
+            }
             _ => None,
         })
         .collect()
+}
+
+/// 全部の種類のアラームの開始・終了(表示用)
+fn all_alarm_events(events: &[Event]) -> Vec<String> {
+    alarm_events(events, &AlarmKind::ALL)
 }
 
 /// 無呼吸のバックアップ換気: 努力が止まる(駆動 0。PaCO2 が設定点より 4 mmHg 低い)と、最後の吸気の始まりから
@@ -399,8 +410,11 @@ fn apnea_backup_and_return() {
     sim.debug_set_drive_inputs(360, 970);
     let events = sim.step(40_000).expect("数値の異常");
     let starts = breath_starts(&events);
-    let alarms = alarm_events(&events);
-    println!("無呼吸: 最後の吸気の始まり {last_start}・その後 {starts:?}・{alarms:?}");
+    let alarms = alarm_events(&events, &[AlarmKind::Apnea]);
+    println!(
+        "無呼吸: 最後の吸気の始まり {last_start}・その後 {starts:?}・{:?}",
+        all_alarm_events(&events)
+    );
     // 努力が止まる前に始まっていた努力の分(1 回)の後は、吸気が無い。最後の吸気の始まりから 20 秒でバックアップ換気
     let spontaneous: Vec<_> = starts
         .iter()
@@ -430,7 +444,7 @@ fn apnea_backup_and_return() {
     );
     let view = sim.view();
     assert!(view.backup);
-    assert_eq!(view.alarms, vec![AlarmKind::Apnea]);
+    assert!(view.alarms.contains(&AlarmKind::Apnea));
     // バックアップ換気の吸気: 1.2 秒・PEEP + 15 cmH2O
     let ends = breath_ends(&sim.clone().step(10_000).expect("数値の異常"));
     let backup_breath = ends.last().expect("呼吸が無い").2;
@@ -444,10 +458,11 @@ fn apnea_backup_and_return() {
     sim.debug_set_drive_inputs(400, 970);
     let events = sim.step(30_000).expect("数値の異常");
     let starts = breath_starts(&events);
-    let alarms = alarm_events(&events);
+    let alarms = alarm_events(&events, &[AlarmKind::Apnea]);
     println!(
-        "努力が戻る(刻み {before_return}): {:?}・{alarms:?}",
-        &starts[..starts.len().min(7)]
+        "努力が戻る(刻み {before_return}): {:?}・{:?}",
+        &starts[..starts.len().min(7)],
+        all_alarm_events(&events)
     );
     let triggered: Vec<&(u64, BreathKind, Trigger)> = starts
         .iter()
@@ -475,7 +490,8 @@ fn apnea_backup_and_return() {
     assert!(after.len() >= 3);
     assert!(after.iter().all(|s| s.1 == BreathKind::Spontaneous));
     let view = sim.view();
-    assert!(!view.backup && view.alarms.is_empty());
+    println!("戻った後に鳴っているアラーム: {:?}", view.alarms);
+    assert!(!view.backup && !view.alarms.contains(&AlarmKind::Apnea));
     let metrics = sim.metrics();
     println!("指標: {:?} {:?}", metrics.sync, metrics.alarms);
     assert_eq!(metrics.sync.backup_entries, 1);
@@ -505,7 +521,7 @@ fn paralysed_patient_starts_in_backup() {
             .iter()
             .all(|&(_, kind, trigger)| (kind, trigger) == (BreathKind::Backup, Trigger::Time))
     );
-    assert!(alarm_events(&events).is_empty());
+    assert!(alarm_events(&events, &[AlarmKind::Apnea]).is_empty());
     let metrics = sim.metrics();
     assert_eq!(metrics.sync.backup_entries, 0);
     assert_eq!(metrics.alarms.apnea_count, 0);
@@ -533,16 +549,18 @@ fn low_tidal_volume_alarm() {
     );
     let mut sim = sim(&scenario);
     assert_eq!(sim.view().alarm_limits.vt_low_ml, Some(600));
-    // 準備の時間のうちに鳴り始めている(症例に下限を書いたときだけ。出来事は残らない)
+    // 準備の時間のうちに鳴り始めている(症例に下限を書いたときだけ。出来事は残らない)。
+    // 症例に書かなかった上下限は、準備の時間の終わりに決まるので、開始の時点ではまだ鳴っていない
     assert_eq!(sim.view().alarms, vec![AlarmKind::VtLow]);
     let events = sim.step(20_000).expect("数値の異常");
     let vte_ml = breath_ends(&events).last().expect("呼吸が無い").2.vte_ml;
     assert!(vte_ml < 600);
-    assert!(alarm_events(&events).is_empty());
+    println!("CPAP の 20 秒: {:?}", all_alarm_events(&events));
+    assert!(alarm_events(&events, &[AlarmKind::VtLow]).is_empty());
     // PS を上げると、呼気量が下限を越えた最初の呼吸の終わりに止む
     set_settings(&mut sim, json!({ "ps_ccm": 1500 }));
     let events = sim.step(20_000).expect("数値の異常");
-    let alarms = alarm_events(&events);
+    let alarms = alarm_events(&events, &[AlarmKind::VtLow]);
     let ends = breath_ends(&events);
     let first_enough = ends
         .iter()
@@ -559,7 +577,7 @@ fn low_tidal_volume_alarm() {
     // PS を戻すと、3 呼吸続けて下回った所で鳴る
     set_settings(&mut sim, json!({ "ps_ccm": 0 }));
     let events = sim.step(30_000).expect("数値の異常");
-    let alarms = alarm_events(&events);
+    let alarms = alarm_events(&events, &[AlarmKind::VtLow]);
     let low: Vec<u64> = breath_ends(&events)
         .iter()
         .filter(|end| end.2.vte_ml < 600)
@@ -586,7 +604,7 @@ fn json_shape_of_events_metrics_and_view() {
         .expect("吸気が無い");
     assert_eq!(
         serde_json::to_value(start).expect("JSON にできない"),
-        json!({ "type": "breath_start", "tick": 69, "kind": "spontaneous", "trigger": "flow" })
+        json!({ "type": "breath_start", "tick": 67, "kind": "spontaneous", "trigger": "flow" })
     );
     let end = events
         .iter()
@@ -636,9 +654,15 @@ fn json_shape_of_events_metrics_and_view() {
     );
     assert_eq!(
         metrics["alarms"],
-        json!({ "apnea_count": 0, "apnea_ms": 0, "vt_low_count": 0, "vt_low_ms": 0 })
+        json!({
+            "paw_high_count": 0, "paw_high_ms": 0, "paw_low_count": 0, "paw_low_ms": 0,
+            "mv_high_count": 0, "mv_high_ms": 0, "mv_low_count": 0, "mv_low_ms": 0,
+            "apnea_count": 0, "apnea_ms": 0, "vt_high_count": 0, "vt_high_ms": 0,
+            "vt_low_count": 0, "vt_low_ms": 0, "rate_high_count": 0, "rate_high_ms": 0,
+            "limit_changes": 0, "limit_change_ticks": [], "silences": 0
+        })
     );
-    // 終わった呼吸は 3 つ(準備運転の間に始まって 69 ms で終わる 1 つを含む)
+    // 終わった呼吸は 3 つ(準備運転の間に始まって 67 ms で終わる 1 つを含む)
     assert_eq!(metrics["breaths"], 3);
     assert_eq!(metrics["spontaneous_breaths"], 3);
     assert!(metrics["rsbi"].is_number());

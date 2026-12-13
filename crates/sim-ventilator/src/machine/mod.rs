@@ -11,8 +11,13 @@
 //! `Machine::next_breath`(吸気の始まり方)・`Machine::inspiration_end`(吸気の終わり方)に足す。
 //!
 //! 患者のトリガーは、判定から 30 ms 後に吸気を始める(弁が開き始めるまでの遅れ)。その間は呼気相のまま。
+//!
+//! 操作者の測定(吸気ホールド・呼気ホールド・P0.1)は `maneuver`、アラームの一覧は `alarm` にある。
+//! 測定のために両方の弁を閉じている間は、相を変えない(吸気ホールドは吸気相・呼気ホールドと P0.1 は呼気相のまま)。
 
+pub mod alarm;
 pub mod backup;
+pub mod maneuver;
 pub mod measure;
 pub mod pressure;
 pub mod settings;
@@ -26,12 +31,17 @@ use serde::Serialize;
 use crate::hash::Fnv;
 use crate::plant::Sensed;
 use crate::units::{ccm_to_cmh2o, div_round, mlpm_to_lps};
-use backup::{AlarmKind, BACKUP_PERIOD_MS, BACKUP_PINSP_CCM, BACKUP_TI_MS, Backup, VtLowAlarm};
-use measure::{BreathMeasure, Monitor, Trend};
+use alarm::{AlarmChanges, AlarmKind, Alarms, SILENCE_MS};
+use backup::{BACKUP_PERIOD_MS, BACKUP_PINSP_CCM, BACKUP_TI_MS, Backup};
+use maneuver::{
+    ExpHoldResult, HOLD_MAX_MS, InspHoldResult, Maneuver, ManeuverKind, ManeuverResult, Measured,
+    P01_BELOW_PEEP_CCM, P01_FLOW_MLPM, P01_TIMEOUT_MS, P01_WINDOW_MS, Swing,
+};
+use measure::{BreathMeasure, Monitor, PLATEAU_PAUSE_MS, Trend};
 use pressure::Gains;
-use settings::{AlarmLimits, FlowShape, Mode, Settings, SettingsChange, VT_LOW_ML};
+use settings::{AlarmLimits, AlarmLimitsChange, FlowShape, Mode, Settings, SettingsChange};
 use simv::{AFTER_SUPPORT_MS, Schedule, Slot};
-use trigger::{LOCKOUT_MS, VALVE_DELAY_MS};
+use trigger::{LOCKOUT_MS, PeepChange, VALVE_DELAY_MS};
 use valve::{ExpValve, ValveCommand, max_flow_lps};
 
 /// 時間で終わる圧の吸気で、呼気弁が逃がし始める圧(目標からの高さ。cmH2O)
@@ -46,8 +56,6 @@ const SUPPORT_OVER_MS: u32 = 30;
 const SUPPORT_OVER_SKIP_MS: u64 = 200;
 /// 流量の不足の印: 量規定の吸気の中ほどで、圧が PEEP からこの高さ(0.01 cmH2O)を下回る
 const STARVATION_BELOW_CCM: i32 = 200;
-/// 1 回換気量の下限のアラームの既定: 症例の始めの値に対する %
-const VT_LOW_DEFAULT_PCT: i64 = 60;
 
 /// 呼吸の種類
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -278,11 +286,14 @@ pub struct Boundary {
     /// 吸気が終わって、呼気に移った
     pub insp_ended: bool,
     /// 量規定の吸気の中ほど(吸気時間の 50 % の時点)で、圧が PEEP + 2 cmH2O を下回った
+    /// (非同調の「流量の不足」に数えるかは、その刻みに吸気努力があるかで、数える側が決める)
     pub flow_starved: bool,
     /// バックアップ換気に入った(`true`)・元に戻った(`false`)。無呼吸のアラームも同じ時に始まり、終わる
     pub backup: Option<bool>,
-    /// 1 回換気量の下限のアラームが鳴り始めた(`true`)・止んだ(`false`)
-    pub vt_low_alarm: Option<bool>,
+    /// 鳴り始めた(`Some(true)`)・止んだ(`Some(false)`)アラーム(種類ごと。`AlarmKind::index` の順)
+    pub alarms: AlarmChanges,
+    /// 操作者の測定(ホールド・P0.1)が終わった
+    pub maneuver: Option<ManeuverResult>,
 }
 
 /// 判定の済んだ患者のトリガー(吸気弁が開き始めるのを待っている)
@@ -305,6 +316,9 @@ pub struct Machine {
     phase: Phase,
     /// いまの呼吸の吸気が始まった刻み
     breath_start_tick: u64,
+    /// 時間で始まる次の吸気(周期・バックアップ換気・無呼吸時間)を数える起点。ふつうは吸気が始まった刻み。
+    /// 吸気ホールドをしたら、ホールドの長さだけ後ろへずらす(ホールドの後にも、呼気の時間を取る)
+    cycle_start_tick: u64,
     /// いまの呼吸の吸気が終わった刻み(吸気の間は、前の呼吸の値)
     insp_end_tick: u64,
     kind: BreathKind,
@@ -322,16 +336,31 @@ pub struct Machine {
     over_ticks: u32,
     simv: Schedule,
     backup: Backup,
-    vt_low: VtLowAlarm,
+    alarms: Alarms,
+    /// 消音が終わる刻み(消音していなければ無い)
+    silence_until_tick: Option<u64>,
     monitor: Monitor,
+    /// PEEP を変えた直後の区間
+    peep_change: PeepChange,
+    /// 操作者の測定(ホールド・P0.1)
+    maneuver: Maneuver,
+    /// 量規定の吸気: 流量の相の終わりの Y ピースの流量(mL/min)。吸気抵抗に使う
+    flow_end_mlpm: Option<i32>,
+    /// 操作者がホールドで測った値(最後の値)
+    measured: Measured,
+    /// 呼気ホールドで測った総 PEEP(0.01 cmH2O)。静的コンプライアンスと駆動圧の分母に使う。
+    /// 努力ありの値は使わない。設定を変えたら捨てる(測り直すまでは、設定の PEEP を使う)
+    total_peep_ref_ccm: Option<i32>,
     /// 機械が知っている回路のコンプライアンス(µL/cmH2O。使用前の点検で測った値にあたる)
     cc_ulpc: u32,
+    /// 機械が知っている、呼気の枝と呼気弁の抵抗(0.01 cmH2O/(L/s)。同じく点検で測った値にあたる)
+    rexv_cres: u32,
     gains: Gains,
 }
 
 impl Machine {
     /// VCV・PCV・SIMV は、刻み 0 に最初の強制換気が始まる。PSV/CPAP は呼気相から始まり、患者のトリガーを待つ
-    pub fn new(settings: Settings, limits: AlarmLimits, cc_ulpc: u32) -> Self {
+    pub fn new(settings: Settings, limits: AlarmLimits, cc_ulpc: u32, rexv_cres: u32) -> Self {
         let (phase, kind) = if settings.mode == Mode::Psv {
             (Phase::Exp, BreathKind::Spontaneous)
         } else {
@@ -344,6 +373,7 @@ impl Machine {
             limits,
             phase,
             breath_start_tick: 0,
+            cycle_start_tick: 0,
             insp_end_tick: 0,
             kind,
             trigger: Trigger::Time,
@@ -353,9 +383,16 @@ impl Machine {
             peak_flow_mlpm: 0,
             over_ticks: 0,
             backup: Backup::default(),
-            vt_low: VtLowAlarm::default(),
+            alarms: Alarms::default(),
+            silence_until_tick: None,
             monitor: Monitor::default(),
+            peep_change: PeepChange::None,
+            maneuver: Maneuver::None,
+            flow_end_mlpm: None,
+            measured: Measured::default(),
+            total_peep_ref_ccm: None,
             cc_ulpc,
+            rexv_cres,
             gains: pressure::GAINS,
         }
     }
@@ -387,21 +424,41 @@ impl Machine {
         self.backup.active
     }
 
-    /// 1 回換気量の下限のアラームが鳴っているか
-    pub fn vt_low_alarming(&self) -> bool {
-        self.vt_low.active
+    /// そのアラームが鳴っているか
+    pub fn alarming(&self, kind: AlarmKind) -> bool {
+        self.alarms.is_active(kind)
     }
 
-    /// 鳴っているアラーム
+    /// 鳴っているアラーム(優先度の高い順)
     pub fn alarms(&self) -> Vec<AlarmKind> {
-        let mut alarms = Vec::new();
-        if self.backup.active {
-            alarms.push(AlarmKind::Apnea);
-        }
-        if self.vt_low.active {
-            alarms.push(AlarmKind::VtLow);
-        }
-        alarms
+        self.alarms.active()
+    }
+
+    /// 消音の残りの時間(ms)。消音していなければ無い
+    pub fn silence_left_ms(&self, tick: u64) -> Option<u64> {
+        self.silence_until_tick
+            .and_then(|until_tick| until_tick.checked_sub(tick))
+            .filter(|left_ms| *left_ms > 0)
+    }
+
+    /// アラームを消音する(120 秒。鳴っているかどうかは変えない)。消音の途中なら、そこから 120 秒に延ばす
+    pub fn silence(&mut self, tick: u64) {
+        self.silence_until_tick = Some(tick + SILENCE_MS);
+    }
+
+    /// 進んでいる操作者の測定(待っている間も含む)
+    pub fn maneuver(&self) -> Option<ManeuverKind> {
+        self.maneuver.kind()
+    }
+
+    /// 操作者がホールドで測った値(最後の値)
+    pub fn measured(&self) -> Measured {
+        self.measured
+    }
+
+    /// 非同調を数えない刻みか(PEEP を上げた直後・測定のために両方の弁を閉じている間)
+    pub fn sync_suppressed(&self) -> bool {
+        self.peep_change.suppresses_sync() || self.maneuver.occluding()
     }
 
     /// 最後に終わった呼吸の測定値
@@ -425,49 +482,154 @@ impl Machine {
         self.monitor.volume_ml()
     }
 
-    /// 設定をまとめて確定する。範囲・刻み・設定どうしの制約のどれかに当たれば、何も変えずに理由を返す。
+    /// 設定をまとめて確定する(刻み `tick` から)。範囲・刻み・設定どうしの制約のどれかに当たれば、何も変えずに理由を返す。
     /// PEEP・酸素濃度・トリガー・終了基準・無呼吸時間はこの刻みから、ほかは次の吸気の始まりから効く
-    pub fn set_settings(&mut self, change: &SettingsChange) -> Result<(), String> {
+    pub fn set_settings(&mut self, change: &SettingsChange, tick: u64) -> Result<(), String> {
         let next = self.settings.with(change);
         next.check(&self.limits)?;
         if next.mode.is_simv() && !self.settings.mode.is_simv() {
             // SIMV に入った: 最初の強制換気の予定は、いまの呼吸の吸気の始まりから 1 周期後
-            self.simv = Schedule::starting_at(self.breath_start_tick + u64::from(next.period_ms()));
+            self.simv = Schedule::starting_at(self.cycle_start_tick + u64::from(next.period_ms()));
         }
+        self.peep_change
+            .changed(tick, self.settings.peep_ccm, next.peep_ccm);
+        // 前の設定で測った総 PEEP は、もう当てにならない
+        self.total_peep_ref_ccm = None;
         self.settings = next;
         Ok(())
     }
 
-    /// 症例に書かなかったアラームの上下限を、症例の始めの値から決める(準備の時間の終わりに呼ぶ)。
-    /// 1 回換気量の下限 = 最後の呼吸の呼気の量の 0.6 倍(10 mL の刻みに丸める)。呼吸が無ければ、設定の 1 回換気量から
-    pub fn resolve_default_limits(&mut self) {
-        if self.limits.vt_low_ml.is_some() {
-            return;
+    /// アラームの上下限をまとめて確定する。範囲・刻み・設定との制約(気道内圧の上限 > PEEP + 5)に当たれば、
+    /// 何も変えずに理由を返す。鳴っているアラームを、新しい上下限で見直した結果を返す
+    pub fn set_alarm_limits(&mut self, change: &AlarmLimitsChange) -> Result<AlarmChanges, String> {
+        let next = self.limits.with(change);
+        next.check()?;
+        self.settings.check(&next)?;
+        self.limits = next;
+        let mut changes = AlarmChanges::default();
+        self.alarms.limits_changed(&self.limits, &mut changes);
+        Ok(changes)
+    }
+
+    /// 吸気ホールドのボタンを押した(`pressed`)・離した。押している間、次の吸気の終わりで両方の弁を閉じる
+    pub fn insp_hold(&mut self, pressed: bool) -> Result<(), String> {
+        match (&mut self.maneuver, pressed) {
+            (Maneuver::None, true) => self.maneuver = Maneuver::InspHoldArmed,
+            (_, true) => return Err("ほかの測定の途中です".to_string()),
+            // 待っている間に離した: 取り消す
+            (Maneuver::InspHoldArmed, false) => self.maneuver = Maneuver::None,
+            (Maneuver::InspHold { released, .. }, false) => *released = true,
+            // もう終わっている(12 秒で自動で終わった後に離した)
+            (_, false) => {}
         }
-        let start_ml = match self.monitor.last() {
+        Ok(())
+    }
+
+    /// 呼気ホールドのボタンを押した(`pressed`)・離した。押している間、次の吸気が始まるはずの刻みで両方の弁を閉じる
+    pub fn exp_hold(&mut self, pressed: bool) -> Result<(), String> {
+        match (&mut self.maneuver, pressed) {
+            (Maneuver::None, true) => self.maneuver = Maneuver::ExpHoldArmed,
+            (_, true) => return Err("ほかの測定の途中です".to_string()),
+            (Maneuver::ExpHoldArmed, false) => self.maneuver = Maneuver::None,
+            (Maneuver::ExpHold { released, .. }, false) => *released = true,
+            (_, false) => {}
+        }
+        Ok(())
+    }
+
+    /// P0.1 を測り始める(刻み `tick`)
+    pub fn measure_p01(&mut self, tick: u64) -> Result<(), String> {
+        if self.maneuver != Maneuver::None {
+            return Err("ほかの測定の途中です".to_string());
+        }
+        self.maneuver = Maneuver::P01Waiting { since_tick: tick };
+        Ok(())
+    }
+
+    /// 症例に書かなかったアラームの上下限を、既定に決める(準備の時間の終わりに呼ぶ)。
+    /// 「症例の始めの値」は、最後の呼吸の呼気の量(呼吸が無ければ、設定の 1 回換気量)と、そのときの分時換気量
+    /// (呼吸が無ければ、分時換気量の上下限は決めない = 鳴らない)
+    pub fn resolve_default_limits(&mut self, tick: u64) {
+        use settings::{
+            ETCO2_HIGH_DEFAULT_DMMHG, ETCO2_LOW_DEFAULT_DMMHG, MV_HIGH_DEFAULT_PCT, MV_HIGH_MLPM,
+            MV_LOW_DEFAULT_PCT, MV_LOW_MLPM, PAW_LOW_ABOVE_PEEP_CCM, PAW_LOW_CCM,
+            RATE_HIGH_DEFAULT_BPM, SPO2_LOW_DEFAULT_PERMIL, VT_HIGH_DEFAULT_PCT, VT_HIGH_ML,
+            VT_LOW_DEFAULT_PCT, VT_LOW_ML,
+        };
+        // 始めの値の `pct` % を、`step` の刻みに丸めて、範囲に収める
+        let scaled = |start: i64, pct: i64, range: settings::Range| {
+            let value = div_round(start * pct, 100 * range.step) * range.step;
+            u32::try_from(value.clamp(range.min, range.max)).ok()
+        };
+        let start_vt_ml = match self.monitor.last() {
             Some(last) if last.vte_ml > 0 => i64::from(last.vte_ml),
             _ => i64::from(self.settings.vt_ml),
         };
-        let vt_low_ml = div_round(start_ml * VT_LOW_DEFAULT_PCT, 1000) * 10;
-        let clamped = vt_low_ml.clamp(VT_LOW_ML.min, VT_LOW_ML.max);
-        self.limits.vt_low_ml = u32::try_from(clamped).ok();
+        let start_mv_mlpm = self
+            .monitor
+            .trend(tick, false)
+            .map(|trend| i64::from(trend.minute_volume_mlpm));
+        let limits = &mut self.limits;
+        if limits.paw_low_ccm.is_none() {
+            let paw_low_ccm = i64::from(self.settings.peep_ccm + PAW_LOW_ABOVE_PEEP_CCM);
+            limits.paw_low_ccm =
+                i32::try_from(paw_low_ccm.clamp(PAW_LOW_CCM.min, PAW_LOW_CCM.max)).ok();
+        }
+        if let Some(start_mv_mlpm) = start_mv_mlpm {
+            if limits.mv_high_mlpm.is_none() {
+                limits.mv_high_mlpm = scaled(start_mv_mlpm, MV_HIGH_DEFAULT_PCT, MV_HIGH_MLPM);
+            }
+            if limits.mv_low_mlpm.is_none() {
+                limits.mv_low_mlpm = scaled(start_mv_mlpm, MV_LOW_DEFAULT_PCT, MV_LOW_MLPM);
+            }
+        }
+        if limits.vt_high_ml.is_none() {
+            limits.vt_high_ml = scaled(start_vt_ml, VT_HIGH_DEFAULT_PCT, VT_HIGH_ML);
+        }
+        if limits.vt_low_ml.is_none() {
+            limits.vt_low_ml = scaled(start_vt_ml, VT_LOW_DEFAULT_PCT, VT_LOW_ML);
+        }
+        limits.rate_high_bpm.get_or_insert(RATE_HIGH_DEFAULT_BPM);
+        limits
+            .etco2_high_dmmhg
+            .get_or_insert(ETCO2_HIGH_DEFAULT_DMMHG);
+        limits
+            .etco2_low_dmmhg
+            .get_or_insert(ETCO2_LOW_DEFAULT_DMMHG);
+        limits
+            .spo2_low_permil
+            .get_or_insert(SPO2_LOW_DEFAULT_PERMIL);
     }
 
     /// 弁への指令を作る。`sensed` は前の刻みの測定値、`pc_integral_cmh2o` は圧の制御の積分(連続量の状態)
     pub fn control(&self, tick: u64, sensed: &Sensed, pc_integral_cmh2o: &mut f64) -> ValveCommand {
         // PEEP は、確定した刻みから効く(写し取った値ではなく、いまの設定を使う)
         let peep_ccm = self.settings.peep_ccm;
+        if self.maneuver.occluding() {
+            // ホールド・P0.1: 両方の弁を閉じる
+            return ValveCommand {
+                insp_lps: 0.0,
+                exp_valve: ExpValve::Closed,
+            };
+        }
         if self.phase == Phase::Exp {
             // 患者のトリガーを判定してから吸気が始まるまでの 30 ms も、ここ(呼気相の指令のまま)
+            let trigger_type = self.settings.trigger_type;
             return ValveCommand {
                 insp_lps: trigger::exp_phase_insp_command_lps(
-                    self.settings.trigger_type,
+                    trigger_type,
                     tick.saturating_sub(self.insp_end_tick),
                     peep_ccm,
                     sensed.py_ccm,
+                    self.peep_change.filling(),
                 ),
+                // 基礎流が呼気弁を通る分の圧を引いておく(呼気の終わりの圧が、設定の PEEP になる)
                 exp_valve: ExpValve::Hold {
-                    threshold_cmh2o: ccm_to_cmh2o(peep_ccm),
+                    threshold_cmh2o: trigger::exp_valve_threshold_cmh2o(
+                        trigger_type,
+                        peep_ccm,
+                        self.rexv_cres,
+                    ),
                 },
             };
         }
@@ -566,70 +728,290 @@ impl Machine {
         if self.backup.active && !self.settings.mode.has_apnea_backup() {
             // バックアップ換気の無いモードに変えたら、バックアップ換気をやめる
             self.backup.leave();
-            boundary.backup = Some(false);
+            self.note_backup(false, &mut boundary);
+        }
+        self.peep_change.observe(next_tick, &self.settings, sensed);
+        if self
+            .silence_until_tick
+            .is_some_and(|until_tick| next_tick >= until_tick)
+        {
+            self.silence_until_tick = None;
+        }
+        // P0.1: 10 秒待っても、弁を閉じる所まで行かなかった(吸気が続いている・呼気の流量が下がらない)
+        if let Maneuver::P01Waiting { since_tick } = self.maneuver
+            && next_tick >= since_tick + P01_TIMEOUT_MS
+        {
+            self.finish_maneuver(ManeuverResult::P01(None), &mut boundary);
         }
         match self.phase {
-            Phase::Insp => {
-                self.monitor.accumulate(true, sensed);
-                let elapsed_ms = next_tick - self.breath_start_tick;
-                if let InspControl::Volume { ti_ms, .. } = self.plan.control
-                    && elapsed_ms == u64::from(ti_ms / 2)
-                    && sensed.py_ccm < self.settings.peep_ccm + STARVATION_BELOW_CCM
-                {
-                    boundary.flow_starved = true;
-                }
-                if let Some(cycled_by) = self.inspiration_end(elapsed_ms, sensed) {
-                    if let InspControl::Volume { .. } = self.plan.control {
-                        // 吸気の終わり(ポーズがあればポーズの終わり)の圧を、次の呼吸の上乗せのために覚える
-                        self.compress_ccm = sensed.py_ccm - self.settings.peep_ccm;
-                    }
-                    self.cycled_by = cycled_by;
-                    self.phase = Phase::Exp;
-                    self.insp_end_tick = next_tick;
-                    boundary.insp_ended = true;
-                }
-            }
-            Phase::Exp => {
-                self.monitor.accumulate(false, sensed);
-                let vt_low_ml = self.limits.vt_low_ml.unwrap_or(0);
-                if self
-                    .backup
-                    .observe_expiration(self.monitor.exhaled_mlpm_ms(), vt_low_ml)
-                {
-                    boundary.backup = Some(false);
-                }
-                let start = match self.pending {
-                    Some(pending) => (next_tick >= pending.start_tick).then_some(Started {
-                        kind: pending.kind,
-                        trigger: pending.trigger,
-                        decided_tick: pending.decided_tick,
-                    }),
-                    None => match self.next_breath(next_tick, sensed) {
-                        Some((kind, Trigger::Time)) => Some(Started {
-                            kind,
-                            trigger: Trigger::Time,
-                            decided_tick: next_tick,
-                        }),
-                        Some((kind, trigger)) => {
-                            // 吸気弁が開き始めるまで 30 ms 待つ
-                            self.pending = Some(Pending {
-                                kind,
-                                trigger,
-                                decided_tick: next_tick,
-                                start_tick: next_tick + VALVE_DELAY_MS,
-                            });
-                            boundary.decided = Some(trigger);
-                            None
-                        }
-                        None => None,
-                    },
+            Phase::Insp => self.observe_insp(next_tick, sensed, &mut boundary),
+            Phase::Exp => self.observe_exp(next_tick, sensed, &mut boundary),
+        }
+        boundary
+    }
+
+    /// 吸気相の刻み
+    fn observe_insp(&mut self, next_tick: u64, sensed: &Sensed, boundary: &mut Boundary) {
+        self.monitor.accumulate(true, sensed);
+        if let Maneuver::InspHold {
+            start_tick,
+            mut swing,
+            cycled_by,
+            released,
+        } = self.maneuver
+        {
+            // 吸気ホールドの途中: ボタンを離す・12 秒・気道内圧の上限のどれかで終わる
+            let held_ms = next_tick - start_tick;
+            swing.observe(held_ms, sensed.py_ccm);
+            let cut = sensed.py_ccm >= self.limits.paw_high_ccm;
+            if !(released || cut || held_ms >= HOLD_MAX_MS) {
+                self.maneuver = Maneuver::InspHold {
+                    start_tick,
+                    swing,
+                    cycled_by,
+                    released,
                 };
-                if let Some(started) = start {
-                    self.start_breath(next_tick, started, &mut boundary);
+                return;
+            }
+            let result = self.insp_hold_result(sensed.py_ccm, swing.effort(), held_ms);
+            self.monitor.set_plateau(sensed.py_ccm);
+            self.finish_maneuver(ManeuverResult::InspHold(result), boundary);
+            // ホールドの長さだけ、時間で始まる次の吸気を後ろへずらす(ホールドの後にも、呼気の時間を取る)
+            self.cycle_start_tick += held_ms;
+            if self.settings.mode.is_simv() {
+                self.simv.delay(held_ms);
+            }
+            let cycled_by = if cut {
+                CycledBy::PressureLimit
+            } else {
+                cycled_by
+            };
+            self.end_inspiration(next_tick, cycled_by, boundary);
+            return;
+        }
+        let elapsed_ms = next_tick - self.breath_start_tick;
+        if let InspControl::Volume { ti_ms, .. } = self.plan.control {
+            if elapsed_ms == u64::from(ti_ms / 2)
+                && sensed.py_ccm < self.settings.peep_ccm + STARVATION_BELOW_CCM
+            {
+                boundary.flow_starved = true;
+            }
+            if elapsed_ms == u64::from(ti_ms) {
+                // 流量の相の最後の刻みの流量(吸気抵抗に使う)
+                self.flow_end_mlpm = Some(sensed.q_y_mlpm);
+            }
+        }
+        let Some(cycled_by) = self.inspiration_end(elapsed_ms, sensed) else {
+            return;
+        };
+        if let InspControl::Volume { pause_ms, .. } = self.plan.control {
+            // 吸気の終わり(ポーズがあればポーズの終わり)の圧を、次の呼吸の上乗せのために覚える
+            self.compress_ccm = sensed.py_ccm - self.settings.peep_ccm;
+            if pause_ms >= PLATEAU_PAUSE_MS && cycled_by == CycledBy::Time {
+                self.monitor.set_plateau(sensed.py_ccm);
+            }
+        }
+        if self.maneuver == Maneuver::InspHoldArmed && cycled_by != CycledBy::PressureLimit {
+            // 吸気ホールド: 呼気に移らず、両方の弁を閉じる
+            self.maneuver = Maneuver::InspHold {
+                start_tick: next_tick,
+                swing: Swing::default(),
+                cycled_by,
+                released: false,
+            };
+            return;
+        }
+        self.end_inspiration(next_tick, cycled_by, boundary);
+    }
+
+    /// 吸気を終えて、呼気に移る
+    fn end_inspiration(&mut self, next_tick: u64, cycled_by: CycledBy, boundary: &mut Boundary) {
+        self.cycled_by = cycled_by;
+        self.phase = Phase::Exp;
+        self.insp_end_tick = next_tick;
+        boundary.insp_ended = true;
+        self.alarms
+            .insp_ended(cycled_by == CycledBy::PressureLimit, &mut boundary.alarms);
+    }
+
+    /// 吸気ホールドの結果。`pplat_ccm` はホールドの終わりの圧
+    fn insp_hold_result(&self, pplat_ccm: i32, effort: bool, held_ms: u64) -> InspHoldResult {
+        let peep_ref_ccm = self.total_peep_ref_ccm.unwrap_or(self.settings.peep_ccm);
+        let driving_ccm = pplat_ccm - peep_ref_ccm;
+        // mL × 1000 ÷ (0.01 cmH2O ÷ 100) = µL/cmH2O。合計は mL/min × ms なので、さらに 60,000 で割る
+        let inspired_mlpm_ms = self.monitor.insp_sum_mlpm_ms();
+        let cstat_ulpc = (driving_ccm > 0 && inspired_mlpm_ms > 0)
+            .then(|| div_round(inspired_mlpm_ms * 5, 3 * i64::from(driving_ccm)))
+            .and_then(|value| u32::try_from(value).ok());
+        // 吸気抵抗は、流量が一定の吸気(矩形の量規定)でだけ出す。0.01 cmH2O ÷ (mL/min ÷ 60,000) = 0.01 cmH2O/(L/s)
+        let square = matches!(
+            self.plan.control,
+            InspControl::Volume {
+                shape: FlowShape::Square,
+                ..
+            }
+        );
+        let resistive_ccm = i64::from(self.monitor.peak_ccm()) - i64::from(pplat_ccm);
+        let rinsp_cres = match self.flow_end_mlpm {
+            Some(flow_mlpm) if square && flow_mlpm > 0 && resistive_ccm >= 0 => {
+                u32::try_from(div_round(resistive_ccm * 60_000, i64::from(flow_mlpm))).ok()
+            }
+            _ => None,
+        };
+        InspHoldResult {
+            pplat_ccm,
+            cstat_ulpc,
+            rinsp_cres,
+            driving_ccm,
+            effort,
+            hold_ms: u32::try_from(held_ms).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// 測定を締める
+    fn finish_maneuver(&mut self, result: ManeuverResult, boundary: &mut Boundary) {
+        self.maneuver = Maneuver::None;
+        self.measured.record(&result);
+        boundary.maneuver = Some(result);
+    }
+
+    /// バックアップ換気に入った・戻った。無呼吸のアラームも、同じ時に始まり、終わる
+    fn note_backup(&mut self, entered: bool, boundary: &mut Boundary) {
+        boundary.backup = Some(entered);
+        self.alarms.backup(entered, &mut boundary.alarms);
+    }
+
+    /// 呼気相の刻み
+    fn observe_exp(&mut self, next_tick: u64, sensed: &Sensed, boundary: &mut Boundary) {
+        self.monitor.accumulate(false, sensed);
+        let vt_low_ml = self.limits.vt_low_ml.unwrap_or(0);
+        if self
+            .backup
+            .observe_expiration(self.monitor.exhaled_mlpm_ms(), vt_low_ml)
+        {
+            self.note_backup(false, boundary);
+        }
+        match self.maneuver {
+            Maneuver::ExpHold {
+                start_tick,
+                mut swing,
+                deferred,
+                released,
+            } => {
+                // 呼気ホールドの途中: ボタンを離すか、12 秒で終わる。その間、吸気は始めない
+                let held_ms = next_tick - start_tick;
+                swing.observe(held_ms, sensed.py_ccm);
+                if !(released || held_ms >= HOLD_MAX_MS) {
+                    self.maneuver = Maneuver::ExpHold {
+                        start_tick,
+                        swing,
+                        deferred,
+                        released,
+                    };
+                    return;
+                }
+                let effort = swing.effort();
+                let result = ExpHoldResult {
+                    total_peep_ccm: sensed.py_ccm,
+                    intrinsic_peep_ccm: sensed.py_ccm - self.settings.peep_ccm,
+                    effort,
+                    hold_ms: u32::try_from(held_ms).unwrap_or(u32::MAX),
+                };
+                if !effort {
+                    self.total_peep_ref_ccm = Some(sensed.py_ccm);
+                }
+                self.finish_maneuver(ManeuverResult::ExpHold(result), boundary);
+                // 待たせていた吸気を始める。時間で始まる吸気は、いま始めると決めたことにする
+                let decided_tick = if deferred.trigger.by_patient() {
+                    deferred.decided_tick
+                } else {
+                    next_tick
+                };
+                let started = Started {
+                    decided_tick,
+                    ..deferred
+                };
+                self.start_breath(next_tick, started, boundary);
+                return;
+            }
+            Maneuver::P01Occluded { start_tick, drop } => {
+                // P0.1: 両方の弁を閉じている。その間、吸気は始めない
+                match drop {
+                    Some((drop_tick, drop_ccm)) => {
+                        if next_tick >= drop_tick + P01_WINDOW_MS {
+                            let p01_ccm = (drop_ccm - sensed.py_ccm).max(0);
+                            self.finish_maneuver(ManeuverResult::P01(Some(p01_ccm)), boundary);
+                        }
+                    }
+                    None => {
+                        if sensed.py_ccm <= self.settings.peep_ccm - P01_BELOW_PEEP_CCM {
+                            self.maneuver = Maneuver::P01Occluded {
+                                start_tick,
+                                drop: Some((next_tick, sensed.py_ccm)),
+                            };
+                        } else if next_tick >= start_tick + P01_TIMEOUT_MS {
+                            self.finish_maneuver(ManeuverResult::P01(None), boundary);
+                        }
+                    }
+                }
+                return;
+            }
+            _ => {}
+        }
+        let start = match self.pending {
+            Some(pending) => (next_tick >= pending.start_tick).then_some(Started {
+                kind: pending.kind,
+                trigger: pending.trigger,
+                decided_tick: pending.decided_tick,
+            }),
+            None => match self.next_breath(next_tick, sensed) {
+                Some((kind, Trigger::Time)) => Some(Started {
+                    kind,
+                    trigger: Trigger::Time,
+                    decided_tick: next_tick,
+                }),
+                Some((kind, trigger)) => {
+                    // 吸気弁が開き始めるまで 30 ms 待つ
+                    self.pending = Some(Pending {
+                        kind,
+                        trigger,
+                        decided_tick: next_tick,
+                        start_tick: next_tick + VALVE_DELAY_MS,
+                    });
+                    boundary.decided = Some(trigger);
+                    None
+                }
+                None => None,
+            },
+        };
+        match start {
+            Some(started) if self.maneuver == Maneuver::ExpHoldArmed => {
+                // 呼気ホールド: 吸気を始めずに、両方の弁を閉じる
+                self.pending = None;
+                self.maneuver = Maneuver::ExpHold {
+                    start_tick: next_tick,
+                    swing: Swing::default(),
+                    deferred: started,
+                    released: false,
+                };
+            }
+            Some(started) => self.start_breath(next_tick, started, boundary),
+            None => {
+                // P0.1: 呼気の流量が 2 L/min を下回ったら、両方の弁を閉じる。
+                // 吸気の終わりから 150 ms(呼気の流量が立ち上がる前)と、トリガーの判定の後は閉じない
+                let waiting = matches!(self.maneuver, Maneuver::P01Waiting { .. });
+                if waiting
+                    && self.pending.is_none()
+                    && next_tick >= self.insp_end_tick + LOCKOUT_MS
+                    && sensed.q_y_mlpm > -P01_FLOW_MLPM
+                {
+                    self.maneuver = Maneuver::P01Occluded {
+                        start_tick: next_tick,
+                        drop: None,
+                    };
                 }
             }
         }
-        boundary
     }
 
     /// 前の呼吸を締めて、次の吸気を始める
@@ -638,9 +1020,9 @@ impl Machine {
             let measure = self
                 .monitor
                 .finish_breath(next_tick, self.kind.spontaneous());
-            boundary.vt_low_alarm = self
-                .vt_low
-                .breath_ended(measure.vte_ml, self.limits.vt_low_ml);
+            let trend = self.monitor.trend(next_tick, false);
+            self.alarms
+                .breath_ended(&measure, trend, &self.limits, &mut boundary.alarms);
             boundary.ended = Some((self.cycled_by, measure));
         } else {
             // PSV の開始の直後(まだ吸気が無い)は、呼吸として数えない(記録にも入れない)
@@ -648,7 +1030,7 @@ impl Machine {
         }
         let Started { kind, trigger, .. } = started;
         if kind == BreathKind::Backup && self.backup.breath_started(trigger.by_patient()) {
-            boundary.backup = Some(true);
+            self.note_backup(true, boundary);
         }
         let mandatory = matches!(kind, BreathKind::Mandatory | BreathKind::Assisted);
         if mandatory && self.settings.mode.is_simv() {
@@ -659,11 +1041,13 @@ impl Machine {
         self.plan = BreathPlan::latch(&self.settings, kind);
         self.phase = Phase::Insp;
         self.breath_start_tick = next_tick;
+        self.cycle_start_tick = next_tick;
         self.kind = kind;
         self.trigger = trigger;
         self.pending = None;
         self.peak_flow_mlpm = 0;
         self.over_ticks = 0;
+        self.flow_end_mlpm = None;
         boundary.started = Some(started);
     }
 
@@ -699,7 +1083,7 @@ impl Machine {
 
     /// 患者のトリガーが成り立っているか。吸気の終わりから 150 ms は受け付けない
     fn patient_trigger(&self, next_tick: u64, sensed: &Sensed) -> Option<Trigger> {
-        if next_tick < self.insp_end_tick + LOCKOUT_MS {
+        if next_tick < self.insp_end_tick + LOCKOUT_MS || self.peep_change.blocks_trigger() {
             return None;
         }
         trigger::detect(&self.settings, sensed)
@@ -711,7 +1095,7 @@ impl Machine {
         let patient = self.patient_trigger(next_tick, sensed);
         if self.backup.active {
             // バックアップ換気: 回数 12 の圧規定。患者のトリガーでも始まる
-            let due_tick = self.breath_start_tick + u64::from(BACKUP_PERIOD_MS);
+            let due_tick = self.cycle_start_tick + u64::from(BACKUP_PERIOD_MS);
             if next_tick >= due_tick {
                 return Some((BreathKind::Backup, Trigger::Time));
             }
@@ -719,7 +1103,7 @@ impl Machine {
         }
         let next = match self.settings.mode {
             Mode::Vcv | Mode::Pcv => {
-                let due_tick = self.breath_start_tick + u64::from(self.plan.period_ms);
+                let due_tick = self.cycle_start_tick + u64::from(self.plan.period_ms);
                 if next_tick >= due_tick {
                     Some((BreathKind::Mandatory, Trigger::Time))
                 } else {
@@ -733,7 +1117,7 @@ impl Machine {
             return next;
         }
         // 無呼吸: 吸気の始まり(強制・自発とも)から無呼吸時間が過ぎても、次の吸気が無い
-        let apnea_tick = self.breath_start_tick + u64::from(self.settings.apnea_ms);
+        let apnea_tick = self.cycle_start_tick + u64::from(self.settings.apnea_ms);
         (self.settings.mode.has_apnea_backup() && next_tick >= apnea_tick)
             .then_some((BreathKind::Backup, Trigger::Time))
     }
@@ -771,6 +1155,7 @@ impl Machine {
         h.write_u64(self.plan.period_ms.into());
         h.write_bool(self.phase == Phase::Insp);
         h.write_u64(self.breath_start_tick);
+        h.write_u64(self.cycle_start_tick);
         h.write_u64(self.insp_end_tick);
         h.write_u64(self.kind.code());
         h.write_u64(self.trigger.code());
@@ -787,8 +1172,14 @@ impl Machine {
         h.write_u64(self.over_ticks.into());
         self.simv.hash_into(h);
         self.backup.hash_into(h);
-        self.vt_low.hash_into(h);
+        self.alarms.hash_into(h);
+        h.write_opt(self.silence_until_tick);
         self.monitor.hash_into(h);
+        self.peep_change.hash_into(h);
+        self.maneuver.hash_into(h);
+        h.write_opt(self.flow_end_mlpm.map(|v| i64::from(v) as u64));
+        self.measured.hash_into(h);
+        h.write_opt(self.total_peep_ref_ccm.map(|v| i64::from(v) as u64));
     }
 }
 
@@ -802,13 +1193,14 @@ mod tests {
             Settings::nominal(mode, 66_016),
             AlarmLimits::default(),
             1500,
+            200,
         )
     }
 
     fn machine_with(mode: Mode, change: SettingsChange) -> Machine {
         let settings = Settings::nominal(mode, 66_016).with(&change);
         assert_eq!(settings.check(&AlarmLimits::default()), Ok(()));
-        Machine::new(settings, AlarmLimits::default(), 1500)
+        Machine::new(settings, AlarmLimits::default(), 1500, 200)
     }
 
     fn sensed(py_ccm: i32) -> Sensed {
@@ -905,7 +1297,7 @@ mod tests {
             rate_bpm: Some(20),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         // 呼吸の途中で確定した設定は、次の吸気から(この呼吸は周期 5 秒・ポーズなしのまま)
         assert_eq!(run_breath(&mut m, 5000, 1500), (6000, 10_000));
         assert_eq!(run_breath(&mut m, 10_000, 1500), (11_300, 13_000));
@@ -920,7 +1312,7 @@ mod tests {
             pause_ms: Some(500),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         assert_eq!(run_breath(&mut m, 0, 1500), (1000, 5000));
         assert_eq!(run_breath(&mut m, 5000, 1500), (6500, 10_000));
     }
@@ -956,7 +1348,7 @@ mod tests {
             pause_ms: Some(200),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         let mut integral = 0.0;
         let first = m.control(10, &sensed(500), &mut integral);
         // 460 mL ÷ 1.0 秒。最初の呼吸は上乗せなし
@@ -1010,16 +1402,15 @@ mod tests {
             peep_ccm: Some(800),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         // 呼気の始め(150 ms まで)は基礎流を流さない。圧は PEEP より上なので、PEEP を保つ分も 0
         let command = m.control(1000, &sensed(2000), &mut integral);
         assert_eq!(command.insp_lps, 0.0);
-        assert_eq!(
-            command.exp_valve,
-            ExpValve::Hold {
-                threshold_cmh2o: 8.0
-            }
-        );
+        // 呼気弁が保つ圧は、PEEP から、基礎流 4 L/min が呼気弁(抵抗 2.0)を通る分の 0.13 cmH2O を引いた値
+        let ExpValve::Hold { threshold_cmh2o } = command.exp_valve else {
+            panic!("呼気弁が閉じている");
+        };
+        assert!((threshold_cmh2o - (8.0 - 4.0 / 60.0 * 2.0)).abs() < 1e-12);
         // 150 ms から基礎流 4 L/min。圧が PEEP より 0.5 低ければ、0.5 L/s を足す
         let command = m.control(1150, &sensed(800), &mut integral);
         assert!((command.insp_lps - 4.0 / 60.0).abs() < 1e-12);
@@ -1063,7 +1454,7 @@ mod tests {
             ti_ms: Some(1700),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_err());
+        assert!(m.set_settings(&change, 0).is_err());
         assert_eq!(m.settings(), &before);
     }
 
@@ -1221,7 +1612,7 @@ mod tests {
             psv_cycle_pct: Some(70),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         let marks = run(&mut m, 631, 640, |_, _| flowing(1300, 40_000));
         assert_eq!(marks, vec![Mark::End(632, CycledBy::Flow)]);
     }
@@ -1460,7 +1851,7 @@ mod tests {
             rate_bpm: Some(10),
             ..Default::default()
         };
-        assert!(m.set_settings(&change).is_ok());
+        assert!(m.set_settings(&change, 0).is_ok());
         let marks = run(&mut m, 7000, 18_000, |_, _| sensed(500));
         assert_eq!(
             starts(&marks),
@@ -1482,6 +1873,7 @@ mod tests {
                 ..AlarmLimits::default()
             },
             1500,
+            200,
         );
         // 2000 に 1 回だけ吸う(PS の吸気は 400 ms)。その後は吸わない
         let mut marks = Vec::new();
@@ -1557,6 +1949,7 @@ mod tests {
                 ..AlarmLimits::default()
             },
             1500,
+            200,
         );
         let mut backup_off = None;
         for tick in 0..50_000_u64 {
@@ -1575,7 +1968,7 @@ mod tests {
                     mode: Some(Mode::Pcv),
                     ..Default::default()
                 };
-                assert!(m.set_settings(&change).is_ok());
+                assert!(m.set_settings(&change, 0).is_ok());
             }
             if m.observe(tick, &feed).backup == Some(false) {
                 backup_off = Some(tick + 1);
@@ -1605,14 +1998,30 @@ mod tests {
         assert_eq!(flagged(600, Mode::Pcv), Vec::<u64>::new());
     }
 
-    /// 症例に書かなかった 1 回換気量の下限は、最後の呼吸の呼気の量の 0.6 倍(10 mL の刻み)
+    /// 症例に書かなかったアラームの上下限の既定。1 回換気量は、最後の呼吸の呼気の量の 1.6 倍・0.6 倍(10 mL の刻み)、
+    /// 分時換気量は、そのときの値の 1.4 倍・0.7 倍(0.1 L/min の刻み)、気道内圧の下限は PEEP + 3
     #[test]
-    fn default_vt_low_limit_from_the_last_breath() {
+    fn default_limits_from_the_start_values() {
         let mut m = machine(Mode::Vcv);
-        // 呼吸がまだ無ければ、設定の 1 回換気量(460 mL)から
+        // 呼吸がまだ無ければ、設定の 1 回換気量(460 mL)から。分時換気量の上下限は決めない
         let mut early = m.clone();
-        early.resolve_default_limits();
-        assert_eq!(early.limits().vt_low_ml, Some(280));
+        early.resolve_default_limits(0);
+        assert_eq!(
+            early.limits(),
+            &AlarmLimits {
+                paw_high_ccm: 4000,
+                paw_low_ccm: Some(800),
+                mv_high_mlpm: None,
+                mv_low_mlpm: None,
+                // 460 × 1.6 = 736 → 740、460 × 0.6 = 276 → 280
+                vt_high_ml: Some(740),
+                vt_low_ml: Some(280),
+                rate_high_bpm: Some(35),
+                etco2_high_dmmhg: Some(550),
+                etco2_low_dmmhg: Some(280),
+                spo2_low_permil: Some(900),
+            }
+        );
         for tick in 0..5000 {
             let feed = match m.phase() {
                 Phase::Insp => flowing(1500, 30_000),
@@ -1622,9 +2031,13 @@ mod tests {
             };
             m.observe(tick, &feed);
         }
-        m.resolve_default_limits();
-        // 410 × 0.6 = 246 → 250
+        m.resolve_default_limits(5000);
+        // 410 × 0.6 = 246 → 250、410 × 1.6 = 656 → 660
         assert_eq!(m.limits().vt_low_ml, Some(250));
+        assert_eq!(m.limits().vt_high_ml, Some(660));
+        // 分時換気量は 410 mL × 12 回 = 4920 mL/min。× 1.4 = 6888 → 6900、× 0.7 = 3444 → 3400
+        assert_eq!(m.limits().mv_high_mlpm, Some(6900));
+        assert_eq!(m.limits().mv_low_mlpm, Some(3400));
         // 症例に書いた値は変えない
         let mut fixed = Machine::new(
             Settings::nominal(Mode::Vcv, 66_016),
@@ -1633,8 +2046,10 @@ mod tests {
                 ..AlarmLimits::default()
             },
             1500,
+            200,
         );
-        fixed.resolve_default_limits();
+        fixed.resolve_default_limits(0);
         assert_eq!(fixed.limits().vt_low_ml, Some(100));
+        assert_eq!(fixed.limits().vt_high_ml, Some(740));
     }
 }

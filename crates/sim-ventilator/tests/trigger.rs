@@ -23,12 +23,13 @@ fn psv(pmus1_ccm: u32, settings: Value) -> Value {
 
 /// 流量トリガー 2・5・10・15 L/min: 強さ 10 cmH2O の努力(気道抵抗 10・内因性 PEEP なし)でトリガーできる。
 /// 感度を鈍くするほど遅れる。判定は、吸気の始まりの 30 ms 前。
-/// 努力の始まりから圧が上がり始める(吸気が始まる)までの遅れは、判定までの時間 + 30 ms
+/// 努力の始まりから圧が上がり始める(吸気が始まる)までの遅れは、判定までの時間 + 30 ms。
+/// 見込みは、いまの式での実測(呼気の終わりの圧が設定の PEEP になってからの値。その前は 12・32・64・113 ms だった:
+/// 呼気の終わりの圧が PEEP + 0.13 cmH2O で、PEEP を保つ分が効き始めるまでに、その分だけ圧を下げる必要があった)
 #[test]
 fn flow_trigger_sensitivity_and_delay() {
     let mut delays = Vec::new();
-    for (flow_trigger_mlpm, expected_ms) in
-        [(2000, 12_i64), (5000, 32), (10_000, 64), (15_000, 113)]
+    for (flow_trigger_mlpm, expected_ms) in [(2000, 13_i64), (5000, 27), (10_000, 55), (15_000, 95)]
     {
         let scenario = psv(1000, json!({ "flow_trigger_mlpm": flow_trigger_mlpm }));
         let mut sim = sim(&scenario);
@@ -202,8 +203,8 @@ fn pressure_trigger() {
             rest.py_ccm
         );
         assert_eq!(rest.q_in_mlpm, 1000);
-        // 基礎流 1 L/min が呼気弁を通る分(0.03 cmH2O)と、まだ少し吐いている分だけ、PEEP より高い
-        assert!((502..=510).contains(&rest.py_ccm));
+        // 呼気の終わりの圧は設定の PEEP(まだ少し吐いている分だけ高い)
+        assert!((499..=507).contains(&rest.py_ccm));
         assert_eq!(started.is_some(), triggers);
         if let Some((ms, _, kind, trigger)) = started {
             assert_eq!((kind, trigger), (BreathKind::Assisted, Trigger::Pressure));
@@ -234,10 +235,10 @@ fn intrinsic_peep_delays_the_trigger() {
             run_to_effort_start(&mut sim);
         }
         let effort_tick = run_to_effort_start(&mut sim);
-        // 努力の始まりの肺胞内圧 − 呼気の終わりの回路の圧 = 内因性 PEEP
+        // 努力の始まりの肺胞内圧 − PEEP = 内因性 PEEP
         let lung = &sim.debug_plant().lung;
         let palv = lung.mean_palv_cmh2o(&[sim.debug_state().lung_volume_l()], 0.0);
-        let auto_peep = palv - 5.0 - base_flow_cmh2o(2.0);
+        let auto_peep = palv - 5.0;
         let ticks = record(&mut sim, 1500);
         let delay_ms = ticks
             .iter()
@@ -273,19 +274,20 @@ fn intrinsic_peep_delays_the_trigger() {
     }
 }
 
-/// 呼気の途中で PEEP を上げたときの動き(仕様書は決めていない。いまの式から出る動きを確かめておく)。
-/// 流量トリガー: PEEP を保つ分(1.0 L/s/cmH2O × 不足の圧)が流れ、「吸気弁 − 呼気弁」が設定を越えて、すぐトリガーされる。
-/// 圧トリガー: 圧が「新しい PEEP − 設定」以下なので、すぐトリガーされる(上げ幅が設定以上のとき)。
-/// 努力の無い患者なので、どちらもオートトリガーに数えられる
+/// 呼気の途中で PEEP を上げても、吸気は始まらない(流量トリガーでも圧トリガーでも)。
+/// 上げた直後(最大 2 秒)は、トリガーの種類によらず PEEP を保つ分が流れ、トリガーを受け付けない。この区間は、
+/// 圧が新しい PEEP − 0.5 cmH2O に届き、肺を満たす流量が 2 L/min を下回り、トリガーの条件が外れた所で終わる。
+/// Y ピースの圧が PEEP − 0.5 に届くのは数 ms 後(回路だけが満ちた所)で、そこで終えると、どちらのトリガーでも吸気が始まる
+/// (流量トリガー: PEEP を保つ流量そのもので、その刻みに。圧トリガー: PEEP を保つ分が止まって圧が落ち、76 ms 後に)。
+/// 努力の無い患者なので、オートトリガーも数えない。次の吸気は、時間で始まる強制換気(周期 6 秒。変えてから 3 秒後)
 #[test]
-fn raising_peep_mid_expiration_triggers_a_breath() {
-    for (trigger_type, raise_ccm, expected) in [
-        ("flow", 300, Some(Trigger::Flow)),
-        ("flow", 100, Some(Trigger::Flow)),
-        ("pressure", 300, Some(Trigger::Pressure)),
-        // 基礎流 1 L/min が呼気弁を通る分(0.03 cmH2O)だけ圧が高いので、上げ幅が設定とちょうど同じなら届かない
-        ("pressure", 200, None),
-        ("pressure", 100, None),
+fn raising_peep_mid_expiration_does_not_trigger() {
+    for (trigger_type, raise_ccm) in [
+        ("flow", 300),
+        ("flow", 100),
+        ("pressure", 300),
+        ("pressure", 200),
+        ("pressure", 100),
     ] {
         let mut scenario = fixture("normal");
         set(
@@ -298,7 +300,8 @@ fn raising_peep_mid_expiration_triggers_a_breath() {
         // 吸気 1 秒の後、呼気の 2 秒目
         sim.step(3000).expect("数値の異常");
         let change_tick = sim.tick();
-        set_settings(&mut sim, json!({ "peep_ccm": 500 + raise_ccm }));
+        let new_peep_ccm = 500 + raise_ccm;
+        set_settings(&mut sim, json!({ "peep_ccm": new_peep_ccm }));
         let ticks = record(&mut sim, 3500);
         let started = ticks
             .iter()
@@ -308,37 +311,64 @@ fn raising_peep_mid_expiration_triggers_a_breath() {
             .map(|t| t.sensed.q_in_mlpm)
             .max()
             .unwrap_or(0);
-        // 圧トリガーで届かないとき: PEEP を保つ分が無いので、基礎流 1 L/min だけで、ゆっくり上がる
-        let after_2s = ticks[2000].sensed.py_ccm;
+        // 圧が新しい PEEP − 0.5 cmH2O に届くまでの時間と、「吸気弁 − 呼気弁」が流量トリガーの設定を下回るまでの時間
+        let reached_ms = ticks
+            .iter()
+            .position(|t| t.sensed.py_ccm >= new_peep_ccm - 50)
+            .map(|at| at + 1);
+        let quiet_ms = ticks
+            .iter()
+            .position(|t| t.sensed.q_in_mlpm - t.sensed.q_ex_mlpm < 2000)
+            .map(|at| at + 1);
+        let after_2s = ticks[1999].sensed.py_ccm;
         let sync = sim.metrics().sync;
         println!(
-            "呼気の途中で PEEP を {} cmH2O 上げる({trigger_type}): 次の吸気 {:?}(変えてから {:?} ms)・吸気弁の最大 {most} mL/min・オートトリガー {}",
+            "呼気の途中で PEEP を {} cmH2O 上げる({trigger_type}): 次の吸気 {:?}(変えてから {:?} ms)・吸気弁の最大 {most} mL/min・PEEP − 0.5 に届くまで {reached_ms:?} ms・流量が 2 L/min を下回るまで {quiet_ms:?} ms・2 秒後の圧 {after_2s}(新しい PEEP {new_peep_ccm})・オートトリガー {}",
             raise_ccm / 100,
             started.map(|(_, kind, trigger)| (kind, trigger)),
             started.map(|(at, _, _)| at - change_tick),
             sync.auto_triggers
         );
-        println!(
-            "  変えてから 2 秒後の圧 {after_2s}(新しい PEEP {})",
-            500 + raise_ccm
+        let (at, kind, got) = started.expect("吸気が始まらない");
+        assert_eq!((kind, got), (BreathKind::Mandatory, Trigger::Time));
+        assert_eq!(at - change_tick, 3000);
+        assert_eq!(sync.auto_triggers, 0);
+        // どちらのトリガーでも、2 秒以内に新しい PEEP − 0.5 cmH2O に届く(圧トリガーでも、PEEP を保つ分が流れる)
+        assert!(reached_ms.is_some_and(|ms| ms <= 2000), "{reached_ms:?}");
+        assert!(after_2s >= new_peep_ccm - 50);
+    }
+}
+
+/// 呼気の途中で PEEP を下げても、吸気は始まらない(500 ms はトリガーを受け付けない)
+#[test]
+fn lowering_peep_mid_expiration_does_not_trigger() {
+    for trigger_type in ["flow", "pressure"] {
+        let mut scenario = fixture("normal");
+        set(
+            &mut scenario,
+            "/machine/settings",
+            json!({ "mode": "PCV", "pinsp_ccm": 1000, "rate_bpm": 10, "peep_ccm": 800, "trigger_type": trigger_type }),
         );
-        match expected {
-            Some(trigger) => {
-                let (at, kind, got) = started.expect("吸気が始まらない");
-                assert_eq!((kind, got), (BreathKind::Assisted, trigger));
-                // 判定は 1〜数刻みのうち。吸気はその 30 ms 後
-                assert!(at - change_tick <= 40, "{}", at - change_tick);
-                assert_eq!(sync.auto_triggers, 1);
-            }
-            None => {
-                // 時間で始まる次の強制換気まで待つ(周期 6 秒)
-                let (at, kind, got) = started.expect("吸気が始まらない");
-                assert_eq!((kind, got), (BreathKind::Mandatory, Trigger::Time));
-                assert_eq!(at - change_tick, 3000);
-                assert!(after_2s < 500 + raise_ccm);
-                assert_eq!(sync.auto_triggers, 0);
-            }
-        }
+        let mut sim = sim(&scenario);
+        run_to_breath_start(&mut sim);
+        sim.step(3000).expect("数値の異常");
+        let change_tick = sim.tick();
+        set_settings(&mut sim, json!({ "peep_ccm": 500 }));
+        let ticks = record(&mut sim, 3500);
+        let started = ticks
+            .iter()
+            .find_map(|tick| breath_starts(&tick.events).first().copied());
+        let after_2s = ticks[1999].sensed.py_ccm;
+        println!(
+            "呼気の途中で PEEP を 3 cmH2O 下げる({trigger_type}): 次の吸気 {:?}(変えてから {:?} ms)・2 秒後の圧 {after_2s}",
+            started.map(|(_, kind, trigger)| (kind, trigger)),
+            started.map(|(at, _, _)| at - change_tick),
+        );
+        let (at, kind, got) = started.expect("吸気が始まらない");
+        assert_eq!((kind, got), (BreathKind::Mandatory, Trigger::Time));
+        assert_eq!(at - change_tick, 3000);
+        assert_eq!(sim.metrics().sync.auto_triggers, 0);
+        assert!((after_2s - 500).abs() <= 10, "{after_2s}");
     }
 }
 

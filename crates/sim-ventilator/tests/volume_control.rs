@@ -39,15 +39,12 @@ struct Peak {
     end_flow_lpm: f64,
     /// 流量の相の間に Y ピースを通った量(mL)
     volume_ml: f64,
-    /// 吸気の始まりに、呼気の終わりの回路の圧との釣り合いより多く肺に残っていた量 ÷ コンプライアンス(cmH2O)
+    /// 吸気の始まりに、PEEP との釣り合いより多く肺に残っていた量 ÷ コンプライアンス(cmH2O)
     trapped_cmh2o: f64,
-    /// `PEEP + 流量 × 抵抗(チューブは 2 乗の項つき)+ 量 ÷ コンプライアンス`。
-    /// PEEP は、呼気の終わりの回路の圧(設定の PEEP + 基礎流が呼気弁を通る分 0.13 cmH2O)
+    /// `PEEP + 流量 × 抵抗(チューブは 2 乗の項つき)+ 量 ÷ コンプライアンス`。PEEP は、設定の PEEP
     ideal_cmh2o: f64,
     /// 実測のピーク圧 − 式(cmH2O)
     diff_cmh2o: f64,
-    /// 実測のピーク圧 − 設定の PEEP をそのまま使った式(cmH2O。表示するだけ)
-    diff_set_peep_cmh2o: f64,
 }
 
 fn peak_against_equation(sim: &sim_ventilator::Sim, breath: &Breath, lung: (f64, f64)) -> Peak {
@@ -58,8 +55,8 @@ fn peak_against_equation(sim: &sim_ventilator::Sim, breath: &Breath, lung: (f64,
         .iter()
         .map(|s| f64::from(s.q_y_mlpm) / 60_000.0)
         .sum();
-    // 呼気の終わりの回路の圧: 設定の PEEP 5 + 基礎流(4 L/min)が呼気弁(2.0 cmH2O/(L/s))を通る分
-    let peep_cmh2o = 5.0 + base_flow_cmh2o(2.0);
+    // 設定の PEEP(呼気弁が、基礎流の通る分の圧を目標から引いているので、呼気の終わりの回路の圧はこの値)
+    let peep_cmh2o = 5.0;
     let above_peep_cmh2o =
         resistance * end_flow_lps + tube.dp_cmh2o(end_flow_lps) + volume_ml / compliance_ml;
     let ideal_cmh2o = peep_cmh2o + above_peep_cmh2o;
@@ -70,7 +67,6 @@ fn peak_against_equation(sim: &sim_ventilator::Sim, breath: &Breath, lung: (f64,
         trapped_cmh2o: (breath.lung_start_l - relaxed_l) * 1000.0 / compliance_ml,
         ideal_cmh2o,
         diff_cmh2o: breath.peak_cmh2o() - ideal_cmh2o,
-        diff_set_peep_cmh2o: breath.peak_cmh2o() - 5.0 - above_peep_cmh2o,
     }
 }
 
@@ -95,12 +91,10 @@ fn assert_peak_at_flow_end(breath: &Breath, pause_ms: u32, name: &str) {
 /// 量規定のピーク圧が `PEEP + 流量 × 抵抗 + 量 ÷ コンプライアンス` と ± 0.5 cmH2O で合う。
 /// 流量は、流量の相の終わりに Y ピースを通っていた流量の実測(回路の補正の上乗せで、設定より少し多い)。
 /// 量は、Y ピースを通った量。ピークは流量の相の終わりに来る。
-/// 式の PEEP は、呼気の終わりの回路の圧(設定の PEEP + 基礎流が呼気弁を通る分 0.13 cmH2O)。
-/// 設定の PEEP をそのまま使った式との差も表示する
+/// 式の PEEP は、設定の PEEP
 #[test]
 fn peak_pressure_matches_equation() {
     let mut worst: f64 = 0.0;
-    let mut worst_set_peep: f64 = 0.0;
     for lung in LUNGS {
         for cc_ulpc in CIRCUITS {
             for pause_ms in PAUSES {
@@ -109,11 +103,10 @@ fn peak_pressure_matches_equation() {
                 let peak = peak_against_equation(&sim, &breath, lung);
                 let name = format!("R {} C {} Cc {cc_ulpc} ポーズ {pause_ms}", lung.0, lung.1);
                 println!(
-                    "ピーク圧 {name}: 実測 {:.2} 式 {:.2}(差 {:+.2}・設定の PEEP での差 {:+.2})終わりの流量 {:.1} L/min・量 {:.1} mL・残っていた量の分 {:.2} cmH2O",
+                    "ピーク圧 {name}: 実測 {:.2} 式 {:.2}(差 {:+.2})終わりの流量 {:.1} L/min・量 {:.1} mL・残っていた量の分 {:.2} cmH2O",
                     breath.peak_cmh2o(),
                     peak.ideal_cmh2o,
                     peak.diff_cmh2o,
-                    peak.diff_set_peep_cmh2o,
                     peak.end_flow_lpm,
                     peak.volume_ml,
                     peak.trapped_cmh2o
@@ -125,13 +118,10 @@ fn peak_pressure_matches_equation() {
                 );
                 assert_peak_at_flow_end(&breath, pause_ms, &name);
                 worst = worst.max(peak.diff_cmh2o.abs());
-                worst_set_peep = worst_set_peep.max(peak.diff_set_peep_cmh2o.abs());
             }
         }
     }
-    println!(
-        "ピーク圧と式の差の最大: {worst:.2} cmH2O(27 組)。設定の PEEP をそのまま使った式では {worst_set_peep:.2} cmH2O"
-    );
+    println!("ピーク圧と式(設定の PEEP)の差の最大: {worst:.2} cmH2O(27 組)");
 }
 
 /// 気道抵抗が高くても、立ち上がりに尖りが出ない: 圧は流量の相の終わりまで上がり続け、ピークは終わりにある

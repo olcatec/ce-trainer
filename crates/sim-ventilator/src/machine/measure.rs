@@ -3,6 +3,7 @@
 //! 「直近 N 刻みの値の列」は持たない(状態が大きくなり、ハッシュに入れにくい)。
 //! PEEP(呼気の終わりの 50 ms の平均)は、呼気の始まりから 50 ms ごとの桶で数える。
 //! 分時換気量と呼吸回数は、終わった呼吸の記録(整数)の列から出す。
+//! 呼気の時定数(呼気量の 63 % を吐くまでの時間)は、呼気の量を 20 ms ごとに覚えておき、呼吸の終わりに出す。
 
 use serde::Serialize;
 
@@ -18,6 +19,14 @@ const TREND_WINDOW_MS: u64 = 30_000;
 const TREND_MIN_BREATHS: usize = 4;
 /// 流量(mL/min)を 1 ms ずつ足した合計を mL に直す割る数
 const MLPM_MS_PER_ML: i64 = 60_000;
+/// 呼気の時定数: 呼気の量を覚える間隔(ms)
+const TAU_STEP_MS: u32 = 20;
+/// 呼気の時定数: 覚える点の数の上限(10 秒ぶん。その後に 63 % に届く呼気は、時定数を出さない)
+const TAU_POINTS: usize = 500;
+/// 呼気の時定数: 呼気量に対する %
+const TAU_PCT: i64 = 63;
+/// プラトー圧を出す、吸気ポーズの長さの下限(ms)
+pub const PLATEAU_PAUSE_MS: u32 = 300;
 
 /// 1 呼吸の測定値(吸気の始まりから、次の吸気の始まりまで)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -40,6 +49,12 @@ pub struct BreathMeasure {
     pub ie_ratio_x100: u32,
     /// 動的コンプライアンス: 呼気の 1 回換気量 ÷ (ピーク圧 − PEEP)(µL/cmH2O)。分母が 0 以下なら無い
     pub cdyn_ulpc: Option<u32>,
+    /// プラトー圧(0.01 cmH2O): 吸気ホールドの終わりの圧。吸気ポーズが 0.3 秒以上あれば、その終わりの圧。どちらも無ければ無い
+    pub pplat_ccm: Option<i32>,
+    /// リーク: (吸気の量 − 呼気の量) ÷ 吸気の量(%。0〜100)。吸気の量が 0 以下なら無い
+    pub leak_pct: Option<u32>,
+    /// 呼気の時定数: 呼気の始めから、呼気量の 63 % を吐くまでの時間(ms)。吐いた量が 0 以下・10 秒までに届かなければ無い
+    pub exp_tau_ms: Option<u32>,
 }
 
 /// 分時換気量と呼吸回数
@@ -83,6 +98,10 @@ pub struct Monitor {
     bucket_sum_ccm: i64,
     bucket_ticks: u32,
     full_bucket_sum_ccm: Option<i64>,
+    /// この呼吸のプラトー圧(吸気ホールド・0.3 秒以上の吸気ポーズの終わりの圧)
+    pplat_ccm: Option<i32>,
+    /// 呼気の始めから 20 ms ごとの、吐いた量(mL/min × ms)
+    exp_trace: Vec<i64>,
     records: Vec<BreathRecord>,
     last: Option<BreathMeasure>,
 }
@@ -99,6 +118,8 @@ impl Default for Monitor {
             bucket_sum_ccm: 0,
             bucket_ticks: 0,
             full_bucket_sum_ccm: None,
+            pplat_ccm: None,
+            exp_trace: Vec::new(),
             records: Vec::new(),
             last: None,
         }
@@ -124,6 +145,44 @@ impl Monitor {
             self.bucket_sum_ccm = 0;
             self.bucket_ticks = 0;
         }
+        let exp_ticks = self.ticks - self.insp_ticks;
+        if exp_ticks.is_multiple_of(TAU_STEP_MS) && self.exp_trace.len() < TAU_POINTS {
+            self.exp_trace.push(-self.exp_sum_mlpm_ms);
+        }
+    }
+
+    /// この呼吸のプラトー圧を覚える(吸気ホールド・0.3 秒以上の吸気ポーズの終わりの圧)
+    pub fn set_plateau(&mut self, pplat_ccm: i32) {
+        self.pplat_ccm = Some(pplat_ccm);
+    }
+
+    /// いまの呼吸の、ここまでの圧の最高(0.01 cmH2O)
+    pub fn peak_ccm(&self) -> i32 {
+        self.peak_ccm
+    }
+
+    /// 呼気の時定数(ms): 覚えた点の間を直線でつないで、呼気量の 63 % に届いた時間を出す
+    fn exp_tau_ms(&self, exhaled_mlpm_ms: i64) -> Option<u32> {
+        if exhaled_mlpm_ms <= 0 {
+            return None;
+        }
+        // 比べる値を 100 倍して、割り算を避ける
+        let target = exhaled_mlpm_ms * TAU_PCT;
+        let mut previous = 0_i64;
+        for (index, &value) in self.exp_trace.iter().enumerate() {
+            if value * 100 >= target {
+                let step = i64::from(TAU_STEP_MS);
+                let rise = (value - previous) * 100;
+                let within = if rise > 0 {
+                    div_round((target - previous * 100) * step, rise)
+                } else {
+                    step
+                };
+                return u32::try_from(index as i64 * step + within).ok();
+            }
+            previous = value;
+        }
+        None
     }
 
     /// 吸気の始まりからの、Y ピースを通った正味の量(mL。換気量の波形)
@@ -200,6 +259,12 @@ impl Monitor {
         let cdyn_ulpc = (above_peep_ccm > 0 && exhaled_mlpm_ms > 0)
             .then(|| div_round(exhaled_mlpm_ms * 5, 3 * above_peep_ccm))
             .and_then(|value| u32::try_from(value).ok());
+        let leak_pct = (self.insp_sum_mlpm_ms > 0)
+            .then(|| {
+                let lost = (self.insp_sum_mlpm_ms - exhaled_mlpm_ms) * 100;
+                div_round(lost, self.insp_sum_mlpm_ms).clamp(0, 100)
+            })
+            .and_then(|value| u32::try_from(value).ok());
         let measure = BreathMeasure {
             peak_ccm: self.peak_ccm,
             mean_ccm: to_i32(div_round(self.py_sum_ccm, i64::from(self.ticks.max(1)))),
@@ -214,6 +279,9 @@ impl Monitor {
             ))
             .unwrap_or(0),
             cdyn_ulpc,
+            pplat_ccm: self.pplat_ccm,
+            leak_pct,
+            exp_tau_ms: self.exp_tau_ms(exhaled_mlpm_ms),
         };
         self.records.push(BreathRecord {
             end_tick,
@@ -229,7 +297,11 @@ impl Monitor {
             self.records.remove(0);
         }
         let records = std::mem::take(&mut self.records);
+        // 呼気の量の列は、入れ物を使い回す(呼吸ごとに確保し直さない)
+        let mut exp_trace = std::mem::take(&mut self.exp_trace);
+        exp_trace.clear();
         *self = Monitor {
+            exp_trace,
             records,
             last: Some(measure),
             ..Monitor::default()
@@ -284,6 +356,11 @@ impl Monitor {
         h.write_u64(self.bucket_sum_ccm as u64);
         h.write_u64(self.bucket_ticks.into());
         h.write_opt(self.full_bucket_sum_ccm.map(|v| v as u64));
+        h.write_opt(self.pplat_ccm.map(|v| i64::from(v) as u64));
+        h.write_u64(self.exp_trace.len() as u64);
+        for &value in &self.exp_trace {
+            h.write_u64(value as u64);
+        }
         h.write_u64(self.records.len() as u64);
         for record in &self.records {
             h.write_u64(record.end_tick);
@@ -301,6 +378,9 @@ impl Monitor {
             h.write_u64(i64::from(last.vte_ml) as u64);
             h.write_u64(last.insp_ms.into());
             h.write_u64(last.exp_ms.into());
+            h.write_opt(last.pplat_ccm.map(|v| i64::from(v) as u64));
+            h.write_opt(last.leak_pct.map(u64::from));
+            h.write_opt(last.exp_tau_ms.map(u64::from));
         }
     }
 }
@@ -347,6 +427,56 @@ mod tests {
         assert_eq!(monitor.last(), Some(m));
         // 締めた後は、次の呼吸を 0 から数える
         assert_eq!(monitor.volume_ml(), 0.0);
+    }
+
+    /// プラトー圧・リーク・呼気の時定数
+    #[test]
+    fn plateau_leak_and_time_constant() {
+        let mut monitor = Monitor::default();
+        // 吸気 500 mL・呼気は一定の流量で 1 秒(500 mL)。63 % は 630 ms
+        let m = one_breath(&mut monitor, 3000);
+        assert_eq!(m.pplat_ccm, None);
+        assert_eq!(m.leak_pct, Some(0));
+        assert_eq!(m.exp_tau_ms, Some(630));
+
+        // 吸気 500 mL・呼気 300 mL(200 mL が漏れた)。プラトー圧は、覚えた呼吸にだけ付く
+        for _ in 0..1000 {
+            monitor.accumulate(true, &sensed(2000, 30_000));
+        }
+        monitor.set_plateau(1500);
+        for tick in 0..2000 {
+            let flow = if tick < 600 { -30_000 } else { 0 };
+            monitor.accumulate(false, &sensed(500, flow));
+        }
+        let m = monitor.finish_breath(6000, false);
+        assert_eq!((m.vti_ml, m.vte_ml), (500, 300));
+        assert_eq!(m.leak_pct, Some(40));
+        assert_eq!(m.pplat_ccm, Some(1500));
+        // 300 mL の 63 % = 189 mL は 378 ms
+        assert_eq!(m.exp_tau_ms, Some(378));
+        let next = one_breath(&mut monitor, 9000);
+        assert_eq!(next.pplat_ccm, None);
+
+        // 吐いた量が吸った量より多い(前の呼吸の残りを吐いた)ときのリークは 0 %。吐いた量が 0 以下なら、時定数は無い
+        for _ in 0..500 {
+            monitor.accumulate(true, &sensed(2000, 30_000));
+        }
+        for _ in 0..1000 {
+            monitor.accumulate(false, &sensed(500, -30_000));
+        }
+        let m = monitor.finish_breath(10_500, false);
+        assert_eq!((m.vti_ml, m.vte_ml, m.leak_pct), (250, 500, Some(0)));
+        for _ in 0..500 {
+            monitor.accumulate(true, &sensed(2000, 30_000));
+        }
+        for _ in 0..1000 {
+            monitor.accumulate(false, &sensed(0, 6000));
+        }
+        let m = monitor.finish_breath(12_000, false);
+        assert_eq!(
+            (m.vte_ml, m.leak_pct, m.exp_tau_ms),
+            (-100, Some(100), None)
+        );
     }
 
     /// PEEP は、呼気の終わりの桶(満ちた桶 + 数えかけの桶)の平均

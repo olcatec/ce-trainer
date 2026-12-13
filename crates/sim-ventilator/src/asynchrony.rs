@@ -9,13 +9,17 @@
 //! | ダブルトリガー | 同じ努力の収縮の間に決まった 2 回目の吸気の始まり                          |
 //! | オートトリガー | 患者のトリガーの判定から 100 ms 後(その間に始まる努力が無いと確かめてから)  |
 //! | 終了が早い・遅い | 機械の吸気の終わり                                                       |
-//! | 流量の不足     | 量規定の吸気の中ほど(機械が印を出した刻み)                                 |
+//! | 流量の不足     | 量規定の吸気の中ほど(機械が印を出した刻み)。数える努力の収縮の間だけ       |
 //!
 //! 「機械の吸気が始まった」刻みは、始めると決めた刻み(患者のトリガーの判定の刻み。吸気弁が開くのはその 30 ms 後。
 //! 時間で始まる吸気は、始まりの刻み)で見る。弁の遅れの分で、収縮の終わりぎわのトリガーを無効と数えないため。
 //!
 //! 強さ `Pk` が 1 cmH2O 未満の努力は、数えない(無効な吸気努力・ダブルトリガー・終了の早い遅いの相手にしない)。
 //! ただし、オートトリガーの「どの努力とも重ならない」は、弱い努力も含めて見る(弱い努力で始まった吸気は、オートトリガーではない)。
+//!
+//! 数えない区間(`set_suppressed`): PEEP を上げた直後(機械がトリガーを受け付けない)と、操作者の測定で両方の弁を閉じている間
+//! (ホールド・P0.1)。この間は何も数えず、この間に収縮していた努力は、数える相手から外す(機械の都合で始まらなかった吸気を、
+//! 無効な吸気努力にしない)。
 
 use serde::Serialize;
 
@@ -133,6 +137,8 @@ pub struct Tracker {
     bucket_second: u64,
     /// 数えているか(準備の時間の間は数えない)
     counting: bool,
+    /// 数えない区間の中か(PEEP を上げた直後・測定のために弁を閉じている間)
+    suppressed: bool,
 }
 
 impl Default for Tracker {
@@ -146,6 +152,7 @@ impl Default for Tracker {
             buckets: [Bucket::default(); LAST_SECONDS],
             bucket_second: 0,
             counting: false,
+            suppressed: false,
         }
     }
 }
@@ -187,8 +194,13 @@ impl Tracker {
         &mut self.buckets[index]
     }
 
+    /// 数えない区間に入った・出た(刻みごとに、`tick` の前に呼ぶ)
+    pub fn set_suppressed(&mut self, suppressed: bool) {
+        self.suppressed = suppressed;
+    }
+
     fn count(&mut self, kind: Kind) {
-        if !self.counting {
+        if !self.counting || self.suppressed {
             return;
         }
         let counts = &mut self.counts;
@@ -215,6 +227,17 @@ impl Tracker {
         while self.bucket_second < second {
             self.bucket_second += 1;
             *self.bucket() = Bucket::default();
+        }
+        if self.suppressed {
+            // 数えない区間に収縮していた努力は、数える相手から外す
+            for effort in self.efforts.iter_mut().flatten() {
+                if effort.contracting_at(tick) {
+                    effort.counted = false;
+                }
+            }
+            if self.paired.is_some_and(|paired| tick < paired.ti_end_tick) {
+                self.paired = None;
+            }
         }
         // 収縮が終わった努力: その間に機械が吸気を始めると決めなかったら、無効な吸気努力
         let mut ineffective = 0;
@@ -314,9 +337,17 @@ impl Tracker {
         }
     }
 
-    /// 量規定の吸気の中ほどで、気道内圧が PEEP + 2 cmH2O を下回った
-    pub fn on_flow_starved(&mut self) {
-        self.count(Kind::Starvation);
+    /// 量規定の吸気の中ほど(刻み `tick`)で、気道内圧が PEEP + 2 cmH2O を下回った。
+    /// その刻みが、数える吸気努力の収縮の間にあるときだけ数える(努力の無い患者の、流量の少ない設定は数えない)
+    pub fn on_flow_starved(&mut self, tick: u64) {
+        let pulling = self
+            .efforts
+            .iter()
+            .flatten()
+            .any(|effort| effort.counted && effort.contracting_at(tick));
+        if pulling {
+            self.count(Kind::Starvation);
+        }
     }
 
     pub fn hash_into(&self, h: &mut Fnv) {
@@ -355,6 +386,7 @@ impl Tracker {
         }
         h.write_u64(self.bucket_second);
         h.write_bool(self.counting);
+        h.write_bool(self.suppressed);
     }
 }
 
@@ -544,7 +576,7 @@ mod tests {
         }
         t.on_effort(8500, 9500, true);
         run(&mut t, 8500, 9500);
-        t.on_flow_starved();
+        t.on_flow_starved(9499);
         let counts = t.counts();
         assert_eq!((counts.machine_breaths, counts.events()), (3, 2));
         // 2 ÷ (3 + 1) = 50 %
@@ -563,6 +595,58 @@ mod tests {
         assert_eq!(t.counts().index_permil(), Some(54));
     }
 
+    /// 流量の不足は、印の刻みが、数える努力の収縮の間にあるときだけ数える
+    #[test]
+    fn flow_starvation_needs_a_counted_effort() {
+        let mut t = tracker();
+        // 努力が無い
+        t.on_flow_starved(500);
+        assert_eq!(t.counts().flow_starvations, 0);
+        // 弱い努力(数えない)の収縮の間
+        t.on_effort(1000, 2000, false);
+        t.on_flow_starved(1500);
+        assert_eq!(t.counts().flow_starvations, 0);
+        // 数える努力の収縮の間(始まりの刻みは入る・終わりの刻みは入らない)
+        t.on_effort(3000, 4000, true);
+        t.on_flow_starved(2999);
+        t.on_flow_starved(4000);
+        assert_eq!(t.counts().flow_starvations, 0);
+        t.on_flow_starved(3000);
+        t.on_flow_starved(3999);
+        assert_eq!(t.counts().flow_starvations, 2);
+    }
+
+    /// 数えない区間(PEEP を上げた直後・ホールド): その間は数えず、その間に収縮していた努力は、相手から外す
+    #[test]
+    fn suppressed_ticks_are_not_counted() {
+        let mut t = tracker();
+        // 収縮 1000〜2000 の途中の 1500〜1600 が、数えない区間。機械の吸気は始まらなかったが、無効な吸気努力にしない
+        t.on_effort(1000, 2000, true);
+        run(&mut t, 1000, 1499);
+        t.set_suppressed(true);
+        run(&mut t, 1500, 1600);
+        t.on_flow_starved(1550);
+        t.set_suppressed(false);
+        run(&mut t, 1601, 2500);
+        assert_eq!(t.counts(), Counts::default());
+        // 区間の後に始まった努力は、ふつうに数える
+        t.on_effort(3000, 4000, true);
+        run(&mut t, 3000, 4000);
+        assert_eq!(t.counts().ineffective_efforts, 1);
+        // 相手の努力が区間にかかった呼吸は、終了の早い遅いを見ない
+        t.on_effort(5000, 6000, true);
+        run(&mut t, 5000, 5100);
+        t.on_breath_start(5130, 5100, 1000);
+        t.set_suppressed(true);
+        run(&mut t, 5101, 5150);
+        t.set_suppressed(false);
+        run(&mut t, 5151, 5200);
+        t.on_insp_end(5200);
+        run(&mut t, 5201, 6500);
+        let counts = t.counts();
+        assert_eq!((counts.early_cycles, counts.ineffective_efforts), (0, 1));
+    }
+
     /// 準備の時間の間は数えない(努力と呼吸の照らし合わせは続ける)
     #[test]
     fn nothing_is_counted_before_counting_starts() {
@@ -570,7 +654,7 @@ mod tests {
         t.on_effort(1000, 2000, true);
         run(&mut t, 1000, 2500);
         t.on_breath_start(3000, 3000, 1000);
-        t.on_flow_starved();
+        t.on_flow_starved(1500);
         assert_eq!(t.counts(), Counts::default());
         assert_eq!(t.last_index_permil(), None);
         // 準備の終わりをまたぐ努力は、終わりに数える

@@ -5,13 +5,22 @@
 //! - 圧トリガーのとき: 基礎流 1 L/min だけ。患者が吸うと、Y ピースの圧が下がる。
 //! - 基礎流は、呼気の始めの 150 ms は流さない。吸気の終わりから 150 ms は、トリガーを受け付けない。
 //! - 判定から吸気弁が開き始めるまで 30 ms。
+//! - 呼気弁は、基礎流が呼気弁を通る分の圧(4 L/min で 0.13 cmH2O)を目標から引いておく。
+//!   呼気の終わりの圧が、設定の PEEP になる。
+//! - PEEP を上げた直後(`PeepChange`。最大 2 秒)は、トリガーの種類によらず PEEP を保つ分を足し、トリガーを受け付けない。
+//!   この区間は、圧が新しい PEEP − 0.5 cmH2O に届き、肺を満たす流量(「吸気弁の流量 − 呼気弁の流量」)が 2 L/min を下回り、
+//!   トリガーの条件が外れた刻みに終わる。Y ピースの圧は、回路だけが満ちた所(数 ms)で PEEP − 0.5 に届くので、
+//!   圧だけで終えると、肺がまだ満ちていない(流量トリガーは、PEEP を保つ流量そのものでトリガーする。
+//!   圧トリガーは、PEEP を保つ分が止まって圧が肺の圧まで落ち、トリガーする)。
+//!   PEEP を下げた直後も、500 ms はトリガーを受け付けない。
 //!
 //! 判定は、整数の測定値(`Sensed`)と整数の時刻だけで決める。
 
 use super::settings::{Settings, TriggerType};
 use super::{Trigger, valve::max_flow_lps};
+use crate::hash::Fnv;
 use crate::plant::Sensed;
-use crate::units::{ccm_to_cmh2o, mlpm_to_lps};
+use crate::units::{ccm_to_cmh2o, cres_to_cpls, mlpm_to_lps};
 
 /// 流量トリガーのときの基礎流(mL/min)
 pub const BASE_FLOW_FLOW_TRIGGER_MLPM: i32 = 4000;
@@ -26,31 +35,129 @@ pub const LOCKOUT_MS: u64 = 150;
 /// トリガーの判定から、吸気弁が開き始めるまでの時間(ms)
 pub const VALVE_DELAY_MS: u64 = 30;
 
+/// PEEP を上げた直後に、圧が届いたとみなす高さ(新しい PEEP からの低さ。0.01 cmH2O)
+pub const PEEP_REACHED_BELOW_CCM: i32 = 50;
+/// PEEP を上げた直後に、肺が満ちたとみなす「吸気弁の流量 − 呼気弁の流量」(mL/min。これを下回ったら)
+pub const PEEP_FILL_DONE_MLPM: i64 = 2000;
+/// PEEP を上げた直後の区間の長さの上限(ms)
+pub const PEEP_RAISE_MAX_MS: u64 = 2000;
+/// PEEP を下げた直後に、トリガーを受け付けない時間(ms)
+pub const PEEP_LOWER_LOCKOUT_MS: u64 = 500;
+
+/// その種類のトリガーのときの基礎流(mL/min)
+pub fn base_flow_mlpm(trigger_type: TriggerType) -> i32 {
+    match trigger_type {
+        TriggerType::Flow => BASE_FLOW_FLOW_TRIGGER_MLPM,
+        TriggerType::Pressure => BASE_FLOW_PRESSURE_TRIGGER_MLPM,
+    }
+}
+
+/// 呼気相の呼気弁が保つ圧(cmH2O)= PEEP − 基礎流 × `Rexv`。
+/// 基礎流が呼気弁を通る分の圧を引いておくので、呼気の終わりの圧が設定の PEEP になる。
+/// `rexv_cres` は、機械が知っている呼気の枝と呼気弁の抵抗(0.01 cmH2O/(L/s)。使用前の点検で測った値にあたる)
+pub fn exp_valve_threshold_cmh2o(trigger_type: TriggerType, peep_ccm: i32, rexv_cres: u32) -> f64 {
+    let rexv_cpls = cres_to_cpls(i32::try_from(rexv_cres).unwrap_or(i32::MAX));
+    ccm_to_cmh2o(peep_ccm) - mlpm_to_lps(base_flow_mlpm(trigger_type)) * rexv_cpls
+}
+
 /// 呼気相の吸気弁の流量の指令(L/s)。
-/// `since_exp_ms` は呼気が始まってからの時間、`py_ccm` は前の刻みの Y ピースの圧の測定値
+/// `since_exp_ms` は呼気が始まってからの時間、`py_ccm` は前の刻みの Y ピースの圧の測定値。
+/// `filling` は、PEEP を上げた直後の区間の中(トリガーの種類によらず、PEEP を保つ分を足す)
 pub fn exp_phase_insp_command_lps(
     trigger_type: TriggerType,
     since_exp_ms: u64,
     peep_ccm: i32,
     py_ccm: i32,
+    filling: bool,
 ) -> f64 {
-    let base_on = since_exp_ms >= BASE_FLOW_DELAY_MS;
-    match trigger_type {
-        TriggerType::Flow => {
-            let base_lps = if base_on {
-                mlpm_to_lps(BASE_FLOW_FLOW_TRIGGER_MLPM)
-            } else {
-                0.0
+    let base_lps = if since_exp_ms >= BASE_FLOW_DELAY_MS {
+        mlpm_to_lps(base_flow_mlpm(trigger_type))
+    } else {
+        0.0
+    };
+    if trigger_type == TriggerType::Flow || filling {
+        // PEEP を下回った分だけ足す(患者が吸った分を、吸気弁が補う)
+        let below_cmh2o = ccm_to_cmh2o((peep_ccm - py_ccm).max(0));
+        (base_lps + PEEP_HOLD_GAIN_LPS_PER_CMH2O * below_cmh2o).min(max_flow_lps())
+    } else {
+        // 圧トリガー: 基礎流だけ(患者が吸うと、圧が下がる)
+        base_lps
+    }
+}
+
+/// PEEP を変えた直後の区間。判定は、整数の測定値と整数の刻みだけで決める
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PeepChange {
+    #[default]
+    None,
+    /// 上げた直後
+    Raised { until_tick: u64 },
+    /// 下げた直後
+    Lowered { until_tick: u64 },
+}
+
+impl PeepChange {
+    /// PEEP を `from_ccm` から `to_ccm` に変えた(刻み `tick` から効く)
+    pub fn changed(&mut self, tick: u64, from_ccm: i32, to_ccm: i32) {
+        if to_ccm > from_ccm {
+            *self = PeepChange::Raised {
+                until_tick: tick + PEEP_RAISE_MAX_MS,
             };
-            // PEEP を下回った分だけ足す(患者が吸った分を、吸気弁が補う)
-            let below_cmh2o = ccm_to_cmh2o((peep_ccm - py_ccm).max(0));
-            (base_lps + PEEP_HOLD_GAIN_LPS_PER_CMH2O * below_cmh2o).min(max_flow_lps())
+        } else if to_ccm < from_ccm {
+            *self = PeepChange::Lowered {
+                until_tick: tick + PEEP_LOWER_LOCKOUT_MS,
+            };
         }
-        TriggerType::Pressure => {
-            if base_on {
-                mlpm_to_lps(BASE_FLOW_PRESSURE_TRIGGER_MLPM)
-            } else {
-                0.0
+    }
+
+    /// 刻みごとに呼ぶ(`next_tick` は次の刻み)。区間が終わったら、元に戻す。
+    /// 上げた直後の区間は、圧が届き、肺を満たす流量が収まり、トリガーの条件が外れたら終わる(最大 2 秒)
+    pub fn observe(&mut self, next_tick: u64, settings: &Settings, sensed: &Sensed) {
+        match self {
+            PeepChange::None => {}
+            PeepChange::Raised { until_tick } => {
+                let reached = sensed.py_ccm >= settings.peep_ccm - PEEP_REACHED_BELOW_CCM;
+                let fill_mlpm = i64::from(sensed.q_in_mlpm) - i64::from(sensed.q_ex_mlpm);
+                let settled = reached
+                    && fill_mlpm < PEEP_FILL_DONE_MLPM
+                    && detect(settings, sensed).is_none();
+                if settled || next_tick >= *until_tick {
+                    *self = PeepChange::None;
+                }
+            }
+            PeepChange::Lowered { until_tick } => {
+                if next_tick >= *until_tick {
+                    *self = PeepChange::None;
+                }
+            }
+        }
+    }
+
+    /// トリガーを受け付けないか
+    pub fn blocks_trigger(&self) -> bool {
+        *self != PeepChange::None
+    }
+
+    /// 上げた直後の区間の中(トリガーの種類によらず、PEEP を保つ分を足す)
+    pub fn filling(&self) -> bool {
+        matches!(self, PeepChange::Raised { .. })
+    }
+
+    /// 非同調を数えないか(上げた直後の区間だけ)
+    pub fn suppresses_sync(&self) -> bool {
+        matches!(self, PeepChange::Raised { .. })
+    }
+
+    pub fn hash_into(&self, h: &mut Fnv) {
+        match *self {
+            PeepChange::None => h.write_u64(0),
+            PeepChange::Raised { until_tick } => {
+                h.write_u64(1);
+                h.write_u64(until_tick);
+            }
+            PeepChange::Lowered { until_tick } => {
+                h.write_u64(2);
+                h.write_u64(until_tick);
             }
         }
     }
@@ -86,7 +193,8 @@ mod tests {
     #[test]
     fn flow_trigger_base_flow_and_peep_hold() {
         let base = 4.0 / 60.0;
-        let command = |since, py| exp_phase_insp_command_lps(TriggerType::Flow, since, 500, py);
+        let command =
+            |since, py| exp_phase_insp_command_lps(TriggerType::Flow, since, 500, py, false);
         assert_eq!(command(0, 800), 0.0);
         assert_eq!(command(149, 500), 0.0);
         assert!((command(150, 500) - base).abs() < 1e-12);
@@ -99,13 +207,81 @@ mod tests {
         assert_eq!(command(2000, -5000), max_flow_lps());
     }
 
-    /// 圧トリガー: 基礎流 1 L/min だけ(圧が下がっても足さない)
+    /// 圧トリガー: 基礎流 1 L/min だけ(圧が下がっても足さない)。PEEP を上げた直後だけ、PEEP を保つ分を足す
     #[test]
     fn pressure_trigger_base_flow_only() {
-        let command = |since, py| exp_phase_insp_command_lps(TriggerType::Pressure, since, 500, py);
-        assert_eq!(command(149, 300), 0.0);
-        assert!((command(150, 500) - 1.0 / 60.0).abs() < 1e-12);
-        assert!((command(150, 100) - 1.0 / 60.0).abs() < 1e-12);
+        let command = |since, py, filling| {
+            exp_phase_insp_command_lps(TriggerType::Pressure, since, 500, py, filling)
+        };
+        assert_eq!(command(149, 300, false), 0.0);
+        assert!((command(150, 500, false) - 1.0 / 60.0).abs() < 1e-12);
+        assert!((command(150, 100, false) - 1.0 / 60.0).abs() < 1e-12);
+        assert!((command(150, 300, true) - 1.0 / 60.0 - 2.0).abs() < 1e-12);
+        assert!((command(0, 450, true) - 0.5).abs() < 1e-12);
+    }
+
+    /// 呼気弁が保つ圧: PEEP − 基礎流 × Rexv(流量トリガー 4 L/min・抵抗 2.0 で 0.13 cmH2O 低い)
+    #[test]
+    fn expiratory_valve_threshold_allows_for_the_base_flow() {
+        let flow = exp_valve_threshold_cmh2o(TriggerType::Flow, 500, 200);
+        assert!((flow - (5.0 - 4.0 / 60.0 * 2.0)).abs() < 1e-12, "{flow}");
+        let pressure = exp_valve_threshold_cmh2o(TriggerType::Pressure, 800, 300);
+        assert!((pressure - (8.0 - 1.0 / 60.0 * 3.0)).abs() < 1e-12);
+    }
+
+    /// PEEP を上げた直後: 圧が新しい PEEP − 0.5 に届き、肺を満たす流量が 2 L/min を下回り、トリガーの条件が外れるまで
+    /// (最大 2 秒)。下げた直後: 500 ms
+    #[test]
+    fn peep_change_windows() {
+        let s = settings(TriggerType::Flow);
+        let sensed = |py_ccm, q_in_mlpm| Sensed {
+            py_ccm,
+            q_in_mlpm,
+            ..Sensed::default()
+        };
+        let mut change = PeepChange::default();
+        change.changed(1000, 500, 500);
+        assert_eq!(change, PeepChange::None);
+        change.changed(1000, 300, 500);
+        assert!(change.blocks_trigger() && change.filling() && change.suppresses_sync());
+        // まだ届かない(4.49)
+        change.observe(1001, &s, &sensed(449, 0));
+        assert!(change.filling());
+        // 届いた(4.50)が、PEEP を保つ流量が肺へ流れ続けている
+        change.observe(1002, &s, &sensed(450, 30_000));
+        change.observe(1003, &s, &sensed(499, 2000));
+        assert!(change.blocks_trigger() && change.filling() && change.suppresses_sync());
+        // 流量が収まった
+        change.observe(1004, &s, &sensed(499, 1999));
+        assert_eq!(change, PeepChange::None);
+        // 圧トリガーでも、流量が収まるまで続く(圧は、回路だけが満ちた所で届く)
+        let p = settings(TriggerType::Pressure);
+        change.changed(1000, 300, 500);
+        change.observe(1010, &p, &sensed(460, 25_000));
+        assert!(change.filling());
+        change.observe(1500, &p, &sensed(498, 1500));
+        assert_eq!(change, PeepChange::None);
+        // 流量トリガーの設定が 2 L/min より鋭ければ、その条件が外れるまで
+        let mut sharp = settings(TriggerType::Flow);
+        sharp.flow_trigger_mlpm = 1000;
+        change.changed(1000, 300, 500);
+        change.observe(1500, &sharp, &sensed(499, 1500));
+        assert!(change.blocks_trigger());
+        change.observe(1501, &sharp, &sensed(499, 999));
+        assert_eq!(change, PeepChange::None);
+        // 届かなくても、2 秒で終わる
+        change.changed(1000, 300, 500);
+        change.observe(2999, &s, &sensed(100, 0));
+        assert!(change.blocks_trigger());
+        change.observe(3000, &s, &sensed(100, 0));
+        assert_eq!(change, PeepChange::None);
+        // 下げた直後は 500 ms。PEEP を保つ分は足さない・非同調は数える
+        change.changed(1000, 500, 300);
+        assert!(change.blocks_trigger() && !change.filling() && !change.suppresses_sync());
+        change.observe(1499, &s, &sensed(300, 0));
+        assert!(change.blocks_trigger());
+        change.observe(1500, &s, &sensed(300, 0));
+        assert_eq!(change, PeepChange::None);
     }
 
     /// 流量トリガーの判定: 「吸気弁の流量 − 呼気弁の流量」が設定以上

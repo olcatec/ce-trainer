@@ -230,10 +230,10 @@ fn last_index_covers_the_final_60_seconds() {
     assert!(after.index_permil.expect("指数が無い") < 500);
 }
 
-/// 流量の不足は、仕様書の表のとおり「量規定の吸気の中ほどで、気道内圧が PEEP + 2 cmH2O を下回った」だけで数える
-/// (努力との照らし合わせは無い)。そのため、努力の無い患者でも、流量がとても少ない設定(200 mL を 3 秒で = 4 L/min)では数えられる
+/// 流量の不足は、量規定の吸気の中ほどが、数える吸気努力の収縮の間にあるときだけ数える。
+/// 努力の無い患者の、流量がとても少ない設定(200 mL を 3 秒で = 4 L/min。吸気の中ほどの圧は PEEP + 2 を下回る)は数えない
 #[test]
-fn flow_starvation_is_counted_from_pressure_alone() {
+fn flow_starvation_is_not_counted_without_effort() {
     let mut scenario = linear(100.0, 5.0, 5.0);
     set(
         &mut scenario,
@@ -250,5 +250,5 @@ fn flow_starvation_is_counted_from_pressure_alone() {
         breath.sensed[1499].py_ccm
     );
     assert!(breath.sensed[1499].py_ccm < 700);
-    assert_eq!((sync.flow_starvations, sync.machine_breaths), (6, 6));
+    assert_eq!((sync.flow_starvations, sync.machine_breaths), (0, 6));
 }
