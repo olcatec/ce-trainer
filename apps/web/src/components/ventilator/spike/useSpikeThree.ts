@@ -3,10 +3,11 @@
  * 方式 A(keep): キャンバスとレンダラーを作ったまま、タブを離れたら描くのを止めるだけ。
  * 方式 B(discard): タブを離れたらレンダラーを捨てて(forceContextLoss)キャンバスも外す。戻ったら新しいキャンバスで作り直す
  * (コンテキストを手放したキャンバスからは、新しいコンテキストを取れないため)。
- * 方式 C・D: A と同じく作ったまま止める。allowed が true になる(PixiJS を止める・作り直すのが済む)まで作らない。
+ * 方式 C・D・E: A と同じく作ったまま止める。allowed が true になる(PixiJS を止める・作り直すのが済む)まで作らない。
  * コンテキストを失ったら止めて数え、戻るのを待つ(心カテの useCathScene と同じ扱い)。
  *
- * 診断: 作る前に別のキャンバスで webgl2・webgl を確かめる。作れなければ、属性を変えて(ATTEMPTS の順に)
+ * 診断: 作る前に別のキャンバスで webgl2・webgl を確かめる(方式 E は WebGL を three.js の 1 つにするため、
+ * 作れなかったときだけ確かめる)。作れなければ、属性を変えて(ATTEMPTS の順に)
  * 新しいキャンバスで作り直す。それぞれの結果と webglcontextcreationerror の statusMessage を残す
  */
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
@@ -17,7 +18,12 @@ import {
 } from '@/sim/ventilator/spike/bedsideScene'
 import { withGlSource } from '@/sim/ventilator/spike/glContextCounter'
 import { RateMeter } from '@/sim/ventilator/spike/rateMeter'
-import type { SpikeMode, SpikeReport, ThreeAttempt } from '@/sim/ventilator/spike/spikeReport'
+import {
+  probesBeforeThree,
+  type SpikeMode,
+  type SpikeReport,
+  type ThreeAttempt
+} from '@/sim/ventilator/spike/spikeReport'
 import {
   contextStatus,
   describeError,
@@ -128,7 +134,7 @@ export function useSpikeThree(
 
   function _create(element: HTMLCanvasElement): void {
     _tried = element
-    if (!probe.value) probe.value = probeWebgl()
+    if (!probe.value && probesBeforeThree(mode.value)) probe.value = probeWebgl()
     const { label, options } = ATTEMPTS[_attempt]!
     let status: string | null = null
     const onCreationError = (event: Event): void => {
@@ -143,6 +149,7 @@ export function useSpikeThree(
     } catch (error) {
       element.removeEventListener('webglcontextcreationerror', onCreationError)
       const message = describeError(error)
+      if (!probe.value) probe.value = probeWebgl()
       _record({ label, ok: false, error: message, status })
       reason.value = message
       if (_attempt < ATTEMPTS.length - 1) {

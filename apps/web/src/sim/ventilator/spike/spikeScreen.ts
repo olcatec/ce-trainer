@@ -1,9 +1,18 @@
 /**
  * 描画の試作の PixiJS の画面(1 つのキャンバス)。掃引の波形 7 本(モニター 4・呼吸器 3)と数値を毎フレーム描く。
- * 波形は仮の式(fakeSignals.ts)から、いまの時刻に合わせてその場で描く(前の周を消去の帯の先に残す)
+ * 波形は仮の式(fakeSignals.ts)から、いまの時刻に合わせてその場で描く(前の周を消去の帯の先に残す)。
+ * 使うのは Graphics の線(moveTo・lineTo・stroke)・角の丸い四角(roundRect・fill・stroke)と Text だけで、
+ * どれも PixiJS 8 の canvas(2D)の描画で描ける(方式 E)。1 フレームの描画(renderer.render)の時間を onRender に渡す
  */
 import type { Text } from 'pixi.js'
-import { Container, Graphics, type Application, type WebGLRenderer } from 'pixi.js'
+import {
+  Container,
+  DefaultBatcher,
+  Graphics,
+  type Application,
+  type CanvasRenderer,
+  type WebGLRenderer
+} from 'pixi.js'
 import { t } from '@/i18n'
 import { THEME } from '@/sim/pacemaker/screen/theme'
 import { createPixiApp, fitResolution, type ScreenSize } from '@/sim/pacemaker/screen/viewportFit'
@@ -26,6 +35,19 @@ const _SAMPLES = 360
 const _GAP = 0.04
 
 type NumericKey = keyof SpikeNumerics
+
+/**
+ * pixi.js 8.23 の回避: DefaultBatcher のシェーダーはモジュールで 1 つで、最初に作ったときの maxTextures のまま
+ * 使い回される(BatcherPipe は作り直さない)。canvas の描画(方式 E。16)のあとで WebGL の描画を作ると、
+ * WebGL が 16 より多くのテクスチャを 1 回にまとめ、17 枚目からの文字が別の文字のテクスチャで描かれる。
+ * いまのレンダラーの数に合わせて作り直させる
+ */
+function _syncBatchShader(app: Application): void {
+  const maxTextures = app.renderer.limits.maxBatchableTextures
+  const batcher = new DefaultBatcher({ maxTextures })
+  batcher._updateMaxTextures(maxTextures)
+  batcher.destroy()
+}
 
 /** 帯の 1 本を描く(いまの位置の左は今の周、消去の帯の先は前の周) */
 function _drawLane(g: Graphics, lane: SpikeLane, timeS: number): void {
@@ -65,8 +87,10 @@ export class VentSpikeScreen {
 
   private constructor(
     private readonly _app: Application,
-    onFrame: (now: number) => void
+    onFrame: (now: number) => void,
+    onRender: (ms: number) => void
   ) {
+    VentSpikeScreen._timeRender(_app, onRender)
     const root = new Container()
     root.addChild(makeSpikeFrames(), this._traces, this._panel)
     this._panel.visible = false
@@ -82,14 +106,29 @@ export class VentSpikeScreen {
   static async create(
     canvas: HTMLCanvasElement,
     onFrame: (now: number) => void,
-    preference?: 'webgl' | 'webgpu'
+    onRender: (ms: number) => void,
+    preference?: 'webgl' | 'webgpu' | 'canvas'
   ): Promise<VentSpikeScreen> {
     const app = await createPixiApp(
       canvas,
       { width: SPIKE_WIDTH, height: SPIKE_TOP_HEIGHT },
       preference
     )
-    return new VentSpikeScreen(app, onFrame)
+    _syncBatchShader(app)
+    return new VentSpikeScreen(app, onFrame, onRender)
+  }
+
+  /** renderer.render を包んで、1 回の描画の時間を測る(WebGL は命令を積むまで。GPU の処理は含まない) */
+  private static _timeRender(app: Application, onRender: (ms: number) => void): void {
+    const renderer = app.renderer
+    const original: unknown = Reflect.get(renderer, 'render')
+    if (typeof original !== 'function') return
+    Reflect.set(renderer, 'render', (...args: unknown[]): unknown => {
+      const start = performance.now()
+      const result: unknown = Reflect.apply(original, renderer, args)
+      onRender(performance.now() - start)
+      return result
+    })
   }
 
   /** 操作パネルを出す(キャンバスの高さを伸ばす)か、上の 2 つだけにする */
@@ -123,6 +162,12 @@ export class VentSpikeScreen {
   rendererInfo(): string {
     const renderer = this._app.renderer
     const head = `${renderer.name}(type ${renderer.type})`
+    if (renderer.name === 'canvas') {
+      const context: unknown = (renderer as CanvasRenderer).canvasContext.rootContext
+      if (!(context instanceof CanvasRenderingContext2D)) return `${head}・2D`
+      const attributes = context.getContextAttributes()
+      return `${head}・2D alpha=${attributes.alpha} willReadFrequently=${attributes.willReadFrequently}`
+    }
     if (renderer.name !== 'webgl') return head
     const { gl, context } = renderer as WebGLRenderer
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
@@ -134,7 +179,7 @@ export class VentSpikeScreen {
     return `${head}・WebGL ${context.webGLVersion}・GPU ${gpu}・${flags}`
   }
 
-  /** 片付ける(PixiJS の WebGL のコンテキストも手放す) */
+  /** 片付ける(WebGL のときはコンテキストも手放す) */
   destroy(): void {
     this._app.destroy({ removeView: false }, { children: true })
   }

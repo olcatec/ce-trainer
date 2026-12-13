@@ -81,3 +81,48 @@ export class RateMeter {
     }
   }
 }
+
+export interface DurationSummary {
+  /** 数えたコマの数 */
+  frames: number
+  /** 作ってから数えずに飛ばしたコマの数(初めの文字の描き出しなど) */
+  skipped: number
+  avgMs: number
+  maxMs: number
+}
+
+const _round2 = (value: number) => Math.round(value * 100) / 100
+
+/** 1 コマの処理にかかった時間(ms)の平均と最大。初めの skip コマは数えない */
+export class DurationMeter {
+  private _seen = 0
+  private _frames = 0
+  private _totalMs = 0
+  private _maxMs = 0
+
+  constructor(private readonly _skip = 0) {}
+
+  add(ms: number): void {
+    this._seen++
+    if (this._seen <= this._skip) return
+    this._frames++
+    this._totalMs += ms
+    this._maxMs = Math.max(this._maxMs, ms)
+  }
+
+  /** 数えた値だけを 0 に戻す(飛ばしたコマはもう飛ばさない) */
+  clear(): void {
+    this._frames = 0
+    this._totalMs = 0
+    this._maxMs = 0
+  }
+
+  summary(): DurationSummary {
+    return {
+      frames: this._frames,
+      skipped: Math.min(this._seen, this._skip),
+      avgMs: this._frames > 0 ? _round2(this._totalMs / this._frames) : 0,
+      maxMs: _round2(this._maxMs)
+    }
+  }
+}

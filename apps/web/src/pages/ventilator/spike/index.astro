@@ -14,7 +14,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
     <h1 class="text-xl font-bold">{t('描画の試作(人工呼吸器マスター)')}</h1>
     <p class="mt-1 mb-4 text-sm text-slate-600">
       {t(
-        'スマホの縦向きで、波形(PixiJS)と 3D(three.js)を同時に動かして安定するかを測ります。three.js の扱いを A か B に決め、自動の切り替えを選んで、画面を消さずに 30 分置いてください。終わったら「結果をコピー」で結果を送ってください。波形と 3D は測定用の仮のものです。'
+        'スマホの縦向きで、波形(PixiJS)と 3D(three.js)を同時に動かして安定するかを測ります。既定は方式 E(波形を canvas で描き、WebGL は three.js だけ)です。自動の切り替えを選んで、画面を消さずに 30 分置いてください。終わったら「結果をコピー」で結果を送ってください。波形と 3D は測定用の仮のものです。'
       )}
     </p>
     <VentSpike client:only="vue" />

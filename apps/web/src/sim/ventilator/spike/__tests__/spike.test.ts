@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import { numericsAt, phaseOf, signalAt, type SignalId } from '../fakeSignals'
-import { RateMeter } from '../rateMeter'
-import { formatElapsed, formatSpikeReport, type SpikeReport } from '../spikeReport'
+import { DurationMeter, RateMeter } from '../rateMeter'
+import {
+  DEFAULT_SPIKE_MODE,
+  formatElapsed,
+  formatSpikeReport,
+  pixiConfigOf,
+  type SpikeReport
+} from '../spikeReport'
 
 const IDS: SignalId[] = ['ecg', 'art', 'pleth', 'co2', 'paw', 'flow', 'volume']
 
@@ -61,6 +67,27 @@ describe('fps の計測', () => {
   })
 })
 
+describe('描画の時間の計測', () => {
+  it('初めのコマを飛ばして、平均と最大を出す', () => {
+    const meter = new DurationMeter(2)
+    for (const ms of [50, 40, 1, 2, 3.004]) meter.add(ms)
+    expect(meter.summary()).toEqual({ frames: 3, skipped: 2, avgMs: 2, maxMs: 3 })
+    meter.clear()
+    meter.add(4)
+    expect(meter.summary()).toEqual({ frames: 1, skipped: 2, avgMs: 4, maxMs: 4 })
+  })
+})
+
+describe('方式 E', () => {
+  it('ページを開いたときは E で、PixiJS は canvas', () => {
+    expect(DEFAULT_SPIKE_MODE).toBe('pixiCanvas')
+    expect(pixiConfigOf('pixiCanvas')).toBe('canvas')
+    expect(pixiConfigOf('keep')).toBe('auto')
+    expect(pixiConfigOf('threeOnly')).toBe('off')
+    expect(pixiConfigOf('pixiWebgl')).toBe('webgl')
+  })
+})
+
 describe('結果の文', () => {
   const rate = {
     frames: 10,
@@ -85,7 +112,9 @@ describe('結果の文', () => {
       height: 1600,
       config: 'auto',
       renderer: 'webgl(type 1)・WebGL 1',
-      failed: ''
+      failed: '',
+      renderMs: { frames: 100, skipped: 60, avgMs: 1.23, maxMs: 8.5 },
+      webglBlocked: 0
     },
     three: {
       summary: rate,
@@ -122,6 +151,34 @@ describe('結果の文', () => {
     expect(text).toContain('three.js 1 回(戻った 1)')
     expect(text).toContain('JS のヒープ: (取れない)')
     expect(text).not.toContain('画面を離れた')
+    expect(text).toContain('PixiJS の 1 フレームの描画時間: 平均 1.23 ms・最大 8.5 ms(100 コマ')
+    expect(text).toContain(
+      'WebGL のコンテキストを作った数: 合計 3(three.js 0・事前の確認 1・PixiJS など 2)'
+    )
+    expect(text).not.toMatch(/\{\w+\}/)
+  })
+
+  it('方式 E は canvas に固定と、事前の確認をしないことを出す', () => {
+    const text = formatSpikeReport(
+      {
+        ...report,
+        mode: 'pixiCanvas',
+        pixi: { ...report.pixi, config: 'canvas', renderer: 'canvas(type 4)', webglBlocked: 1 },
+        contexts: {
+          three: { webgl2: { ok: 1, failed: 0 }, webgl: { ok: 0, failed: 0 } },
+          probe: { webgl2: { ok: 0, failed: 0 }, webgl: { ok: 0, failed: 0 } },
+          other: { webgl2: { ok: 0, failed: 0 }, webgl: { ok: 0, failed: 0 } }
+        }
+      },
+      t
+    )
+    expect(text).toContain('E(PixiJS を canvas で描き、WebGL は three.js だけ)')
+    expect(text).toContain(
+      'PixiJS のレンダラー: canvas(type 4)・指定: canvas に固定(WebGL を使わない)'
+    )
+    expect(text).toContain('事前の確認: しない(方式 E は three.js が作れなかったときだけ)')
+    expect(text).toContain('PixiJS が裏で WebGL を取ろうとして止めた: 1 回')
+    expect(text).toContain('合計 1(three.js 1・事前の確認 0・PixiJS など 0)')
     expect(text).not.toMatch(/\{\w+\}/)
   })
 

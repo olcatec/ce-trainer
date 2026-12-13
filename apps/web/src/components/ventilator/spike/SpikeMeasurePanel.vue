@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 描画の試作の計測の欄: 方式(A・B と切り分けの C・D)・影・自動の切り替えを選び、fps と結果の文を出す。
+ * 描画の試作の計測の欄: 方式(既定の E・A・B と切り分けの C・D)・影・自動の切り替えを選び、fps と結果の文を出す。
  * 結果はコピーするか、欄を選んで写す(http で開いたスマホではクリップボードを使えないため)
  */
 import { ref } from 'vue'
@@ -47,6 +47,20 @@ function resume(): void {
     <fieldset class="rounded-xl border border-slate-300 p-3">
       <legend class="px-1 font-bold">{{ t('three.js の扱い') }}</legend>
       <label class="flex items-start gap-2">
+        <input
+          v-model="mode"
+          type="radio"
+          value="pixiCanvas"
+          class="mt-1"
+          data-testid="vent-spike-mode-pixi-canvas"
+        />
+        <span>{{
+          t(
+            'E(既定): 波形と操作パネルは PixiJS を canvas(2D)で描き、WebGL は three.js だけ。three.js は A と同じく作ったまま止める'
+          )
+        }}</span>
+      </label>
+      <label class="mt-1 flex items-start gap-2">
         <input
           v-model="mode"
           type="radio"

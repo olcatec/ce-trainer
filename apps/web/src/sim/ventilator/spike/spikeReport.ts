@@ -4,21 +4,32 @@
  * 方式 B(discard): 3D のタブを離れたらレンダラーを捨てる(forceContextLoss)。戻ったら作り直す。
  * 切り分けの方式 C(threeOnly): PixiJS を止めて(destroy してキャンバスも外す)three.js だけを作る。
  * 切り分けの方式 D(pixiWebgl): PixiJS を WebGL に固定して作り直してから three.js を作る。
- * C・D の three.js は A と同じく作ったまま止める
+ * 方式 E(pixiCanvas・既定): PixiJS を canvas(2D)の描画で作り、ページの WebGL は three.js の 1 つだけにする
+ * (PixiJS が裏で作る試しの WebGL は pixiWebglGuard.ts で止め、事前の確認の WebGL も three.js が作れなかったときだけ作る)。
+ * C・D・E の three.js は A と同じく作ったまま止める
  */
 import type { Translate } from '@/i18n'
 import type { GlContextCounts, GlKindCount, GlSource } from './glContextCounter'
-import type { RateSummary } from './rateMeter'
+import type { DurationSummary, RateSummary } from './rateMeter'
 import type { GlProbe, WebglProbe } from './webglProbe'
 
-export type SpikeMode = 'keep' | 'discard' | 'threeOnly' | 'pixiWebgl'
+export type SpikeMode = 'pixiCanvas' | 'keep' | 'discard' | 'threeOnly' | 'pixiWebgl'
 
-/** PixiJS の作り方: 既定の順で選ぶ・WebGL に固定・止める */
-export type PixiConfig = 'auto' | 'webgl' | 'off'
+/** ページを開いたときの方式 */
+export const DEFAULT_SPIKE_MODE: SpikeMode = 'pixiCanvas'
+
+/** PixiJS の作り方: 既定の順で選ぶ・WebGL に固定・canvas(2D)に固定・止める */
+export type PixiConfig = 'auto' | 'webgl' | 'canvas' | 'off'
 
 export function pixiConfigOf(mode: SpikeMode): PixiConfig {
   if (mode === 'threeOnly') return 'off'
+  if (mode === 'pixiCanvas') return 'canvas'
   return mode === 'pixiWebgl' ? 'webgl' : 'auto'
+}
+
+/** WebGL の事前の確認を three.js を作る前にするか(方式 E は WebGL を three.js の 1 つにするため、作れなかったときだけ) */
+export function probesBeforeThree(mode: SpikeMode): boolean {
+  return mode !== 'pixiCanvas'
 }
 
 export interface SpikeCanvasReport {
@@ -56,6 +67,10 @@ export interface SpikeReport {
     renderer: string
     /** 作れなかった理由(作れていれば空) */
     failed: string
+    /** 1 フレームの描画(renderer.render)にかかった時間 */
+    renderMs: DurationSummary
+    /** PixiJS が裏で WebGL を取ろうとして止めた回数(方式 E。pixiWebglGuard.ts) */
+    webglBlocked: number
   }
   three: SpikeCanvasReport & {
     created: number
@@ -100,7 +115,14 @@ function _modeLabel(t: Translate, mode: SpikeMode): string {
   if (mode === 'keep') return t('A(作ったまま止める)')
   if (mode === 'discard') return t('B(捨てて作り直す)')
   if (mode === 'threeOnly') return t('C(PixiJS を止めて three.js だけ)')
-  return t('D(PixiJS を WebGL に固定)')
+  if (mode === 'pixiWebgl') return t('D(PixiJS を WebGL に固定)')
+  return t('E(PixiJS を canvas で描き、WebGL は three.js だけ)')
+}
+
+function _preference(t: Translate, config: PixiConfig): string {
+  if (config === 'webgl') return t('webgl に固定')
+  if (config === 'canvas') return t('canvas に固定(WebGL を使わない)')
+  return t('指定なし(既定の順 webgl → webgpu → canvas)')
 }
 
 function _status(t: Translate, status: string | null): string {
@@ -145,7 +167,7 @@ function _count(c: GlKindCount): string {
   return `${c.ok}/${c.failed}`
 }
 
-function _contexts(t: Translate, counts: GlContextCounts): string {
+function _contexts(t: Translate, counts: GlContextCounts): string[] {
   const labels: Record<GlSource, string> = {
     other: t('PixiJS など'),
     probe: t('事前の確認'),
@@ -155,7 +177,22 @@ function _contexts(t: Translate, counts: GlContextCounts): string {
     source =>
       `${labels[source]} webgl2 ${_count(counts[source].webgl2)}・webgl ${_count(counts[source].webgl)}`
   )
-  return t('作った WebGL のコンテキスト(作れた/取れない): {parts}', { parts: parts.join(' | ') })
+  const total = (Object.keys(labels) as GlSource[]).reduce(
+    (sum, source) => sum + counts[source].webgl2.ok + counts[source].webgl.ok,
+    0
+  )
+  return [
+    t(
+      'WebGL のコンテキストを作った数: 合計 {total}(three.js {three}・事前の確認 {probe}・PixiJS など {other})',
+      {
+        total,
+        three: counts.three.webgl2.ok + counts.three.webgl.ok,
+        probe: counts.probe.webgl2.ok + counts.probe.webgl.ok,
+        other: counts.other.webgl2.ok + counts.other.webgl.ok
+      }
+    ),
+    t('作った WebGL のコンテキスト(作れた/取れない): {parts}', { parts: parts.join(' | ') })
+  ]
 }
 
 function _pixi(t: Translate, r: SpikeReport): string[] {
@@ -163,12 +200,25 @@ function _pixi(t: Translate, r: SpikeReport): string[] {
   const lines = [
     t('PixiJS のレンダラー: {renderer}・指定: {preference}', {
       renderer: r.pixi.renderer || t('(まだ作っていない)'),
-      preference:
-        r.pixi.config === 'webgl'
-          ? t('webgl に固定')
-          : t('指定なし(既定の順 webgl → webgpu → canvas)')
-    })
+      preference: _preference(t, r.pixi.config)
+    }),
+    t(
+      'PixiJS の 1 フレームの描画時間: 平均 {avg} ms・最大 {max} ms({frames} コマ。作ってから最初の {skipped} コマを除く)',
+      {
+        avg: r.pixi.renderMs.avgMs,
+        max: r.pixi.renderMs.maxMs,
+        frames: r.pixi.renderMs.frames,
+        skipped: r.pixi.renderMs.skipped
+      }
+    )
   ]
+  if (r.pixi.config === 'canvas') {
+    lines.push(
+      t('PixiJS が裏で WebGL を取ろうとして止めた: {count} 回(getTestContext など)', {
+        count: r.pixi.webglBlocked
+      })
+    )
+  }
   if (r.pixi.failed) lines.push(t('PixiJS の失敗: {reason}', { reason: r.pixi.failed }))
   return lines
 }
@@ -184,6 +234,8 @@ function _three(t: Translate, r: SpikeReport): string[] {
   }
   if (three.probe) {
     lines.push(..._probe(t, 'webgl2', three.probe.webgl2), ..._probe(t, 'webgl', three.probe.webgl))
+  } else if (!probesBeforeThree(r.mode)) {
+    lines.push(t('事前の確認: しない(方式 E は three.js が作れなかったときだけ)'))
   } else lines.push(t('事前の確認: (まだ)'))
   return lines
 }
@@ -213,7 +265,7 @@ export function formatSpikeReport(r: SpikeReport, t: Translate): string {
         threeRestored: r.three.restored
       }
     ),
-    _contexts(t, r.contexts),
+    ..._contexts(t, r.contexts),
     ..._pixi(t, r),
     t('navigator.gpu: {value}', { value: r.webgpu ? t('ある') : t('ない') }),
     r.heap

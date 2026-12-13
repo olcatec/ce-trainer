@@ -4,13 +4,16 @@
  * スマホの縦向きの配置で、PixiJS のキャンバス 1 つ(モニター+呼吸器の波形)と three.js のレンダラー 1 つを同時に動かし、
  * タブの切り替えとコンテキストの安定を実機で測る。波形・場面は仮のもので、WebAssembly は使わない。
  * three.js が作れない端末の切り分けのため、方式 C(PixiJS を止める)・D(PixiJS を WebGL に固定)と、
- * WebGL の診断(事前の確認・作り方の試し・作ったコンテキストの数)を結果の文に出す
+ * WebGL の診断(事前の確認・作り方の試し・作ったコンテキストの数)を結果の文に出す。
+ * 既定は方式 E(PixiJS を canvas(2D)で描き、ページの WebGL は three.js の 1 つだけ)。実機で WebGL を 2 つ持つと
+ * GPU のリセットで両方を同時に失い、繰り返すと Chrome がサイトの WebGL を止めたため
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import type { BedsideView } from '@/sim/ventilator/spike/bedsideScene'
 import { glContextCounts, installGlContextCounter } from '@/sim/ventilator/spike/glContextCounter'
 import {
+  DEFAULT_SPIKE_MODE,
   formatSpikeReport,
   pixiConfigOf,
   type SpikeMode,
@@ -36,7 +39,7 @@ const t = useT()
 const pixiCanvas = ref<HTMLCanvasElement | null>(null)
 const threeCanvas = ref<HTMLCanvasElement | null>(null)
 const tab = ref<SpikeTab>('control')
-const mode = ref<SpikeMode>('keep')
+const mode = ref<SpikeMode>(DEFAULT_SPIKE_MODE)
 const shadows = ref(true)
 const autoSeconds = ref<number | null>(null)
 const switches = ref(0)
@@ -53,7 +56,7 @@ const showPanel = computed(() => tab.value === 'control')
 
 const pixiConfig = computed(() => pixiConfigOf(mode.value))
 const pixi = useSpikePixi(pixiCanvas, showPanel, pixiConfig)
-// C・D は PixiJS を止める・作り直すのが済んでから three.js を作る(A・B はこれまでどおりすぐ作る)
+// C・D・E は PixiJS を止める・作り直すのが済んでから three.js を作る(A・B はこれまでどおりすぐ作る)
 const threeAllowed = computed(
   () => mode.value === 'keep' || mode.value === 'discard' || pixi.settled.value
 )
