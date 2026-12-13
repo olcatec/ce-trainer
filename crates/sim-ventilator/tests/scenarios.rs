@@ -7,7 +7,7 @@
 //! - `reflects_start: true` の血液ガスの記録が、コアの開始時の値と合う(PaCO2 ± 3 mmHg・pH ± 0.03・PaO2 ± 10 %)。
 //! - リプレイ `replays/<id>.yaml`(あれば)の各 run を流し、期待に合う。症例の無いリプレイのファイルは失敗。
 //! - 所見の問 3(同調の問題)の正解が、`name: untreated`(何もしない)の run でコアが数えた非同調と合う
-//!   (`check_asynchrony_answer`)。正解に書いた種類は「ある」、書かない種類は「目立たない」こと。
+//!   (`check_asynchrony_answer`)。正解に書いた種類は「ある」、書かない種類は「目立たない」こと。run の seed と +1・+2 の 3 つで確かめる。
 //! - 最初の版の範囲(オーナー決定 2026-12-13。本物の `scenarios/ventilator/` だけ): 出来事 `tension_pneumothorax`・
 //!   `mainstem_intubation`・`secretions` を使わない、テスト肺(`patient.kind: test_lung`)にしない、リプレイの操作に
 //!   `examine`・`suction`・`report`・`occlude_y`・`set_circuit` を含めない(どれもコアには残す)。
@@ -82,7 +82,7 @@ struct ReplayFile {
     runs: Vec<Run>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Run {
     name: String,
@@ -94,7 +94,7 @@ struct Run {
     expect: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TimedCommand {
     at_ms: u64,
@@ -302,6 +302,8 @@ const ASYNC_PRESENT_PERMIL: u64 = 50;
 /// 正解に書かない種類が「目立つ」とみなす数: 5 回以上、かつ同じ分母の 10 % 以上
 const ASYNC_PROMINENT_MIN: u64 = 5;
 const ASYNC_PROMINENT_PERMIL: u64 = 100;
+/// 問 3 の検査で流す seed の数(何もしない run の seed から +0, +1, +2)
+const ASYNC_EXTRA_SEEDS: u64 = 3;
 /// 問 3 の種類と、指標 `metrics.sync` の項目
 const ASYNC_KINDS: [(&str, &str); 6] = [
     ("ineffective_effort", "ineffective_efforts"),
@@ -384,7 +386,31 @@ fn check_replay(
             }
         };
         if run.name == "untreated" {
-            check_asynchrony_answer(id, &scenario, &metrics, failures);
+            check_asynchrony_answer(
+                &format!("{id}(seed {})", run.seed),
+                &scenario,
+                &metrics,
+                failures,
+            );
+            // 乱数で数えが閾値をまたがないよう、seed を変えても確かめる
+            for offset in 1..ASYNC_EXTRA_SEEDS {
+                let other = Run {
+                    seed: run.seed + offset,
+                    ..run.clone()
+                };
+                match play(scenario_json, &other) {
+                    Ok((_, metrics)) => check_asynchrony_answer(
+                        &format!("{id}(seed {})", other.seed),
+                        &scenario,
+                        &metrics,
+                        failures,
+                    ),
+                    Err(e) => failures.push(format!(
+                        "{id} / run \"untreated\"(seed {}): {e}",
+                        other.seed
+                    )),
+                }
+            }
         }
         for (path, expected) in &run.expect {
             if !(path.starts_with("metrics.") || path.starts_with("view.")) {
