@@ -235,6 +235,25 @@ impl Incidents {
         }
     }
 
+    /// 時刻で起きる、まだ起きていない出来事の予定を `delta_ms` ずらす(準備の時間を延ばすときに、刻み 0 の起点を付け替える)
+    pub fn shift_time_triggers(&mut self, delta_ms: i64) {
+        for incident in &mut self.list {
+            if incident.stage == Stage::Waiting
+                && matches!(incident.config.trigger, TriggerConfig::Time { .. })
+                && let Some(due) = incident.due_clock
+            {
+                incident.due_clock = Some(due.saturating_add_signed(delta_ms));
+            }
+        }
+    }
+
+    /// 起きていて、まだ `ramp_ms` の途中の出来事がある(係数が時刻で変わっている)
+    pub fn ramping(&self, clock: u64) -> bool {
+        self.list
+            .iter()
+            .any(|incident| incident.active() && incident.progress_permil(clock) < PERMIL)
+    }
+
     /// 呼吸が終わった(通しの刻み `clock`・ピーク圧 `peak_ccm`)。ピーク圧を待つ出来事の予定を決める
     pub fn on_breath_end(&mut self, clock: u64, peak_ccm: i32) {
         for incident in &mut self.list {

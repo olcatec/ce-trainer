@@ -49,7 +49,18 @@ pub fn drive(params: &DriveParams, paco2d_mmhg: f64, spo2_ratio: f64) -> f64 {
     params.sigma * raw.clamp(0.0, D_MAX)
 }
 
-/// 回数に使う駆動 = min(D + σ · kl · (1 − 含気), Dmax)。`aerated` は含気(0〜1)。`D` が 0 なら上乗せしない(努力が止まっている)
+/// 駆動が `d` になる、駆動が見る PaCO2(mmHg)。`spo2_ratio` は SpO2(0〜1)。`d` が 0 より大きく上限(σ × Dmax)より
+/// 小さいときだけある(終えたときの先読みで、駆動を変えて区間を流すとき)
+pub fn paco2d_for_drive(params: &DriveParams, d: f64, spo2_ratio: f64) -> Option<f64> {
+    if params.sigma <= 0.0 || d <= 0.0 || d >= params.sigma * D_MAX {
+        return None;
+    }
+    let hypoxia = (90.0 - spo2_ratio * 100.0).max(0.0) / 10.0;
+    let raw = d / params.sigma;
+    Some(params.pset_mmhg + (raw - 1.0 - KH * hypoxia - params.d0) / KC_PER_MMHG)
+}
+
+/// 回数に使う駆動 =min(D + σ · kl · (1 − 含気), Dmax)。`aerated` は含気(0〜1)。`D` が 0 なら上乗せしない(努力が止まっている)
 pub fn rate_drive(params: &DriveParams, d: f64, aerated: f64) -> f64 {
     if d <= 0.0 {
         return d;

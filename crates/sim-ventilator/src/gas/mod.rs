@@ -18,13 +18,19 @@
 //!
 //! 準備の時間の間は、死腔の管・カプノグラム(仮の P1)・桶・`od`・`a` の目標だけを進め、CO2・酸素・遅れ・循環は止める。
 //! 終わりに、最後の 60 秒の有効な換気の量から落ち着いた状態(`P1 = 863·V̇CO2/V̇A` ほか)を作り、開き・換気の有無を目標に、
-//! 胸腔内圧の遅れを最後の 20 秒の平均に合わせる(これが循環の基準)。
+//! 胸腔内圧の遅れを最後の 20 秒の平均に合わせる(これが循環の基準)。準備の時間の長さは症例で変わる(60〜180 秒)ので、
+//! 胸腔内圧は直近 20 秒ぶんの値を残しておき、終わった刻みから数える。
+//!
+//! 終えたときの先読みだけは、代表の区間の集計(`window`)と、ゆっくり動く量だけの大きな刻み(`Gas::advance_slow`)を使う。
 //!
 //! 浮動小数の状態は `GasState` だけ(状態のハッシュに丸めて入れる)。そのほかの状態は整数。
 
 pub mod acid_base;
 pub mod circulation;
 pub mod oxygen;
+pub mod window;
+
+use std::collections::VecDeque;
 
 use crate::hash::Fnv;
 use crate::lung::{Lung, MAX_COMPARTMENTS};
@@ -209,6 +215,10 @@ pub struct Gas {
     ppl_count: i64,
     /// 循環の基準(準備の終わりの、胸腔内圧の平均。0.01 cmH2O × ms の合計と数で持つ)
     ppl_ref: Option<(i64, i64)>,
+    /// 準備の間の、直近 20 秒の胸腔内圧(通しの刻み・0.01 cmH2O)。準備の終わりに基準を出して空にする(ハッシュに入れない)
+    ppl_recent: VecDeque<(u64, i64)>,
+    /// 先読みの代表の区間の集計(集めている間だけある。ハッシュに入れない)
+    window: Option<Box<window::Window>>,
     /// 1 刻みあたりの寄せる割合
     f_paco2: f64,
     f_pao2: f64,
@@ -315,6 +325,8 @@ impl Gas {
             ppl_sum_ccm: 0,
             ppl_count: 0,
             ppl_ref: None,
+            ppl_recent: VecDeque::new(),
+            window: None,
             f_paco2: lag(0.001, PACO2_LAG_S),
             f_pao2: lag(0.001, PAO2_LAG_S),
             f_drive: lag(0.001, DRIVE_LAG_S),
@@ -358,11 +370,11 @@ impl Gas {
         }
     }
 
-    /// 過膨張の度合いを、吸気の終わりの経肺圧から 1/4 寄せる(区画の吸気の量で重み付け)
-    fn update_od(&mut self, lung: &Lung, continuous: &Continuous) {
+    /// 過膨張の度合いを、吸気の終わりの経肺圧から 1/4 寄せる(区画の吸気の量で重み付け)。その呼吸の値を返す
+    fn update_od(&mut self, lung: &Lung, continuous: &Continuous) -> Option<f64> {
         let total: i64 = self.insp_ul.iter().sum();
         if total <= 0 {
-            return;
+            return None;
         }
         let mut od = 0.0;
         for (index, compartment) in lung.compartments.iter().enumerate() {
@@ -373,6 +385,7 @@ impl Gas {
             od += own * self.insp_ul[index] as f64 / total as f64;
         }
         self.state.od += (od - self.state.od) * OD_STEP;
+        Some(od)
     }
 
     /// 心拍出量の基準に対する割合(準備の間は 1)
@@ -426,8 +439,11 @@ impl Gas {
             self.phase_ul = 0;
             self.insp_ul = [0; MAX_COMPARTMENTS];
         } else if !self.exhaling && input.q_lung_mlpm <= -BREATH_FLOW_MLPM {
-            if self.phase_ul >= BREATH_MIN_UL {
-                self.update_od(lung, continuous);
+            if self.phase_ul >= BREATH_MIN_UL
+                && let Some(own) = self.update_od(lung, continuous)
+                && let Some(window) = &mut self.window
+            {
+                window.note_od(own);
             }
             self.exhaling = true;
             self.phase_ul = 0;
@@ -436,6 +452,9 @@ impl Gas {
             let long = clock - self.exhale_clock;
             if long >= LONG_EXHALE_MS && long.is_multiple_of(1000) {
                 self.update_a_target(lung, continuous);
+                if let Some(window) = &mut self.window {
+                    window.long_exhale = true;
+                }
             }
         }
         if self.running
@@ -458,6 +477,7 @@ impl Gas {
         let moved_l = input.q_lung_lps * 0.001;
         let vmix_l = self.params.vmix_l;
         let mut qa_l = 0.0;
+        let mut alveolar_l = 0.0;
         if moved_l > 0.0 {
             state.fresh_l = (state.fresh_l + moved_l).min(self.params.vd_l);
             state.cap_mmhg -= state.cap_mmhg * (moved_l / vmix_l).min(1.0);
@@ -468,7 +488,7 @@ impl Gas {
             let out_l = -moved_l;
             let from_fresh_l = state.fresh_l.min(out_l);
             state.fresh_l -= from_fresh_l;
-            let alveolar_l = out_l - from_fresh_l;
+            alveolar_l = out_l - from_fresh_l;
             state.cap_mmhg -= state.cap_mmhg * (from_fresh_l / vmix_l).min(1.0);
             let target = p1_for_cap * (1.0 - ad);
             state.cap_mmhg += (target - state.cap_mmhg) * (alveolar_l / vmix_l).min(1.0);
@@ -482,12 +502,17 @@ impl Gas {
         self.va_nl[(self.second % VA_SECONDS as u64) as usize] += round_i64(qa_l * 1e9);
 
         if !self.running {
-            // 準備の間: 循環の基準のために、最後の 20 秒の胸腔内圧を足す(10 刻みごと)
-            if clock + PPL_REF_MS >= crate::engine::WARMUP_TICKS
-                && let Some(ppl) = input.ppl_cmh2o
+            // 準備の間: 循環の基準のために、直近 20 秒の胸腔内圧を残す(10 刻みごと)。次の刻み以降に準備を終えても
+            // 「最後の 20 秒」に入らない値は捨てる
+            if let Some(ppl) = input.ppl_cmh2o {
+                self.ppl_recent.push_back((clock, round_i64(ppl * 100.0)));
+            }
+            while self
+                .ppl_recent
+                .front()
+                .is_some_and(|&(at, _)| at + PPL_REF_MS <= clock)
             {
-                self.ppl_sum_ccm += round_i64(ppl * 100.0);
-                self.ppl_count += 1;
+                self.ppl_recent.pop_front();
             }
             return None;
         }
@@ -498,6 +523,9 @@ impl Gas {
         state.p1_mmhg += (exchange - state.p1_mmhg * qa_ml / K_863) / K1_ML_PER_MMHG;
         state.p2_mmhg += (vco2 * TICK_MIN - exchange) / K2_ML_PER_MMHG;
         let vgas_ml = ((lung.frc_l + continuous.lung_volume_l()) * 1000.0).max(VGAS_MIN_ML);
+        if let Some(window) = &mut self.window {
+            window.note_tick(alveolar_l, qa_l, vgas_ml, input, state);
+        }
         let pio2 = input.fio2 * DRY_MMHG;
         state.pao2_alv_mmhg +=
             (qa_ml * (pio2 - state.pao2_alv_mmhg) - K_863 * vo2 * TICK_MIN) / vgas_ml;
@@ -538,6 +566,9 @@ impl Gas {
         }
         let reading = self.reading(lung, continuous, input.fio2, input.vco2_ratio);
         self.state.spo2_ratio += (reading.sao2 - self.state.spo2_ratio) * self.f_spo2_slow;
+        if let Some(window) = &mut self.window {
+            window.note_slow(&self.state);
+        }
         Some(reading)
     }
 
@@ -640,14 +671,23 @@ impl Gas {
         }
     }
 
-    /// 準備の時間の終わり: 落ち着いた状態を作り、数え始める。開始の値を返す
+    /// 準備の時間の終わり(通しの刻み `start_clock` が刻み 0): 落ち着いた状態を作り、数え始める。開始の値を返す
     pub fn finish_warmup(
         &mut self,
         lung: &Lung,
         continuous: &Continuous,
         fio2: f64,
         vco2_ratio: f64,
+        start_clock: u64,
     ) -> GasReading {
+        // 循環の基準: 準備の最後の 20 秒の胸腔内圧
+        for &(at, ccm) in &self.ppl_recent {
+            if at + PPL_REF_MS >= start_clock {
+                self.ppl_sum_ccm += ccm;
+                self.ppl_count += 1;
+            }
+        }
+        self.ppl_recent.clear();
         let (vco2, vo2) = self.vco2_vo2(vco2_ratio);
         let va_mlpm = self.va_nl.iter().sum::<i64>() as f64 / 1e6 * (60.0 / VA_SECONDS as f64);
         let pio2 = fio2 * DRY_MMHG;
@@ -676,8 +716,7 @@ impl Gas {
         state.v = v;
         self.ppl_ref = Some((self.ppl_sum_ccm, self.ppl_count.max(1)));
         self.state.ppl_lag_cmh2o = self.ppl_sum_ccm as f64 / self.ppl_count.max(1) as f64 / 100.0;
-        self.last_breath_clock
-            .get_or_insert(crate::engine::WARMUP_TICKS);
+        self.last_breath_clock.get_or_insert(start_clock);
         self.running = true;
         let reading = self.reading(lung, continuous, fio2, vco2_ratio);
         self.state.paco2d_mmhg = p1;
