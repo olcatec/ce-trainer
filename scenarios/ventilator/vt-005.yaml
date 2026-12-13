@@ -15,7 +15,8 @@ debrief:
     12 → 16 と上げるたびに PaCO2 は下がっていましたが、吐ききれない回数を越えると、上げても PaCO2 は下がらず、
     この症例では回数 20 で内因性 PEEP が 20 を超え、血圧が下がり、PaCO2 はかえって上がりました。回数を 12 に下げ、
     吸気時間を 0.8 秒に短くして呼気を 4 秒以上にすると、内因性 PEEP は 3〜4 cmH2O に減り、プラトー圧が下がって
-    血圧も上がります。この症例では PaCO2 は 60 前後・pH 7.34 で、慢性の高 CO2 の患者として許容できる範囲です。
+    血圧も上がります。回数を下げた分、PaCO2 は落ち着くと 67 前後(pH 7.31)まで少し上がりますが、慢性の高 CO2 の
+    患者として許容できる範囲です(pH 7.2 以上)。
     外から足す PEEP(内因性 PEEP の 8 割まで)は、自分で呼吸する患者がトリガーしやすくするためのもので、努力の
     無いこの患者には必須ではありません。
   exam_note: >-
@@ -65,12 +66,13 @@ chest_wall: { compliance_ulpc: 200000 }
 # を、内因性 PEEP が 7〜12 cmH2O(V・X)に入るように q0 0.06 にした)
 airway: { rin_cres: 1200, rex_cres: 1500, flow_limit: { q0_mlps: 60, g_mlps_per_l: 100 } }
 tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
-# 推定: 慢性の高 CO2 の代償(PaCO2 40 のときの HCO3 30)・肺胞死腔の基準 35 %・混ざりの容量 200 mL・
-# 換気血流比の低い所を通る血流 30 %・CO2 の産生 260 mL/分
+# 推定: 慢性の高 CO2 の代償(PaCO2 40 のときの HCO3 30)・肺胞死腔の基準 44 %・混ざりの容量 200 mL・
+# 換気血流比の低い所を通る血流 30 %・CO2 の産生 260 mL/分。肺胞死腔は、内因性 PEEP が落ち着いた開始で
+# PaCO2 が約 61(回数 16)になるように 35 → 44 % にした(解剖学的死腔と合わせた死腔の割合は約 54 %)
 gas:
   {
     hco3_40_dmmol: 300,
-    ad0_permil: 350,
+    ad0_permil: 440,
     vco2_mlpm: 260,
     vmix_ml: 200,
     low_vq_pct: 30,
@@ -81,31 +83,31 @@ history:
   blood_gases:
     - {
         at_min: -240,
-        ph_milli: 7265,
-        paco2_dmmhg: 768,
-        pao2_dmmhg: 1184,
-        hco3_dmmol: 337,
-        sao2_permil: 986,
+        ph_milli: 7245,
+        paco2_dmmhg: 816,
+        pao2_dmmhg: 863,
+        hco3_dmmol: 342,
+        sao2_permil: 966,
         fio2_pct: 50,
         settings: { mode: VCV, peep_ccm: 0, rate_bpm: 12, vt_ml: 500 }
       }
     - {
         at_min: -120,
-        ph_milli: 7305,
-        paco2_dmmhg: 683,
-        pao2_dmmhg: 605,
-        hco3_dmmol: 328,
-        sao2_permil: 908,
+        ph_milli: 7297,
+        paco2_dmmhg: 699,
+        pao2_dmmhg: 604,
+        hco3_dmmol: 330,
+        sao2_permil: 907,
         fio2_pct: 40,
         settings: { mode: VCV, peep_ccm: 0, rate_bpm: 14, vt_ml: 500 }
       }
     - {
         at_min: -15,
-        ph_milli: 7339,
-        paco2_dmmhg: 618,
-        pao2_dmmhg: 594,
-        hco3_dmmol: 322,
-        sao2_permil: 903,
+        ph_milli: 7345,
+        paco2_dmmhg: 609,
+        pao2_dmmhg: 595,
+        hco3_dmmol: 321,
+        sao2_permil: 904,
         fio2_pct: 35,
         settings: { mode: VCV, peep_ccm: 0, rate_bpm: 16, vt_ml: 500 },
         reflects_start: true
