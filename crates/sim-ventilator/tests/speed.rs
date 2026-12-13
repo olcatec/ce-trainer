@@ -16,6 +16,10 @@ fn five_minutes_fast_forward() {
     };
     let limit = serde_json::json!({ "q0_mlps": 40, "g_mlps_per_l": 100 });
     let leak = serde_json::json!({ "k_clpm": 150 });
+    let aprv = serde_json::json!({
+        "mode": "APRV", "aprv_high_ccm": 2800, "aprv_low_ccm": 0,
+        "aprv_high_ms": 4000, "aprv_low_ms": 600
+    });
     let cases = [
         ("normal(1 区画)", fixture("normal")),
         ("normal-2c(2 区画)", fixture("normal-2c")),
@@ -40,6 +44,19 @@ fn five_minutes_fast_forward() {
         (
             "1 区画 + 回路のリーク",
             with("normal", "/circuit/leak", leak),
+        ),
+        (
+            "APRV(ards-pcv)",
+            with("ards-pcv", "/machine/settings", aprv.clone()),
+        ),
+        (
+            "APRV + 吸気努力(effort-psv)",
+            with("effort-psv", "/machine/settings", aprv),
+        ),
+        ("NPPV S/T(nppv)", fixture("nppv")),
+        (
+            "NPPV + マスクのリーク 15 L/min",
+            with("nppv", "/mask/leak", serde_json::json!({ "k_clpm": 1500 })),
         ),
     ];
     for (name, scenario) in cases {

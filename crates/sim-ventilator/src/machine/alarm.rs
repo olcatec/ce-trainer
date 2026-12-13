@@ -347,6 +347,9 @@ mod tests {
             leak_ml: 0,
             leak_pct: None,
             exp_tau_ms: None,
+            exp_end_flow_pct: None,
+            total_leak_mlpm: None,
+            patient_leak_mlpm: None,
         }
     }
 

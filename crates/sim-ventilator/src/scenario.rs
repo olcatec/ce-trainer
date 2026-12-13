@@ -36,6 +36,10 @@ pub struct Scenario {
     pub airway: Option<AirwayConfig>,
     #[serde(default)]
     pub tube: Option<TubeConfig>,
+    /// NPPV のマスク(上気道・呼気ポート・マスクの縁のリーク・死腔)。患者では `tube` か `mask` のどちらか 1 つを書く。
+    /// `mask` を書いた症例は NPPV だけで動き、`tube` の症例は NPPV にできない
+    #[serde(default)]
+    pub mask: Option<MaskConfig>,
     #[serde(default)]
     pub circuit: CircuitConfig,
     /// 患者の吸気努力。書かなければ、努力は無い(`Pmus` は 0)
@@ -382,6 +386,26 @@ pub struct LeakConfig {
     pub n_centi: u32,
 }
 
+/// NPPV のマスク(docs/models/ventilator.md「気管チューブ・回路・リーク」)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaskConfig {
+    /// 実際の呼気ポート(意図的リーク)の曲線。書かなければ、機械の設定のマスクの種類の曲線と同じ
+    /// (書いて食い違わせると、機械のリークの見積もりがずれる)
+    #[serde(default)]
+    pub port: Option<LeakConfig>,
+    /// 始めからある、マスクの縁の意図しないリーク(Y ピースの圧で漏れる)。マスクを直しても止まらない(ふつうの漏れ)。
+    /// 書かなければ漏れない
+    #[serde(default)]
+    pub leak: Option<LeakConfig>,
+    /// 上気道の抵抗(線形。0.01 cmH2O/(L/s))。既定 200
+    #[serde(default = "nominal::upper_airway_cres")]
+    pub upper_airway_cres: u32,
+    /// マスクの死腔(mL)。全部を死腔に数える。既定 50
+    #[serde(default = "nominal::mask_dead_space_ml")]
+    pub dead_space_ml: u32,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TubeConfig {
@@ -554,6 +578,12 @@ mod nominal {
     pub fn leak_n_centi() -> u32 {
         50
     }
+    pub fn upper_airway_cres() -> u32 {
+        200
+    }
+    pub fn mask_dead_space_ml() -> u32 {
+        50
+    }
     pub fn pcap_ccm() -> u32 {
         2500
     }
@@ -644,6 +674,14 @@ impl Scenario {
             serde_json::from_str(json).map_err(|e| SimError::Scenario(e.to_string()))?;
         scenario.check()?;
         Ok(scenario)
+    }
+
+    /// 機械の最初の設定のマスクの種類(書かなければ口鼻)。呼気ポートの曲線を症例に書かなければ、実際のポートもこの曲線
+    pub fn initial_mask_type(&self) -> crate::machine::settings::MaskType {
+        self.machine
+            .settings
+            .mask_type
+            .unwrap_or(crate::machine::settings::MaskType::Oronasal)
     }
 
     /// 予測体重(g)
@@ -761,7 +799,17 @@ impl Scenario {
         self.check_effort()?;
         crate::incident::config::check(self)?;
 
-        self.initial_settings()?;
+        let settings = self.initial_settings()?;
+        // NPPV はマスクの症例だけ(呼気弁の無い 1 本の回路)。マスクの症例はほかのモードにできない
+        if (settings.mode == crate::machine::settings::Mode::Nppv) != self.mask.is_some() {
+            return fail(
+                "machine.settings.mode の NPPV は、mask を書いた症例だけで使えます(mask の症例は NPPV だけ)"
+                    .to_string(),
+            );
+        }
+        if self.mask.is_some() && self.circuit.leak_site == Site::ExpLimb {
+            return fail("NPPV の回路に呼気の枝はありません(circuit.leak_site)".to_string());
+        }
         Ok(())
     }
 
@@ -797,6 +845,7 @@ impl Scenario {
             || self.chest_wall.is_some()
             || self.airway.is_some()
             || self.tube.is_some()
+            || self.mask.is_some()
             || self.effort.is_some()
             || self.drive.is_some()
             || self.gas.is_some()
@@ -804,7 +853,7 @@ impl Scenario {
             || self.history.is_some()
         {
             return fail(
-                "テスト肺には lung・chest_wall・airway・tube・effort・drive・gas・circulation・history を書きません"
+                "テスト肺には lung・chest_wall・airway・tube・mask・effort・drive・gas・circulation・history を書きません"
                     .to_string(),
             );
         }
@@ -823,11 +872,32 @@ impl Scenario {
         let (Some(_), Some(height_cm)) = (patient.sex, patient.height_cm) else {
             return fail("patient.sex と patient.height_cm が要ります".to_string());
         };
-        let (Some(lung), Some(chest_wall), Some(airway), Some(tube)) =
-            (&self.lung, &self.chest_wall, &self.airway, &self.tube)
+        let (Some(lung), Some(chest_wall), Some(airway)) =
+            (&self.lung, &self.chest_wall, &self.airway)
         else {
-            return fail("lung・chest_wall・airway・tube が要ります".to_string());
+            return fail("lung・chest_wall・airway が要ります".to_string());
         };
+        match (&self.tube, &self.mask) {
+            (Some(tube), None) => Self::check_tube(tube)?,
+            (None, Some(mask)) => {
+                if let Some(port) = mask.port {
+                    check_leak("mask.port", port)?;
+                }
+                if let Some(leak) = mask.leak {
+                    check_leak("mask.leak", leak)?;
+                }
+                in_range(
+                    "mask.upper_airway_cres",
+                    mask.upper_airway_cres.into(),
+                    50,
+                    2000,
+                )?;
+                in_range("mask.dead_space_ml", mask.dead_space_ml.into(), 0, 300)?;
+            }
+            _ => {
+                return fail("患者には tube か mask のどちらか 1 つを書きます".to_string());
+            }
+        }
         in_range("patient.height_cm", height_cm.into(), 130, 210)?;
         // b と d の上は、ほぼ線形の肺(基礎の課題・解析解と突き合わせるテスト)を書けるように広く取る
         in_range("lung.b_ml", lung.b_ml.into(), 300, 1_000_000)?;
@@ -915,6 +985,11 @@ impl Scenario {
             in_range("airway.flow_limit.qs_mlps", limit.qs_mlps.into(), 0, 2000)?;
         }
 
+        Ok(())
+    }
+
+    /// 気管チューブの範囲
+    fn check_tube(tube: &TubeConfig) -> Result<(), SimError> {
         // 式のもとの実測は 6.0〜9.0 mm。上は、流量の 2 乗の項を小さくした条件(解析解と突き合わせるテスト)のために広く取る
         in_range("tube.id_dmm", tube.id_dmm.into(), 50, 120)?;
         in_range(

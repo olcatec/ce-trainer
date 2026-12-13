@@ -542,8 +542,8 @@ fn scenario_validation() {
         ("/unknown", json!(1)),
         ("/efforts", json!({ "f0": 12 })),
         ("/lung/hysteresis", json!(true)),
-        // まだ無い設定項目(NPPV の IPAP)
-        ("/machine/settings/ipap_ccm", json!(800)),
+        // 無い設定項目(NPPV の IPAP は手順 6 で足したので、別の名前にした)
+        ("/machine/settings/bipap_high_ccm", json!(800)),
         ("/sim", json!("pacemaker")),
         ("/kind", json!("exam")),
         ("/version", json!(0)),

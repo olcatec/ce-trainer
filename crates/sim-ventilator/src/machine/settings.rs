@@ -1,10 +1,9 @@
 //! 設定項目の範囲・刻み・設定どうしの制約(docs/models/ventilator.md「設定項目」)。
 //!
-//! いまあるのは VCV・PCV・PSV/CPAP・SIMV(量規定・圧規定)の項目と、アラームの上下限。
-//! APRV・NPPV の項目は、そのモードを足す手順で足す。
+//! VCV・PCV・PSV/CPAP・SIMV(量規定・圧規定)・APRV・NPPV(S・S/T・CPAP)の項目と、アラームの上下限。
 //!
-//! 設定が効く時期: モード・1 回換気量・吸気圧・PS・吸気時間・ポーズ・流量の形・回数・立ち上がりは、次の吸気の始まりから
-//! (`BreathPlan` が吸気の始まりに写し取る)。PEEP・酸素濃度・トリガー・終了基準・無呼吸時間・アラームの値は、確定した刻みから。
+//! 設定が効く時期: モード・1 回換気量・吸気圧・PS・吸気時間・ポーズ・流量の形・回数・立ち上がり・APRV と NPPV の圧と時間は、
+//! 次の吸気の始まりから(`BreathPlan` が吸気の始まりに写し取る。APRV の低圧・NPPV の EPAP も、次の吸気の始まりから)。PEEP・酸素濃度・トリガー・終了基準・無呼吸時間・アラームの値は、確定した刻みから。
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +28,12 @@ pub enum Mode {
     /// SIMV(強制換気は圧規定)+ PS
     #[serde(rename = "SIMV_PC")]
     SimvPc,
+    /// APRV(高圧相と低圧相を時間で切り替える。どちらの相でも自発呼吸できる。低圧相は呼気相)
+    #[serde(rename = "APRV")]
+    Aprv,
+    /// NPPV(マスク。呼気弁の無い 1 本の回路。型は S・S/T・CPAP)。マスクの症例だけで使え、ほかのモードとは切り替えられない
+    #[serde(rename = "NPPV")]
+    Nppv,
 }
 
 impl Mode {
@@ -39,6 +44,8 @@ impl Mode {
             Mode::Psv => 3,
             Mode::SimvVc => 4,
             Mode::SimvPc => 5,
+            Mode::Aprv => 6,
+            Mode::Nppv => 7,
         }
     }
 
@@ -46,7 +53,8 @@ impl Mode {
         matches!(self, Mode::SimvVc | Mode::SimvPc)
     }
 
-    /// 無呼吸のバックアップ換気が働くモードか(強制換気が時間で必ず来るモードでは働かない)
+    /// 無呼吸のバックアップ換気が働くモードか(強制換気が時間で必ず来るモードでは働かない)。
+    /// NPPV は型で決まる(S だけ。`Settings::apnea_backup`)ので、ここには入れない
     pub fn has_apnea_backup(self) -> bool {
         matches!(self, Mode::Psv | Mode::SimvVc | Mode::SimvPc)
     }
@@ -61,9 +69,14 @@ impl Mode {
         matches!(self, Mode::Vcv | Mode::SimvVc)
     }
 
-    /// 強制換気が圧規定か
+    /// 強制換気が圧規定か(APRV は別の項目の高圧・低圧を使うので入れない)
     pub fn pressure_mandatory(self) -> bool {
         matches!(self, Mode::Pcv | Mode::SimvPc)
+    }
+
+    /// 吸気時間と回数で決まる強制換気があるか(吸気時間 + ポーズ と周期の制約を見るモード)
+    pub fn timed_mandatory(self) -> bool {
+        matches!(self, Mode::Vcv | Mode::Pcv | Mode::SimvVc | Mode::SimvPc)
     }
 }
 
@@ -82,6 +95,62 @@ impl TriggerType {
         match self {
             TriggerType::Flow => 1,
             TriggerType::Pressure => 2,
+        }
+    }
+}
+
+/// NPPV の型
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NppvType {
+    /// 患者のトリガーだけ(吸気は IPAP。PSV と同じ終わり方)
+    #[serde(rename = "S")]
+    S,
+    /// 患者のトリガーか、間隔(60 ÷ 回数)が過ぎたとき(機械の呼吸は吸気時間で終わる)
+    #[serde(rename = "ST")]
+    St,
+    /// EPAP(CPAP)を保つだけ
+    #[serde(rename = "CPAP")]
+    Cpap,
+}
+
+impl NppvType {
+    pub fn code(self) -> u64 {
+        match self {
+            NppvType::S => 1,
+            NppvType::St => 2,
+            NppvType::Cpap => 3,
+        }
+    }
+}
+
+/// マスクの種類(NPPV)。機械は、この設定から意図的リーク(呼気ポート)の曲線を知る
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaskType {
+    /// 口鼻マスク
+    Oronasal,
+    /// 鼻マスク
+    Nasal,
+    /// 顔全体を覆うマスク
+    FullFace,
+}
+
+impl MaskType {
+    pub fn code(self) -> u64 {
+        match self {
+            MaskType::Oronasal => 1,
+            MaskType::Nasal => 2,
+            MaskType::FullFace => 3,
+        }
+    }
+
+    /// 呼気ポートの曲線 `q = k · P^n`(`k` は 0.01 L/min、`n` は 0.01)。
+    /// 口鼻は仕様書の値(k 7.3・n 0.56。10 cmH2O で約 27 L/min)。鼻と顔全体は【独自】(鼻は小さめ・顔全体は大きめのポート)
+    pub fn port_curve(self) -> (u32, u32) {
+        match self {
+            MaskType::Oronasal => (730, 56),
+            MaskType::Nasal => (620, 56),
+            MaskType::FullFace => (900, 56),
         }
     }
 }
@@ -183,6 +252,26 @@ pub const ETCO2_HIGH_DMMHG: Range = Range::new(200, 1000, 10);
 pub const ETCO2_LOW_DMMHG: Range = Range::new(0, 600, 10);
 /// SpO2 の下限のアラーム(0.1 %): 70〜100 %・1 刻み
 pub const SPO2_LOW_PERMIL: Range = Range::new(700, 1000, 10);
+/// APRV の高圧(0.01 cmH2O。絶対の圧): 5〜45・1 刻み
+pub const APRV_HIGH_CCM: Range = Range::new(500, 4500, 100);
+/// APRV の低圧(0.01 cmH2O。絶対の圧): 0〜20・1 刻み
+pub const APRV_LOW_CCM: Range = Range::new(0, 2000, 100);
+/// APRV の高圧の時間(ms): 0.5〜15 秒・0.1 秒刻み
+pub const APRV_HIGH_MS: Range = Range::new(500, 15_000, 100);
+/// APRV の低圧の時間(ms): 0.2〜2.0 秒・0.05 秒刻み
+pub const APRV_LOW_MS: Range = Range::new(200, 2000, 50);
+/// NPPV の IPAP(0.01 cmH2O。絶対の圧): 5〜40・1 刻み
+pub const IPAP_CCM: Range = Range::new(500, 4000, 100);
+/// NPPV の EPAP・CPAP(0.01 cmH2O。絶対の圧): 4〜20・1 刻み
+pub const EPAP_CCM: Range = Range::new(400, 2000, 100);
+/// NPPV の S/T の回数(/分): 4〜40・1 刻み
+pub const NPPV_RATE_BPM: Range = Range::new(4, 40, 1);
+/// NPPV の機械の呼吸の吸気時間(ms): 0.4〜2.5 秒・0.1 秒刻み
+pub const NPPV_TI_MS: Range = Range::new(400, 2500, 100);
+/// NPPV の最大吸気時間(ms): 0.5〜2.5 秒・0.1 秒刻み
+pub const NPPV_MAX_TI_MS: Range = Range::new(500, 2500, 100);
+/// NPPV の立ち上がり(ms): 0.05〜0.5 秒・0.05 秒刻み
+pub const NPPV_RISE_MS: Range = Range::new(50, 500, 50);
 
 /// 既定: 気道内圧の下限は、PEEP よりこれだけ上(0.01 cmH2O)
 pub const PAW_LOW_ABOVE_PEEP_CCM: i32 = 300;
@@ -212,6 +301,10 @@ const MIN_EXP_MS: u64 = 200;
 const MAX_TOTAL_PRESSURE_CCM: i32 = 8000;
 /// 気道内圧の上限のアラームは、PEEP よりこれだけ上を越えていること(0.01 cmH2O)
 const PAW_HIGH_ABOVE_PEEP_CCM: i32 = 500;
+/// APRV の高圧は、低圧よりこれだけ上(0.01 cmH2O)
+const APRV_MIN_SPAN_CCM: i32 = 500;
+/// NPPV の S・S/T の IPAP は、EPAP よりこれだけ上(0.01 cmH2O)
+const NPPV_MIN_SPAN_CCM: i32 = 200;
 /// 1 分(ms)
 const MINUTE_MS: u64 = 60_000;
 
@@ -249,6 +342,30 @@ pub struct Settings {
     pub psv_cycle_pct: u32,
     /// 無呼吸時間(ms)
     pub apnea_ms: u32,
+    /// APRV の高圧(0.01 cmH2O。絶対の圧)
+    pub aprv_high_ccm: i32,
+    /// APRV の低圧(0.01 cmH2O。絶対の圧)。低圧相(呼気相)の呼気弁が、これを PEEP として保つ
+    pub aprv_low_ccm: i32,
+    /// APRV の高圧の時間(ms)
+    pub aprv_high_ms: u32,
+    /// APRV の低圧の時間(ms)
+    pub aprv_low_ms: u32,
+    /// NPPV の型
+    pub nppv_type: NppvType,
+    /// マスクの種類(NPPV)
+    pub mask_type: MaskType,
+    /// NPPV の IPAP(0.01 cmH2O。絶対の圧)
+    pub ipap_ccm: i32,
+    /// NPPV の EPAP・CPAP(0.01 cmH2O。絶対の圧)
+    pub epap_ccm: i32,
+    /// NPPV の S/T の回数(/分)
+    pub nppv_rate_bpm: u32,
+    /// NPPV の機械の呼吸の吸気時間(ms)
+    pub nppv_ti_ms: u32,
+    /// NPPV の患者のトリガーの呼吸の最大吸気時間(ms)
+    pub nppv_max_ti_ms: u32,
+    /// NPPV の立ち上がり(ms)
+    pub nppv_rise_ms: u32,
 }
 
 /// 設定の変更。書いた項目だけが変わる(まとめて確定する)
@@ -287,6 +404,30 @@ pub struct SettingsChange {
     pub psv_cycle_pct: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apnea_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_high_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_low_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_high_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_low_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nppv_type: Option<NppvType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask_type: Option<MaskType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipap_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epap_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nppv_rate_bpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nppv_ti_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nppv_max_ti_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nppv_rise_ms: Option<u32>,
 }
 
 impl SettingsChange {
@@ -485,6 +626,18 @@ impl Settings {
             pressure_trigger_ccm: 200,
             psv_cycle_pct: 25,
             apnea_ms: 20_000,
+            aprv_high_ccm: 2500,
+            aprv_low_ccm: 0,
+            aprv_high_ms: 4000,
+            aprv_low_ms: 500,
+            nppv_type: NppvType::St,
+            mask_type: MaskType::Oronasal,
+            ipap_ccm: 1000,
+            epap_ccm: 400,
+            nppv_rate_bpm: 12,
+            nppv_ti_ms: 1200,
+            nppv_max_ti_ms: 1300,
+            nppv_rise_ms: 200,
         }
     }
 
@@ -509,7 +662,44 @@ impl Settings {
                 .unwrap_or(self.pressure_trigger_ccm),
             psv_cycle_pct: change.psv_cycle_pct.unwrap_or(self.psv_cycle_pct),
             apnea_ms: change.apnea_ms.unwrap_or(self.apnea_ms),
+            aprv_high_ccm: change.aprv_high_ccm.unwrap_or(self.aprv_high_ccm),
+            aprv_low_ccm: change.aprv_low_ccm.unwrap_or(self.aprv_low_ccm),
+            aprv_high_ms: change.aprv_high_ms.unwrap_or(self.aprv_high_ms),
+            aprv_low_ms: change.aprv_low_ms.unwrap_or(self.aprv_low_ms),
+            nppv_type: change.nppv_type.unwrap_or(self.nppv_type),
+            mask_type: change.mask_type.unwrap_or(self.mask_type),
+            ipap_ccm: change.ipap_ccm.unwrap_or(self.ipap_ccm),
+            epap_ccm: change.epap_ccm.unwrap_or(self.epap_ccm),
+            nppv_rate_bpm: change.nppv_rate_bpm.unwrap_or(self.nppv_rate_bpm),
+            nppv_ti_ms: change.nppv_ti_ms.unwrap_or(self.nppv_ti_ms),
+            nppv_max_ti_ms: change.nppv_max_ti_ms.unwrap_or(self.nppv_max_ti_ms),
+            nppv_rise_ms: change.nppv_rise_ms.unwrap_or(self.nppv_rise_ms),
         }
+    }
+
+    /// 呼気相に保つ圧(0.01 cmH2O。絶対の圧)。PEEP の代わりに、APRV は低圧、NPPV は EPAP
+    pub fn base_ccm(&self) -> i32 {
+        match self.mode {
+            Mode::Aprv => self.aprv_low_ccm,
+            Mode::Nppv => self.epap_ccm,
+            _ => self.peep_ccm,
+        }
+    }
+
+    /// 無呼吸のバックアップ換気が働くか(PSV/CPAP・SIMV・NPPV の S)。NPPV の CPAP はアラームだけ、S/T は間隔で必ず来る
+    pub fn apnea_backup(&self) -> bool {
+        self.mode.has_apnea_backup() || (self.mode == Mode::Nppv && self.nppv_type == NppvType::S)
+    }
+
+    /// 無呼吸のアラームだけを出すか(NPPV の CPAP)
+    pub fn apnea_alarm_only(&self) -> bool {
+        self.mode == Mode::Nppv && self.nppv_type == NppvType::Cpap
+    }
+
+    /// NPPV の S/T の間隔(ms)= 60 秒 ÷ 回数(1 ms に丸める)
+    pub fn nppv_period_ms(&self) -> u32 {
+        let period = div_round(MINUTE_MS as i64, i64::from(self.nppv_rate_bpm.max(1)));
+        u32::try_from(period).unwrap_or(u32::MAX)
     }
 
     /// 周期(ms)= 60 秒 ÷ 回数(1 ms に丸める)
@@ -547,14 +737,24 @@ impl Settings {
         PRESSURE_TRIGGER_CCM.check("pressure_trigger_ccm", self.pressure_trigger_ccm.into())?;
         PSV_CYCLE_PCT.check("psv_cycle_pct", self.psv_cycle_pct.into())?;
         APNEA_MS.check("apnea_ms", self.apnea_ms.into())?;
+        APRV_HIGH_CCM.check("aprv_high_ccm", self.aprv_high_ccm.into())?;
+        APRV_LOW_CCM.check("aprv_low_ccm", self.aprv_low_ccm.into())?;
+        APRV_HIGH_MS.check("aprv_high_ms", self.aprv_high_ms.into())?;
+        APRV_LOW_MS.check("aprv_low_ms", self.aprv_low_ms.into())?;
+        IPAP_CCM.check("ipap_ccm", self.ipap_ccm.into())?;
+        EPAP_CCM.check("epap_ccm", self.epap_ccm.into())?;
+        NPPV_RATE_BPM.check("nppv_rate_bpm", self.nppv_rate_bpm.into())?;
+        NPPV_TI_MS.check("nppv_ti_ms", self.nppv_ti_ms.into())?;
+        NPPV_MAX_TI_MS.check("nppv_max_ti_ms", self.nppv_max_ti_ms.into())?;
+        NPPV_RISE_MS.check("nppv_rise_ms", self.nppv_rise_ms.into())?;
         self.check_constraints(limits)
     }
 
     /// 設定どうしの制約(まとめて確定する設定の全体を見て決める)。使っているモードに当たるものだけを見る
     fn check_constraints(&self, limits: &AlarmLimits) -> Result<(), String> {
         let rate = u64::from(self.rate_bpm);
-        // PSV には強制換気が無いので、吸気時間と回数の制約は見ない
-        if self.mode != Mode::Psv {
+        // PSV には強制換気が無く、APRV は別の項目(高圧・低圧の時間)なので、吸気時間と回数の制約は見ない
+        if self.mode.timed_mandatory() {
             let insp_ms = u64::from(self.insp_ms());
             // 周期 = 60000 ÷ 回数。割り算を避けて、両辺に回数を掛けて比べる
             if insp_ms * rate * 100 > MAX_INSP_PCT * MINUTE_MS {
@@ -577,7 +777,23 @@ impl Settings {
         if self.mode.is_simv() && u64::from(self.apnea_ms) * rate <= MINUTE_MS {
             return Err("SIMV で、無呼吸時間が周期(60 ÷ 回数)以下になります".to_string());
         }
-        if limits.paw_high_ccm <= self.peep_ccm + PAW_HIGH_ABOVE_PEEP_CCM {
+        if self.mode == Mode::Aprv && self.aprv_high_ccm < self.aprv_low_ccm + APRV_MIN_SPAN_CCM {
+            return Err("APRV で、高圧が低圧 + 5 cmH2O より低くなります".to_string());
+        }
+        if self.mode == Mode::Nppv && self.nppv_type != NppvType::Cpap {
+            if self.ipap_ccm < self.epap_ccm + NPPV_MIN_SPAN_CCM {
+                return Err("NPPV で、IPAP が EPAP + 2 cmH2O より低くなります".to_string());
+            }
+            // S/T の機械の呼吸にも、呼気の時間を取る(APRV と同じく、吸気時間と回数の 80 % の制約は見ない【独自】)
+            if self.nppv_type == NppvType::St
+                && (u64::from(self.nppv_ti_ms) + MIN_EXP_MS) * u64::from(self.nppv_rate_bpm)
+                    > MINUTE_MS
+            {
+                return Err("NPPV の S/T で、呼気の時間が 0.2 秒より短くなります".to_string());
+            }
+        }
+        // PEEP の代わりに保つ圧(APRV は低圧、NPPV は EPAP)より 5 cmH2O 上
+        if limits.paw_high_ccm <= self.base_ccm() + PAW_HIGH_ABOVE_PEEP_CCM {
             return Err("気道内圧の上限のアラームが、PEEP + 5 cmH2O 以下になります".to_string());
         }
         Ok(())
@@ -600,6 +816,18 @@ impl Settings {
         h.write_u64(i64::from(self.pressure_trigger_ccm) as u64);
         h.write_u64(self.psv_cycle_pct.into());
         h.write_u64(self.apnea_ms.into());
+        h.write_u64(i64::from(self.aprv_high_ccm) as u64);
+        h.write_u64(i64::from(self.aprv_low_ccm) as u64);
+        h.write_u64(self.aprv_high_ms.into());
+        h.write_u64(self.aprv_low_ms.into());
+        h.write_u64(self.nppv_type.code());
+        h.write_u64(self.mask_type.code());
+        h.write_u64(i64::from(self.ipap_ccm) as u64);
+        h.write_u64(i64::from(self.epap_ccm) as u64);
+        h.write_u64(self.nppv_rate_bpm.into());
+        h.write_u64(self.nppv_ti_ms.into());
+        h.write_u64(self.nppv_max_ti_ms.into());
+        h.write_u64(self.nppv_rise_ms.into());
     }
 }
 

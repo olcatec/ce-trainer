@@ -70,6 +70,8 @@ pub const WARMUP_TICKS: u64 = 60_000;
 
 /// この刻みごとに状態のハッシュを残す
 const CHECKPOINT_INTERVAL: u64 = 10_000;
+/// 指標の「最後」の長さ(ms)
+const LAST_WINDOW_MS: u64 = 60_000;
 
 /// カフ圧がこれ未満(0.01 cmH2O)なら、点検で「漏れている」とみなす(指標の「見つけた」用)
 const LOW_CUFF_CCM: u32 = 2000;
@@ -363,6 +365,10 @@ pub struct Metrics {
     pub max_peak_ccm: Option<i32>,
     /// 最後の RSBI(/分/L)。自発呼吸のモード(PSV/CPAP)で、バックアップ換気でないときだけ
     pub rsbi: Option<u32>,
+    /// APRV: 低圧相の終わりの呼気流量 ÷ 呼気流量のピーク(%。最後の 60 秒に終わった APRV の呼吸の平均)。無ければ無い
+    pub aprv_release_end_pct: Option<u32>,
+    /// NPPV: 患者リーク(総リーク − 意図的リーク。mL/min。最後の 60 秒に終わった呼吸の平均)。NPPV でなければ無い
+    pub nppv_patient_leak_mlpm: Option<i32>,
     pub sync: SyncMetrics,
     pub alarms: AlarmMetrics,
     /// 肺保護の指標(最後の 60 秒と、全体の最悪)
@@ -514,6 +520,10 @@ struct Tracker {
     last_settings_tick: Option<u64>,
     /// ガス交換の値の写し(テスト肺は既定のまま)
     gas: GasTrack,
+    /// APRV の呼吸の「低圧相の終わりの呼気流量 ÷ 呼気流量のピーク」(終わった通しの刻み・%)。直近 60 秒ぶんだけ残す
+    releases: Vec<(u64, u32)>,
+    /// NPPV の呼吸の患者リーク(終わった通しの刻み・mL/min)。直近 60 秒ぶんだけ残す
+    patient_leaks: Vec<(u64, i32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -578,7 +588,7 @@ impl Sim {
         let (modifiers, patient_mods) = incidents.modifiers(0);
         let mut plant = Plant::from_scenario(&scenario);
         plant.apply(&modifiers);
-        let mut state = plant.initial(ccm_to_cmh2o(settings.peep_ccm));
+        let mut state = plant.initial(ccm_to_cmh2o(settings.base_ccm()));
         let mut patient = Patient::from_scenario(&scenario);
         if let Some(patient) = &mut patient {
             patient.apply(&patient_mods);
@@ -796,6 +806,22 @@ impl Sim {
         }
         if let Some((cycled_by, measure)) = boundary.ended {
             let tracker = &mut self.tracker;
+            if boundary.ended_aprv
+                && let Some(pct) = measure.exp_end_flow_pct
+            {
+                tracker.releases.push((self.clock, pct));
+                let now = self.clock;
+                tracker
+                    .releases
+                    .retain(|&(clock, _)| clock + LAST_WINDOW_MS > now);
+            }
+            if let Some(leak_mlpm) = measure.patient_leak_mlpm {
+                tracker.patient_leaks.push((self.clock, leak_mlpm));
+                let now = self.clock;
+                tracker
+                    .patient_leaks
+                    .retain(|&(clock, _)| clock + LAST_WINDOW_MS > now);
+            }
             tracker.breaths += 1;
             if ended_kind.spontaneous() {
                 tracker.spontaneous_breaths += 1;
@@ -858,7 +884,7 @@ impl Sim {
             let ended = boundary.ended.map(|(_, measure)| EndedBreath {
                 vte_ml: measure.vte_ml,
                 peak_ccm: measure.peak_ccm,
-                set_peep_ccm: self.machine.settings().peep_ccm,
+                set_peep_ccm: self.machine.base_ccm(),
                 pbw_g: self.scenario.pbw_g(),
             });
             self.protection.on_breath_start(total_peep_ccm, ended);
@@ -1030,7 +1056,12 @@ impl Sim {
         let extra = lung.pleural_extra_cmh2o(&self.state.v_l, &self.state.vpx_l);
         WaveSample {
             paw_cmh2o: ccm_to_cmh2o(self.sensed.py_ccm) as f32,
-            flow_lpm: (mlpm_to_lps(self.sensed.q_y_mlpm) * 60.0) as f32,
+            // NPPV は、機械が見積もった患者の流量(実機の表示と同じ。Y ピースの流量は測れない)
+            flow_lpm: (mlpm_to_lps(
+                self.machine
+                    .nppv_patient_mlpm()
+                    .unwrap_or(self.sensed.q_y_mlpm),
+            ) * 60.0) as f32,
             volume_ml: self.machine.volume_ml(),
             co2_mmhg: self.gas.as_ref().map_or(0.0, |gas| gas.state.cap_mmhg) as f32,
             pes_cmh2o: lung.mean_ppl_cmh2o(volumes_l, pmus_cmh2o, &extra) as f32,
@@ -1107,6 +1138,9 @@ impl Sim {
             }
             Command::Suction {} => {
                 self.require_patient("気管吸引")?;
+                if self.scenario.mask.is_some() {
+                    return reject("NPPV(マスク)では、気管吸引はできません");
+                }
                 self.start_running(Action::Suction)
             }
             Command::Examine { exam } => {
@@ -1216,6 +1250,17 @@ impl Sim {
     fn check_site(&self, site: Site) -> Result<(), SimError> {
         if self.test_lung() && site.on_patient() {
             return reject("テスト肺には、その箇所がありません");
+        }
+        let masked = self.scenario.mask.is_some();
+        // マスクは NPPV だけ。NPPV にはチューブ(カフ・固定の位置)・呼気の枝・呼気の側のフィルターが無い
+        if (site == Site::Mask && !masked && !self.test_lung())
+            || (masked
+                && matches!(
+                    site,
+                    Site::CuffPilot | Site::TubeDepth | Site::ExpLimb | Site::ExpFilter
+                ))
+        {
+            return reject("この症例には、その箇所がありません");
         }
         Ok(())
     }
@@ -1500,7 +1545,14 @@ impl Sim {
                 let advance = to_i32(self.incidents.tube_advance_mm());
                 return (Status::Value, Some(depth + advance), Some(depth));
             }
-            Site::Mask | Site::GasSupply => Status::Normal,
+            Site::Mask => {
+                if any(&|c| matches!(c, Change::MaskLeak { .. })) {
+                    Status::Displaced
+                } else {
+                    Status::Normal
+                }
+            }
+            Site::GasSupply => Status::Normal,
         };
         (status, None, None)
     }
@@ -1569,6 +1621,8 @@ impl Sim {
             pressure_limit_breaths: tracker.pressure_limit_breaths,
             max_peak_ccm: tracker.max_peak_ccm,
             rsbi: self.machine.trend(self.clock).and_then(|trend| trend.rsbi),
+            aprv_release_end_pct: self.aprv_release_end_pct(),
+            nppv_patient_leak_mlpm: self.nppv_patient_leak_mlpm(),
             sync: SyncMetrics {
                 ineffective_efforts: counts.ineffective_efforts,
                 double_triggers: counts.double_triggers,
@@ -1623,6 +1677,38 @@ impl Sim {
             incidents: self.finished_tick.map(|_| self.incident_debrief()),
             finished_tick: self.finished_tick,
         }
+    }
+
+    /// APRV の低圧相の終わりの流量の割合(最後の 60 秒の平均。%)
+    fn aprv_release_end_pct(&self) -> Option<u32> {
+        let recent: Vec<u32> = self
+            .tracker
+            .releases
+            .iter()
+            .filter(|&&(clock, _)| clock + LAST_WINDOW_MS > self.clock)
+            .map(|&(_, pct)| pct)
+            .collect();
+        if recent.is_empty() {
+            return None;
+        }
+        let sum: i64 = recent.iter().map(|&pct| i64::from(pct)).sum();
+        u32::try_from(crate::units::div_round(sum, recent.len() as i64)).ok()
+    }
+
+    /// NPPV の患者リーク(最後の 60 秒の平均。mL/min)
+    fn nppv_patient_leak_mlpm(&self) -> Option<i32> {
+        let recent: Vec<i64> = self
+            .tracker
+            .patient_leaks
+            .iter()
+            .filter(|&&(clock, _)| clock + LAST_WINDOW_MS > self.clock)
+            .map(|&(_, mlpm)| i64::from(mlpm))
+            .collect();
+        if recent.is_empty() {
+            return None;
+        }
+        let sum: i64 = recent.iter().sum();
+        i32::try_from(crate::units::div_round(sum, recent.len() as i64)).ok()
     }
 
     /// ガス交換と循環の指標
@@ -1776,6 +1862,16 @@ impl Sim {
         }
         h.write_u64(tracker.suction_alarm_count.into());
         h.write_u64(tracker.suction_alarm_ms);
+        h.write_u64(tracker.releases.len() as u64);
+        for &(clock, pct) in &tracker.releases {
+            h.write_u64(clock);
+            h.write_u64(pct.into());
+        }
+        h.write_u64(tracker.patient_leaks.len() as u64);
+        for &(clock, mlpm) in &tracker.patient_leaks {
+            h.write_u64(clock);
+            h.write_u64(i64::from(mlpm) as u64);
+        }
         self.incidents.hash_into(&mut h);
         self.bedside.hash_into(&mut h);
         h.write_bool(self.debug_disconnected);
@@ -1828,6 +1924,16 @@ impl Sim {
     #[doc(hidden)]
     pub fn debug_plant(&self) -> &Plant {
         &self.plant
+    }
+
+    /// テスト用: NPPV の、機械が見積もった意図しないリークの係数(µL/s/√cmH2O)と、最後の刻みの患者の流量(mL/min)。
+    /// NPPV でなければ無い
+    #[doc(hidden)]
+    pub fn debug_nppv_estimate(&self) -> Option<(u32, i32)> {
+        Some((
+            self.machine.nppv_ku_ulps()?,
+            self.machine.nppv_patient_mlpm()?,
+        ))
     }
 
     /// テスト用: 最後に進めた刻みの流量(L/s。刻みの平均)。リークの量の保存を確かめる

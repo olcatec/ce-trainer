@@ -59,6 +59,16 @@ pub struct RecordSettings {
     /// PEEP(0.01 cmH2O)
     #[serde(default)]
     pub peep_ccm: Option<i32>,
+    /// APRV の高圧・低圧(0.01 cmH2O。絶対の圧)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_high_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aprv_low_ccm: Option<i32>,
+    /// NPPV の IPAP・EPAP(0.01 cmH2O。絶対の圧。CPAP は EPAP だけ)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipap_ccm: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epap_ccm: Option<i32>,
 }
 
 impl RecordSettings {
@@ -67,13 +77,26 @@ impl RecordSettings {
         let mode = settings.mode;
         let volume = mode.volume_mandatory();
         let pressure = mode.pressure_mandatory();
+        let aprv = mode == Mode::Aprv;
+        let nppv = mode == Mode::Nppv;
+        let bilevel = nppv && settings.nppv_type != crate::machine::settings::NppvType::Cpap;
+        let st = nppv && settings.nppv_type == crate::machine::settings::NppvType::St;
         RecordSettings {
             mode: Some(mode),
             vt_ml: volume.then_some(settings.vt_ml),
             pinsp_ccm: pressure.then_some(settings.pinsp_ccm),
             ps_ccm: mode.has_support().then_some(settings.ps_ccm),
-            rate_bpm: (volume || pressure).then_some(settings.rate_bpm),
-            peep_ccm: Some(settings.peep_ccm),
+            rate_bpm: if st {
+                Some(settings.nppv_rate_bpm)
+            } else {
+                (volume || pressure).then_some(settings.rate_bpm)
+            },
+            // APRV は PEEP の代わりに高圧・低圧、NPPV は IPAP・EPAP
+            peep_ccm: (!aprv && !nppv).then_some(settings.peep_ccm),
+            aprv_high_ccm: aprv.then_some(settings.aprv_high_ccm),
+            aprv_low_ccm: aprv.then_some(settings.aprv_low_ccm),
+            ipap_ccm: bilevel.then_some(settings.ipap_ccm),
+            epap_ccm: nppv.then_some(settings.epap_ccm),
         }
     }
 
@@ -84,6 +107,10 @@ impl RecordSettings {
         h.write_opt(self.ps_ccm.map(|v| i64::from(v) as u64));
         h.write_opt(self.rate_bpm.map(u64::from));
         h.write_opt(self.peep_ccm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.aprv_high_ccm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.aprv_low_ccm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.ipap_ccm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.epap_ccm.map(|v| i64::from(v) as u64));
     }
 }
 

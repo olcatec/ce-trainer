@@ -234,10 +234,17 @@ impl Gas {
         let pct = |value: Option<u32>, default: u32| f64::from(value.unwrap_or(default)) / 100.0;
         let cmh2o = |ccm: i32| f64::from(ccm) / 100.0;
         let pbw_kg = f64::from(scenario.pbw_g()) / 1000.0;
-        let vd_anat_ml = config.vd_anat_ml.map_or(pbw_kg * 2.0 * 0.7, f64::from);
+        // NPPV(マスク)は上気道を通るので、挿管の 0.7 を掛けない。マスクの死腔は全部を死腔に数える【近似】
+        let intubated_factor = if scenario.mask.is_some() { 1.0 } else { 0.7 };
+        let vd_anat_ml = config
+            .vd_anat_ml
+            .map_or(pbw_kg * 2.0 * intubated_factor, f64::from);
         let hme_ml = match scenario.tube.as_ref().map(|tube| tube.humidifier) {
             Some(Humidifier::Hme { .. }) => 50.0,
-            _ => 0.0,
+            _ => scenario
+                .mask
+                .as_ref()
+                .map_or(0.0, |mask| f64::from(mask.dead_space_ml)),
         };
         let zones = scenario
             .lung

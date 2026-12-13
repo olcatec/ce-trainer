@@ -178,6 +178,13 @@ pub enum Change {
     },
     /// 回路外れ(Y ピースとチューブの接続)。つなぎ直す(`fix y_piece`)と戻る
     Disconnection {},
+    /// マスクのずれ(NPPV): マスクの縁の意図しないリークの係数を上げる。マスクを直す(`fix mask`)と止まる
+    MaskLeak {
+        /// 係数 `k`(0.01 L/min)
+        k_clpm: u32,
+        #[serde(default = "leak_n_centi")]
+        n_centi: u32,
+    },
     /// 回路の水: 流量の源 `q_w = A · sin(2π · f · t + φ)`。`site` の水を抜くと止まる
     CircuitWater {
         /// 振幅 `A`(mL/min。3〜4 L/min)。seed で ± 10 % ゆらぐ
@@ -226,6 +233,7 @@ impl Change {
             Change::CuffLeak { .. } => "cuff_leak",
             Change::CircuitLeak { .. } => "circuit_leak",
             Change::Disconnection {} => "disconnection",
+            Change::MaskLeak { .. } => "mask_leak",
             Change::CircuitWater { .. } => "circuit_water",
             Change::HmeClog { .. } => "hme_clog",
             Change::FilterClog { .. } => "filter_clog",
@@ -240,6 +248,7 @@ impl Change {
             Change::CuffLeak { .. } => Some(Site::CuffPilot),
             Change::CircuitLeak { site, .. } | Change::CircuitWater { site, .. } => Some(site),
             Change::Disconnection {} => Some(Site::YPiece),
+            Change::MaskLeak { .. } => Some(Site::Mask),
             Change::HmeClog { .. } => Some(Site::Humidifier),
             Change::FilterClog { .. } => Some(Site::ExpFilter),
             Change::Bronchospasm { .. }
@@ -357,6 +366,36 @@ fn check_trigger(own: &str, event: &EventConfig, earlier: &[EventConfig]) -> Res
 fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), SimError> {
     let name = |field: &str| format!("{own}.change.{field}");
     let two_compartments = scenario.compartment_count() == 2;
+    let masked = scenario.mask.is_some();
+    // NPPV(マスク)には、チューブ・カフ・人工鼻・呼気の枝と呼気弁が無い
+    let tube_only = matches!(
+        change,
+        Change::Secretions { .. }
+            | Change::MainstemIntubation { .. }
+            | Change::CuffLeak { .. }
+            | Change::HmeClog { .. }
+            | Change::FilterClog { .. }
+    );
+    if masked && tube_only {
+        return fail(format!(
+            "{own}: NPPV(mask の症例)には、この出来事({})を書けません",
+            change.name()
+        ));
+    }
+    if masked
+        && matches!(
+            change,
+            Change::CircuitLeak {
+                site: Site::ExpLimb,
+                ..
+            } | Change::CircuitWater {
+                site: Site::ExpLimb,
+                ..
+            }
+        )
+    {
+        return fail(format!("{own}: NPPV の回路に呼気の枝はありません"));
+    }
     match *change {
         Change::Bronchospasm {
             resistance_pct,
@@ -452,6 +491,14 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
             }
         }
         Change::Disconnection {} => {}
+        Change::MaskLeak { k_clpm, n_centi } => {
+            if !masked {
+                return fail(format!(
+                    "{own}: マスクのずれは、NPPV(mask の症例)だけに書けます"
+                ));
+            }
+            check_leak(&name("mask_leak"), LeakConfig { k_clpm, n_centi })?;
+        }
         Change::CircuitWater {
             amplitude_mlpm,
             freq_dhz,

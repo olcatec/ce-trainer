@@ -60,11 +60,41 @@ impl Leak {
         };
         lpm / 60.0
     }
+
+    /// 流量と傾きを一緒に出す(べき乗を 1 回だけ計算する。値は `flow_lps`・`slope_lps_per_cmh2o` と同じ)
+    pub fn flow_and_slope_lps(&self, p_cmh2o: f64) -> (f64, f64) {
+        let magnitude = p_cmh2o.abs();
+        if magnitude < 1.0 {
+            return (self.k_lpm * p_cmh2o / 60.0, self.k_lpm / 60.0);
+        }
+        let power = self.power(magnitude);
+        let flow_lpm = if p_cmh2o < 0.0 {
+            -self.k_lpm * power
+        } else {
+            self.k_lpm * power
+        };
+        (
+            flow_lpm / 60.0,
+            self.k_lpm * self.n * power / magnitude / 60.0,
+        )
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 流量と傾きを一緒に出しても、別々に出した値と同じ(ビットまで)
+    #[test]
+    fn combined_matches_separate() {
+        for leak in [Leak::new(730, 56), Leak::new(1500, 50)] {
+            for p in [-12.0, -0.5, 0.0, 0.3, 1.0, 4.0, 10.7, 25.0] {
+                let (flow, slope) = leak.flow_and_slope_lps(p);
+                assert_eq!(flow.to_bits(), leak.flow_lps(p).to_bits());
+                assert_eq!(slope.to_bits(), leak.slope_lps_per_cmh2o(p).to_bits());
+            }
+        }
+    }
 
     /// NPPV の呼気ポート(k 7.3・n 0.56)は 10 cmH2O で 約 27 L/min
     #[test]

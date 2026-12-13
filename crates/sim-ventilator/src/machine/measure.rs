@@ -59,6 +59,13 @@ pub struct BreathMeasure {
     pub leak_pct: Option<u32>,
     /// 呼気の時定数: 呼気の始めから、呼気量の 63 % を吐くまでの時間(ms)。吐いた量が 0 以下・10 秒までに届かなければ無い
     pub exp_tau_ms: Option<u32>,
+    /// 呼気相の終わりの呼気流量 ÷ 呼気相の呼気流量のピーク(%。APRV の低圧相の終わりの指標)。
+    /// Y ピースの流量で見る。呼気の流量が無ければ無い。呼気相の最後の刻みで吸っていれば 0
+    pub exp_end_flow_pct: Option<u32>,
+    /// NPPV の総リーク(mL/min): 1 呼吸周期の送気の流量の平均(患者の出入りは 1 周期でほぼ 0)。NPPV でなければ無い
+    pub total_leak_mlpm: Option<i32>,
+    /// NPPV の患者リーク(mL/min): 総リーク − 意図的リーク(機械が知っている呼気ポートの曲線から)。NPPV でなければ無い
+    pub patient_leak_mlpm: Option<i32>,
 }
 
 /// 分時換気量と呼吸回数
@@ -109,6 +116,11 @@ pub struct Monitor {
     pplat_ccm: Option<i32>,
     /// 呼気の始めから 20 ms ごとの、吐いた量(mL/min × ms)
     exp_trace: Vec<i64>,
+    /// 呼気相の呼気流量のピークと、呼気相の最後の刻みの呼気流量(mL/min。吐く向きが正)
+    exp_peak_mlpm: i32,
+    exp_last_mlpm: i32,
+    /// NPPV: 意図的リーク(機械の見積もり)の合計(mL/min × ms)。NPPV でなければ無い
+    port_sum_mlpm_ms: Option<i64>,
     records: Vec<BreathRecord>,
     last: Option<BreathMeasure>,
 }
@@ -129,6 +141,9 @@ impl Default for Monitor {
             full_bucket_sum_ccm: None,
             pplat_ccm: None,
             exp_trace: Vec::new(),
+            exp_peak_mlpm: 0,
+            exp_last_mlpm: 0,
+            port_sum_mlpm_ms: None,
             records: Vec::new(),
             last: None,
         }
@@ -150,6 +165,8 @@ impl Monitor {
             return;
         }
         self.exp_sum_mlpm_ms += i64::from(sensed.q_y_mlpm);
+        self.exp_last_mlpm = -sensed.q_y_mlpm;
+        self.exp_peak_mlpm = self.exp_peak_mlpm.max(self.exp_last_mlpm);
         self.bucket_sum_ccm += i64::from(sensed.py_ccm);
         self.bucket_ticks += 1;
         if self.bucket_ticks == PEEP_BUCKET_MS {
@@ -161,6 +178,11 @@ impl Monitor {
         if exp_ticks.is_multiple_of(TAU_STEP_MS) && self.exp_trace.len() < TAU_POINTS {
             self.exp_trace.push(-self.exp_sum_mlpm_ms);
         }
+    }
+
+    /// NPPV: この刻みの意図的リークの見積もり(mL/min)を足す
+    pub fn accumulate_port(&mut self, port_mlpm: i32) {
+        *self.port_sum_mlpm_ms.get_or_insert(0) += i64::from(port_mlpm);
     }
 
     /// この呼吸のプラトー圧を覚える(吸気ホールド・0.3 秒以上の吸気ポーズの終わりの圧)
@@ -280,7 +302,15 @@ impl Monitor {
         let cdyn_ulpc = (above_peep_ccm > 0 && exhaled_mlpm_ms > 0)
             .then(|| div_round(exhaled_mlpm_ms * 5, 3 * above_peep_ccm))
             .and_then(|value| u32::try_from(value).ok());
-        let leak_pct = (leaked_mlpm_ms + exhaled_mlpm_ms > 0)
+        let ticks = i64::from(self.ticks.max(1));
+        // NPPV の総リークは、送気の正味(逆流は引く)の平均。リークの % は出さない(L/min で出す)
+        let total_leak_mlpm = self
+            .port_sum_mlpm_ms
+            .map(|_| to_i32(div_round(self.net_sum_mlpm_ms, ticks)));
+        let patient_leak_mlpm = self
+            .port_sum_mlpm_ms
+            .map(|port| to_i32(div_round(self.net_sum_mlpm_ms - port, ticks)));
+        let leak_pct = (self.port_sum_mlpm_ms.is_none() && leaked_mlpm_ms + exhaled_mlpm_ms > 0)
             .then(|| div_round(leaked_mlpm_ms * 100, leaked_mlpm_ms + exhaled_mlpm_ms))
             .and_then(|value| u32::try_from(value).ok());
         let measure = BreathMeasure {
@@ -301,6 +331,16 @@ impl Monitor {
             leak_ml: to_i32(div_round(leaked_mlpm_ms, MLPM_MS_PER_ML)),
             leak_pct,
             exp_tau_ms: self.exp_tau_ms(exhaled_mlpm_ms),
+            exp_end_flow_pct: (self.exp_peak_mlpm > 0)
+                .then(|| {
+                    div_round(
+                        i64::from(self.exp_last_mlpm.max(0)) * 100,
+                        i64::from(self.exp_peak_mlpm),
+                    )
+                })
+                .and_then(|value| u32::try_from(value).ok()),
+            total_leak_mlpm,
+            patient_leak_mlpm,
         };
         self.records.push(BreathRecord {
             end_tick,
@@ -378,6 +418,9 @@ impl Monitor {
         h.write_u64(self.bucket_ticks.into());
         h.write_opt(self.full_bucket_sum_ccm.map(|v| v as u64));
         h.write_opt(self.pplat_ccm.map(|v| i64::from(v) as u64));
+        h.write_u64(i64::from(self.exp_peak_mlpm) as u64);
+        h.write_u64(i64::from(self.exp_last_mlpm) as u64);
+        h.write_opt(self.port_sum_mlpm_ms.map(|v| v as u64));
         h.write_u64(self.exp_trace.len() as u64);
         for &value in &self.exp_trace {
             h.write_u64(value as u64);
@@ -403,6 +446,9 @@ impl Monitor {
             h.write_u64(i64::from(last.leak_ml) as u64);
             h.write_opt(last.leak_pct.map(u64::from));
             h.write_opt(last.exp_tau_ms.map(u64::from));
+            h.write_opt(last.exp_end_flow_pct.map(u64::from));
+            h.write_opt(last.total_leak_mlpm.map(|v| i64::from(v) as u64));
+            h.write_opt(last.patient_leak_mlpm.map(|v| i64::from(v) as u64));
         }
     }
 }

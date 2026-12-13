@@ -27,8 +27,10 @@ fn rejected_settings_change_nothing() {
         json!({ "vt_ml": 2500 }),
         json!({ "rise_ms": 75 }),
         json!({ "fio2_pct": 20 }),
-        // 無い項目・変える項目なし
-        json!({ "ipap_ccm": 800 }),
+        // 無い項目・変える項目なし(NPPV の IPAP は手順 6 で足したので、別の名前にした)
+        json!({ "bipap_high_ccm": 800 }),
+        // NPPV はマスクの症例だけ
+        json!({ "mode": "NPPV" }),
         json!({}),
     ];
     let before = (sim.view(), sim.state_hash(), sim.replay(), sim.metrics());
@@ -207,7 +209,7 @@ fn command_json_shape() {
     for bad in [
         r#"{"type":"insp_hold"}"#,
         r#"{"type":"set_settings","peep_ccm":"8"}"#,
-        r#"{"type":"set_settings","peep_ccm":800,"ipap_ccm":500}"#,
+        r#"{"type":"set_settings","peep_ccm":800,"bipap_high_ccm":500}"#,
         r#"{"peep_ccm":800}"#,
         r#"not json"#,
     ] {

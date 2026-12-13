@@ -85,6 +85,8 @@ pub enum Finding {
     CircuitWater,
     HmeClog,
     FilterClog,
+    /// マスクのずれ(NPPV)
+    MaskLeak,
 }
 
 impl Finding {
@@ -101,6 +103,7 @@ impl Finding {
             Finding::CircuitWater => "circuit_water",
             Finding::HmeClog => "hme_clog",
             Finding::FilterClog => "filter_clog",
+            Finding::MaskLeak => "mask_leak",
         }
     }
 
@@ -116,6 +119,7 @@ impl Finding {
             Finding::CircuitWater => 8,
             Finding::HmeClog => 9,
             Finding::FilterClog => 10,
+            Finding::MaskLeak => 11,
         }
     }
 }
@@ -216,6 +220,8 @@ pub enum Status {
     Clogged,
     /// 外れている
     Open,
+    /// (マスクが)ずれている
+    Displaced,
     /// 値を読む箇所(カフ圧・チューブの深さ)。値は `value`
     Value,
 }

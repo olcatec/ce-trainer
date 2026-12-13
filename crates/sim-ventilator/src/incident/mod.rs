@@ -387,6 +387,9 @@ impl Incidents {
                         add_leak(m.circuit_leak, lerp_u32(0, k_clpm, progress), n_centi);
                 }
                 Change::Disconnection {} => m.disconnected = true,
+                Change::MaskLeak { k_clpm, n_centi } => {
+                    m.mask_leak = add_leak(m.mask_leak, lerp_u32(0, k_clpm, progress), n_centi);
+                }
                 Change::CircuitWater { .. } => {
                     m.water = incident.wobble.map(|w| Wobble {
                         amp_mlpm: scale(w.amp_mlpm, progress),

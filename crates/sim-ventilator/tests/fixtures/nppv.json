@@ -1,0 +1,22 @@
+{
+  "id": "vent-test-nppv",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "case",
+  "patient": { "sex": "male", "height_cm": 170 },
+  "lung": { "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300, "compartments": [{ "w_pct": 100 }] },
+  "chest_wall": { "compliance_ulpc": 200000 },
+  "airway": { "rin_cres": 300, "rex_cres": 300 },
+  "mask": {},
+  "circuit": { "cc_ulpc": 1500, "rexv_cres": 200 },
+  "effort": { "f0_bpm": 16, "ti_ms": 1000, "pmus1_ccm": 600, "variability_pct": 0 },
+  "drive": { "sigma_pct": 100, "pset_dmmhg": 400 },
+  "history": {
+    "blood_gases": [
+      { "at_min": -240, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 800, "hco3_dmmol": 240, "fio2_pct": 21 },
+      { "at_min": -60, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 700, "hco3_dmmol": 240, "fio2_pct": 21 }
+    ],
+    "chest_xrays": [{ "at_min": -120 }]
+  },
+  "machine": { "settings": { "mode": "NPPV", "nppv_type": "ST", "ipap_ccm": 1000, "epap_ccm": 400, "fio2_pct": 30 } }
+}

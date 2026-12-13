@@ -172,6 +172,7 @@ pub fn snapshot(
             .and_then(|lung| lung.opacity)
             .unwrap_or_default(),
         shunt_permil: shadow.map_or(0, |shadow| shadow.shunt_permil),
-        nppv: false,
+        // マスク・回路: NPPV(マスクの症例)か
+        nppv: scenario.mask.is_some(),
     }
 }

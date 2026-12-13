@@ -37,6 +37,8 @@ pub struct Modifiers {
     /// カフ漏れ・回路のリーク(無ければ漏れない)
     pub cuff_leak: Option<LeakConfig>,
     pub circuit_leak: Option<LeakConfig>,
+    /// NPPV のマスクの縁の意図しないリーク(Y ピースの圧で漏れる。無ければ漏れない)
+    pub mask_leak: Option<LeakConfig>,
     /// 回路が外れている(`Py` を 0 に固定する)
     pub disconnected: bool,
     /// Y ピースをふさいでいる(Y ピースから先へ流れない)
@@ -67,6 +69,7 @@ impl Modifiers {
             rexv_cres: scenario.circuit.rexv_cres,
             cuff_leak: tube.and_then(|tube| tube.cuff_leak),
             circuit_leak: scenario.circuit.leak,
+            mask_leak: scenario.mask.as_ref().and_then(|mask| mask.leak),
             disconnected: false,
             y_occluded: false,
             lung_b_permil: PERMIL,

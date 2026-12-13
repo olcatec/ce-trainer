@@ -6,7 +6,13 @@
 //! 1 刻みの中で、`control`(弁への指令。前の刻みの測定値から)→ 力学 → `observe`(測定の積み上げと呼吸の区切り)の順に呼ばれる。
 //! `observe` が決めた相は、次の刻みから効く。
 //!
-//! モードは VCV・PCV(時間か患者のトリガーで始まる)・PSV/CPAP・SIMV(量規定・圧規定。+PS)と、無呼吸のバックアップ換気。
+//! モードは VCV・PCV(時間か患者のトリガーで始まる)・PSV/CPAP・SIMV(量規定・圧規定。+PS)・APRV と、無呼吸のバックアップ換気。
+//! APRV は、高圧相を「時間で終わる圧の吸気」(PCV と同じ制御。呼気弁は目標 + 1 で逃がすので、高圧相で吐ける)、
+//! 低圧相を呼気相(呼気弁が低圧を PEEP として保ち、吸気弁は基礎流と PEEP を保つ分を流す)として動かす。
+//! 相の切り替えは時間だけ(トリガー・切り替えの同期・PS は無い)。高圧・低圧・時間は、高圧相の始まりに写し取る。
+//! NPPV は、呼気弁の無い 1 本の回路(呼気弁は閉じたまま)。送気(吸気弁)は逆流でき(−60〜200 L/min)、吸気も呼気も
+//! 同じ圧の制御で IPAP・EPAP を保つ。トリガー・吸気の終了・換気量は、リークを見積もった患者の流量で決める(`nppv`)。
+//! 機械は Y ピースの流量を直接は知らないので、`observe` の始めに測定値の Y ピースの流量を、見積もった患者の流量に置き換える。
 //! モードを足すときは、`settings::Mode`・`BreathPlan::latch`(呼吸の種類 → 吸気の中の制御)・
 //! `Machine::next_breath`(吸気の始まり方)・`Machine::inspiration_end`(吸気の終わり方)に足す。
 //!
@@ -19,6 +25,7 @@ pub mod alarm;
 pub mod backup;
 pub mod maneuver;
 pub mod measure;
+pub mod nppv;
 pub mod pressure;
 pub mod settings;
 pub mod simv;
@@ -38,8 +45,12 @@ use maneuver::{
     P01_BELOW_PEEP_CCM, P01_FLOW_MLPM, P01_TIMEOUT_MS, P01_WINDOW_MS, Swing,
 };
 use measure::{BreathMeasure, Monitor, PLATEAU_PAUSE_MS, Trend};
+use nppv::{BLOWER_MIN_MLPM, LONG_EXP_MS, LeakEstimator, NPPV_TRIGGER_MLPM, REESTIMATE_MS};
 use pressure::Gains;
-use settings::{AlarmLimits, AlarmLimitsChange, FlowShape, Mode, Settings, SettingsChange};
+use settings::{
+    AlarmLimits, AlarmLimitsChange, FlowShape, Mode, NppvType, Settings, SettingsChange,
+    TriggerType,
+};
 use simv::{AFTER_SUPPORT_MS, Schedule, Slot};
 use trigger::{LOCKOUT_MS, PeepChange, VALVE_DELAY_MS};
 use valve::{ExpValve, ValveCommand, max_flow_lps};
@@ -214,16 +225,38 @@ impl InspControl {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BreathPlan {
     pub control: InspControl,
-    /// 周期(ms)。VCV・PCV・バックアップ換気で、この呼吸の吸気の始まりから、次の時間での吸気の始まりまで
+    /// 周期(ms)。VCV・PCV・APRV・バックアップ換気で、この呼吸の吸気の始まりから、次の時間での吸気の始まりまで
     pub period_ms: u32,
+    /// 呼気相に保つ圧(0.01 cmH2O。絶対の圧)。APRV の低圧は、高圧相の始まりに写し取る。
+    /// ほかのモードは無い(PEEP は、確定した刻みから効く)
+    pub base_ccm: Option<i32>,
+    /// APRV の呼吸(トリガーが無く、非同調を数えない)
+    pub aprv: bool,
+    /// NPPV の呼吸(呼気弁が無く、送気が両方の相で圧を保つ。PS の吸気の圧での終了 ③ は無い)
+    pub nppv: bool,
+    /// PS の吸気(患者が終える吸気)の最大吸気時間(ms)。ふつうは 3.0 秒、NPPV は設定
+    pub support_max_ms: u32,
 }
 
 impl BreathPlan {
     /// 呼吸の種類とモードから、吸気の中の制御を決める
     pub fn latch(settings: &Settings, kind: BreathKind) -> Self {
-        let support = InspControl::Support {
-            above_peep_ccm: settings.ps_ccm,
-            rise_ms: settings.rise_ms,
+        let nppv = settings.mode == Mode::Nppv;
+        let support = if nppv {
+            // NPPV の患者のトリガーの呼吸: EPAP から IPAP へ(CPAP は高さ 0)
+            let above_ccm = match settings.nppv_type {
+                NppvType::Cpap => 0,
+                NppvType::S | NppvType::St => settings.ipap_ccm - settings.epap_ccm,
+            };
+            InspControl::Support {
+                above_peep_ccm: above_ccm,
+                rise_ms: settings.nppv_rise_ms,
+            }
+        } else {
+            InspControl::Support {
+                above_peep_ccm: settings.ps_ccm,
+                rise_ms: settings.rise_ms,
+            }
         };
         let control = match kind {
             BreathKind::Backup => InspControl::Pressure {
@@ -246,18 +279,56 @@ impl BreathPlan {
                 },
                 // PSV に強制換気は無い(判定から吸気の始まりまでの 30 ms の間にモードを変えたときだけ、ここに来る)
                 Mode::Psv => support,
+                // APRV の高圧相: 低圧からの高さに保ち、高圧の時間で終わる
+                Mode::Aprv => InspControl::Pressure {
+                    above_peep_ccm: settings.aprv_high_ccm - settings.aprv_low_ccm,
+                    ti_ms: settings.aprv_high_ms,
+                    rise_ms: settings.rise_ms,
+                },
+                // NPPV の S/T の機械の呼吸: IPAP に保ち、吸気時間で終わる(CPAP・S には来ない)
+                Mode::Nppv => match settings.nppv_type {
+                    NppvType::Cpap => support,
+                    NppvType::S | NppvType::St => InspControl::Pressure {
+                        above_peep_ccm: settings.ipap_ccm - settings.epap_ccm,
+                        ti_ms: settings.nppv_ti_ms,
+                        rise_ms: settings.nppv_rise_ms,
+                    },
+                },
             },
         };
+        let aprv = settings.mode == Mode::Aprv && kind != BreathKind::Backup;
         let period_ms = if kind == BreathKind::Backup {
             BACKUP_PERIOD_MS
+        } else if aprv {
+            settings.aprv_high_ms + settings.aprv_low_ms
+        } else if nppv {
+            settings.nppv_period_ms()
         } else {
             settings.period_ms()
         };
-        BreathPlan { control, period_ms }
+        let base_ccm = if aprv {
+            Some(settings.aprv_low_ccm)
+        } else if nppv {
+            Some(settings.epap_ccm)
+        } else {
+            None
+        };
+        BreathPlan {
+            control,
+            period_ms,
+            base_ccm,
+            aprv,
+            nppv,
+            support_max_ms: if nppv {
+                settings.nppv_max_ti_ms
+            } else {
+                SUPPORT_MAX_INSP_MS
+            },
+        }
     }
 }
 
-/// 機械の相。APRV の低圧相は呼気相として足す
+/// 機械の相。APRV の高圧相は吸気相、低圧相は呼気相
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
@@ -294,6 +365,8 @@ pub struct Boundary {
     pub alarms: AlarmChanges,
     /// 操作者の測定(ホールド・P0.1)が終わった
     pub maneuver: Option<ManeuverResult>,
+    /// 終わった呼吸が APRV の呼吸だった(低圧相の終わりの流量の指標に入れる)
+    pub ended_aprv: bool,
 }
 
 /// 判定の済んだ患者のトリガー(吸気弁が開き始めるのを待っている)
@@ -356,12 +429,18 @@ pub struct Machine {
     /// 機械が知っている、呼気の枝と呼気弁の抵抗(0.01 cmH2O/(L/s)。同じく点検で測った値にあたる)
     rexv_cres: u32,
     gains: Gains,
+    /// 回路がマスク(NPPV の 1 本の回路)か。マスクの回路は NPPV だけ、ほかの回路は NPPV にできない
+    mask: bool,
+    /// NPPV のリークの見積もり
+    leak: LeakEstimator,
 }
 
 impl Machine {
-    /// VCV・PCV・SIMV は、刻み 0 に最初の強制換気が始まる。PSV/CPAP は呼気相から始まり、患者のトリガーを待つ
+    /// VCV・PCV・SIMV・APRV は、刻み 0 に最初の強制換気(APRV は高圧相)が始まる。PSV/CPAP は呼気相から始まり、患者のトリガーを待つ
     pub fn new(settings: Settings, limits: AlarmLimits, cc_ulpc: u32, rexv_cres: u32) -> Self {
-        let (phase, kind) = if settings.mode == Mode::Psv {
+        // APRV は、刻み 0 に高圧相が始まる(PCV と同じ)。NPPV は、どの型も呼気相(EPAP)から始まる
+        let mask = settings_is_nppv(&settings);
+        let (phase, kind) = if matches!(settings.mode, Mode::Psv | Mode::Nppv) {
             (Phase::Exp, BreathKind::Spontaneous)
         } else {
             (Phase::Insp, BreathKind::Mandatory)
@@ -394,7 +473,26 @@ impl Machine {
             cc_ulpc,
             rexv_cres,
             gains: pressure::GAINS,
+            mask,
+            leak: LeakEstimator::default(),
         }
+    }
+
+    /// NPPV の見積もった患者の流量(mL/min。表示の流量の波形)。NPPV でなければ無い
+    pub fn nppv_patient_mlpm(&self) -> Option<i32> {
+        self.mask.then(|| self.leak.patient_mlpm())
+    }
+
+    /// NPPV の意図しないリークの係数の見積もり(µL/s/√cmH2O)。NPPV でなければ無い
+    pub fn nppv_ku_ulps(&self) -> Option<u32> {
+        self.mask.then(|| self.leak.ku_ulps())
+    }
+
+    fn reject_on_mask(&self) -> Result<(), String> {
+        if self.mask {
+            return Err("NPPV では、ホールドと P0.1 は使えません".to_string());
+        }
+        Ok(())
     }
 
     pub fn settings(&self) -> &Settings {
@@ -407,6 +505,11 @@ impl Machine {
 
     pub fn phase(&self) -> Phase {
         self.phase
+    }
+
+    /// 呼気相に保つ圧(0.01 cmH2O。絶対の圧)。ふつうは確定した PEEP。APRV は、いまの呼吸が写し取った低圧
+    pub fn base_ccm(&self) -> i32 {
+        self.plan.base_ccm.unwrap_or(self.settings.peep_ccm)
     }
 
     /// いまの呼吸の種類
@@ -464,9 +567,10 @@ impl Machine {
         self.measured
     }
 
-    /// 非同調を数えない刻みか(PEEP を上げた直後・測定のために両方の弁を閉じている間)
+    /// 非同調を数えない刻みか(PEEP を上げた直後・測定のために両方の弁を閉じている間・APRV)。
+    /// APRV の自発呼吸は、機械の呼吸に合わせるものではない(トリガーも同期も無い)ので数えない
     pub fn sync_suppressed(&self) -> bool {
-        self.peep_change.suppresses_sync() || self.maneuver.occluding()
+        self.peep_change.suppresses_sync() || self.maneuver.occluding() || self.plan.aprv
     }
 
     /// 最後に終わった呼吸の測定値
@@ -495,6 +599,13 @@ impl Machine {
     pub fn set_settings(&mut self, change: &SettingsChange, tick: u64) -> Result<(), String> {
         let next = self.settings.with(change);
         next.check(&self.limits)?;
+        if settings_is_nppv(&next) != self.mask {
+            return Err(if self.mask {
+                "マスクの回路(NPPV)から、ほかのモードには変えられません".to_string()
+            } else {
+                "NPPV は、マスクの症例だけで使えます".to_string()
+            });
+        }
         if next.mode.is_simv() && !self.settings.mode.is_simv() {
             // SIMV に入った: 最初の強制換気の予定は、いまの呼吸の吸気の始まりから 1 周期後
             self.simv = Schedule::starting_at(self.cycle_start_tick + u64::from(next.period_ms()));
@@ -521,6 +632,7 @@ impl Machine {
 
     /// 吸気ホールドのボタンを押した(`pressed`)・離した。押している間、次の吸気の終わりで両方の弁を閉じる
     pub fn insp_hold(&mut self, pressed: bool) -> Result<(), String> {
+        self.reject_on_mask()?;
         match (&mut self.maneuver, pressed) {
             (Maneuver::None, true) => self.maneuver = Maneuver::InspHoldArmed,
             (_, true) => return Err("ほかの測定の途中です".to_string()),
@@ -535,6 +647,7 @@ impl Machine {
 
     /// 呼気ホールドのボタンを押した(`pressed`)・離した。押している間、次の吸気が始まるはずの刻みで両方の弁を閉じる
     pub fn exp_hold(&mut self, pressed: bool) -> Result<(), String> {
+        self.reject_on_mask()?;
         match (&mut self.maneuver, pressed) {
             (Maneuver::None, true) => self.maneuver = Maneuver::ExpHoldArmed,
             (_, true) => return Err("ほかの測定の途中です".to_string()),
@@ -547,6 +660,7 @@ impl Machine {
 
     /// P0.1 を測り始める(刻み `tick`)
     pub fn measure_p01(&mut self, tick: u64) -> Result<(), String> {
+        self.reject_on_mask()?;
         if self.maneuver != Maneuver::None {
             return Err("ほかの測定の途中です".to_string());
         }
@@ -577,11 +691,12 @@ impl Machine {
             .monitor
             .trend(tick, false)
             .map(|trend| i64::from(trend.minute_volume_mlpm));
+        let base_ccm = self.base_ccm();
         let limits = &mut self.limits;
         if limits.paw_low_ccm.is_none() {
             // PEEP + 3 と「準備の最後の呼吸のピーク圧 − 2」の低い方(CPAP・低い PS で鳴りっぱなしにならないように)。
             // 1 cmH2O の刻みに丸め、下は 1 cmH2O。ピーク圧が無ければ PEEP + 3
-            let above_peep_ccm = i64::from(self.settings.peep_ccm + PAW_LOW_ABOVE_PEEP_CCM);
+            let above_peep_ccm = i64::from(base_ccm + PAW_LOW_ABOVE_PEEP_CCM);
             let below_peak_ccm = self
                 .monitor
                 .last()
@@ -620,8 +735,8 @@ impl Machine {
 
     /// 弁への指令を作る。`sensed` は前の刻みの測定値、`pc_integral_cmh2o` は圧の制御の積分(連続量の状態)
     pub fn control(&self, tick: u64, sensed: &Sensed, pc_integral_cmh2o: &mut f64) -> ValveCommand {
-        // PEEP は、確定した刻みから効く(写し取った値ではなく、いまの設定を使う)
-        let peep_ccm = self.settings.peep_ccm;
+        // PEEP は、確定した刻みから効く(写し取った値ではなく、いまの設定を使う)。APRV は、写し取った低圧
+        let peep_ccm = self.base_ccm();
         if self.maneuver.occluding() {
             // ホールド・P0.1: 両方の弁を閉じる
             return ValveCommand {
@@ -629,9 +744,17 @@ impl Machine {
                 exp_valve: ExpValve::Closed,
             };
         }
+        if self.plan.nppv {
+            return self.nppv_control(tick, sensed, pc_integral_cmh2o);
+        }
         if self.phase == Phase::Exp {
-            // 患者のトリガーを判定してから吸気が始まるまでの 30 ms も、ここ(呼気相の指令のまま)
-            let trigger_type = self.settings.trigger_type;
+            // 患者のトリガーを判定してから吸気が始まるまでの 30 ms も、ここ(呼気相の指令のまま)。
+            // APRV の低圧相は、流量トリガーと同じ形(基礎流 + PEEP を保つ分。自発呼吸の吸気を補う)
+            let trigger_type = if self.plan.aprv {
+                TriggerType::Flow
+            } else {
+                self.settings.trigger_type
+            };
             return ValveCommand {
                 insp_lps: trigger::exp_phase_insp_command_lps(
                     trigger_type,
@@ -710,6 +833,60 @@ impl Machine {
         }
     }
 
+    /// NPPV の送気の指令。吸気は IPAP へ(立ち上がりで直線に)、呼気は EPAP に保つ。どちらも同じ圧の制御で、送気は
+    /// 逆流できる。呼気弁は無い(閉じたまま)。相の始まりで、積分をその時の送気の流量に合わせる(指令が段にならない)
+    fn nppv_control(
+        &self,
+        tick: u64,
+        sensed: &Sensed,
+        pc_integral_cmh2o: &mut f64,
+    ) -> ValveCommand {
+        let (above_ccm, rise_ms, elapsed_ms) = match (self.phase, self.plan.control) {
+            (
+                Phase::Insp,
+                InspControl::Pressure {
+                    above_peep_ccm,
+                    rise_ms,
+                    ..
+                },
+            )
+            | (
+                Phase::Insp,
+                InspControl::Support {
+                    above_peep_ccm,
+                    rise_ms,
+                },
+            ) => (
+                above_peep_ccm,
+                rise_ms,
+                u32::try_from(tick - self.breath_start_tick).unwrap_or(u32::MAX),
+            ),
+            // 呼気相(判定から吸気が始まるまでの 30 ms も)。量規定は NPPV に無い
+            _ => (
+                0,
+                1,
+                u32::try_from(tick.saturating_sub(self.insp_end_tick)).unwrap_or(u32::MAX),
+            ),
+        };
+        if elapsed_ms == 0 {
+            *pc_integral_cmh2o =
+                pressure::initial_integral_cmh2o(self.gains, mlpm_to_lps(sensed.q_in_mlpm));
+        }
+        let target_cmh2o = pressure::target_cmh2o(self.base_ccm(), above_ccm, rise_ms, elapsed_ms);
+        let insp_lps = pressure::command_lps(
+            self.gains,
+            pc_integral_cmh2o,
+            target_cmh2o,
+            ccm_to_cmh2o(sensed.py_ccm),
+            mlpm_to_lps(BLOWER_MIN_MLPM),
+            max_flow_lps(),
+        );
+        ValveCommand {
+            insp_lps,
+            exp_valve: ExpValve::Closed,
+        }
+    }
+
     /// 圧の制御の指令(L/s)と、その刻みの目標の圧(cmH2O)
     fn pressure_command(
         &self,
@@ -724,12 +901,13 @@ impl Machine {
                 pressure::initial_integral_cmh2o(self.gains, mlpm_to_lps(sensed.q_in_mlpm));
         }
         let target_cmh2o =
-            pressure::target_cmh2o(self.settings.peep_ccm, above_peep_ccm, rise_ms, elapsed_ms);
+            pressure::target_cmh2o(self.base_ccm(), above_peep_ccm, rise_ms, elapsed_ms);
         let insp_lps = pressure::command_lps(
             self.gains,
             pc_integral_cmh2o,
             target_cmh2o,
             ccm_to_cmh2o(sensed.py_ccm),
+            0.0,
             max_flow_lps(),
         );
         (insp_lps, target_cmh2o)
@@ -739,10 +917,25 @@ impl Machine {
     pub fn observe(&mut self, tick: u64, sensed: &Sensed) -> Boundary {
         let next_tick = tick + 1;
         let mut boundary = Boundary::default();
+        // NPPV: 機械は Y ピースの流量を知らない。送気の流量と圧から見積もった患者の流量に置き換える
+        let replaced;
+        let sensed = if self.mask {
+            let (patient_mlpm, port_mlpm) =
+                self.leak
+                    .patient_flow(self.settings.mask_type, sensed.q_in_mlpm, sensed.py_ccm);
+            self.monitor.accumulate_port(port_mlpm);
+            replaced = Sensed {
+                q_y_mlpm: patient_mlpm,
+                ..*sensed
+            };
+            &replaced
+        } else {
+            sensed
+        };
         if self.settings.mode.is_simv() {
             self.simv.roll(next_tick, self.settings.period_ms());
         }
-        if self.backup.active && !self.settings.mode.has_apnea_backup() {
+        if self.backup.active && !self.settings.apnea_backup() {
             // バックアップ換気の無いモードに変えたら、バックアップ換気をやめる
             self.backup.leave();
             self.note_backup(false, &mut boundary);
@@ -843,6 +1036,7 @@ impl Machine {
 
     /// 吸気を終えて、呼気に移る
     fn end_inspiration(&mut self, next_tick: u64, cycled_by: CycledBy, boundary: &mut Boundary) {
+        self.leak.expiration_started();
         self.cycled_by = cycled_by;
         self.phase = Phase::Exp;
         self.insp_end_tick = next_tick;
@@ -853,7 +1047,7 @@ impl Machine {
 
     /// 吸気ホールドの結果。`pplat_ccm` はホールドの終わりの圧
     fn insp_hold_result(&self, pplat_ccm: i32, swing: Swing, held_ms: u64) -> InspHoldResult {
-        let peep_ref_ccm = self.total_peep_ref_ccm.unwrap_or(self.settings.peep_ccm);
+        let peep_ref_ccm = self.total_peep_ref_ccm.unwrap_or(self.base_ccm());
         let driving_ccm = pplat_ccm - peep_ref_ccm;
         // mL × 1000 ÷ (0.01 cmH2O ÷ 100) = µL/cmH2O。合計は mL/min × ms なので、さらに 60,000 で割る
         let inspired_mlpm_ms = self.monitor.insp_sum_mlpm_ms();
@@ -907,6 +1101,22 @@ impl Machine {
     /// 呼気相の刻み
     fn observe_exp(&mut self, next_tick: u64, sensed: &Sensed, boundary: &mut Boundary) {
         self.monitor.accumulate(false, sensed);
+        if self.mask {
+            self.leak
+                .observe_expiration(sensed.q_in_mlpm, sensed.py_ccm);
+            // 長い呼気: 3 秒を越えたら、1 秒ごとに見積もり直す
+            let exp_ms = next_tick - self.insp_end_tick;
+            if exp_ms >= LONG_EXP_MS && (exp_ms - LONG_EXP_MS).is_multiple_of(REESTIMATE_MS) {
+                self.leak.estimate(self.settings.mask_type);
+            }
+        }
+        // NPPV の CPAP: 無呼吸はアラームだけ(バックアップ換気は無い)
+        if self.settings.apnea_alarm_only()
+            && next_tick >= self.cycle_start_tick + u64::from(self.settings.apnea_ms)
+            && !self.alarms.is_active(AlarmKind::Apnea)
+        {
+            self.alarms.backup(true, &mut boundary.alarms);
+        }
         let vt_low_ml = self.limits.vt_low_ml.unwrap_or(0);
         if self
             .backup
@@ -936,7 +1146,7 @@ impl Machine {
                 let unstable = swing.unstable();
                 let result = ExpHoldResult {
                     total_peep_ccm: sensed.py_ccm,
-                    intrinsic_peep_ccm: sensed.py_ccm - self.settings.peep_ccm,
+                    intrinsic_peep_ccm: sensed.py_ccm - self.base_ccm(),
                     unstable,
                     swing_ccm: swing.swing_ccm(),
                     hold_ms: u32::try_from(held_ms).unwrap_or(u32::MAX),
@@ -968,7 +1178,7 @@ impl Machine {
                         }
                     }
                     None => {
-                        if sensed.py_ccm <= self.settings.peep_ccm - P01_BELOW_PEEP_CCM {
+                        if sensed.py_ccm <= self.base_ccm() - P01_BELOW_PEEP_CCM {
                             self.maneuver = Maneuver::P01Occluded {
                                 start_tick,
                                 drop: Some((next_tick, sensed.py_ccm)),
@@ -1040,10 +1250,19 @@ impl Machine {
 
     /// 前の呼吸を締めて、次の吸気を始める
     fn start_breath(&mut self, next_tick: u64, started: Started, boundary: &mut Boundary) {
+        if self.mask {
+            // NPPV: この呼気の終わりの流量と圧から、意図しないリークを見積もり直す
+            self.leak.estimate(self.settings.mask_type);
+            if self.alarms.is_active(AlarmKind::Apnea) && !self.backup.active {
+                // CPAP の無呼吸のアラームは、次の吸気で止む
+                self.alarms.backup(false, &mut boundary.alarms);
+            }
+        }
         if self.monitor.has_inspiration() {
             let measure = self
                 .monitor
                 .finish_breath(next_tick, self.kind.spontaneous());
+            boundary.ended_aprv = self.plan.aprv;
             let trend = self.monitor.trend(next_tick, false);
             self.alarms
                 .breath_ended(&measure, trend, &self.limits, &mut boundary.alarms);
@@ -1084,13 +1303,13 @@ impl Machine {
             return (elapsed_ms >= u64::from(self.plan.control.insp_ms()))
                 .then_some(CycledBy::Time);
         };
-        // PS の吸気: ②(最大吸気時間)・③(圧)・①(流量)の早いもの
-        if elapsed_ms >= u64::from(SUPPORT_MAX_INSP_MS) {
+        // PS の吸気: ②(最大吸気時間。NPPV は設定)・③(圧。NPPV には無い)・①(流量)の早いもの
+        if elapsed_ms >= u64::from(self.plan.support_max_ms) {
             return Some(CycledBy::MaxTime);
         }
         // ③ 圧が目標 + 2 cmH2O を 30 ms 続けて越える(最初の 0.2 秒は除く)。呼気の努力で圧が上がったとき
-        let over_ccm = self.settings.peep_ccm + above_peep_ccm + SUPPORT_OVER_CCM;
-        if elapsed_ms > SUPPORT_OVER_SKIP_MS && sensed.py_ccm > over_ccm {
+        let over_ccm = self.base_ccm() + above_peep_ccm + SUPPORT_OVER_CCM;
+        if !self.plan.nppv && elapsed_ms > SUPPORT_OVER_SKIP_MS && sensed.py_ccm > over_ccm {
             self.over_ticks += 1;
             if self.over_ticks >= SUPPORT_OVER_MS {
                 return Some(CycledBy::Pressure);
@@ -1109,6 +1328,10 @@ impl Machine {
     fn patient_trigger(&self, next_tick: u64, sensed: &Sensed) -> Option<Trigger> {
         if next_tick < self.insp_end_tick + LOCKOUT_MS || self.peep_change.blocks_trigger() {
             return None;
+        }
+        if self.mask {
+            // NPPV: 見積もった患者の流量(測定値の Y ピースの流量を置き換えたもの)が 3 L/min 以上
+            return (sensed.q_y_mlpm >= NPPV_TRIGGER_MLPM).then_some(Trigger::Flow);
         }
         trigger::detect(&self.settings, sensed)
     }
@@ -1136,13 +1359,27 @@ impl Machine {
             }
             Mode::Psv => patient.map(|trigger| (BreathKind::Spontaneous, trigger)),
             Mode::SimvVc | Mode::SimvPc => self.simv_next(next_tick, patient),
+            // APRV: 低圧の時間が過ぎたら高圧相へ(患者のトリガーは無い)。周期は、いまの呼吸が写し取った値
+            Mode::Aprv => {
+                let due_tick = self.cycle_start_tick + u64::from(self.plan.period_ms);
+                (next_tick >= due_tick).then_some((BreathKind::Mandatory, Trigger::Time))
+            }
+            // NPPV: 患者のトリガーの呼吸は自発呼吸(PS と同じ終わり方)。S/T は、間隔が過ぎたら機械の呼吸
+            Mode::Nppv => {
+                let due_tick = self.cycle_start_tick + u64::from(self.settings.nppv_period_ms());
+                if self.settings.nppv_type == NppvType::St && next_tick >= due_tick {
+                    Some((BreathKind::Mandatory, Trigger::Time))
+                } else {
+                    patient.map(|trigger| (BreathKind::Spontaneous, trigger))
+                }
+            }
         };
         if next.is_some() {
             return next;
         }
         // 無呼吸: 吸気の始まり(強制・自発とも)から無呼吸時間が過ぎても、次の吸気が無い
         let apnea_tick = self.cycle_start_tick + u64::from(self.settings.apnea_ms);
-        (self.settings.mode.has_apnea_backup() && next_tick >= apnea_tick)
+        (self.settings.apnea_backup() && next_tick >= apnea_tick)
             .then_some((BreathKind::Backup, Trigger::Time))
     }
 
@@ -1177,6 +1414,10 @@ impl Machine {
         self.limits.hash_into(h);
         self.plan.control.hash_into(h);
         h.write_u64(self.plan.period_ms.into());
+        h.write_opt(self.plan.base_ccm.map(|v| i64::from(v) as u64));
+        h.write_bool(self.plan.aprv);
+        h.write_bool(self.plan.nppv);
+        h.write_u64(self.plan.support_max_ms.into());
         h.write_bool(self.phase == Phase::Insp);
         h.write_u64(self.breath_start_tick);
         h.write_u64(self.cycle_start_tick);
@@ -1204,13 +1445,19 @@ impl Machine {
         h.write_opt(self.flow_end_mlpm.map(|v| i64::from(v) as u64));
         self.measured.hash_into(h);
         h.write_opt(self.total_peep_ref_ccm.map(|v| i64::from(v) as u64));
+        h.write_bool(self.mask);
+        self.leak.hash_into(h);
     }
+}
+
+/// 設定が NPPV か(マスクの回路で動かす)
+fn settings_is_nppv(settings: &Settings) -> bool {
+    settings.mode == Mode::Nppv
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use settings::TriggerType;
 
     fn machine(mode: Mode) -> Machine {
         Machine::new(
@@ -1936,7 +2183,11 @@ mod tests {
                     ti_ms: 1200,
                     rise_ms: 100
                 },
-                period_ms: 5000
+                period_ms: 5000,
+                base_ccm: None,
+                aprv: false,
+                nppv: false,
+                support_max_ms: SUPPORT_MAX_INSP_MS,
             })
         );
         assert_eq!(

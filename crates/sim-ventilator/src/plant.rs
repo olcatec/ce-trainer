@@ -11,6 +11,9 @@
 //!
 //! 途中の出来事と機器の外の操作は、`Modifiers`(整数)で受け取り、変わったときだけ係数を作り直す(`Plant::apply`)。
 //! 症例のままの値(`base_lung` など)は変えない。
+//!
+//! NPPV(マスク)は、チューブの代わりに上気道の線形の抵抗を置き、Y ピース(マスク)の圧で呼気ポート(意図的リーク)と
+//! マスクの縁(意図しないリーク)から漏らす。呼気弁は閉じたままで、吸気弁の流量(送気)は負(逆流)にもなる。
 
 use serde::Serialize;
 
@@ -141,8 +144,11 @@ pub struct TickFlows {
     pub q_in_lps: f64,
     pub q_ex_lps: f64,
     pub q_lung_lps: f64,
-    /// 回路のリーク(Y ピースの圧で漏れる。外へ出る向きが正)
+    /// 回路のリーク(Y ピースの圧で漏れる。外へ出る向きが正)。NPPV の呼気ポートとマスクの縁は入れない
     pub q_leak_lps: f64,
+    /// NPPV の呼気ポート(意図的リーク)とマスクの縁(意図しないリーク)。外へ出る向きが正
+    pub q_port_lps: f64,
+    pub q_mask_lps: f64,
     /// カフ漏れ(気管の圧で漏れる。外へ出る向きが正)
     pub q_cuff_lps: f64,
     /// 回路の水・痰の揺れ(流量の源。回路へ入る向きが正)
@@ -242,6 +248,9 @@ pub struct Plant {
     pub circuit_leak: Option<Leak>,
     /// カフ漏れ(気管の圧で漏れる)
     pub cuff_leak: Option<Leak>,
+    /// NPPV の呼気ポート(症例の値。出来事で変わらない)とマスクの縁のリーク
+    pub port_leak: Option<Leak>,
+    pub mask_leak: Option<Leak>,
     /// 吸気弁の遅れの、小さい刻みあたりの割合
     valve_factor: f64,
     /// 区画の吸気の気道抵抗の並列(cmH2O/(L/s))。半陰の傾きに、チューブと直列で入れる
@@ -271,15 +280,27 @@ impl Plant {
                 .tube
                 .as_ref()
                 .map(|tube| dmm_to_mm(to_i32(tube.id_dmm))),
-            // テスト肺は、Y ピースに直接つなぐ(チューブの抵抗が無い)
+            // テスト肺は、Y ピースに直接つなぐ(チューブの抵抗が無い)。NPPV は上気道の線形の抵抗
             tube: Tube {
-                r1_cpls: 0.0,
+                r1_cpls: scenario
+                    .mask
+                    .as_ref()
+                    .map_or(0.0, |mask| cres_to_cpls(to_i32(mask.upper_airway_cres))),
                 k2_cpls2: 0.0,
             },
             cc_lpc: ulpc_to_lpc(to_i32(scenario.circuit.cc_ulpc)),
             rexv_cpls: 0.0,
             circuit_leak: None,
             cuff_leak: None,
+            // 呼気ポートは、症例に書いた曲線か、機械の設定のマスクの種類の曲線
+            port_leak: scenario.mask.as_ref().map(|mask| {
+                let (k_centi, n_centi) = mask.port.map_or_else(
+                    || scenario.initial_mask_type().port_curve(),
+                    |port| (port.k_clpm, port.n_centi),
+                );
+                Leak::new(k_centi, n_centi)
+            }),
+            mask_leak: None,
             valve_factor: lag_factor(DT_S),
             exp_onset: ExpOnset::default(),
             applied: Modifiers::base(scenario),
@@ -307,6 +328,7 @@ impl Plant {
         self.rexv_cpls = cres_to_cpls(to_i32(m.rexv_cres));
         self.circuit_leak = leak_of(m.circuit_leak);
         self.cuff_leak = leak_of(m.cuff_leak);
+        self.mask_leak = leak_of(m.mask_leak);
         for (gpx, &ul) in self.gpx_lps_per_cmh2o.iter_mut().zip(&m.gpx_ul_per_s_cmh2o) {
             *gpx = f64::from(ul) * 1e-6;
         }
@@ -430,24 +452,30 @@ impl Plant {
                 0.0
             };
 
-            let (q_y_lps, q_ex_lps, q_leak_lps) = if disconnected {
+            let (q_y_lps, q_ex_lps, q_leak_lps, q_port_lps, q_mask_lps) = if disconnected {
                 // 回路が外れている: `Py` は 0 のまま。弁の流量は、全部が大気へ逃げる(呼気弁へは戻らない)。
                 // 機械の側の Y ピースの流量は、この逃げる流量(患者の流量ではない)
-                (state.q_in_lps, 0.0, 0.0)
+                (state.q_in_lps, 0.0, 0.0, 0.0, 0.0)
             } else {
                 // Y ピースの圧(半陰)。F はいまの Py での正味の流量、G は Py についての傾きの見積もり
                 let py_before_cmh2o = state.py_cmh2o;
                 let (q_ex_lps, g_ex) = valves
                     .exp_valve
                     .flow_and_slope(py_before_cmh2o, self.rexv_cpls);
-                let (q_leak_lps, g_leak) = match &self.circuit_leak {
-                    Some(leak) => (
-                        leak.flow_lps(py_before_cmh2o),
-                        leak.slope_lps_per_cmh2o(py_before_cmh2o),
-                    ),
+                let at_py = |leak: &Option<Leak>| match leak {
+                    Some(leak) => leak.flow_and_slope_lps(py_before_cmh2o),
                     None => (0.0, 0.0),
                 };
-                let f_lps = state.q_in_lps - q_ex_lps - q_leak_lps - trachea.q_y_lps + q_w_lps;
+                let (q_leak_lps, g_leak) = at_py(&self.circuit_leak);
+                let (q_port_lps, g_port) = at_py(&self.port_leak);
+                let (q_mask_lps, g_mask) = at_py(&self.mask_leak);
+                let f_lps = state.q_in_lps
+                    - q_ex_lps
+                    - q_leak_lps
+                    - q_port_lps
+                    - q_mask_lps
+                    - trachea.q_y_lps
+                    + q_w_lps;
                 let g_patient = match &self.cuff_leak {
                     // カフ漏れは、チューブの先で肺の側と並列。漏れの傾きの分だけ、患者の側の傾きが大きくなる
                     Some(leak) => tube.conductance_with_shunt(
@@ -457,7 +485,7 @@ impl Plant {
                     ),
                     None => tube.conductance_in_series(trachea.q_y_lps, self.rlung_cpls),
                 };
-                let g = g_ex + g_patient + g_leak;
+                let g = g_ex + g_patient + g_leak + g_port + g_mask;
                 state.py_cmh2o = step_py(py_before_cmh2o, f_lps, g, self.cc_lpc, DT_S);
                 // 記録する呼気弁とリークの流量は、進めた後の `Py` での値(半陰の刻みが使った 1 次の見積もり)。
                 // 刻みの始めの `Py` での値を記録すると、圧が下がる間の呼気弁の流量を多く数えすぎて、
@@ -467,6 +495,8 @@ impl Plant {
                     trachea.q_y_lps,
                     (q_ex_lps + g_ex * moved_cmh2o).max(0.0),
                     q_leak_lps + g_leak * moved_cmh2o,
+                    q_port_lps + g_port * moved_cmh2o,
+                    q_mask_lps + g_mask * moved_cmh2o,
                 )
             };
 
@@ -495,6 +525,8 @@ impl Plant {
             sum.q_ex_lps += q_ex_lps;
             sum.q_lung_lps += q_lung_lps;
             sum.q_leak_lps += q_leak_lps;
+            sum.q_port_lps += q_port_lps;
+            sum.q_mask_lps += q_mask_lps;
             sum.q_cuff_lps += trachea.q_cuff_lps;
             sum.q_w_lps += q_w_lps;
         }
@@ -505,6 +537,8 @@ impl Plant {
             q_ex_lps: sum.q_ex_lps / n,
             q_lung_lps: sum.q_lung_lps / n,
             q_leak_lps: sum.q_leak_lps / n,
+            q_port_lps: sum.q_port_lps / n,
+            q_mask_lps: sum.q_mask_lps / n,
             q_cuff_lps: sum.q_cuff_lps / n,
             q_w_lps: sum.q_w_lps / n,
             q_px_lps: sum.q_px_lps / n,
