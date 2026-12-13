@@ -6,19 +6,25 @@ import { defineConfig } from 'astro/config'
 /** 本番の URL。canonical・OGP・サイトマップの基点 */
 export const SITE_URL = 'https://apps.clinicalengineer.jp'
 
+/** 本番のビルドか(人工呼吸器マスターは監修が済むまで本番に出さない。src/simulators.ts の VENTILATOR_OPEN と同じ判定) */
+const PRODUCTION = process.env.PUBLIC_DEPLOY_ENV === 'production'
+
 export default defineConfig({
   site: SITE_URL,
   trailingSlash: 'always',
   build: { format: 'directory' },
   integrations: [
     vue(),
-    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/)は検索に載せない
+    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/・/dev/monitor/)は検索に載せない
+    // 人工呼吸器マスターは症例を遊ぶページ(/ventilator/vt-001/・/ventilator/vd-001/・/ventilator/random/)を載せず、本番のビルドでは /ventilator/ の下を全部載せない(監修の前)
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
         !/\/(records|auth\/callback)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
-        !/\/ventilator\/spike\/$/.test(page)
+        !/\/dev\/monitor\/$/.test(page) &&
+        !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
+        !(PRODUCTION && /\/ventilator\//.test(page))
     })
   ],
   // CSP はページの meta に出す(インラインのスクリプトのハッシュを Astro が入れる)。GA4 の宛先は Google の案内どおり

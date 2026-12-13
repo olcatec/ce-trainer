@@ -1,0 +1,28 @@
+---
+/**
+ * 一覧から選んだ症例・基礎の課題を遊ぶページ。検索エンジンには載せない。
+ * 題(「症例 N」・診断)は出さない(AGENTS.md)。機器の画面は Vue の部品(ブラウザだけで描く)。
+ * 本番のビルドではページを作らない(監修の前。src/simulators.ts の VENTILATOR_OPEN)。
+ */
+import VentilatorPlay from '@/components/ventilator/VentilatorPlay.vue'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { readScenarioIndex } from '@/scenarios/buildIndex'
+import { VENTILATOR_OPEN } from '@/simulators'
+
+export function getStaticPaths() {
+  if (!VENTILATOR_OPEN) return []
+  return readScenarioIndex('ventilator').map(entry => ({
+    params: { id: entry.id },
+    props: { entry }
+  }))
+}
+
+const { entry } = Astro.props
+---
+
+<BaseLayout title={t('人工呼吸器マスター')} noindex wide>
+  <!-- 見出しは読み上げ用だけ(症例の内容は出さない) -->
+  <h1 class="sr-only">{t('人工呼吸器マスター')}</h1>
+  <VentilatorPlay client:only="vue" entry={entry} />
+</BaseLayout>

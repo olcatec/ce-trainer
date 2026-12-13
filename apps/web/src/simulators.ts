@@ -15,6 +15,12 @@ export interface SimulatorInfo {
   route?: string
 }
 
+/**
+ * 人工呼吸器マスターを開くか。監修が済むまでは本番(PUBLIC_DEPLOY_ENV=production のビルド)に出さず、
+ * テスト系と手元のビルドでだけ開く。本番のビルドでは /ventilator/ のページも作らない(pages/ventilator/ の各ページ)
+ */
+export const VENTILATOR_OPEN = import.meta.env.PUBLIC_DEPLOY_ENV !== 'production'
+
 /** 公開する順に並べる */
 export const SIMULATORS: readonly SimulatorInfo[] = [
   {
@@ -41,7 +47,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
     summary: '波形と数値を見て換気設定を変えます。コンプライアンスと気道抵抗から波形を計算します。',
-    status: 'planned',
-    icon: mdiLungs
+    icon: mdiLungs,
+    ...(VENTILATOR_OPEN ? { status: 'dev', route: '/ventilator/' } : { status: 'planned' })
   }
 ]

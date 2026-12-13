@@ -1,0 +1,108 @@
+<script setup lang="ts">
+/**
+ * ゲームの帯(実機に無い操作なのでキャンバスの外。docs/specs/ventilator-screen.md「区画」)。
+ * 経過時間・速さ(一時停止 / 1 倍 / 早送り)・所見へ・全画面・モニタの音のスイッチ(仮。音は手順 2 の共通のモニタで鳴らす)
+ */
+import {
+  mdiFastForward,
+  mdiFlagCheckered,
+  mdiFullscreen,
+  mdiFullscreenExit,
+  mdiPause,
+  mdiPlay,
+  mdiVolumeHigh,
+  mdiVolumeOff
+} from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
+import { useT, type MessageKey } from '@/i18n'
+import { clock } from '@/sim/ventilator/screen/format'
+
+defineProps<{
+  /** シミュレーションの経過(ms) */
+  elapsedMs: number
+  speed: number
+  fullscreen: boolean
+  sound: boolean
+  /** 結果を待って早送りしている */
+  skipping: boolean
+}>()
+const emit = defineEmits<{
+  speed: [speed: number]
+  findings: []
+  fullscreen: []
+  exitFullscreen: []
+  sound: []
+}>()
+
+const t = useT()
+const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
+  { speed: 0, icon: mdiPause, label: '一時停止' },
+  { speed: 1, icon: mdiPlay, label: '1 倍' },
+  { speed: 4, icon: mdiFastForward, label: '早送り' }
+]
+</script>
+
+<template>
+  <div
+    class="flex flex-wrap items-center gap-1.5 rounded-lg bg-ink-900 px-2 py-1.5 text-white"
+    data-testid="vent-bar"
+  >
+    <span class="min-w-14 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
+      {{ clock(elapsedMs) }}
+    </span>
+    <span v-if="skipping" class="text-xs text-amber-300" data-testid="vent-skipping">
+      {{ t('結果を待っています(早送り)') }}
+    </span>
+    <div class="flex gap-1" role="group" :aria-label="t('速さ')">
+      <button
+        v-for="item in SPEEDS"
+        :key="item.speed"
+        type="button"
+        class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-bold"
+        :class="speed === item.speed ? 'bg-teal-600' : 'bg-white/10 hover:bg-white/20'"
+        :aria-pressed="speed === item.speed"
+        :data-testid="`vent-speed-${item.speed}`"
+        @click="emit('speed', item.speed)"
+      >
+        <SvgIcon :path="item.icon" :size="16" />
+        <span class="hidden sm:inline">{{ t(item.label) }}</span>
+        <span class="sr-only sm:hidden">{{ t(item.label) }}</span>
+      </button>
+    </div>
+    <span class="flex-1" />
+    <button
+      type="button"
+      class="inline-flex h-8 items-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
+      :aria-pressed="sound"
+      data-testid="vent-sound"
+      @click="emit('sound')"
+    >
+      <SvgIcon :path="sound ? mdiVolumeHigh : mdiVolumeOff" :size="16" />
+      <span class="hidden sm:inline">{{ sound ? t('モニタの音: 入') : t('モニタの音: 切') }}</span>
+      <span class="sr-only sm:hidden">{{ sound ? t('モニタの音: 入') : t('モニタの音: 切') }}</span>
+    </button>
+    <button
+      type="button"
+      class="inline-flex h-8 items-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
+      data-testid="vent-fullscreen"
+      @click="fullscreen ? emit('exitFullscreen') : emit('fullscreen')"
+    >
+      <SvgIcon :path="fullscreen ? mdiFullscreenExit : mdiFullscreen" :size="16" />
+      <span class="hidden sm:inline">{{
+        fullscreen ? t('全画面を終える') : t('全画面で表示')
+      }}</span>
+      <span class="sr-only sm:hidden">{{
+        fullscreen ? t('全画面を終える') : t('全画面で表示')
+      }}</span>
+    </button>
+    <button
+      type="button"
+      class="inline-flex h-8 items-center gap-1 rounded-md bg-teal-600 px-3 text-xs font-bold hover:bg-teal-500"
+      data-testid="vent-to-findings"
+      @click="emit('findings')"
+    >
+      <SvgIcon :path="mdiFlagCheckered" :size="16" />
+      {{ t('所見へ') }}
+    </button>
+  </div>
+</template>

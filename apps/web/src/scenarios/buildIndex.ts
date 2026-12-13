@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseVentScenarioDoc, type ScenarioKind } from '@/sim/ventilator/scenarioDoc'
 import { parseScenarioIndex, type ScenarioEntry } from './scenarioIndex'
 
 export function readScenarioIndex(sim: string): ScenarioEntry[] {
@@ -40,5 +41,22 @@ export function readCaseSummaries(sim: string): CaseSummary[] {
       mode: doc.device.mode,
       problem: doc.debrief.problem ?? 'none'
     }
+  })
+}
+
+/** 人工呼吸器マスターの「症例を選ぶ」の一覧に出す中身(症例と基礎の課題を分けて出す) */
+export interface VentCaseSummary {
+  entry: ScenarioEntry
+  kind: ScenarioKind
+  diagnosis: string
+  /** 始めの設定のモード */
+  mode: string
+}
+
+export function readVentilatorCaseSummaries(): VentCaseSummary[] {
+  return readScenarioIndex('ventilator').map(entry => {
+    const path = join(process.cwd(), 'public', 'scenarios', entry.path)
+    const doc = parseVentScenarioDoc(readFileSync(path, 'utf8'))
+    return { entry, kind: doc.kind, diagnosis: doc.diagnosis, mode: doc.mode }
   })
 }
