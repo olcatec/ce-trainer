@@ -112,6 +112,18 @@ interface MonitorConfig {
 - 共通の部品だけを、架空の値で動かして見る確かめのページ(本番には出さない。心カテの `/cath/spike/` と同じ扱い)。人工呼吸器の型を読み込まずに動くことの確かめにもなる。
 - `sim/shared/` から `sim/<各シミュレータ>/` への import を、lint の規則で禁じる(依存の向きを守る)。
 
+### 実装(2026-12-14、手順 2)
+
+- 置き場は `apps/web/src/sim/shared/monitor/`。本体は `PatientMonitor`(Container)。口は `setSize(幅, 高さ)`・`update(frame)`・`pushSamples(段の種類, 点, 間隔 ms)`・`advance(ms)` に加えて、`setConfig(config)`(wide と compact の切り替え。波形のバッファは残す)・`setThoracicMmHg(値)`(動脈圧に足す胸腔内圧。次の `advance` で前の値からなめらかにつなぐ)・`setSilenced(消音の印)`。
+- 単独で使う `createMonitorApp(canvas, { config, width, height, autoAdvance })` は PixiJS を `preference: 'canvas'` で作る。WebGL を取れないようにする `pixiWebglGuard.ts` は試作(`sim/ventilator/spike/`)にあるので、共通の部品からは使っていない(shared に移すのは別の作業)。
+- 文言は `t: (key: MonitorTextKey) => string` で受け取る。キーは `HR`・`ART`・`SpO2`・`mmHg`・`消音中` など文そのもので、呼び出す側の `t` をそのまま渡せる(使うシミュレータが `i18n/keys*.ts` に足す)。既定はキーをそのまま出す。
+- 表示だけの波形は `synthBlock(時計, 入力, 間隔 ms, 点の数)`(純粋な関数)。3 本は同じ拍の時計(R 波 → 140 ms 後に動脈圧・230 ms 後に脈波の立ち上がり)。拍ごとの長さ ±1.5 %・R 波の高さ ±4 % を seed と拍の番号から決める。
+- 数値の窓: 関わるアラーム(`MonitorAlarm.key`)があれば優先度の色で反転(緊急・警戒は点滅)、上下限を外れただけなら項目の色で点灯して反転する。上下限は窓のラベルの下に上限・下限の順で小さく出す。abp・nibp の上下限は収縮期で判定する。
+- compact は段を `compactTraces`(既定 2)に減らし、上の 2 項目(HR・ART)の窓を右の列に大きく、残りの項目を最後の行に横に詰める。
+- 音は `MonitorAlarmSound`(Web Audio。初めは切る。`setEnabled`・`play(優先度 | null)`・`stop`)。鳴らし方は独自の簡易のもの(緊急 960 Hz を 3+2 回・5 秒ごと / 警戒 780 Hz を 3 回・8 秒ごと / 注意 600 Hz を 2 回・20 秒ごと)。
+- 点滅もシミュレーションの時計で切り替えるので、一時停止の間は点滅も止まる。
+- 確かめのページは `/dev/monitor/`(noindex。サイトマップからも外す)。
+
 ## 配置
 
 ### PC(横幅 1024 px 以上)

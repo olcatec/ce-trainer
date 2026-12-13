@@ -35,5 +35,29 @@ export default defineConfigWithVueTs(
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off'
     }
   },
+  {
+    // 共通の部品(sim/shared)は、どのシミュレータも読み込まない(依存は「各シミュレータ → 共通」の一方向)。
+    // docs/specs/ventilator-screen.md の「生体情報モニタは共通の部品」
+    files: ['src/sim/shared/**/*.ts', 'src/sim/shared/**/*.vue'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)(pacemaker|cath|ventilator)(/|$)',
+              message:
+                '共通の部品(sim/shared)からシミュレータ(sim/pacemaker・sim/cath・sim/ventilator)を読み込まない。要るものは呼び出す側から渡すか、shared に移す'
+            },
+            {
+              regex: '^@/(?!sim/shared/)',
+              message:
+                '共通の部品(sim/shared)は、pixi.js と sim/shared の中だけを読み込む(文言の t などは呼び出す側から渡す)'
+            }
+          ]
+        }
+      ]
+    }
+  },
   prettierSkipFormatting
 )
