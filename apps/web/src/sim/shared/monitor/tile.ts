@@ -5,7 +5,7 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import { limitText, tileText } from './format'
 import type { TileLayout } from './layout'
-import { ALARM_BLINK_MS, ALARM_COLOR, MONITOR_FONT, MONITOR_THEME, NUMERIC_COLOR } from './theme'
+import { ALARM_BLINK_MS, MONITOR_FONT, MONITOR_THEME, NUMERIC_COLOR } from './theme'
 import type { MonitorFrame, MonitorLimitRange, MonitorNumericKey } from './types'
 
 /** NIBP をこれより前に測った値は薄くする(ms) */
@@ -73,8 +73,8 @@ export class NumericTile extends Container {
   }
 
   /**
-   * 1 回の更新を窓に映す。関わるアラームがあれば優先度の色で(緊急・警戒は点滅)、
-   * 上下限を外れただけなら項目の色で点灯して反転する
+   * 1 回の更新を窓に映す。反転の色はいつも項目の色(2026-12-14 オーナー指示。優先度の色は上の帯だけ)。
+   * 関わるアラームがあれば優先度の周期で点滅(注意は点灯)、上下限を外れただけなら点灯
    */
   applyFrame(
     frame: MonitorFrame,
@@ -91,7 +91,7 @@ export class NumericTile extends Container {
     this.setLimits(high, low)
     const alarm = frame.alarms.find(a => a.key === key)
     if (alarm) {
-      this.setAlert({ color: ALARM_COLOR[alarm.priority], blinkMs: ALARM_BLINK_MS[alarm.priority] })
+      this.setAlert({ color: NUMERIC_COLOR[key], blinkMs: ALARM_BLINK_MS[alarm.priority] })
     } else if (outside) this.setAlert({ color: NUMERIC_COLOR[key], blinkMs: 0 })
     else this.setAlert(null)
   }
