@@ -532,7 +532,7 @@ fn scenario_validation() {
     set(&mut odd, "/debrief", json!([1, { "x": null }]));
     assert!(load(&odd).is_ok());
 
-    let broken: [(&str, serde_json::Value); 18] = [
+    let broken: [(&str, serde_json::Value); 21] = [
         ("/unknown", json!(1)),
         ("/efforts", json!({ "f0": 12 })),
         ("/lung/hysteresis", json!(true)),
@@ -555,6 +555,9 @@ fn scenario_validation() {
             json!([{ "w_pct": 40 }, { "w_pct": 30 }, { "w_pct": 30 }]),
         ),
         ("/chest_wall/compliance_ulpc", json!(1000)),
+        ("/chest_wall/cap_ml", json!(100)),
+        ("/chest_wall/cap_stiff_ml", json!(5000)),
+        ("/chest_wall/mediastinal_push_permil", json!(1200)),
         ("/tube/id_dmm", json!(30)),
         ("/tube/humidifier", json!({ "type": "hme" })),
         ("/circuit/cc_ulpc", json!(5000)),

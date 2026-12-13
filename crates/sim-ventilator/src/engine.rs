@@ -36,7 +36,6 @@ use crate::error::SimError;
 use crate::hash::Fnv;
 use crate::incident::Incidents;
 use crate::incident::config::Change;
-use crate::lung::MAX_COMPARTMENTS;
 use crate::machine::alarm::{ALARM_KINDS, AlarmChanges, AlarmKind, Priority};
 use crate::machine::maneuver::{
     ExpHoldResult, InspHoldResult, ManeuverKind, ManeuverResult, Measured,
@@ -620,7 +619,7 @@ impl Sim {
             // 肺保護: 吸気の終わりの、力を抜いたときの肺胞内圧の最高と、経肺圧の最高
             let volumes_l = self.state.volumes_l();
             let lung = &self.plant.lung;
-            let extra = lung.pleural_extra_cmh2o(&self.state.vpx_l);
+            let extra = lung.pleural_extra_cmh2o(&self.state.v_l, &self.state.vpx_l);
             let plateau_ccm = round_i32(
                 "プラトー圧に当たる値",
                 lung.max_static_palv_cmh2o(volumes_l, &extra) * 100.0,
@@ -689,7 +688,7 @@ impl Sim {
             );
             // 肺保護: 呼気の終わりの、力を抜いたときの肺胞内圧(総 PEEP)と、いま終わった呼吸の値
             let lung = &self.plant.lung;
-            let extra = lung.pleural_extra_cmh2o(&self.state.vpx_l);
+            let extra = lung.pleural_extra_cmh2o(&self.state.v_l, &self.state.vpx_l);
             let total_peep_ccm = round_i32(
                 "総 PEEP",
                 lung.mean_palv_with_cmh2o(self.state.volumes_l(), 0.0, &extra) * 100.0,
@@ -758,7 +757,7 @@ impl Sim {
     fn wave_sample(&self, pmus_cmh2o: f64) -> WaveSample {
         let volumes_l = self.state.volumes_l();
         let lung = &self.plant.lung;
-        let extra = lung.pleural_extra_cmh2o(&self.state.vpx_l);
+        let extra = lung.pleural_extra_cmh2o(&self.state.v_l, &self.state.vpx_l);
         WaveSample {
             paw_cmh2o: ccm_to_cmh2o(self.sensed.py_ccm) as f32,
             flow_lpm: (mlpm_to_lps(self.sensed.q_y_mlpm) * 60.0) as f32,
@@ -1037,14 +1036,7 @@ impl Sim {
                 exam: Exam::ChestMotion,
             } => {
                 let (right, left) = side_grades(&weights, &running.inflow_mlpm_ms, window_ms);
-                let mut rise = [0.0; MAX_COMPARTMENTS];
-                for ((rise, compartment), &air_l) in rise
-                    .iter_mut()
-                    .zip(&self.plant.lung.compartments)
-                    .zip(&self.state.vpx_l)
-                {
-                    *rise = compartment.chest.ecw_cpl * air_l;
-                }
+                let rise = self.plant.lung.pleural_air_cmh2o(&self.state.vpx_l);
                 BedsideResult::ChestMotion {
                     tick,
                     right: motion(right),

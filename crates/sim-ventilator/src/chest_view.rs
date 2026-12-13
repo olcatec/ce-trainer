@@ -61,7 +61,7 @@ pub fn snapshot(
     advance_mm: u32,
 ) -> ChestView {
     let two = lung.compartments.len() == MAX_COMPARTMENTS;
-    let mut rise = [0.0; MAX_COMPARTMENTS];
+    let rise = lung.pleural_air_cmh2o(&state.vpx_l);
     let zones = lung
         .compartments
         .iter()
@@ -74,7 +74,6 @@ pub fn snapshot(
             } else {
                 PERMIL.into()
             };
-            rise[index] = compartment.chest.ecw_cpl * state.vpx_l[index];
             Zone {
                 side: two.then_some(if index == 0 { Side::Right } else { Side::Left }),
                 aeration_permil,

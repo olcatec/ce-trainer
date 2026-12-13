@@ -245,7 +245,24 @@ pub struct CompartmentConfig {
 pub struct ChestWallConfig {
     /// 胸壁のコンプライアンス(µL/cmH2O)。`Ecw` はこの逆数(200 mL/cmH2O = 5 cmH2O/L)
     pub compliance_ulpc: u32,
+    /// 胸郭の容量の限界 `Vcap`(mL。力を抜いたときからの、肺と胸腔の空気の量の和。左右の合計で書き、取り分で分ける)。
+    /// 書かなければ機能的残気量と同じ(片側の胸郭は、力を抜いたときの量の 2 倍まで)。胸腔に空気があるときだけ効く
+    #[serde(default)]
+    pub cap_ml: Option<u32>,
+    /// 限界を超えた後の硬くなり方の幅 `Vs`(mL。左右の合計)。書かなければ 130 mL
+    #[serde(default)]
+    pub cap_stiff_ml: Option<u32>,
+    /// 縦隔の押し `k_med`(‰)。気胸の側の空気の量のうち、縦隔を反対側へ押して、反対側の胸郭を狭くする割合
+    /// (反対側の胸腔内圧には `k_med · Ecw_i · Vpx_i` を足す)。書かなければ 750
+    #[serde(default)]
+    pub mediastinal_push_permil: Option<u32>,
 }
+
+/// 限界を超えた後の硬くなり方の幅の既定(mL)
+pub const DEFAULT_CAP_STIFF_ML: u32 = 130;
+/// 縦隔の押しの既定(‰)。量規定 500 mL・PEEP 5・正常肺で、ピーク圧が 2 分で約 34・4 分で約 48 になるように選んだ
+/// (漏れの係数 11,000 µL/s/cmH2O のとき)
+pub const DEFAULT_MEDIASTINAL_PUSH_PERMIL: u32 = 750;
 
 /// 気道の抵抗(気管チューブの分を含まない値)
 #[derive(Clone, Debug, Deserialize)]
@@ -525,6 +542,30 @@ impl Scenario {
             .unwrap_or(self.pbw_g() * 30 / 1000)
     }
 
+    /// 胸郭の容量の限界(mL)。書かなければ機能的残気量と同じ
+    pub fn chest_cap_ml(&self) -> u32 {
+        self.chest_wall
+            .as_ref()
+            .and_then(|chest| chest.cap_ml)
+            .unwrap_or_else(|| self.frc_ml())
+    }
+
+    /// 限界を超えた後の硬くなり方の幅(mL)
+    pub fn chest_cap_stiff_ml(&self) -> u32 {
+        self.chest_wall
+            .as_ref()
+            .and_then(|chest| chest.cap_stiff_ml)
+            .unwrap_or(DEFAULT_CAP_STIFF_ML)
+    }
+
+    /// 縦隔の押し `k_med`(‰)
+    pub fn mediastinal_push_permil(&self) -> u32 {
+        self.chest_wall
+            .as_ref()
+            .and_then(|chest| chest.mediastinal_push_permil)
+            .unwrap_or(DEFAULT_MEDIASTINAL_PUSH_PERMIL)
+    }
+
     /// テスト肺の係数(患者なら無い)
     pub fn test_lung(&self) -> Option<TestLung> {
         if self.patient.kind != PatientKind::TestLung {
@@ -708,6 +749,19 @@ impl Scenario {
             chest_wall.compliance_ulpc.into(),
             20_000,
             1_000_000,
+        )?;
+        in_range("chest_wall.cap_ml", self.chest_cap_ml().into(), 300, 10_000)?;
+        in_range(
+            "chest_wall.cap_stiff_ml",
+            self.chest_cap_stiff_ml().into(),
+            20,
+            3000,
+        )?;
+        in_range(
+            "chest_wall.mediastinal_push_permil",
+            self.mediastinal_push_permil().into(),
+            0,
+            1000,
         )?;
         in_range("airway.rin_cres", airway.rin_cres.into(), 10, 20_000)?;
         in_range("airway.rex_cres", airway.rex_cres.into(), 10, 20_000)?;

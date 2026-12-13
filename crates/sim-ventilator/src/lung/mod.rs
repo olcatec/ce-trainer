@@ -21,8 +21,6 @@ use curve::Curve;
 
 /// 区画の数の上限(右と左)
 pub const MAX_COMPARTMENTS: usize = 2;
-/// 気胸の側の胸腔内圧の上がり(`Ecw_i · Vpx`)のうち、反対側に足す割合(縦隔の偏り)
-pub const MEDIASTINAL_PUSH: f64 = 0.3;
 /// テスト肺の圧–量曲線の幅(cmH2O)。非常に大きく取り、曲線の中央を使うので、線形(± 100 cmH2O で 1e-7 の違い)
 const TEST_LUNG_D_CMH2O: f64 = 100_000.0;
 
@@ -44,8 +42,8 @@ impl Compartment {
         self.curve.pl_cmh2o(volume_l)
     }
 
-    /// 胸腔内圧(cmH2O)。`Ppl_i = Ppl0 + Ecw_i · (V_i + Vpx_i) − Pmus + (反対側の気胸からの押し)`。
-    /// 気胸の分(`Ecw_i · Vpx_i` と反対側からの押し。`Lung::pleural_extra_cmh2o`)は、`Pmus` から引いて渡す
+    /// 胸腔内圧(cmH2O)。`Ppl_i = Ppl0 + Ecw_i · V_i − Pmus + (気胸の分)`。
+    /// 気胸の分(`rise_i + k_med · Ecw_j · Vpx_j`。`Lung::pleural_extra_cmh2o`)は、`Pmus` から引いて渡す
     /// (どちらも、胸腔内圧に同じ形で足される項)
     pub fn ppl_cmh2o(&self, volume_l: f64, pmus_cmh2o: f64) -> f64 {
         self.chest.ppl_cmh2o(volume_l, 0.0, pmus_cmh2o, 0.0)
@@ -99,6 +97,8 @@ pub struct Lung {
     pub compartments: Vec<Compartment>,
     /// 力を抜いたときに肺の中にある気体の量(L)
     pub frc_l: f64,
+    /// 縦隔の押し `k_med`(0〜1)。胸腔の空気の量のうち、反対側の胸郭を狭くする割合(押しの圧は `k_med · Ecw_i · Vpx_i`)
+    pub push: f64,
 }
 
 impl Lung {
@@ -114,6 +114,7 @@ impl Lung {
             return Lung {
                 compartments: Vec::new(),
                 frc_l: 0.0,
+                push: 0.0,
             };
         };
         let b_l = ml_to_l(to_i32(config.b_ml));
@@ -121,6 +122,8 @@ impl Lung {
         let d_cmh2o = ccm_to_cmh2o(to_i32(config.d_ccm));
         let pl0_cmh2o = ccm_to_cmh2o(config.pl0_ccm);
         let ecw_cpl = 1.0 / ulpc_to_lpc(to_i32(chest_wall.compliance_ulpc));
+        let cap_l = ml_to_l(to_i32(scenario.chest_cap_ml()));
+        let stiff_l = ml_to_l(to_i32(scenario.chest_cap_stiff_ml()));
         let rin_cpls = cres_to_cpls(to_i32(airway.rin_cres));
         let rex_cpls = cres_to_cpls(to_i32(airway.rex_cres));
         let limit = airway.flow_limit.as_ref();
@@ -140,7 +143,7 @@ impl Lung {
                 Compartment {
                     w,
                     curve: Curve::new(w * b_l, c_cmh2o, d_cmh2o, pl0_cmh2o),
-                    chest: ChestWall::new(ecw_cpl, w, pl0_cmh2o),
+                    chest: ChestWall::new(ecw_cpl, w, pl0_cmh2o).with_capacity(cap_l, stiff_l, w),
                     airway: Airway::new(rin_cpls * factor, rex_cpls * factor, w),
                     flow_limit: limit.map(|limit| {
                         FlowLimit::new(
@@ -156,6 +159,7 @@ impl Lung {
         Lung {
             compartments,
             frc_l: ml_to_l(to_i32(scenario.frc_ml())),
+            push: f64::from(scenario.mediastinal_push_permil()) / f64::from(PERMIL),
         }
     }
 
@@ -168,14 +172,12 @@ impl Lung {
             compartments: vec![Compartment {
                 w: 1.0,
                 curve: Curve::new(4.0 * TEST_LUNG_D_CMH2O * c_lpc, 0.0, TEST_LUNG_D_CMH2O, 0.0),
-                chest: ChestWall {
-                    ecw_cpl: 0.0,
-                    ppl0_cmh2o: 0.0,
-                },
+                chest: ChestWall::new(0.0, 1.0, 0.0),
                 airway: Airway::new(r_cpls, r_cpls, 1.0),
                 flow_limit: None,
             }],
             frc_l: 0.0,
+            push: 0.0,
         }
     }
 
@@ -221,19 +223,59 @@ impl Lung {
         Lung {
             compartments,
             frc_l: self.frc_l,
+            push: self.push,
         }
     }
 
-    /// 気胸の分の胸腔内圧の上がり(cmH2O。区画ごと)。その側は `Ecw_i · Vpx_i`、反対側には、その 0.3 倍を足す
-    pub fn pleural_extra_cmh2o(&self, vpx_l: &[f64; MAX_COMPARTMENTS]) -> [f64; MAX_COMPARTMENTS] {
-        let mut own = [0.0; MAX_COMPARTMENTS];
-        for ((own, compartment), &air_l) in own.iter_mut().zip(&self.compartments).zip(vpx_l) {
-            *own = compartment.chest.ecw_cpl * air_l;
+    /// 胸腔の空気だけによる、その側の胸腔内圧の上がり `Ecw_i · Vpx_i`(cmH2O。区画ごと)。
+    /// 縦隔の偏り(気管の位置)は、この左右の差で決める(容量の限界の項は、吸気と呼気で大きく動くので入れない)
+    pub fn pleural_air_cmh2o(&self, vpx_l: &[f64; MAX_COMPARTMENTS]) -> [f64; MAX_COMPARTMENTS] {
+        let mut rise = [0.0; MAX_COMPARTMENTS];
+        for ((rise, compartment), &air_l) in rise.iter_mut().zip(&self.compartments).zip(vpx_l) {
+            *rise = compartment.chest.ecw_cpl * air_l;
         }
-        [
-            own[0] + MEDIASTINAL_PUSH * own[1],
-            own[1] + MEDIASTINAL_PUSH * own[0],
-        ]
+        rise
+    }
+
+    /// 気胸の分の、その側の胸腔内圧の上がり `rise_i = Ecw_i · Vpx_i + Pcap_i`(cmH2O。区画ごと)。
+    /// 胸腔に空気が無ければ 0(容量の限界は、気胸のときだけ効かせる)
+    pub fn pleural_rise_cmh2o(
+        &self,
+        v_l: &[f64; MAX_COMPARTMENTS],
+        vpx_l: &[f64; MAX_COMPARTMENTS],
+    ) -> [f64; MAX_COMPARTMENTS] {
+        let mut rise = [0.0; MAX_COMPARTMENTS];
+        if vpx_l.iter().all(|&air_l| air_l == 0.0) {
+            return rise;
+        }
+        for (index, (rise, compartment)) in rise.iter_mut().zip(&self.compartments).enumerate() {
+            // 反対側の空気が縦隔を押して、この側の胸郭が `k_med · Vpx_j` だけ狭くなる
+            let shift_l = self.push * vpx_l[MAX_COMPARTMENTS - 1 - index];
+            *rise = compartment
+                .chest
+                .rise_cmh2o(v_l[index], vpx_l[index], shift_l);
+        }
+        rise
+    }
+
+    /// 気胸の分の胸腔内圧の上がり(cmH2O。区画ごと)。その側の `rise_i` に、反対側の空気からの押し
+    /// `k_med · Ecw_j · Vpx_j` を足す。押しは反対側の空気の量だけで決め、反対側の肺の量には寄らない
+    /// (寄せると、左右の肺の間の力が釣り合わず、吸気を止めた後に圧が上がる)
+    pub fn pleural_extra_cmh2o(
+        &self,
+        v_l: &[f64; MAX_COMPARTMENTS],
+        vpx_l: &[f64; MAX_COMPARTMENTS],
+    ) -> [f64; MAX_COMPARTMENTS] {
+        let mut extra = self.pleural_rise_cmh2o(v_l, vpx_l);
+        for (index, (extra, compartment)) in extra.iter_mut().zip(&self.compartments).enumerate() {
+            let other = MAX_COMPARTMENTS - 1 - index;
+            let ecw_other_cpl = self
+                .compartments
+                .get(other)
+                .map_or(compartment.chest.ecw_cpl, |c| c.chest.ecw_cpl);
+            *extra += self.push * ecw_other_cpl * vpx_l[other];
+        }
+        extra
     }
 
     /// 気道内圧 `paw_cmh2o` での、呼吸器系のコンプライアンス(L/cmH2O。その点の傾き)
@@ -336,6 +378,7 @@ mod tests {
                 })
                 .collect(),
             frc_l: 2.0,
+            push: 0.5,
         }
     }
 
@@ -398,5 +441,40 @@ mod tests {
         }
         // 吸気筋の圧は、その分だけ肺胞内圧を下げる
         assert!((c.palv_cmh2o(0.3, 4.0) - (c.palv_cmh2o(0.3, 0.0) - 4.0)).abs() < 1e-12);
+    }
+
+    /// 気胸の分: 空気が無ければ 0(容量の限界も効かない)。押しは反対側の空気の量だけで決まり、
+    /// 反対側の肺の量には寄らない(左右の間の力が釣り合う)。反対側の空気は、この側の胸郭を狭くする
+    #[test]
+    fn pleural_extra_with_capacity_and_push() {
+        let mut lung = lung(4.0, 8.0, 7.0, 3.0, 0.2, &[0.55, 0.45]);
+        for (compartment, w) in lung.compartments.iter_mut().zip([0.55, 0.45]) {
+            compartment.chest = compartment.chest.with_capacity(2.0, 0.13, w);
+        }
+        lung.push = 0.75;
+        // 空気が無ければ、限界を超える量でも 0
+        assert_eq!(
+            lung.pleural_extra_cmh2o(&[3.0, 3.0], &[0.0, 0.0]),
+            [0.0, 0.0]
+        );
+        let vpx = [1.2, 0.0];
+        let base = lung.pleural_extra_cmh2o(&[0.1, 0.1], &vpx);
+        // 右: Ecw_R · Vpx_R(限界の 1.1 L を 0.2 L 超える分も足す)。左: 押し 0.75 · Ecw_R · Vpx_R と、
+        // 0.9 L の限界が 0.9 L 狭くなって 0.1 L 超える分
+        let ecw_r = 5.0 / 0.55;
+        let ecw_l = 5.0 / 0.45;
+        let cap = |ecw: f64, over: f64, vs: f64| ecw * over * over * over / (3.0 * vs * vs);
+        let right = ecw_r * 1.2 + cap(ecw_r, 0.2, 0.13 * 0.55);
+        let left = 0.75 * ecw_r * 1.2 + cap(ecw_l, 0.1, 0.13 * 0.45);
+        assert!((base[0] - right).abs() < 1e-9, "{base:?} {right}");
+        assert!((base[1] - left).abs() < 1e-9, "{base:?} {left}");
+        // 反対側の肺の量を変えても、この側の分は変わらない
+        let moved = lung.pleural_extra_cmh2o(&[0.1, 0.3], &vpx);
+        assert_eq!(moved[0], base[0]);
+        let moved = lung.pleural_extra_cmh2o(&[0.3, 0.1], &vpx);
+        assert_eq!(moved[1], base[1]);
+        // 気管の偏りに使う上がりは、空気の分だけ
+        let air = lung.pleural_air_cmh2o(&vpx);
+        assert!((air[0] - ecw_r * 1.2).abs() < 1e-12 && air[1] == 0.0);
     }
 }

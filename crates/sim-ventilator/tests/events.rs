@@ -189,67 +189,118 @@ fn mainstem_intubation() {
     assert!(debrief.chest.tube.is_some_and(|tip| !tip.right_mainstem));
 }
 
-/// 緊張性気胸の症例: 正常肺・2 区画・VCV。右の胸腔に、経肺圧に比例して空気が漏れる
-fn pneumothorax(gpx: u32) -> Value {
-    with_events(
+/// 緊張性気胸の症例: 正常肺・2 区画・量規定 500 mL・PEEP 5。右の胸腔に、経肺圧に比例して空気が漏れる。
+/// 気道内圧の上限は 70 cmH2O(既定の 40 だと、吸気が打ち切られて上がりが見えない)
+fn pneumothorax(gpx: u32, settings: Value) -> Value {
+    let mut scenario = with_events(
         fixture("normal-2c"),
         json!([{ "id": "px", "trigger": { "type": "time", "at_ms": 10000 },
                  "change": { "type": "tension_pneumothorax", "side": "right", "gpx_ul_per_s_cmh2o": gpx } }]),
-    )
+    );
+    set(&mut scenario, "/machine/settings", settings);
+    set(
+        &mut scenario,
+        "/machine/alarm_limits",
+        json!({ "paw_high_ccm": 7000 }),
+    );
+    scenario
 }
 
-/// 緊張性気胸: 進むにつれて、ピーク圧・プラトー圧・胸腔内圧が上がる。設定を変えても空気は減らず(一方向)、
-/// 報告するまで終わらない。片肺挿管との見分けに使える値(聴診・胸の動き・気管の偏り・チューブの深さ)を出す。
-/// 仕様書のオーナー決定(約 4 分でピーク圧 約 20 → 約 48)の速さとの比べを出力する
-#[test]
-fn tension_pneumothorax_progresses() {
-    let mut sim = sim(&pneumothorax(3000));
+fn vcv_500() -> Value {
+    json!({ "mode": "VCV", "vt_ml": 500, "peep_ccm": 500 })
+}
+
+/// いまの左右の胸腔内圧(cmH2O。努力の無いとき)
+fn pleural_cmh2o(sim: &Sim) -> [f64; 2] {
+    let state = sim.debug_state();
+    let lung = &sim.debug_plant().lung;
+    let extra = lung.pleural_extra_cmh2o(&state.v_l, &state.vpx_l);
+    [0, 1].map(|i| lung.compartments[i].ppl_cmh2o(state.v_l[i], -extra[i]))
+}
+
+/// 緊張性気胸の 1 行(漏れ始めからの秒・ピーク圧・プラトー圧・呼気終末の左右の胸腔内圧・胸腔の空気・1 回換気量)
+#[derive(Clone, Copy, Debug)]
+struct PxRow {
+    s: u64,
+    peak: f64,
+    pplat: f64,
+    ppl: [f64; 2],
+    air_ml: i64,
+    vte_ml: i32,
+}
+
+/// 漏れ始め(10 秒)から 30 秒ごとに、5 分まで測る(各行で吸気ホールドを 1 回する)
+fn pneumothorax_rows(sim: &mut Sim) -> Vec<PxRow> {
     let mut rows = Vec::new();
-    for minute in 0..=4u64 {
-        let target = 10_000 + minute * 60_000;
+    for half in 0..=10u64 {
+        let target = 10_000 + half * 30_000;
         if sim.tick() < target {
             sim.step(u32::try_from(target - sim.tick()).unwrap_or(0))
                 .expect("数値の異常");
         }
-        let hold = insp_hold(&mut sim);
-        let peak = last_breath(&mut sim, 1).peak_ccm;
-        let chest = sim.debug_chest();
-        let pes = sim
-            .take_samples()
-            .chunks(sim_ventilator::wave::CHANNELS)
-            .map(|sample| sample[4])
-            .fold(f32::NEG_INFINITY, f32::max);
-        rows.push((
-            minute,
-            peak,
-            hold.pplat_ccm,
-            chest.pleural_rise_ccm[0],
-            chest.zones[0].pneumothorax_ml,
-            pes,
-        ));
+        let measure = last_breath(sim, 1);
+        let ppl = pleural_cmh2o(sim);
+        let air_ml = sim.debug_chest().zones[0].pneumothorax_ml;
+        let hold = insp_hold(sim);
+        rows.push(PxRow {
+            s: half * 30,
+            peak: cmh2o(measure.peak_ccm),
+            pplat: cmh2o(hold.pplat_ccm),
+            ppl,
+            air_ml,
+            vte_ml: measure.vte_ml,
+        });
     }
-    for (minute, peak, pplat, rise, ml, pes) in &rows {
+    for row in &rows {
         println!(
-            "緊張性気胸 gpx 3000: {minute} 分 ピーク圧 {:.1}・プラトー圧 {:.1}・右の胸腔内圧の上がり {:.1}・胸腔の空気 {ml} mL・食道内圧の最高 {pes:.1}",
-            cmh2o(*peak),
-            cmh2o(*pplat),
-            f64::from(i32::try_from(*rise).unwrap_or(0)) / 100.0
+            "{:>3} 秒: ピーク圧 {:.1}・プラトー圧 {:.1}・胸腔内圧 右 {:.1} 左 {:.1}・胸腔の空気 {} mL・1 回換気量 {} mL",
+            row.s, row.peak, row.pplat, row.ppl[0], row.ppl[1], row.air_ml, row.vte_ml
         );
     }
+    rows
+}
+
+/// 緊張性気胸(量規定): 漏れ → 右の空気が縦隔を押して左の胸郭が狭くなり、硬くなる → 気道内圧が上がる → また漏れる。
+/// 仕様書のオーナー決定(教材の 21 → 34(2 分)→ 48(4 分)→ 53)に近い速さで、ピーク圧が上がる。
+/// 設定を変えても空気は減らず(一方向)、報告するまで終わらない。片肺挿管との見分け(聴診・胸の動き・気管の偏り・
+/// チューブの深さ)を出す
+#[test]
+fn tension_pneumothorax_progresses() {
+    let mut sim = sim(&pneumothorax(11_000, vcv_500()));
+    println!("緊張性気胸 量規定 500 mL・PEEP 5・gpx 11,000:");
+    let rows = pneumothorax_rows(&mut sim);
     for pair in rows.windows(2) {
-        assert!(pair[1].1 >= pair[0].1 - 10, "ピーク圧 {pair:?}");
-        assert!(pair[1].2 >= pair[0].2 - 10, "プラトー圧 {pair:?}");
-        assert!(pair[1].3 > pair[0].3, "胸腔内圧 {pair:?}");
+        assert!(pair[1].peak >= pair[0].peak - 0.1, "ピーク圧 {pair:?}");
+        assert!(pair[1].air_ml > pair[0].air_ml, "胸腔の空気 {pair:?}");
+        assert!(pair[1].ppl[0] > pair[0].ppl[0], "右の胸腔内圧 {pair:?}");
     }
-    let (first, last) = (rows[0], rows[4]);
-    assert!(last.1 > first.1 && last.2 > first.2);
+    let at = |s: u64| {
+        rows.iter()
+            .find(|row| row.s == s)
+            .map_or(0.0, |row| row.peak)
+    };
+    assert!((12.0..=16.0).contains(&at(0)), "始め {}", at(0));
+    assert!((30.0..=38.0).contains(&at(120)), "2 分 {}", at(120));
+    assert!((44.0..=52.0).contains(&at(240)), "4 分 {}", at(240));
+    assert!((48.0..=58.0).contains(&at(300)), "5 分 {}", at(300));
+    // 量規定なので、1 回換気量は保たれる
+    assert!(rows[1..].iter().all(|row| row.vte_ml >= 450), "{rows:?}");
     // 見分けに使える値
     let sounds = auscultate(&mut sim);
     let motion = chest_motion(&mut sim);
     let depth = inspect(&mut sim, "tube_depth");
-    println!("緊張性気胸の 4 分後: 聴診 {sounds:?}・胸の動き {motion:?}・チューブの深さ {depth:?}");
+    println!("緊張性気胸の 5 分後: 聴診 {sounds:?}・胸の動き {motion:?}・チューブの深さ {depth:?}");
     assert_eq!(depth, (Status::Value, Some(220), Some(220)));
-    assert_eq!(motion.2, Trachea::DeviatedLeft);
+    // 片肺挿管(左が聞こえず・左が動かず・気管は真ん中)と違い、気管が反対側(左)へ偏る。
+    // 聴診と胸の動きは、左右とも「ふつう」のまま(両側とも胸郭の限界で硬くなり、取り分は大きく変わらない)
+    assert_eq!(
+        sounds,
+        (BreathSound::Normal, BreathSound::Normal, AddedSound::None)
+    );
+    assert_eq!(
+        motion,
+        (Motion::Normal, Motion::Normal, Trachea::DeviatedLeft)
+    );
     // 設定を変えても(1 回換気量を下げる)、胸腔の空気は減らない
     let air_before = sim.debug_chest().zones[0].pneumothorax_ml;
     set_settings(&mut sim, json!({ "vt_ml": 300 }));
@@ -276,7 +327,60 @@ fn tension_pneumothorax_progresses() {
         .map(|r| r.correct)
         .collect();
     assert_eq!(correct, vec![false, true]);
-    assert!(debrief.chest.zones[0].pneumothorax_ml > 500);
+    assert!(debrief.chest.zones[0].pneumothorax_ml > 1000);
+}
+
+/// 緊張性気胸(圧規定): 気道内圧は上がらず、1 回換気量が下がる
+#[test]
+fn tension_pneumothorax_lowers_vt_in_pcv() {
+    let settings = json!({ "mode": "PCV", "pinsp_ccm": 1500, "peep_ccm": 500 });
+    let mut sim = sim(&pneumothorax(11_000, settings));
+    println!("緊張性気胸 圧規定 15/PEEP 5・gpx 11,000:");
+    let rows = pneumothorax_rows(&mut sim);
+    let (first, last) = (rows[0], rows[10]);
+    assert!(
+        f64::from(last.vte_ml) < 0.6 * f64::from(first.vte_ml),
+        "{rows:?}"
+    );
+    assert!((last.peak - first.peak).abs() < 1.0, "{rows:?}");
+    for pair in rows[1..].windows(2) {
+        assert!(pair[1].vte_ml <= pair[0].vte_ml + 5, "1 回換気量 {pair:?}");
+    }
+}
+
+/// 緊張性気胸: Y ピースから入った量 = 肺の量の増え + 胸腔の空気の増え。刻みの単位を変えても同じ状態になる
+#[test]
+fn tension_pneumothorax_conserves_volume_and_is_deterministic() {
+    let scenario = pneumothorax(11_000, vcv_500());
+    let mut sim_a = sim(&scenario);
+    sim_a.step(40_000).expect("数値の異常");
+    let total_l = |sim: &Sim| {
+        let state = sim.debug_state();
+        state.v_l.iter().sum::<f64>() + state.vpx_l.iter().sum::<f64>()
+    };
+    let before_l = total_l(&sim_a);
+    let mut inflow_l = 0.0;
+    for _ in 0..60_000 {
+        sim_a.step(1).expect("数値の異常");
+        inflow_l += sim_a.debug_flows().q_y_lps * 0.001;
+    }
+    let gained_l = total_l(&sim_a) - before_l;
+    println!(
+        "緊張性気胸の量の保存(60 秒): Y ピースから {:.4} mL・肺と胸腔の増え {:.4} mL",
+        inflow_l * 1000.0,
+        gained_l * 1000.0
+    );
+    assert!((inflow_l - gained_l).abs() < 1e-6, "{inflow_l} {gained_l}");
+    assert!(sim_a.debug_state().vpx_l[0] > 1.0);
+
+    let mut sim_b = sim(&scenario);
+    let mut left = 100_000u32;
+    while left > 0 {
+        let chunk = left.min(4096);
+        sim_b.step(chunk).expect("数値の異常");
+        left -= chunk;
+    }
+    assert_eq!(sim_a.state_hash(), sim_b.state_hash());
 }
 
 /// 痰: チューブが狭まり、ピーク圧だけが上がる(プラトー圧は変わらない)。流量に細かい揺れが出る。

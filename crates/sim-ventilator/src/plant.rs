@@ -389,7 +389,7 @@ impl Plant {
 
             // 区画の肺胞内圧(この小さい刻みの間は動かさない)。気胸の分は、吸気筋の圧から引いて渡す
             let extra_cmh2o = if pleural {
-                self.lung.pleural_extra_cmh2o(&state.vpx_l)
+                self.lung.pleural_extra_cmh2o(&state.v_l, &state.vpx_l)
             } else {
                 [0.0; MAX_COMPARTMENTS]
             };
