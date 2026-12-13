@@ -918,7 +918,13 @@
         "cardiac_output_mlpm": { "type": "integer", "minimum": 1000, "maximum": 15000 },
         "map_mmhg": { "type": "integer", "minimum": 30, "maximum": 200 },
         "hr_bpm": { "type": "integer", "minimum": 30, "maximum": 160 },
-        "volume_pct": { "type": "integer", "minimum": 25, "maximum": 400 }
+        "volume_pct": { "type": "integer", "minimum": 25, "maximum": 400 },
+        "pulse_pressure_mmhg": {
+          "description": "開始時の脈圧(mmHg。既定 50)。動脈圧の表示だけに使う",
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 120
+        }
       }
     },
     "recordSettings": {

@@ -280,6 +280,7 @@ impl Gas {
                 map0_mmhg: f64::from(circ.map_mmhg.unwrap_or(80)),
                 hr0_bpm: f64::from(circ.hr_bpm.unwrap_or(80)),
                 vol: pct(circ.volume_pct, 100),
+                pp0_mmhg: f64::from(circ.pulse_pressure_mmhg.unwrap_or(50)),
             },
             start_paco2_mmhg: f64::from(scenario.drive_config().paco2_dmmhg()) / 10.0,
         };

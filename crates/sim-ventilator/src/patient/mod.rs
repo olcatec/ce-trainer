@@ -113,6 +113,19 @@ impl Patient {
         self.schedule.current
     }
 
+    /// いまの鎮静の深さ σ(千分率。途中の出来事で変わる)
+    pub fn sigma_permil(&self) -> i32 {
+        round_i64(self.drive.sigma * 1000.0) as i32
+    }
+
+    /// 最後の努力の始まりの刻み。努力を止めている(駆動が 0.05 以下)か、まだ無ければ無い
+    pub fn last_effort_start(&self) -> Option<u64> {
+        if self.schedule.silent {
+            return None;
+        }
+        self.schedule.current.map(|effort| effort.start_tick)
+    }
+
     /// ゆらぎ(千分率)を引く。幅が 0 なら、乱数を引かずに 0(引いても結果は同じだが、幅 0 は「乱数に依らない」ことを保つ)
     fn jitter_permil(&self, rng: &mut Rng) -> i32 {
         let width = self.params.variability_permil;

@@ -14,6 +14,7 @@
 //! 機器の外の操作(`bedside`)、始業点検(テスト肺)、胸部の状態(`chest_view`)、ガス交換と循環(`gas`)、
 //! 検査の記録(`records`。血液ガス・レントゲン)、APRV・NPPV、解説と所見(`findings`)、基礎の課題の問い(`questions`)。
 
+pub mod appearance;
 pub mod asynchrony;
 pub mod bedside;
 pub mod chest_view;

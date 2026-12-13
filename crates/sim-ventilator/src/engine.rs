@@ -27,6 +27,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::appearance::{self, AppearanceInput, Interface, PatientView};
 use crate::asynchrony;
 use crate::bedside::{
     Action, AddedSound, Bedside, BedsideMetrics, BedsideProgress, BedsideResult, Exam, Finding,
@@ -469,6 +470,8 @@ pub struct View {
     pub etco2_dmmhg: Option<i32>,
     /// 患者のモニター(SpO2・血圧・心拍数)。テスト肺は無い
     pub monitor: Option<MonitorView>,
+    /// 患者の様子(画面の人形)。テスト肺は無い
+    pub patient: Option<PatientView>,
     /// 血液ガスの記録(時刻の順。症例の前の結果を含む)
     pub blood_gases: Vec<BloodGasRecord>,
     /// レントゲンの記録の一覧(時刻の順。中身は `chest_record(index)`)
@@ -487,6 +490,9 @@ pub struct MonitorView {
     pub spo2_permil: i32,
     /// 平均血圧(mmHg)
     pub map_mmhg: i32,
+    /// 動脈圧の収縮期・拡張期(mmHg。表示用)
+    pub sbp_mmhg: i32,
+    pub dbp_mmhg: i32,
     /// 心拍数(/分)
     pub hr_bpm: i32,
 }
@@ -1763,11 +1769,21 @@ impl Sim {
             y_occluded: self.bedside.y_occluded,
             circuit_connected: !self.bedside.circuit_open,
             etco2_dmmhg: self.gas.as_ref().and_then(Gas::etco2_dmmhg),
-            monitor: self.gas.as_ref().map(|gas| MonitorView {
-                spo2_permil: gas.spo2_permil(),
-                map_mmhg: self.tracker.gas.map_mmhg,
-                hr_bpm: self.tracker.gas.hr_bpm,
+            monitor: self.gas.as_ref().map(|gas| {
+                let track = &self.tracker.gas;
+                let (sbp_mmhg, dbp_mmhg) = gas
+                    .params
+                    .circulation
+                    .systolic_diastolic(track.map_mmhg, track.hr_bpm);
+                MonitorView {
+                    spo2_permil: gas.spo2_permil(),
+                    map_mmhg: track.map_mmhg,
+                    sbp_mmhg,
+                    dbp_mmhg,
+                    hr_bpm: track.hr_bpm,
+                }
             }),
+            patient: self.patient_view(),
             blood_gases: self.records.blood_gases.clone(),
             chest_xrays: self.records.xray_summaries(),
             abg_done_tick: self
@@ -1880,6 +1896,32 @@ impl Sim {
     }
 
     /// NPPV の患者リーク(最後の 60 秒の平均。mL/min)
+    /// 患者の様子(テスト肺は無い)
+    fn patient_view(&self) -> Option<PatientView> {
+        let gas = self.gas.as_ref()?;
+        let track = &self.tracker.gas;
+        let last_effort_ccm = self.patient.as_ref().and_then(|patient| {
+            let start = patient.last_effort_start()?;
+            appearance::effort_is_recent(start, self.clock)
+                .then(|| to_int(self.state.pk_cmh2o * 100.0))
+        });
+        Some(appearance::appearance(&AppearanceInput {
+            interface: if self.scenario.mask.is_some() {
+                Interface::Mask
+            } else {
+                Interface::Tube
+            },
+            sigma_permil: self.patient.as_ref().map(Patient::sigma_permil),
+            last_effort_ccm,
+            drive_e4: crate::patient::drive::drive_e4(self.state.drive),
+            asynchrony_permil: self.asynchrony.last_index_permil(),
+            spo2_permil: gas.spo2_permil(),
+            paco2_dmmhg: track.paco2_dmmhg,
+            map_mmhg: track.map_mmhg,
+            patient_leak_mlpm: self.nppv_patient_leak_mlpm(),
+        }))
+    }
+
     fn nppv_patient_leak_mlpm(&self) -> Option<i32> {
         let recent: Vec<i64> = self
             .tracker

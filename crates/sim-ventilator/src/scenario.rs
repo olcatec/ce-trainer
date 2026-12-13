@@ -327,6 +327,9 @@ pub struct CirculationConfig {
     /// 循環血液量の状態 `vol`(%。100 = ふつう、200 = 少ない、50 = 多い)
     #[serde(default)]
     pub volume_pct: Option<u32>,
+    /// 開始時の脈圧(収縮期 − 拡張期。mmHg)。既定 50。動脈圧の表示だけに使う
+    #[serde(default)]
+    pub pulse_pressure_mmhg: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1065,6 +1068,12 @@ impl Scenario {
         opt("circulation.map_mmhg", circulation.map_mmhg, 30, 200)?;
         opt("circulation.hr_bpm", circulation.hr_bpm, 30, 160)?;
         opt("circulation.volume_pct", circulation.volume_pct, 25, 400)?;
+        opt(
+            "circulation.pulse_pressure_mmhg",
+            circulation.pulse_pressure_mmhg,
+            15,
+            120,
+        )?;
         Ok(())
     }
 
