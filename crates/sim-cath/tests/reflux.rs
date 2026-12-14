@@ -138,3 +138,28 @@ fn values_stay_in_range() {
         t += 35.0;
     }
 }
+
+#[test]
+fn ejection_washes_out_what_had_pooled_before_it() {
+    // 閉塞に近い流れ(ほとんどがあふれる)で、駆出の前後の溜まりを比べる
+    let spec = RefluxSpec {
+        flow_systole_ul_s: 50.0,
+        flow_diastole_ul_s: 50.0,
+        ..right()
+    };
+    let cycle = Cycle::new(70);
+    // 注入の始まりから 2 拍ほど後の、ある拍の駆出の終わり
+    let beat = cycle.length_ms;
+    let end = (2000.0 / beat).ceil() * beat + cycle.end_systole_ms();
+    let state = spec.at(&cycle, end + 4.0);
+    assert_eq!(state.ejection, 1.0);
+    assert!(state.since_ejection_ms < 10.0);
+    // 駆出の始まりより、終わりの方が少ない(吸い出された)
+    assert!(state.pool_before_ejection > state.pool + 0.05, "{state:?}");
+    // 駆出の時間の合計は、拍の数 × 駆出の時間くらい
+    let beats = (end + 4.0) / beat;
+    assert!(
+        (state.transport_ms / cycle.ejection_ms - beats).abs() < 1.5,
+        "{state:?}"
+    );
+}
