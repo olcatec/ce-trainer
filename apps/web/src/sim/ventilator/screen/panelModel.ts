@@ -156,6 +156,11 @@ export class PanelModel extends CommandRunner {
     return section === 'actions' ? 0 : this._drafts[section].size
   }
 
+  /** 区画をまたいだ未確定の数(PC は区画を 1 つにまとめたので全体を出す。確定は区画ごと) */
+  pendingTotal(): number {
+    return this._drafts.settings.size + this._drafts.alarms.size
+  }
+
   /** いまの区画の確定で送る操作(調整が無ければ null) */
   command(): Command | null {
     if (this.section === 'actions') return null

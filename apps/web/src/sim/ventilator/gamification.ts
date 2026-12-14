@@ -1,6 +1,7 @@
 /**
  * 人工呼吸器マスターの、項目ごとの点と星(docs/specs/gamification.md)。判定は judge.ts。
- * 点の付け方は案(2026-12-14。オーナーの確認の前)。変えるときは VENT_POINTS と星の条件を直し、scoringVersion を上げる。
+ * 時間の点は 2026-12-14 オーナー決定(時間内に終え、かつ目標をすべて満たした・課題はすべて答えたときだけ。制限時間は採点にだけ使う)。
+ * 変えるときは VENT_POINTS と星の条件を直し、scoringVersion を上げる。
  * 上限は firestore.rules の maxPoints() と合わせる(単体テストが確かめる)
  */
 import type { MessageKey } from '@/i18n'

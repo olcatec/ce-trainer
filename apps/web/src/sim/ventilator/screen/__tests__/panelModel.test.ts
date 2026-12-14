@@ -210,9 +210,13 @@ describe('選ぶ → 調整 → 確定', () => {
     expect(model.section).toBe('alarms')
     expect(model.pendingCount('settings')).toBe(1)
     model.setValue(4000)
+    // PC の件数は区画をまたいだ合計
+    expect(model.pendingCount()).toBe(1)
+    expect(model.pendingTotal()).toBe(2)
     await model.confirm()
     expect(sent).toEqual([{ type: 'set_alarm_limits', paw_high_ccm: 4000 }])
     expect(model.pendingCount('settings')).toBe(1)
+    expect(model.pendingTotal()).toBe(1)
     // 同じ項目をもう一度押すと選ぶのをやめる
     model.selectIn('settings', 'fio2_pct')
     model.selectIn('settings', 'fio2_pct')

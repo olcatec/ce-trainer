@@ -10,6 +10,9 @@
 - 力学とガス交換: [../research/ventilator-mechanics.md](../research/ventilator-mechanics.md)(以下「力学」)
 - 症例の型と目標の数値: [../research/ventilator-cases.md](../research/ventilator-cases.md)(以下「症例」)
 - 機械の動き: [../research/ventilator-machine-behavior.md](../research/ventilator-machine-behavior.md)(以下「機械」)
+- 基礎の課題の出題範囲: [../research/ventilator-exams.md](../research/ventilator-exams.md)
+
+関連する文書: 画面の仕様は [../specs/ventilator-screen.md](../specs/ventilator-screen.md)、点と星は [../specs/gamification.md](../specs/gamification.md)「人工呼吸器マスターの点」、画面の下調べは [../research/ventilator-ui.md](../research/ventilator-ui.md)(呼吸器の画面構成)と [../research/ventilator-screen.md](../research/ventilator-screen.md)(生体情報モニタ・患者の様子・呼吸器の外観)、臨床の監修の確認表は [../review/ventilator.md](../review/ventilator.md)。
 
 印の意味: **【近似】** = 学習用の近似(出典を確かめられていない式・数値。監修で確かめる)。**【独自】** = 各社の値の範囲から、どの 1 社とも同じ並びにならないように決めた値。
 

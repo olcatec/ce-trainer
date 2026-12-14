@@ -166,12 +166,19 @@ export class PanelView extends Container {
 
   private _refreshMessage(): void {
     const m = this._model
-    const pending = m.pendingCount()
+    // PC は区画を 1 つにまとめたので、設定とアラームの合計を出す(確定は選んでいる区画の分だけ)
+    const pending = this._wide ? m.pendingTotal() : m.pendingCount()
     if (m.error) {
       this._message.text = this._t('受け付けられませんでした: {reason}(設定は元のままです)', {
         reason: m.error
       })
       this._message.style.fill = VENT_THEME.alarmHigh
+    } else if (pending > 0 && this._wide) {
+      this._message.text = this._t(
+        '未確定の変更 計 {count} 件(設定 {settings}・アラーム {alarms})。「確定」で選んでいる区画の分を送ります',
+        { count: pending, settings: m.pendingCount('settings'), alarms: m.pendingCount('alarms') }
+      )
+      this._message.style.fill = VENT_THEME.pending
     } else if (pending > 0) {
       this._message.text = this._t('未確定の変更 {count} 件。「確定」で呼吸器に送ります', {
         count: pending

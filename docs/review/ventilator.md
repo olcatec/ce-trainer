@@ -9,7 +9,7 @@
 
 ## 確かめ方
 
-1. 画面はまだ作っていません(画面の設計は [../specs/ventilator-screen.md](../specs/ventilator-screen.md))。画面ができるまでは、この表と症例のファイル(`scenarios/ventilator/<id>.yaml` の解説 `debrief.explanation`)を読んで確かめます。画面ができたら、テスト系で症例を開き、学習者と同じように操作します。
+1. 画面は 2026-12-14 に作りました(仕様は [../specs/ventilator-screen.md](../specs/ventilator-screen.md)。本番には出さず、テスト系だけで開けます)。テスト系で症例を開き、学習者と同じように操作して確かめます。表と症例のファイル(`scenarios/ventilator/<id>.yaml` の解説 `debrief.explanation`)を読んで確かめることもできます。
 2. 各行の「監修の結果」の欄に、OK か、直したほうがよい値・考え方を書きます。症例ごとのチェックと「指摘」も使います。
 3. 全体について、下の「単純化していること」で教育に差し支えるものがあれば「全体への指摘」に書きます。
 
