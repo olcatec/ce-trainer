@@ -8,7 +8,7 @@
  */
 import { Matrix4, SphereGeometry, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import type { AortaModel, CatheterShape, CatheterSpec, InjectionState } from '../aortaCore'
-import { createThicknessMesh } from '../xray/backgroundLayer'
+import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 
 /** 内腔の半径は、外径の半分のこの割合(5 Fr で内径 約 1.2 mm) */

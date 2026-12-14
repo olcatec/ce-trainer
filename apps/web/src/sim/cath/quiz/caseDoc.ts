@@ -9,7 +9,7 @@ import type { LesionSpec } from '../lesionSpec'
 import type { AortaSpec, VesselName } from '../aortaCore'
 import { TEST_AORTA } from '../spike/testAorta'
 import { EMPTY_WALL, type WallSpec } from '../wallSpec'
-import type { CarmAngles } from '../xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export const SEVERITIES = [25, 50, 75, 90, 99, 100] as const
 export type Severity = (typeof SEVERITIES)[number]

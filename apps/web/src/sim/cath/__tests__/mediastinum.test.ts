@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { mediastinumBalls } from '../anatomy/mediastinum'
-import cavityData from '../assets/cavity.json'
+import cavityData from '@/sim/shared/xray/assets/cavity.json'
 import { TEST_AORTA } from '../spike/testAorta'
 
 /** glb の最初のメッシュの頂点(x, y, z の並び) */
 function _positions(name: string): Float32Array {
-  const buffer = readFileSync(fileURLToPath(new URL(`../assets/${name}.glb`, import.meta.url)))
+  const buffer = readFileSync(
+    fileURLToPath(new URL(`../../shared/xray/assets/${name}.glb`, import.meta.url))
+  )
   const jsonLength = buffer.readUInt32LE(12)
   const json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'))
   const bin = buffer.subarray(20 + jsonLength + 8)

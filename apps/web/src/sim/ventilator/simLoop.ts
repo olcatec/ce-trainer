@@ -2,6 +2,7 @@
  * Worker の中でコアを進める仕組み(worker.ts から呼ぶ。Worker に頼らないので Node のテストでも動かせる)。
  * 実時間 × 速さを刻み(1 ms)に換えて進め、1 回の frame で進めた分の出来事・波形・view を 1 つのメッセージで送る。
  * 早送り(skip)の間は速さに関係なく、1 回の frame で時間の予算いっぱいまで進める(点検・採血・撮影の待ち)。
+ * レントゲンの記録が増えたら、その中身(胸部の状態の写し)を xrays で送る(syncXrays。記録ごとに 1 回だけ)。
  */
 import type { FromWorker } from './protocol'
 import type { ChestView } from './questionTypes'
@@ -17,6 +18,7 @@ export interface LoopEngine {
   replay(): ReplayCore
   stateHash(): string
   chestView(): ChestView | null
+  chestRecord(index: number): ChestView
   free(): void
 }
 
@@ -49,6 +51,8 @@ export class SimLoop {
   private _last: number
   private _skip: { id: number; untilTick: number } | null = null
   private _stopped = false
+  /** 中身を送ったレントゲンの記録の数 */
+  private _xraysSent = 0
 
   constructor(
     private readonly _engine: LoopEngine,
@@ -90,9 +94,23 @@ export class SimLoop {
     } catch (caught) {
       error = _message(caught)
     }
-    const result: FromWorker = { type: 'command_result', id, view: this._engine.view() }
+    const view = this._engine.view()
+    const result: FromWorker = { type: 'command_result', id, view }
     if (error !== undefined) result.error = error
     this._post(result)
+    this.syncXrays(view)
+  }
+
+  /** view のレントゲンの記録が、送った数より多ければ、増えた分の中身を送る(始めたとき・フレーム・操作の後に呼ぶ) */
+  syncXrays(view: View): void {
+    const count = view.chest_xrays.length
+    if (count <= this._xraysSent) return
+    const records: { index: number; chest: ChestView }[] = []
+    for (const summary of view.chest_xrays.slice(this._xraysSent)) {
+      records.push({ index: summary.index, chest: this._engine.chestRecord(summary.index) })
+    }
+    this._xraysSent = count
+    this._post({ type: 'xrays', records })
   }
 
   /** untilTick まで早送りする。もう過ぎていれば、すぐ skipped を返す */
@@ -158,8 +176,8 @@ export class SimLoop {
     const events: SimEvent[] = results.flatMap(result => result.events)
     const samples = _concat(results.map(result => result.samples))
     const tick = results[results.length - 1]!.tick
-    this._post({ type: 'frame', tick, events, samples, view: this._engine.view() }, [
-      samples.buffer
-    ])
+    const view = this._engine.view()
+    this._post({ type: 'frame', tick, events, samples, view }, [samples.buffer])
+    this.syncXrays(view)
   }
 }

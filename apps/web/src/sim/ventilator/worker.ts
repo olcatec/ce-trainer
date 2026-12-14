@@ -46,14 +46,17 @@ async function _init(scenarioJson: string, seed: string): Promise<void> {
     _loop?.frame()
     if (_loop?.stopped) _stopTimer()
   }, _FRAME_MS)
+  const view = engine.view()
   _post({
     type: 'ready',
-    view: engine.view(),
+    view,
     channels: channelCount(),
     sampleIntervalMs: sampleIntervalMs(),
     spec: settingsSpec(),
     engineVersion: coreVersion()
   })
+  // 症例の前の写真(開始の時点で、もう記録がある)
+  _loop.syncXrays(view)
 }
 
 _scope.onmessage = event => {

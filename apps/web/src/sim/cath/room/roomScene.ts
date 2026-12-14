@@ -24,7 +24,7 @@ import {
   WebGLRenderer
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { CarmAngles } from '../xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import { createCarmModel, DETECTOR_ACTIVE, ISO } from './carmModel'
 import { createPatientModel } from './patientModel'
 import { SharedCanvasOutput } from './sharedOutput'

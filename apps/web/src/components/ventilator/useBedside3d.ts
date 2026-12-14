@@ -3,9 +3,13 @@
  * 30 fps までで、見えている間(active)だけ描く。見えないときは描くのを止めるだけで、コンテキストは捨てない
  * (docs/specs/ventilator-screen.md「描画の仕組み」)。コンテキストを失ったら止めて知らせ、戻ったら描き直す
  * (心カテの useCathScene と同じ扱い)。捨てるときは forceContextLoss でコンテキストも手放す。
- * 場面は sim/ventilator/bedside/BedsideScene(PC は 2 つの視点をシザーで上下に、スマホは 1 つの視点)
+ * 場面は sim/ventilator/bedside/BedsideScene(PC は 2 つの視点をシザーで上下に、スマホは 1 つの視点)。
+ * レンダラーは lender で検査のレントゲンに貸す(作ったら貸し、失ったら・捨てるときは貸すのをやめ、戻ったらまた貸す。
+ * 新しいコンテキストは作らない。sim/shared/xray/rendererLender.ts)。キャンバスは v-show で隠れていても残るので、
+ * スマホで 3D のタブを開いていなくてもレンダラーはある(描くのを止めているだけ)
  */
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import type { RendererLender } from '@/sim/shared/xray/rendererLender'
 import { BedsideScene, type BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
 import type { Site, View } from '@/sim/ventilator/types'
@@ -20,6 +24,8 @@ export interface Bedside3dInputs {
   view: Ref<View | null>
   humidification: Ref<Humidification>
   selected: Ref<Site | null>
+  /** レンダラーを貸す相手(検査のレントゲン)。省くと貸さない */
+  lender?: RendererLender
 }
 
 export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Bedside3dInputs) {
@@ -42,11 +48,13 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     // 既定の動き(戻さない)を止めて、戻るのを待つ
     event.preventDefault()
     state.value = 'lost'
+    if (_scene) inputs.lender?.revoke(_scene.renderer)
   }
 
   function _onRestored(): void {
     state.value = 'ready'
     _lastAt = -Infinity
+    if (_scene) inputs.lender?.lend(_scene.renderer)
   }
 
   function _fit(): void {
@@ -61,6 +69,7 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     // 自分から手放す喪失は知らせないよう、先に聞くのをやめる
     _element?.removeEventListener('webglcontextlost', _onLost)
     _element?.removeEventListener('webglcontextrestored', _onRestored)
+    if (_scene) inputs.lender?.revoke(_scene.renderer)
     _scene?.dispose(true)
     _scene = null
     _element = null
@@ -86,6 +95,7 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     state.value = 'ready'
     _lastAt = -Infinity
     _raf = requestAnimationFrame(_tick)
+    inputs.lender?.lend(_scene.renderer)
   }
 
   /** 届いた波形(人形の呼吸の動き) */

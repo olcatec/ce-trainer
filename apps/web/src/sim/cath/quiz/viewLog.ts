@@ -3,7 +3,7 @@
  * 角度を止めて DWELL_MS 以上見た方向を数える(造影した冠動脈も、DWELL_MS 以上見たものだけ)。前に数えた方向から、どちらかの軸で MIN_APART_DEG 以上離れていれば別の方向
  */
 import type { VesselName } from '../aortaCore'
-import type { CarmAngles } from '../xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export const DWELL_MS = 1500
 export const MIN_APART_DEG = 20

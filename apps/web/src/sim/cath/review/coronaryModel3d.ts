@@ -18,7 +18,7 @@ import {
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { CathCaseDoc } from '../quiz/caseDoc'
-import { beamDirection, type CarmAngles } from '../xray/carmCamera'
+import { beamDirection, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import { buildReviewMeshes, type ReviewMeshes } from './reviewMeshes'
 
 const FOV = 30

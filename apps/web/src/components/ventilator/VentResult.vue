@@ -29,6 +29,8 @@ const props = defineProps<{
   doc: VentScenarioDoc
   metrics: Metrics
   chest: ChestView | null
+  /** 終えたときの胸部の状態のレントゲンの画像(描けなければ null) */
+  chestImage?: string | null
   random: boolean
   scenarioId: string
   /** 始めてから終えるまでの秒数(記録に残す) */
@@ -90,7 +92,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
       <LoginPrompt v-if="promptLogin" :summary="attemptSummary" class="max-sm:mx-3" />
       <div class="space-y-5 px-3 pt-4 pb-5 sm:px-6">
         <VentResultItems :judgment="judgment" :doc="doc" />
-        <VentResultFacts :metrics="metrics" :chest="chest" />
+        <VentResultFacts :metrics="metrics" :chest="chest" :image="chestImage ?? null" />
         <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="vent-result-saved">
           {{
             saved === 'saved'

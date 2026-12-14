@@ -3,8 +3,8 @@
  * 開発と監修のための画面なので、文言は i18n の一覧に入れていない
  */
 import type { Approach, CatheterKind, RefluxSpec, VesselName } from '../aortaCore'
-import type { CarmAngles } from '../xray/carmCamera'
-import type { ChannelName, XrayParams } from '../xray/params'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { ChannelName, XrayParams } from '@/sim/shared/xray/params'
 
 export interface ParamControl {
   key: keyof XrayParams

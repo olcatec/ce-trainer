@@ -15,6 +15,8 @@ function _setup() {
     message => messages.push(message),
     () => clock.now
   )
+  // worker.ts と同じく、始めたときに症例の前のレントゲンの中身を送る
+  loop.syncXrays(engine.view())
   const frames = () => messages.filter((m): m is FrameMessage => m.type === 'frame')
   return { engine, messages, clock, loop, frames }
 }
@@ -80,6 +82,39 @@ describe('SimLoop(Worker の中の進め方)', () => {
     if (result?.type !== 'command_result') throw new Error('command_result')
     expect(doneTickOf(result.view, 'bedside')).toBeGreaterThan(0)
     expect(doneTickOf(result.view, 'xray')).toBeNull()
+  })
+
+  it('レントゲンの記録の中身を、始めたときと撮影の後に 1 回ずつ xrays で送る', () => {
+    const { loop, clock, messages, engine } = _setup()
+    const xrays = () => messages.filter(m => m.type === 'xrays')
+    const initial = engine.view().chest_xrays.length
+    expect(xrays()).toHaveLength(initial > 0 ? 1 : 0)
+    // 送った記録は送り直さない
+    loop.syncXrays(engine.view())
+    expect(xrays()).toHaveLength(initial > 0 ? 1 : 0)
+    loop.command(1, { type: 'xray' })
+    const result = messages.find(m => m.type === 'command_result')
+    if (result?.type !== 'command_result') throw new Error('command_result')
+    expect(result.error).toBeUndefined()
+    const until = doneTickOf(result.view, 'xray')!
+    expect(until).toBeGreaterThan(0)
+    loop.skip(2, until)
+    for (let i = 0; i < 10_000 && !messages.some(m => m.type === 'skipped'); i++) {
+      clock.now += 16
+      loop.frame()
+    }
+    const sent = xrays()
+    const last = sent.at(-1)
+    if (last?.type !== 'xrays') throw new Error('xrays')
+    expect(sent).toHaveLength((initial > 0 ? 1 : 0) + 1)
+    expect(last.records).toHaveLength(1)
+    const summary = engine.view().chest_xrays.at(-1)!
+    expect(last.records[0]!.index).toBe(summary.index)
+    expect(last.records[0]!.chest.zones.length).toBeGreaterThan(0)
+    // 送った後は、同じ記録を送り直さない
+    clock.now += 100
+    loop.frame()
+    expect(xrays()).toHaveLength(sent.length)
   })
 
   it('受け付けられない操作は error に理由を入れる', () => {

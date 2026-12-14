@@ -2,7 +2,7 @@
  * 縦隔が肺から抜く所(柱ごとの高さの区間)。縦隔の構造(mediastinum.ts の球)を輪切りにして、行ごとに左右の端を求め、
  * 前と後ろの端の角を丸める
  */
-import type { Grid } from './heightfield'
+import type { Grid } from '@/sim/shared/xray/heightfield'
 import type { Ball } from './tubes'
 
 /** 縦隔を輪切りにする間隔(mm) */

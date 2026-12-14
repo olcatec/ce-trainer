@@ -16,7 +16,7 @@ import {
   type Material
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import type { CarmAngles } from '../xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export const ISO = new Vector3(0, 1.07, 0)
 /** 線源とアイソセンター・アイソセンターと検出器の距離(m) */

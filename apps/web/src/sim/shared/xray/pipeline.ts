@@ -57,6 +57,7 @@ export function createPipelineMaterials(): PipelineMaterials {
       uBlack: { value: 0 },
       uWhite: { value: 1 },
       uDisplayNoise: { value: 0 },
+      uInvert: { value: 0 },
       uFrame: { value: 0 },
       uSeed: { value: 1 }
     })

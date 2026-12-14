@@ -10,6 +10,7 @@
  */
 import { computed, ref, shallowRef } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
+import type { RendererLender } from '@/sim/shared/xray/rendererLender'
 import type { BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
 import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
@@ -33,8 +34,10 @@ const props = withDefaults(
     skipping?: boolean
     /** 加湿の方法(症例の tube.humidifier.type。bedside/look.ts の humidificationOf) */
     humidification?: Humidification
+    /** three.js のレンダラーを貸す相手(検査のレントゲン。ページの WebGL は 1 つだけ) */
+    lender?: RendererLender
   }>(),
-  { sendAndWait: undefined, skipping: false, humidification: 'heated' }
+  { sendAndWait: undefined, skipping: false, humidification: 'heated', lender: undefined }
 )
 const tab = defineModel<VentTab>('tab', { required: true })
 
@@ -75,7 +78,8 @@ const bedside = useBedside3d(threeCanvas, {
   layout: bedsideLayout,
   view,
   humidification: computed(() => props.humidification),
-  selected
+  selected,
+  lender: props.lender
 })
 
 function _setView(next: View): void {

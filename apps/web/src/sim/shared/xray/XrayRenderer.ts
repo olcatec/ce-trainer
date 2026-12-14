@@ -1,9 +1,17 @@
 /**
  * X 線レンダラー。厚みの層(血管・背景)を半精度の描画先に足し合わせ、全画面の段で透視の画像にする。
  * 同じ部品を、アプリの中でその場で描くのにも、動画の書き出しにも使う(計画: 心カテマスター)。
- * 使い方: scene に VesselLayer.mesh や createThicknessMesh を足し、コマごとに render(frame)
+ * 使い方: scene に VesselLayer.mesh や createThicknessMesh を足し、コマごとに render(frame)。
+ * キャンバスを渡すと自分のレンダラーを作る(心カテ)。ほかの場面のレンダラーを渡すと、それを借りて描く
+ * (人工呼吸器マスターの胸部のレントゲン。ページの WebGL のコンテキストを増やさない。capture で画素にする)
  */
-import { Scene, WebGLRenderer, type PerspectiveCamera, type WebGLRenderTarget } from 'three'
+import {
+  Scene,
+  UnsignedByteType,
+  WebGLRenderer,
+  WebGLRenderTarget,
+  type PerspectiveCamera
+} from 'three'
 import { aimCarmCamera, createCarmCamera, type CarmAngles } from './carmCamera'
 import { checkCapabilities, type Capabilities } from './capabilities'
 import { RendererExtras } from './extras'
@@ -22,6 +30,10 @@ export class XrayRenderer {
   params: XrayParams
   /** 確認用: 厚みの層をそのまま表示する(null ならふつうの表示) */
   debugChannel: ChannelName | null = null
+  /** 白黒を反転する(胸部の X 線写真の見え方: 空気が黒・骨が白。透視は空気が白) */
+  invert = false
+  /** 借りたレンダラー(捨てるときにレンダラーとコンテキストを残す) */
+  private readonly _borrowed: boolean
   private readonly _extras = new RendererExtras()
   private readonly _passes = new PassRunner()
   private readonly _thickness: WebGLRenderTarget
@@ -32,19 +44,28 @@ export class XrayRenderer {
   private _primed = false
   private readonly _m = createPipelineMaterials()
 
-  constructor(canvas: HTMLCanvasElement, params: XrayParams = DEFAULT_PARAMS) {
+  /**
+   * canvas: 自分のレンダラーを作って、その画面に描く。
+   * WebGLRenderer: ほかの場面のレンダラーを借りる(大きさ・画素比などには触らない。描くのは capture の描画先だけ)
+   */
+  constructor(target: HTMLCanvasElement | WebGLRenderer, params: XrayParams = DEFAULT_PARAMS) {
     this.params = params
-    this.renderer = new WebGLRenderer({
-      canvas,
-      antialias: false,
-      alpha: false,
-      depth: false,
-      stencil: false,
-      powerPreference: 'high-performance'
-    })
-    this.renderer.setPixelRatio(1)
-    this.renderer.setSize(params.size, params.size, false)
-    this.renderer.autoClear = false
+    this._borrowed = target instanceof WebGLRenderer
+    if (target instanceof WebGLRenderer) {
+      this.renderer = target
+    } else {
+      this.renderer = new WebGLRenderer({
+        canvas: target,
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance'
+      })
+      this.renderer.setPixelRatio(1)
+      this.renderer.setSize(params.size, params.size, false)
+      this.renderer.autoClear = false
+    }
     this.capabilities = checkCapabilities(this.renderer)
     this.camera = createCarmCamera(params)
     this._thickness = createTarget(params.size)
@@ -64,12 +85,13 @@ export class XrayRenderer {
     aimCarmCamera(this.camera, angles, this.params, target)
   }
 
-  /** コマ frame を描く(ノイズの乱数はコマの番号と seed から決まる) */
-  render(frame: number, seed = 1): void {
+  /** コマ frame を描く(ノイズの乱数はコマの番号と seed から決まる)。output を省くと画面へ */
+  render(frame: number, seed = 1, output: WebGLRenderTarget | null = null): void {
     const { renderer, params } = this
     const texel = 1 / params.size
     this._primary()
     if (this.debugChannel) {
+      // 確認用の表示は画面にだけ出す
       this._extras.showChannel(renderer, this._passes, this._thickness.texture, this.debugChannel)
       return
     }
@@ -120,10 +142,39 @@ export class XrayRenderer {
       uBlack: params.blackLevel,
       uWhite: params.whiteLevel,
       uDisplayNoise: params.displayNoise,
+      uInvert: this.invert ? 1 : 0,
       uFrame: frame >>> 0,
       uSeed: (seed ^ 0x5bd1e995) >>> 0
     })
-    this._passes.run(renderer, this._m.display, null)
+    this._passes.run(renderer, this._m.display, output)
+  }
+
+  /**
+   * コマ frame を 8 ビットの描画先に描き、上の行から並べたグレーの画素(1 画素 1 バイト)で返す。
+   * 借りたレンダラーでも、その画面には描かない(描画先は終わったら null に戻す)
+   */
+  capture(frame: number, seed = 1): Uint8Array {
+    const { size } = this.params
+    const target = new WebGLRenderTarget(size, size, {
+      type: UnsignedByteType,
+      depthBuffer: false,
+      stencilBuffer: false
+    })
+    try {
+      this.render(frame, seed, target)
+      const rgba = new Uint8Array(size * size * 4)
+      this.renderer.readRenderTargetPixels(target, 0, 0, size, size, rgba)
+      // 読んだ画素は下の行から並ぶ
+      const gray = new Uint8Array(size * size)
+      for (let y = 0; y < size; y++) {
+        const from = (size - 1 - y) * size * 4
+        for (let x = 0; x < size; x++) gray[y * size + x] = rgba[from + x * 4]!
+      }
+      return gray
+    } finally {
+      this.renderer.setRenderTarget(null)
+      target.dispose()
+    }
   }
 
   /** 厚み → 透過 → 散乱のかすみ(縮めてぼかした画像)まで */
@@ -182,6 +233,8 @@ export class XrayRenderer {
     for (const material of Object.values(this._m)) material.dispose()
     this._extras.dispose()
     this._passes.dispose()
+    // 借りたレンダラーは持ち主が捨てる
+    if (this._borrowed) return
     this.renderer.dispose()
     // コンテキストもすぐ手放す(スマホは数の上限が小さく、残すと次に作ったものが失われる)
     this.renderer.forceContextLoss()

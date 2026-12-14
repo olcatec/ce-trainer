@@ -1,6 +1,6 @@
 # 人工呼吸器マスターの画面
 
-状態: 2026-12-13 の設計。2026-12-14 に手順 2〜5(モニタ・呼吸器の画面・操作パネル・検査の前半・ベッドサイドの 3D と点検)を実装し、各節の「実装」に書いた。コアは [../models/ventilator.md](../models/ventilator.md)、実機の画面の下調べは [../research/ventilator-ui.md](../research/ventilator-ui.md) と [../research/ventilator-screen.md](../research/ventilator-screen.md)。
+状態: 2026-12-13 の設計。2026-12-14 に手順 2〜5(モニタ・呼吸器の画面・操作パネル・検査の前半・ベッドサイドの 3D と点検)と手順 4b(検査のレントゲンの画像)を実装し、各節の「実装」に書いた。コアは [../models/ventilator.md](../models/ventilator.md)、実機の画面の下調べは [../research/ventilator-ui.md](../research/ventilator-ui.md) と [../research/ventilator-screen.md](../research/ventilator-screen.md)。
 
 プレイ中に、次の 5 つを同時に(スマホでは一部を切り替えて)リアルタイムで見せます(2026-12-13 オーナー依頼)。
 
@@ -191,7 +191,7 @@ PC と同じ 2 列で、右の列の 3D を 1 つの視点にして「患者 / �
 
 - PixiJS は `preference: 'canvas'` で作る。PixiJS は canvas の描画でもシェーダーの精度を調べるために WebGL を 1 つ作って持ち続けるので、`DOMAdapter` を差し替えて取れないようにする(試作の `sim/ventilator/spike/pixiWebglGuard.ts`)。同じページで WebGL の描画に切り替えると、バッチのシェーダーのテクスチャの上限が canvas の 16 のまま残り文字が化ける不具合もある(試作の `spikeScreen.ts` の回避)。
 - PixiJS のアプリは 1 つ。モニター・呼吸器の画面・操作パネルを 1 つのキャンバスに描く。スマホで「操作」以外のタブのときは、キャンバスの高さを上の 2 つの区画だけに縮める(操作パネルの部分を描かない)。
-- three.js のレンダラーは 1 つ。ベッドサイドの場面と、検査のレントゲンの描画(心カテの X 線のレンダラー)で貸し借りする(心カテの `CarmView` と同じ考え方)。レントゲンは記録ごとに 1 回だけ描いて画像にし、検査の区画では画像を出す(検査のタブで WebGL を動かし続けない)。
+- three.js のレンダラーは 1 つ。ベッドサイドの場面と、検査のレントゲンの描画(心カテの X 線のレンダラー)で貸し借りする(心カテの `CarmView` と同じ考え方)。レントゲンは記録ごとに 1 回だけ描いて画像にし、検査の区画では画像を出す(検査のタブで WebGL を動かし続けない)。貸し借りの仕組みは `sim/shared/xray/rendererLender.ts`(「検査」の「レントゲン」)。
 - スマホでは、3D のタブ(機器・患者)が見えている間だけ three.js を描く。ほかのタブでは描くのを止める(コンテキストは捨てない)。
 - コンテキストを失ったら止めて知らせ、戻ったら描き直す(心カテの `useCathScene` と同じ)。
 - **画面を作り始める前に、実機のスマホ(iPhone の Safari・Android の Chrome)で、PixiJS と three.js を同時に動かす試作を確かめる**(下の手順 1)。
@@ -321,7 +321,35 @@ PC と同じ 2 列で、右の列の 3D を 1 つの視点にして「患者 / �
 - 結果待ちは、シミュレーションの時計の残り(「結果まで 1:45」)を出す。早送りは骨組みのまま(`session.fastForward`)。結果が出たら新しい行を橙で囲み「新しい結果」と付け、次の結果まで残す。読み上げにも知らせる。
 - 正常範囲(成人の動脈血): pH 7.35–7.45・PaCO2 35–45・PaO2 80–100 mmHg・HCO3 22–26・BE −2–2 mmol/L・SaO2 95 % 以上・P/F 比 300 以上(300 未満を「低」。ARDS の基準の境目)。外れた値には色に加えて「高」「低」の文字を付ける。
 - トレンド: PaCO2・PaO2・pH を時刻の軸をそろえた 3 段の SVG で描く。横の位置は時刻の比例と等間隔を半分ずつ混ぜる(前日の結果と直前の結果で点が重ならないように)。点に番号を振り、下の一覧にその時の FiO2・モード・主な設定を並べる。全件の表は時刻の順(スマホは横にずらして読む)。
-- レントゲンは、記録の一覧(時刻・由来)と画像の仮の枠だけ。画像は手順 4 の後半で描く。
+- レントゲンは、記録の一覧(時刻・由来)と画像の仮の枠だけ。画像は手順 4 の後半で描く。→ 手順 4b で画像にした(下の「レントゲン」)。
+
+### レントゲン(2026-12-14、手順 4b)
+
+検査のパネル: 最新の写真を最初から出し(撮影の結果が届いたらレントゲンのタブへ切り替えて最新を出す)、記録のボタンで前の写真も選べる。「前の写真と並べる」で、選んだ写真と 1 つ前を左右に並べる。画像ができるまでは「画像を作っています…」、この端末で描けなければ「この端末では画像を作れませんでした。」。結果の画面(`result/VentResultFacts.vue`)には、終えたときの胸部の状態(`chest_view`)の写真を出す。出典は `VentXrayCredit.vue`(心カテの `AnatomyCredit` と同じ形・BodyParts3D は CC BY 4.0)。
+
+**作り**
+
+- 心カテの X 線のレンダラー(`sim/cath/xray/` の vesselLayer 以外)と骨・気管・肺の血管の素材(`sim/cath/assets/`)・`boneLayer.ts`・`heightfield.ts` を `sim/shared/xray/` へ移した。心カテは import の先を変えただけで、`/cath/capture/` の 5 枚の画素が前後で一致することを確かめた。冠動脈の層(`vesselLayer.ts`)・心臓の影・肺の柱の作り(`anatomy/lungs.ts` など)は心カテ固有なので残した。
+- `XrayRenderer` はキャンバスのほかに、借りた `WebGLRenderer` も受け取る(借りたときは画素比・大きさ・autoClear・dispose に触らない)。`capture()` で 8 ビットの描画先に描いて画素を読む。表示の段に白黒の反転(`invert`。レントゲンは骨・軟部が白い)を足した(既定は 0 で心カテは前と同じ)。
+- **レンダラーの貸し借り**(`sim/shared/xray/rendererLender.ts`): 持ち主はベッドサイドの 3D(`useBedside3d`)。レンダラーを作ったら `lend`、コンテキストを失ったら・捨てるときは `revoke`、戻ったらまた `lend`。借り手(`useChestXrays`)は `borrow` に同期の仕事(場面を作る → 描く → 画素を読む → 捨てる)を渡す。貸されていなければ待ち、貸されたら順に行う。仕事の前後で描画先・消す色・autoClear を戻す。新しい WebGLRenderer は作らない(ページの WebGL は 1 つのまま)。画面を離れる・やり直すときは `cancel` で取り下げる。
+- **記録ごとに 1 回だけ**: Worker は、レントゲンの記録が増えたら `chest_record(index)` の中身を `xrays` のメッセージで送る(始めたとき・フレームの後・操作の後。`SimLoop.syncXrays`)。画面は記録ごとに 1 回描いて JPEG の data URL にする(768 × 768)。種は記録の番号 + 1。結果の画面の写真は、終えるときにベッドサイドの 3D がまだあるうちに描く(4 秒まで待つ)。
+- 確かめのページ `/dev/chest-xray/`(noindex・サイトマップから外す): 正常・ARDS・重い ARDS・肺水腫(NPPV)・下肺の無気肺・過膨張・片肺挿管・左の緊張性気胸・右の小さな気胸・チューブが浅い の 10 枚。このページだけは自分で WebGLRenderer を 1 つ作って貸す。
+
+**肺の形**(`sim/ventilator/xray/chestGeometry.ts`): 胸腔の高さの表(cavity.json)から、左右の肺を柱ごとに 1 区間で作る。表の上の面は心カテの視野で平らに切れているので、肺尖は自前のドームにした。横隔膜は表の下の面にドームの盛り上がり(右 22 mm・左 14 mm)を足し、含気で上下させる(頂ほど大きく)。縦隔(心臓の影・上縦隔・大動脈弓)は肺の中に「空気を戻す層」として作る。陰影は肺の柱の中に 8 枚の層を閾値を変えて重ねる(肺の外に出ない・軟部より白くならない)。体幹は肩と首のある回転体。チューブは外の管・内腔の空気・写る線の 3 つ。心臓の形(冠動脈の木)には頼らない。
+
+**胸部の状態 → 数値**(`chestSpec.ts`。純粋な関数・vitest あり): 含気から肺の空気の割合と横隔膜の上下、陰影の型(`diffuse_bilateral` → びまん性・背側と下肺に強い、`perihilar` → 肺門の周り、型が無くてもつぶれた割合 0.08 以上で下肺の背側)、換気されない側の容積の減り(横隔膜が上がり縦隔が寄る)、気胸の肺の縮み(臓側胸膜の線を淡く描く)、緊張性気胸の縦隔の偏りと横隔膜の下がり、チューブの先の高さ(分岐部を越えたら右の主気管支へ)。
+
+**資料**(胸部 X 線の見え方。複数の資料の共通の所を使い、1 つを写していない):
+
+- チューブの位置: https://www.radiopaedia.org/articles/chest-x-ray-et-tube-position-summary ・ https://radiologymasterclass.co.uk/tutorials/chest/chest_tubes/chest_xray_et_tubes_anatomy ・ https://www.radiologymasterclass.co.uk/tutorials/chest/chest_tubes/chest_xray_et_tube_misplaced ・ https://pmc.ncbi.nlm.nih.gov/articles/PMC7655993
+- 片肺挿管・無気肺: https://radiopaedia.org/cases/left-lung-atelectasis-caused-by-right-main-bronchus-intubation ・ https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8436275/
+- 気胸・緊張性気胸: https://radiopaedia.org/articles/pneumothorax ・ https://img.medscape.com/pi/iphone/medscapeapp/html/A360796-business.html ・ https://www.learningradiology.com/notes/chestnotes/tensptxcorrect.html
+- ARDS・肺水腫: https://radiopaedia.org/articles/acute-respiratory-distress-syndrome-1 ・ https://pmc.ncbi.nlm.nih.gov/articles/PMC6958895 ・ https://radiopaedia.org/articles/50343
+- 過膨張: https://stritch.luc.edu/lumen/MedEd/Radio/curriculum/Medicine/emphysema.htm
+
+**推定で決めた値**(コードに【推定】と書いた): 含気 1300 を絵の基準・片側の気体 1200 mL・横隔膜は肺の大きさ 1 割で 12 mm(−40〜35 mm)・陰影の強さの式(びまん性 0.35 + シャント × 1.8 + つぶれた割合、下肺 つぶれた割合 × 2)・換気されない側の空気はつぶれた割合の 1.5 倍減らし 40 mm 上げ 25 mm 寄せる・緊張は 1 cmH2O で縦隔 3 mm・横隔膜 2 mm(25 mm・20 mm まで)・心臓の影の半径 68/55/60 mm・上縦隔の半幅 36→22 mm・右の主気管支 25 度・左 45 度・表示の段の値(散乱 0.35・コントラスト 1.4・露出は正常の胸で測った基準の 2 倍)。判定の閾値はコア(`chest_view.rs`)のまま。
+
+**残り**: 気胸の臓側胸膜の線がまだ淡い。正中の近くの横隔膜の下に V 字の空気が少し残る。体幹の輪郭はまだ箱に近い。症例 46 本に気胸・片肺挿管は無く、確かめのページでだけ見える。
 
 ## 基礎の課題の問いと測定値の表示
 

@@ -1,0 +1,169 @@
+---
+/**
+ * 人工呼吸器マスターの胸部のレントゲン(src/sim/ventilator/xray/)の確かめのページ。開発用で、どこからもリンクせず、検索にも載せない
+ * (noindex。サイトマップの filter にも足す)。コアに無い症例の組み合わせ(片肺挿管・気胸)も、胸部の状態の写しを手で作って描く。
+ * このページの WebGL は、ここで作る three.js のレンダラー 1 つだけ(プレイの画面ではベッドサイドの 3D のものを借りる)。
+ * 文言は i18n の一覧に入れていない(/dev/monitor/ と同じ扱い)
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+---
+
+<BaseLayout title="胸部のレントゲンの確かめ" noindex wide>
+  <section class="px-2 py-4">
+    <h1 class="text-xl font-bold">胸部のレントゲンの確かめ</h1>
+    <p class="mt-1 text-sm text-slate-600">
+      胸部の状態の写し(コアの ChestView の形)を手で作り、記録と同じ方法で 1
+      枚ずつ描きます。値は確かめ用の仮のものです。
+    </p>
+    <p class="font-num mt-1 text-xs text-slate-500" data-xray-status>
+      準備しています…
+    </p>
+    <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-xray-grid></div>
+    <canvas data-xray-canvas width="8" height="8" class="hidden"></canvas>
+    <p class="mt-4 text-xs text-slate-500" data-testid="xray-credit">
+      骨・気管・肺の血管の形: BodyParts3D, © The Database Center for Life Science licensed under CC
+      Attribution 4.0 International
+    </p>
+  </section>
+</BaseLayout>
+
+<script>
+  import { WebGLRenderer } from 'three'
+  import { RendererLender } from '@/sim/shared/xray/rendererLender'
+  import {
+    loadRadiographAssets,
+    pixelsToDataUrl,
+    renderRadiograph
+  } from '@/sim/ventilator/xray/chestRadiograph'
+  import type { ChestView } from '@/sim/ventilator/questionTypes'
+
+  type Zone = ChestView['zones'][number]
+  const zone = (patch: Partial<Zone> = {}): Zone => ({
+    side: null,
+    aeration_permil: 1330,
+    aerated_permil: 1000,
+    ventilated: true,
+    hyperinflated: false,
+    pneumothorax_ml: 0,
+    ...patch
+  })
+  const chest = (patch: Partial<ChestView> = {}): ChestView => ({
+    tube: { depth_mm: 220, tip_to_carina_mm: 40, right_mainstem: false },
+    zones: [zone()],
+    pleural_rise_ccm: [0, 0],
+    opacity: 'none',
+    shunt_permil: 20,
+    nppv: false,
+    ...patch
+  })
+  const SAMPLES: { name: string; chest: ChestView }[] = [
+    { name: 'normal', chest: chest() },
+    {
+      name: 'ards',
+      chest: chest({
+        opacity: 'diffuse_bilateral',
+        shunt_permil: 216,
+        zones: [zone({ aerated_permil: 914 })]
+      })
+    },
+    {
+      name: 'ards-severe',
+      chest: chest({
+        opacity: 'diffuse_bilateral',
+        shunt_permil: 309,
+        zones: [zone({ aerated_permil: 841 })]
+      })
+    },
+    {
+      name: 'edema-nppv',
+      chest: chest({
+        tube: null,
+        nppv: true,
+        opacity: 'perihilar',
+        shunt_permil: 388,
+        zones: [zone({ aerated_permil: 712, aeration_permil: 1285 })]
+      })
+    },
+    {
+      name: 'basal-atelectasis',
+      chest: chest({
+        shunt_permil: 328,
+        zones: [zone({ aerated_permil: 722, aeration_permil: 1146 })]
+      })
+    },
+    {
+      name: 'hyperinflation',
+      chest: chest({ zones: [zone({ aeration_permil: 2048, hyperinflated: true })] })
+    },
+    {
+      name: 'mainstem',
+      chest: chest({
+        tube: { depth_mm: 280, tip_to_carina_mm: -10, right_mainstem: true },
+        shunt_permil: 187,
+        zones: [
+          zone({ side: 'right', aeration_permil: 1492, hyperinflated: true }),
+          zone({ side: 'left', aeration_permil: 1219, aerated_permil: 563, ventilated: false })
+        ]
+      })
+    },
+    {
+      name: 'tension-left',
+      chest: chest({
+        pleural_rise_ccm: [0, 779],
+        zones: [
+          zone({ side: 'right', aeration_permil: 1201 }),
+          zone({ side: 'left', aeration_permil: 1153, pneumothorax_ml: 526 })
+        ]
+      })
+    },
+    {
+      name: 'ptx-right-small',
+      chest: chest({
+        pleural_rise_ccm: [150, 0],
+        zones: [
+          zone({ side: 'right', aeration_permil: 1296, pneumothorax_ml: 124 }),
+          zone({ side: 'left', aeration_permil: 1305 })
+        ]
+      })
+    },
+    {
+      name: 'tube-high',
+      chest: chest({ tube: { depth_mm: 200, tip_to_carina_mm: 75, right_mainstem: false } })
+    }
+  ]
+
+  const status = document.querySelector<HTMLElement>('[data-xray-status]')!
+  const grid = document.querySelector<HTMLElement>('[data-xray-grid]')!
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-xray-canvas]')!
+  const target = window as unknown as { chestXrayDone?: boolean; chestXrayError?: string }
+
+  async function run(): Promise<void> {
+    const assets = await loadRadiographAssets()
+    const renderer = new WebGLRenderer({ canvas })
+    const lender = new RendererLender()
+    lender.lend(renderer)
+    const started = performance.now()
+    for (const [index, sample] of SAMPLES.entries()) {
+      const at = performance.now()
+      const gray = await lender.borrow(r => renderRadiograph(r, assets, sample.chest, index + 1))
+      const ms = Math.round(performance.now() - at)
+      const figure = document.createElement('figure')
+      figure.dataset.sample = sample.name
+      const img = document.createElement('img')
+      img.src = pixelsToDataUrl(gray)
+      img.alt = sample.name
+      img.className = 'w-full rounded bg-black'
+      const caption = document.createElement('figcaption')
+      caption.className = 'font-num text-xs text-slate-600'
+      caption.textContent = `${sample.name}(${ms} ms)`
+      figure.append(img, caption)
+      grid.append(figure)
+    }
+    status.textContent = `描けました(${SAMPLES.length} 枚・${Math.round(performance.now() - started)} ms)`
+    target.chestXrayDone = true
+  }
+  run().catch((error: unknown) => {
+    target.chestXrayError = error instanceof Error ? error.message : String(error)
+    status.textContent = `描けませんでした: ${target.chestXrayError}`
+  })
+</script>

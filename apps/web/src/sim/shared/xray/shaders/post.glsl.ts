@@ -96,7 +96,7 @@ void main() {
 }
 `
 
-/** 表示: 対数 → 輪郭の強調 → 階調(血管は暗く)→ 黒と白の明るさ → 表示の段の粒 → コリメータと周辺の減光 → 左右の反転 */
+/** 表示: 対数 → 輪郭の強調 → 階調(血管は暗く。uInvert で反転)→ 黒と白の明るさ → 表示の段の粒 → コリメータと周辺の減光 → 左右の反転 */
 export const DISPLAY_FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp int;
@@ -104,6 +104,7 @@ out vec4 fragColor;
 uniform float uBlack;
 uniform float uWhite;
 uniform float uDisplayNoise;
+uniform float uInvert;
 uniform uint uFrame;
 uniform uint uSeed;
 uniform sampler2D uMap;
@@ -153,6 +154,8 @@ void main() {
   value -= uCompress * (log(max(texture(uLow, uv).r, 1e-4)) - log(uCenter));
   // 対数の値を、基準の明るさを中心に S 字の階調へ
   float gray = 1.0 / (1.0 + exp(-uContrast * (value - log(uCenter))));
+  // 胸部の X 線写真は白黒が逆(空気が黒・骨が白)。透視(心カテ)は 0 のまま
+  if (uInvert > 0.5) gray = 1.0 - gray;
   gray = mix(uBlack, uWhite, gray) + uDisplayNoise * grain();
   vec2 p = abs(vUv - 0.5) * 2.0;
   gray *= 1.0 - uVignette * dot(p, p) * 0.5;

@@ -3,7 +3,7 @@
  * 1 本指・マウスのドラッグで回す。2 本指のピンチと、PC のホイールで近づける・離す(zoom を渡したときだけ。3D のとき)。
  * 画像の上では指の操作をページのスクロールに渡さない(枠の外を触ればページは動く)
  */
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import { dragAngles } from '@/sim/cath/quiz/angleControl'
 
 export interface ZoomControl {

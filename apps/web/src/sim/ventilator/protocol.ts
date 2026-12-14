@@ -40,8 +40,15 @@ export interface FinishedMessage {
   wasmSha256: string
 }
 
+/** レントゲンの記録の中身(胸部の状態の写し)。記録が増えたときに、増えた分だけ送る(画面は記録ごとに 1 回だけ絵にする) */
+export interface XraysMessage {
+  type: 'xrays'
+  records: { index: number; chest: ChestView }[]
+}
+
 export type FromWorker =
   | ReadyMessage
+  | XraysMessage
   | FrameMessage
   | { type: 'command_result'; id: number; view: View; error?: string }
   /** 早送りが untilTick に着いた(か、終えた・止まった) */

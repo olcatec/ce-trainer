@@ -87,6 +87,11 @@ export class VentilatorEngine {
     return this._sim.state_hash()
   }
 
+  /** レントゲンの記録 index の胸部の状態の写し(撮った時点のもの。プレイ中も読める)。無ければ例外 */
+  chestRecord(index: number): ChestView {
+    return JSON.parse(this._sim.chest_record(index)) as ChestView
+  }
+
   /** 終えた後の胸部の状態(解説に使う)。終える前はコアがエラーにするので null */
   chestView(): ChestView | null {
     try {

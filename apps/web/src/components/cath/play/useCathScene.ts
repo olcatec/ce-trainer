@@ -28,7 +28,7 @@ import {
 import { ViewLog } from '@/sim/cath/quiz/viewLog'
 import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER } from '@/sim/cath/spike/testAorta'
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const FPS = 15
 const CALIBRATE_EVERY_MS = 350

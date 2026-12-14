@@ -7,7 +7,14 @@
  * 肺の下を心臓の下まで下げる(心臓の影の足し戻しが、肺の中で打ち消し合うように)
  */
 import { BufferAttribute, BufferGeometry } from 'three'
-import { appendLayer, emptyLayer, settleEmpty, type Grid, type Layer } from './heightfield'
+import {
+  appendLayer,
+  emptyLayer,
+  settleEmpty,
+  taperEdges,
+  type Grid,
+  type Layer
+} from '@/sim/shared/xray/heightfield'
 import { mediastinumColumns } from './mediastinumCut'
 import type { Ball } from './tubes'
 
@@ -22,45 +29,6 @@ export type HeartColumns = (i: number, j: number) => readonly [number, number] |
 
 /** これより薄い肺の区間は捨てる(mm) */
 const _MIN_MM = 2
-/** 肺のふちを細らせる回数(1 回で柱 1 本ぶん。柱の格子に沿ったまっすぐな段の線を消す) */
-const _TAPER_PASSES = 2
-
-/**
- * 肺のふちを細らせる: 肺の無い柱から n 本目(n ≤ _TAPER_PASSES)の柱の肺を、厚みの n / (_TAPER_PASSES + 1) にする
- * (2 枚の層とも、中ほどの高さを保って薄くする。肺の有る無しは 2 枚の層の和で見る)。
- * 柱の格子のままだと、肺の厚みが柱 1 本(4 mm)で 0 から全部に変わり、透視で格子に沿ったまっすぐな線になる
- */
-function taperEdges(grid: Grid, layers: readonly Layer[]): void {
-  const { nx, ny } = grid
-  const n = nx * ny
-  const reach = new Uint8Array(n).fill(_TAPER_PASSES + 1)
-  for (let k = 0; k < n; k++) if (!layers.some(layer => layer.filled[k])) reach[k] = 0
-  // 肺の無い柱からの近さ(8 方向に 1 本ずつ)
-  for (let pass = 1; pass <= _TAPER_PASSES; pass++) {
-    const before = new Uint8Array(reach)
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        const k = j * nx + i
-        if (before[k]! <= pass) continue
-        let near = i === 0 || j === 0 || i === nx - 1 || j === ny - 1
-        for (let dj = -1; dj <= 1 && !near; dj++)
-          for (let di = -1; di <= 1; di++) if (before[k + dj * nx + di] === pass - 1) near = true
-        if (near) reach[k] = pass
-      }
-    }
-  }
-  for (const { top, bottom, filled } of layers) {
-    for (let k = 0; k < n; k++) {
-      if (!filled[k] || reach[k]! > _TAPER_PASSES) continue
-      const ratio = reach[k]! / (_TAPER_PASSES + 1)
-      const mid = (top[k]! + bottom[k]!) / 2
-      const half = ((top[k]! - bottom[k]!) * ratio) / 2
-      top[k] = mid + half
-      bottom[k] = mid - half
-    }
-  }
-}
-
 /** 心臓の頂点から、柱ごとの心臓の高さの範囲を作る(となりの柱にも広げる) */
 export function heartColumns(cavity: Grid, vertices: Float32Array): HeartColumns {
   const { x0, y0, nx, ny, stepMm } = cavity

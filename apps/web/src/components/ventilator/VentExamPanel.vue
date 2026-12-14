@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 検査の区画(HTML。WebGL は使わない。docs/specs/ventilator-screen.md「検査」)。
+ * 検査の区画(HTML。この区画で WebGL は動かさない。docs/specs/ventilator-screen.md「検査」)。
  * 「血液ガスを採る」(2 分)「レントゲンを撮る」(5 分)のボタンと結果待ちの表示(シミュレーションの時計の残り)。
  * 血液ガス: 最新の結果の表(正常範囲を外れた値に「高」「低」)・2 件以上でトレンドのグラフと全件の表。
- * レントゲン: 記録の一覧と、画像の仮の枠(画像は次の段で描く)。プレイ中に今の肺の状態(chest_view)は読まない。
+ * レントゲン: 最新の写真を初めから出し、記録を選んで前の写真も見られる(「前の写真と並べる」で 1 つ前と並べる)。
+ * 画像は親(useChestXrays)が記録ごとに 1 回だけ描いたもの。プレイ中に今の肺の状態(chest_view)は読まない。
  * 時刻は症例の開始を 0 分とする(前の結果は「−20 分」、プレイ中は「+3 分」)
  */
 import { computed, ref, watch } from 'vue'
@@ -18,8 +19,19 @@ import {
 import type { View } from '@/sim/ventilator/types'
 import { formatSettings, formatSource, formatTime } from './examFormat'
 import VentGasTrend from './VentGasTrend.vue'
+import VentXrayCredit from './VentXrayCredit.vue'
 
-const props = defineProps<{ view: View | null; skipping: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    view: View | null
+    skipping: boolean
+    /** レントゲンの記録の番号 → 画像(描けたものだけ) */
+    xrayImages?: Record<number, string>
+    /** 画像を作れなかった(この端末で X 線の描画ができない) */
+    xrayFailed?: boolean
+  }>(),
+  { xrayImages: () => ({}), xrayFailed: false }
+)
 const emit = defineEmits<{ drawAbg: []; xray: [] }>()
 
 type ExamTab = 'gas' | 'xray'
@@ -42,6 +54,11 @@ function _left(doneTick: number | null): string | null {
   if (!view || doneTick === null) return null
   return formatRemaining(doneTick - view.tick)
 }
+
+/** 選んだ写真(時刻の順の番号)。null なら最新 */
+const picked = ref<number | null>(null)
+/** 1 つ前の写真と並べる */
+const compare = ref(false)
 
 /** 結果が出たばかりの記録(時刻の順の番号)。次の結果が出るまで目立たせる */
 const freshGas = ref<number | null>(null)
@@ -69,9 +86,27 @@ _watchArrival(
   () => (props.view ? props.view.chest_xrays.length : null),
   index => {
     freshXray.value = index
+    picked.value = null
+    tab.value = 'xray'
     announce.value = t('レントゲンの結果が出ました')
   }
 )
+
+const shownIndex = computed(() => {
+  const count = xrays.value.length
+  if (count === 0) return null
+  return picked.value !== null && picked.value < count ? picked.value : count - 1
+})
+/** 並べて出す写真(時刻の順の番号。前 → 選んだもの) */
+const shown = computed(() => {
+  const index = shownIndex.value
+  if (index === null) return []
+  return compare.value && index > 0 ? [index - 1, index] : [index]
+})
+function imageOf(index: number): string | null {
+  const record = xrays.value[index]
+  return record ? (props.xrayImages[record.index] ?? null) : null
+}
 
 const TABS: { id: ExamTab; label: MessageKey }[] = [
   { id: 'gas', label: '血液ガス' },
@@ -283,42 +318,90 @@ const FLAG_CLASS = {
       </template>
     </div>
 
-    <!-- レントゲン(画像は次の段) -->
+    <!-- レントゲン(記録ごとに 1 回だけ描いた画像) -->
     <div v-else class="pt-2" data-testid="vent-exam-xray">
-      <div
-        class="grid aspect-[4/3] w-full place-items-center rounded-md border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center text-slate-500"
-        data-testid="vent-xray-placeholder"
-      >
-        {{ t('レントゲンの画像は次の段で描きます。') }}
-      </div>
-      <p v-if="xrays.length === 0" class="mt-2 text-slate-500">{{ t('まだ記録がありません。') }}</p>
-      <table v-else class="font-num mt-2 w-full text-left" data-testid="vent-xray-list">
-        <thead class="text-xs text-slate-500">
-          <tr>
-            <th class="py-0.5 pr-2 font-normal">{{ t('時刻') }}</th>
-            <th class="py-0.5 pr-2 font-normal">{{ t('由来') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(record, index) in xrays"
-            :key="record.index"
-            class="border-t border-slate-100"
-            :class="index === freshXray ? 'bg-amber-50 font-bold' : ''"
+      <p v-if="xrays.length === 0" class="text-slate-500">{{ t('まだ記録がありません。') }}</p>
+      <template v-else>
+        <div class="grid gap-2" :class="shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
+          <figure
+            v-for="index in shown"
+            :key="xrays[index]!.index"
+            :data-testid="index === shownIndex ? 'vent-xray-shown' : 'vent-xray-previous'"
           >
-            <td class="py-1 pr-2">
-              {{ formatTime(t, record) }}
+            <img
+              v-if="imageOf(index)"
+              :src="imageOf(index)!"
+              :alt="t('胸部のレントゲン(正面・臥位){time}', { time: formatTime(t, xrays[index]!) })"
+              class="aspect-square w-full rounded-md bg-black"
+              :class="index === freshXray ? 'ring-2 ring-amber-400' : ''"
+              data-testid="vent-xray-image"
+            />
+            <div
+              v-else
+              class="grid aspect-square w-full place-items-center rounded-md bg-slate-800 p-4 text-center text-xs text-slate-200"
+              data-testid="vent-xray-pending"
+            >
+              {{
+                xrayFailed ? t('この端末では画像を作れませんでした。') : t('画像を作っています…')
+              }}
+            </div>
+            <figcaption class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs">
+              <span class="font-num font-bold">{{ formatTime(t, xrays[index]!) }}</span>
+              <span class="text-slate-500">{{ formatSource(t, xrays[index]!.source) }}</span>
+              <span class="text-slate-500">{{ t('正面・臥位') }}</span>
               <span
                 v-if="index === freshXray"
-                class="ml-1 rounded bg-amber-500 px-1.5 text-xs text-white"
+                class="rounded bg-amber-500 px-1.5 text-white"
+                data-testid="vent-xray-fresh"
               >
                 {{ t('新しい結果') }}
               </span>
-            </td>
-            <td class="py-1 pr-2">{{ formatSource(t, record.source) }}</td>
-          </tr>
-        </tbody>
-      </table>
+            </figcaption>
+          </figure>
+        </div>
+        <label
+          v-if="xrays.length > 1"
+          class="mt-2 inline-flex items-center gap-2 text-sm"
+          :class="shownIndex === 0 ? 'text-slate-400' : ''"
+        >
+          <input
+            v-model="compare"
+            type="checkbox"
+            class="h-4 w-4 accent-teal-700"
+            :disabled="shownIndex === 0"
+            data-testid="vent-xray-compare"
+          />
+          {{ t('前の写真と並べる') }}
+        </label>
+        <div
+          class="mt-2 flex flex-wrap gap-1"
+          role="group"
+          :aria-label="t('見る写真')"
+          data-testid="vent-xray-list"
+        >
+          <button
+            v-for="(record, index) in xrays"
+            :key="record.index"
+            type="button"
+            class="font-num min-h-11 rounded-md border px-2 py-1 text-left text-xs leading-tight"
+            :class="[
+              index === shownIndex
+                ? 'border-teal-700 bg-teal-50 font-bold text-teal-900'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+              index === freshXray ? 'ring-2 ring-amber-400' : ''
+            ]"
+            :aria-pressed="index === shownIndex"
+            :data-testid="`vent-xray-pick-${index}`"
+            @click="picked = index"
+          >
+            {{ formatTime(t, record) }}
+            <span class="block font-normal text-slate-500">{{
+              formatSource(t, record.source)
+            }}</span>
+          </button>
+        </div>
+        <VentXrayCredit class="mt-2" />
+      </template>
     </div>
   </section>
 </template>

@@ -15,14 +15,14 @@ export default defineConfig({
   build: { format: 'directory' },
   integrations: [
     vue(),
-    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/・/dev/monitor/)は検索に載せない
+    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/・/dev/monitor/・/dev/chest-xray/)は検索に載せない
     // 人工呼吸器マスターは症例を遊ぶページ(/ventilator/vt-001/・/ventilator/vd-001/・/ventilator/random/)を載せず、本番のビルドでは /ventilator/ の下を全部載せない(監修の前)
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
         !/\/(records|auth\/callback)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
-        !/\/dev\/monitor\/$/.test(page) &&
+        !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
         !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
         !(PRODUCTION && /\/ventilator\//.test(page))
     })

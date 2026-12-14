@@ -1,5 +1,12 @@
 /** 画面の側から Worker を使うための口 */
-import type { FinishedMessage, FrameMessage, FromWorker, ReadyMessage, ToWorker } from './protocol'
+import type {
+  FinishedMessage,
+  FrameMessage,
+  FromWorker,
+  ReadyMessage,
+  ToWorker,
+  XraysMessage
+} from './protocol'
 import type { Command, View } from './types'
 import { doneTickOf, type WaitKind } from './waits'
 
@@ -8,6 +15,8 @@ export interface SessionHandlers {
   onFrame(frame: FrameMessage): void
   /** 操作の後など、フレームとは別に状態が変わったとき */
   onView(view: View): void
+  /** レントゲンの記録の中身が届いた(記録ごとに 1 回) */
+  onXrays?(records: XraysMessage['records']): void
   onError(message: string): void
 }
 
@@ -37,6 +46,9 @@ export class VentilatorSession {
           handlers.onView(message.view)
           this._pending.get(message.id)?.(message.error)
           this._pending.delete(message.id)
+          break
+        case 'xrays':
+          handlers.onXrays?.(message.records)
           break
         case 'skipped':
           this._skips.get(message.id)?.(message.tick)

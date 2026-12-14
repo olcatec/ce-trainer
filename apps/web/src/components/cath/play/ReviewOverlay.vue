@@ -26,7 +26,7 @@ import { STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathView } from '@/sim/cath/quiz/caseDoc'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
 import { CORONARY_COLORS } from '@/sim/cath/review/vesselTubes'
-import { angleLabel, type CarmAngles } from '@/sim/cath/xray/carmCamera'
+import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 

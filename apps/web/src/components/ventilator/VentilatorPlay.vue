@@ -2,7 +2,8 @@
 /**
  * 人工呼吸器マスターのプレイの画面(docs/specs/ventilator-screen.md)。状態は loading → intro → playing → findings → result。
  * プレイ中は題(症例の番号・診断)を出さない。PC(1024 px 以上)は 2 列、スマホは縦向きで上 2 区画(モニターと呼吸器の波形)を
- * いつも出し、下をタブ(操作・機器・患者・検査)で切り替える。WebGL はページ全体で three.js の 1 つだけ(PixiJS は canvas の描画)
+ * いつも出し、下をタブ(操作・機器・患者・検査)で切り替える。WebGL はページ全体で three.js の 1 つだけ(PixiJS は canvas の描画)。
+ * レントゲンの画像は、ベッドサイドの 3D のレンダラーを借りて記録ごとに 1 回だけ描く(useChestXrays・RendererLender)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { pickRandomEntry } from '@/components/pacemaker/randomCase'
@@ -10,6 +11,7 @@ import { useImmersive } from '@/components/pacemaker/useImmersive'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { useT } from '@/i18n'
 import { track } from '@/scripts/analytics'
+import { RendererLender } from '@/sim/shared/xray/rendererLender'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { type Humidification, humidificationOf } from '@/sim/ventilator/bedside/look'
 import type { FindingsAnswer } from '@/sim/ventilator/findingsOptions'
@@ -26,6 +28,7 @@ import VentQuestionPanel from './VentQuestionPanel.vue'
 import VentResult from './VentResult.vue'
 import type { StageApi, VentTab } from './stage'
 import VentStage from './VentStage.vue'
+import { useChestXrays } from './useChestXrays'
 import { useMonitorSound } from './useMonitorSound'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
@@ -53,6 +56,9 @@ const humidification = ref<Humidification>('heated')
 const random = props.entry === undefined
 const sound = useMonitorSound(t)
 const immersive = useImmersive(() => stage.value?.fit(), { landscape: false })
+/** three.js のレンダラーの貸し借り(ベッドサイドの 3D が貸し、レントゲンが借りる) */
+const lender = new RendererLender()
+const xrays = useChestXrays(lender)
 let _scenarioJson = ''
 let _session: VentilatorSession | null = null
 let _startedAt = 0
@@ -128,6 +134,7 @@ function _fail(message: string): void {
 async function start(): Promise<void> {
   metrics.value = null
   chest.value = null
+  xrays.reset()
   speed.value = 1
   tab.value = 'control'
   phase.value = 'playing'
@@ -157,6 +164,7 @@ async function start(): Promise<void> {
       view.value = next
       stage.value?.setView(next)
     },
+    onXrays: records => xrays.addRecords(records),
     onError: _fail
   })
 }
@@ -202,6 +210,9 @@ async function finish(): Promise<void> {
   if (!_session || busy.value) return
   busy.value = true
   const result = await _session.finish()
+  // 結果の画面の胸部の画像は、ベッドサイドの 3D がまだあるうちに描く(結果の画面ではレンダラーが無い)
+  await xrays.drawFinal(result.chestView)
+  xrays.settle()
   busy.value = false
   metrics.value = result.metrics
   chest.value = result.chestView
@@ -238,7 +249,10 @@ async function _load(): Promise<void> {
 }
 
 onMounted(() => void _load())
-onBeforeUnmount(_cleanup)
+onBeforeUnmount(() => {
+  _cleanup()
+  xrays.reset()
+})
 </script>
 
 <template>
@@ -292,11 +306,14 @@ onBeforeUnmount(_cleanup)
         :send-and-wait="sendAndWait"
         :skipping="skipping"
         :humidification="humidification"
+        :lender="lender"
       >
         <template #exam>
           <VentExamPanel
             :view="view"
             :skipping="skipping"
+            :xray-images="xrays.images.value"
+            :xray-failed="xrays.failed.value"
             @draw-abg="sendAndWait({ type: 'draw_abg' }, 'abg')"
             @xray="sendAndWait({ type: 'xray' }, 'xray')"
           />
@@ -352,6 +369,7 @@ onBeforeUnmount(_cleanup)
       :doc="doc"
       :metrics="metrics"
       :chest="chest"
+      :chest-image="xrays.finalImage.value"
       :random="random"
       :scenario-id="doc.id"
       :duration-s="durationS"

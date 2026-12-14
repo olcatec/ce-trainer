@@ -7,7 +7,7 @@
  */
 import type { BufferGeometry, Mesh, Scene } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createThicknessMesh } from '../xray/backgroundLayer'
+import { createThicknessMesh } from './backgroundLayer'
 
 export interface BoneAsset {
   outer: BufferGeometry
