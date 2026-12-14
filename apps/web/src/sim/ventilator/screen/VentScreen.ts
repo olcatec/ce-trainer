@@ -6,6 +6,7 @@
  * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)。
  * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う。
  * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(setOpen。layout.ts の open)
+ * SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
  */
 import { Container, type Application } from 'pixi.js'
 import type { Translate } from '@/i18n'
@@ -20,9 +21,11 @@ import { channelOf, MMHG_PER_CMH2O, monitorFrameOf, monitorLimitsOf } from '../m
 import type { View } from '../types'
 import { syncBatchShader } from './batchShader'
 import { VentHeader } from './header'
-import { canvasHeight, ventLayout, type ScreenLayout, type VentLayout } from './layout'
+import { canvasHeight, ventLayout, type Box, type ScreenLayout, type VentLayout } from './layout'
 import type { PanelModel } from './panelModel'
 import { HoldView } from './holdView'
+import { MonitorAlarmPopup } from './monitorAlarmPopup'
+import { isMonitorAlarmKey, MONITOR_ALARM_KEYS, type MonitorAlarmModel } from './monitorAlarms'
 import { PanelView } from './panelView'
 import { buildFrames } from './parts'
 import { blockPixiWebgl } from './pixiWebglGuard'
@@ -41,6 +44,7 @@ interface _Parts {
   readouts: ReadoutView
   hold: HoldView
   panel: PanelView
+  monitorAlarms: MonitorAlarmPopup
 }
 
 export class VentScreen {
@@ -64,7 +68,8 @@ export class VentScreen {
     showPanel: boolean,
     open: boolean,
     private readonly _t: Translate,
-    private readonly _panel: PanelModel
+    private readonly _panel: PanelModel,
+    private readonly _monitorPanel: MonitorAlarmModel
   ) {
     this._layout = layout
     this._showPanel = showPanel
@@ -81,7 +86,8 @@ export class VentScreen {
     showPanel: boolean,
     open: boolean,
     t: Translate,
-    panel: PanelModel
+    panel: PanelModel,
+    monitorPanel: MonitorAlarmModel
   ): Promise<VentScreen> {
     blockPixiWebgl()
     const size = {
@@ -90,7 +96,7 @@ export class VentScreen {
     }
     const app = await createPixiApp(canvas, size, 'canvas')
     syncBatchShader(app)
-    return new VentScreen(app, layout, showPanel, open, t, panel)
+    return new VentScreen(app, layout, showPanel, open, t, panel, monitorPanel)
   }
 
   private get _size(): ScreenSize {
@@ -170,6 +176,7 @@ export class VentScreen {
     parts.readouts.update(view)
     parts.hold.update(view)
     parts.panel.setView(view)
+    parts.monitorAlarms.setView(view)
   }
 
   /** 片付ける(キャンバスは呼ぶ側が持つ) */
@@ -201,13 +208,36 @@ export class VentScreen {
       lanes: new WaveLanes(spec.lanes, spec.font.label),
       readouts: new ReadoutView(spec, this._t),
       hold: new HoldView(spec, this._t),
-      panel: new PanelView(spec, this._panel, this._t)
+      panel: new PanelView(spec, this._panel, this._t),
+      monitorAlarms: new MonitorAlarmPopup(
+        this._monitorAlarmBox(),
+        spec.kind,
+        spec.font,
+        this._monitorPanel,
+        this._t
+      )
     }
-    this._root.addChild(parts.header, parts.lanes, parts.readouts, parts.hold, parts.panel)
+    this._root.addChild(
+      parts.header,
+      parts.lanes,
+      parts.readouts,
+      parts.hold,
+      parts.panel,
+      parts.monitorAlarms
+    )
     this._parts = parts
     this._app.stage.addChild(this._root)
     this._resize()
     if (this._view) this.setView(this._view)
+  }
+
+  /** モニタの上下限の窓の場所: PC は波形の部分(数値の窓は見えたまま)、スマホはモニタ全体 */
+  private _monitorAlarmBox(): Box {
+    const box = this._spec.monitor
+    const tiles = this._monitor?.layout.tiles ?? []
+    if (this._layout !== 'wide' || tiles.length === 0) return box
+    const left = Math.min(...tiles.map(tile => tile.x))
+    return { ...box, width: Math.max(480, left) }
   }
 
   /** 共通の生体情報モニタを枠の中に置く(配置を替えるときは config と大きさだけ替え、波形のバッファは残す) */
@@ -223,6 +253,9 @@ export class VentScreen {
         t: key => this._t(key),
         width: box.width - inset * 2,
         height: box.height - inset * 2
+      })
+      this._monitor.setNumericTap(MONITOR_ALARM_KEYS, key => {
+        if (isMonitorAlarmKey(key)) this._monitorPanel.openGroup(key)
       })
     }
     this._monitor.position.set(box.x + inset, box.y + inset)

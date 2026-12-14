@@ -7,9 +7,9 @@
  * 項目・範囲・刻み・「0 は切」はコアの settings_spec().alarm_limits(項目の名前 `<種類>_high_<単位>` / `<種類>_low_<単位>`
  * で上限と下限を組にする)。実測の値は、コアがアラームの判定に使うものと同じ値を view から取る(alarm.rs の Outside)
  */
-import type { MessageKey } from '@/i18n'
+import type { MessageKey, Translate } from '@/i18n'
 import type { View } from '../types'
-import { displayUnit } from './fields'
+import { displayUnit, formatField } from './fields'
 import type { PanelItem } from './panelModel'
 import { hiddenReadouts, type ReadoutKey } from './readouts'
 import type { AlarmPriority } from './ventTheme'
@@ -177,5 +177,32 @@ export function alarmBars(items: PanelItem[], view: View | null): AlarmBar[] {
       priority: status?.priority ?? _PRIORITY[key] ?? 'medium',
       sounding
     }
+  })
+}
+
+/** バーの 1 行の文(今の値・上限・下限・外れているか。DOM の操作の読み上げ用) */
+export function alarmBarText(bar: AlarmBar, t: Translate): string {
+  const value = (item: AlarmBar['high'], raw: number | null) => {
+    if (!item || raw === null) return '--'
+    const spec = item.spec
+    const text =
+      spec.kind === 'number' ? formatField({ ...spec, zero_off: false }, raw, t) : String(raw)
+    return `${text} ${bar.unit}`
+  }
+  const limit = (item: AlarmBar['high']) =>
+    item && item.value !== undefined ? formatField(item.spec, item.value, t) : '--'
+  const sample = bar.high ?? bar.low
+  const state =
+    bar.outside === 'high'
+      ? t('(上限を超えています)')
+      : bar.outside === 'low'
+        ? t('(下限を下回っています)')
+        : ''
+  return t('{name}: 今 {value}・上限 {high}・下限 {low}{state}', {
+    name: bar.label ? t(bar.label) : bar.key,
+    value: bar.hidden ? '***' : value(sample, bar.current),
+    high: limit(bar.high),
+    low: limit(bar.low),
+    state
   })
 }

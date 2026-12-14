@@ -3,8 +3,9 @@
  * 口: setSize(幅, 高さ)・update(frame)・pushSamples(段, 点, 間隔 ms)・advance(シミュレーションの経過 ms)。
  * 時間はシミュレーションの時計だけで進める(壁の時計を見ない)ので、一時停止・早送りでもコアと食い違わない。
  * 表示だけの波形(source: 'synth')は、update で受け取った心拍数・S/D・SpO2 から advance のたびに作る。
+ * setNumericTap で、数値の窓を押した知らせを受け取れる(上下限を変える窓は呼び出す側が出す)。
  */
-import { Container } from 'pixi.js'
+import { Container, Rectangle } from 'pixi.js'
 import { MonitorBand } from './band'
 import { formatClock } from './format'
 import { MonitorLane } from './lane'
@@ -49,6 +50,8 @@ export class PatientMonitor extends Container {
   private _synth: SynthClock
   private _thoracic = 0
   private _thoracicPrev = 0
+  private _tappable = new Set<MonitorNumericKey>()
+  private _onTap: ((key: MonitorNumericKey) => void) | null = null
 
   constructor(options: PatientMonitorOptions) {
     super()
@@ -84,6 +87,21 @@ export class PatientMonitor extends Container {
     this._config = config
     this._layout = this._relayout()
     this.update(this._frame)
+  }
+
+  /** keys の数値の窓を押せるようにし、押したら onTap に知らせる(空で押せなくする) */
+  setNumericTap(keys: readonly MonitorNumericKey[], onTap: (key: MonitorNumericKey) => void): void {
+    this._tappable = new Set(keys)
+    this._onTap = onTap
+    for (const tile of this._tiles.values()) this._applyTap(tile)
+  }
+
+  private _applyTap(tile: NumericTile): void {
+    const on = this._tappable.has(tile.key)
+    tile.eventMode = on ? 'static' : 'auto'
+    tile.cursor = on ? 'pointer' : 'default'
+    const rect = this._layout.tiles.find(r => r.key === tile.key)
+    tile.hitArea = on && rect ? new Rectangle(0, 0, rect.width, rect.height) : null
   }
 
   /** 消音の印を出す・消す(音を止めるのは呼び出す側) */
@@ -184,11 +202,17 @@ export class PatientMonitor extends Container {
         const [label, unit] = NUMERIC_LABEL[rect.key]
         tile = new NumericTile(rect.key, this._t(label), this._t(unit), NUMERIC_COLOR[rect.key])
         this._tiles.set(rect.key, tile)
+        const key = rect.key
+        tile.on('pointertap', () => {
+          if (this._tappable.has(key)) this._onTap?.(key)
+        })
         this.addChild(tile)
       }
       tile.visible = true
       tile.setRect(rect)
     }
+    this._layout = layout
+    for (const tile of this._tiles.values()) this._applyTap(tile)
     return layout
   }
 }

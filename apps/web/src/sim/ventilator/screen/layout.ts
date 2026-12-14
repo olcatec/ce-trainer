@@ -183,7 +183,7 @@ const _COMPACT: VentLayout = {
   font: { ..._FONT_COMPACT, big: 34 }
 }
 
-/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(6 本を 1 段)・設定値の列 */
+/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(4 本を 1 段)・設定値の列 */
 const _COMPACT_OPEN: VentLayout = {
   kind: 'compact',
   open: true,

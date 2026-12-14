@@ -1,6 +1,7 @@
 /**
  * PixiJS のキャンバス(VentScreen)を作り、配置・操作パネルの出し入れ・表示の幅に合わせる。
  * 操作パネルの状態(PanelModel)もここで作り、キャンバスと DOM の操作(VentDomControls)で分け合う。
+ * SpO2・EtCO2 の上下限はモニタの窓の状態(MonitorAlarmModel)で扱い、操作パネルには出さない(2026-12-15 オーナー指示)。
  * 操作パネルの「設定」「アラーム」を開いている間(open)は、波形を低くしてパネルを広くする配置にする
  * (キャンバスの高さも替わるので、縦横比 aspect を VentStage.vue に返す)。
  * 作るまでに届いたフレームはためておき、作った後にまとめて流す。
@@ -11,6 +12,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue
 import type { Translate } from '@/i18n'
 import type { FrameMessage } from '@/sim/ventilator/protocol'
 import { canvasHeight, ventLayout, type ScreenLayout } from '@/sim/ventilator/screen/layout'
+import { MonitorAlarmModel, splitAlarmSpec } from '@/sim/ventilator/screen/monitorAlarms'
 import { PanelModel } from '@/sim/ventilator/screen/panelModel'
 import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
 import { VentScreen } from '@/sim/ventilator/screen/VentScreen'
@@ -27,6 +29,9 @@ export function useVentScreen(
   /** 操作パネルの状態と、変わるたびに増える数(DOM の操作の描き直し) */
   const panel = shallowRef<PanelModel | null>(null)
   const panelVersion = ref(0)
+  /** モニタの上下限の窓の状態と、変わるたびに増える数 */
+  const monitorPanel = shallowRef<MonitorAlarmModel | null>(null)
+  const monitorVersion = ref(0)
   const view = shallowRef<View | null>(null)
   let _screen: VentScreen | null = null
   let _queued: FrameMessage[] = []
@@ -35,6 +40,7 @@ export function useVentScreen(
   let _element: HTMLCanvasElement | null = null
   let _generation = 0
   let _offPanel: (() => void) | null = null
+  let _offMonitor: (() => void) | null = null
 
   /** 「設定」「アラーム」の区画を開いている(パネルを作る前は既定の「設定」) */
   const open = computed(() => {
@@ -66,15 +72,18 @@ export function useVentScreen(
     if (!element) throw new Error('canvas')
     const generation = ++_generation
     _channels = channels
-    const model = new PanelModel(spec, send)
+    const model = new PanelModel(splitAlarmSpec(spec).ventilator, send)
     model.sync(first)
+    const monitorModel = new MonitorAlarmModel(spec, send)
+    monitorModel.sync(first)
     const screen = await VentScreen.create(
       element,
       layout.value,
       showPanel.value,
       model.open && showPanel.value,
       t,
-      model
+      model,
+      monitorModel
     )
     if (generation !== _generation) {
       screen.destroy()
@@ -83,6 +92,8 @@ export function useVentScreen(
     _screen = screen
     panel.value = model
     _offPanel = model.onChange(() => (panelVersion.value = model.version))
+    monitorPanel.value = monitorModel
+    _offMonitor = monitorModel.onChange(() => (monitorVersion.value = monitorModel.version))
     screen.setSampleInterval(intervalMs)
     _element = element
     element.addEventListener('contextlost', _onLost)
@@ -107,6 +118,7 @@ export function useVentScreen(
   function setView(next: View): void {
     view.value = next
     _screen?.setView(next)
+    monitorPanel.value?.sync(next)
   }
 
   function stop(): void {
@@ -118,6 +130,9 @@ export function useVentScreen(
     _element = null
     _offPanel?.()
     _offPanel = null
+    _offMonitor?.()
+    _offMonitor = null
+    monitorPanel.value = null
     _screen?.destroy()
     _screen = null
     panel.value = null
@@ -141,5 +156,18 @@ export function useVentScreen(
 
   onBeforeUnmount(stop)
 
-  return { lost, panel, panelVersion, view, aspect, start, pushFrame, setView, stop, fit: _fit }
+  return {
+    lost,
+    panel,
+    panelVersion,
+    monitorPanel,
+    monitorVersion,
+    view,
+    aspect,
+    start,
+    pushFrame,
+    setView,
+    stop,
+    fit: _fit
+  }
 }

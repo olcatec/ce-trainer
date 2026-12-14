@@ -9,7 +9,7 @@
  */
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
-import { alarmBars, type AlarmBar } from '@/sim/ventilator/screen/alarmBars'
+import { alarmBars, alarmBarText } from '@/sim/ventilator/screen/alarmBars'
 import { displayUnit, fieldLabel, formatField, optionLabel } from '@/sim/ventilator/screen/fields'
 import type { PanelModel, PanelSection } from '@/sim/ventilator/screen/panelModel'
 import type { HoldKind } from '@/sim/ventilator/screen/panelRunner'
@@ -49,33 +49,6 @@ const state = computed(() => {
 
 const showHolds = computed(() => props.holdsAlways || state.value?.panel.section === 'actions')
 
-/** バーの 1 行の文(今の値・上限・下限・外れているか) */
-function barText(bar: AlarmBar): string {
-  const value = (item: AlarmBar['high'], raw: number | null) => {
-    if (!item || raw === null) return '--'
-    const spec = item.spec
-    const text =
-      spec.kind === 'number' ? formatField({ ...spec, zero_off: false }, raw, t) : String(raw)
-    return `${text} ${bar.unit}`
-  }
-  const limit = (item: AlarmBar['high']) =>
-    item && item.value !== undefined ? formatField(item.spec, item.value, t) : '--'
-  const sample = bar.high ?? bar.low
-  const state =
-    bar.outside === 'high'
-      ? t('(上限を超えています)')
-      : bar.outside === 'low'
-        ? t('(下限を下回っています)')
-        : ''
-  return t('{name}: 今 {value}・上限 {high}・下限 {low}{state}', {
-    name: bar.label ? t(bar.label) : bar.key,
-    value: bar.hidden ? '***' : value(sample, bar.current),
-    high: limit(bar.high),
-    low: limit(bar.low),
-    state
-  })
-}
-
 function itemText(field: string, value: number | string | undefined): string {
   const s = state.value
   const item = s?.items.find(i => i.spec.field === field)
@@ -114,7 +87,7 @@ function hold(kind: HoldKind, pressed: boolean): void {
     </button>
     <template v-if="state.panel.section === 'alarms'">
       <template v-for="bar in state.bars" :key="bar.key">
-        <span :data-testid="`vent-dom-bar-${bar.key}`">{{ barText(bar) }}</span>
+        <span :data-testid="`vent-dom-bar-${bar.key}`">{{ alarmBarText(bar, t) }}</span>
         <template v-for="(item, i) in [bar.low, bar.high]" :key="i">
           <button
             v-if="item"

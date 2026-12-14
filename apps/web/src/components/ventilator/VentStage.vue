@@ -22,6 +22,7 @@ import { useVentScreen } from './useVentScreen'
 import { useWideLayout } from './useWideLayout'
 import VentBedsidePanel from './VentBedsidePanel.vue'
 import VentDomControls from './VentDomControls.vue'
+import VentDomMonitorAlarms from './VentDomMonitorAlarms.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -140,6 +141,11 @@ defineExpose<StageApi>({
           :version="pixi.panelVersion.value"
           :view="pixi.view.value"
           :holds-always="wide"
+        />
+        <VentDomMonitorAlarms
+          :panel="pixi.monitorPanel.value"
+          :version="pixi.monitorVersion.value"
+          :view="pixi.view.value"
         />
       </div>
       <div v-show="show3d || showExam" class="flex flex-col gap-2">
