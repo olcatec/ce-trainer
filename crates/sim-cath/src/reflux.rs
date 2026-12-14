@@ -44,6 +44,14 @@ pub struct RefluxState {
     pub plume: f64,
     /// その瞬間に洞へあふれている量(µL/秒)
     pub reflux_ul_s: f64,
+    /// いまの拍の駆出の進んだ割合(0〜1。駆出の前は 0、終わった後は 1)
+    pub ejection: f64,
+    /// 駆出が終わってからの時間(ms)
+    pub since_ejection_ms: f64,
+    /// 動画の始まりからの、駆出の間の時間の合計(ms。増え続ける)。上行大動脈へ運ばれる流れの目安
+    pub transport_ms: f64,
+    /// 直近の駆出が始まったときの、洞に溜まっていた濃さ(いまとの差が、その駆出で吸い出された分)
+    pub pool_before_ejection: f64,
 }
 
 /// 注入の立ち上がり・立ち下がりの時間(ms)
@@ -104,6 +112,9 @@ impl RefluxSpec {
         // 駆出の間に、溜まった量が residual 倍になる速さ
         let washout = -log(residual) / cycle.ejection_ms;
         let mut pooled = 0.0;
+        let mut transport = 0.0;
+        let mut before_ejection = 0.0;
+        let mut was_ejecting = false;
         let mut t = 0.0;
         loop {
             let injection = self.injection_rate(t);
@@ -111,11 +122,16 @@ impl RefluxSpec {
             let reflux = (injection - flow).max(0.0);
             let ejecting = cycle.ejection_weight(t);
             let systole = cycle.systole_weight(t);
+            if ejecting > 0.0 && !was_ejecting {
+                before_ejection = (pooled / volume).min(1.0);
+            }
+            was_ejecting = ejecting > 0.0;
             // 収縮期は、あふれた分の一部がそのまま上行大動脈へ流れる
             let into_pool = reflux * (1.0 - self.plume.clamp(0.0, 1.0) * 0.6 * ejecting);
             let rate = washout * (DIASTOLIC_WASHOUT + (1.0 - DIASTOLIC_WASHOUT) * ejecting);
             if t >= t_ms {
                 let pool = (pooled / volume).min(1.0);
+                let (ejection, since_ejection_ms) = cycle.ejection_progress(t);
                 return RefluxState {
                     catheter: ramp((t - self.start_ms + 60.0) / 120.0),
                     inlet: self.inlet(cycle, t),
@@ -124,11 +140,16 @@ impl RefluxSpec {
                         + 0.3 * pool * ejecting)
                         .min(1.0),
                     reflux_ul_s: reflux,
+                    ejection,
+                    since_ejection_ms,
+                    transport_ms: transport,
+                    pool_before_ejection: before_ejection,
                 };
             }
             pooled = (pooled + into_pool * STEP_MS / 1000.0) * exp(-rate * STEP_MS);
             // 溜まる所からあふれた分は、上行大動脈へ流れる
             pooled = pooled.min(volume * 1.2);
+            transport += ejecting * STEP_MS;
             t += STEP_MS;
         }
     }

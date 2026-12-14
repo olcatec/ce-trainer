@@ -280,7 +280,8 @@ impl Injection {
         out
     }
 
-    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒]
+    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒,
+    /// 駆出の進み 0〜1, 駆出が終わってからの ms, 駆出の時間の合計 ms, 直近の駆出の始まりの洞の濃さ]
     pub fn state(&self, t_ms: f64) -> Vec<f32> {
         let state = self.spec.at(&self.cycle, t_ms);
         vec![
@@ -289,6 +290,10 @@ impl Injection {
             state.pool as f32,
             state.plume as f32,
             state.reflux_ul_s as f32,
+            state.ejection as f32,
+            state.since_ejection_ms as f32,
+            state.transport_ms as f32,
+            state.pool_before_ejection as f32,
         ]
     }
 }
