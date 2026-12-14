@@ -36,6 +36,8 @@ export class PanelTiles extends Container {
   constructor(
     private readonly _box: Box,
     private readonly _maxColumns: number,
+    /** 欄の高さの上限(指で押す的の大きさ。layout.ts の MIN_TOUCH) */
+    private readonly _maxHeight: number,
     private readonly _font: { label: number; value: number },
     private readonly _t: Translate,
     private readonly _onSelect: (field: string) => void
@@ -55,7 +57,7 @@ export class PanelTiles extends Container {
     this.removeChildren().forEach(child => child.destroy({ children: true }))
     const { columns, rows } = tileGrid(items.length, this._maxColumns)
     const width = (this._box.width - _GAP * (columns - 1)) / columns
-    const height = Math.min(68, (this._box.height - _GAP * (rows - 1)) / rows)
+    const height = Math.min(this._maxHeight, (this._box.height - _GAP * (rows - 1)) / rows)
     this._tiles = items.map((item, i) => {
       const root = new Container()
       root.position.set(

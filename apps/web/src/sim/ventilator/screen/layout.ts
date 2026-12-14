@@ -2,8 +2,11 @@
  * 人工呼吸器マスターの PixiJS のキャンバスの配置(論理の px。docs/specs/ventilator-screen.md「配置」)。
  * キャンバスは 1 つで、上から 生体情報モニタ → 呼吸器の画面 → 操作パネル。
  * wide(PC): 呼吸器の波形は 3 段(気道内圧・流量・換気量)で、測定値は右に縦一列。操作パネルはいつも出す。
- * compact(スマホの縦向き): 波形は 2 段(気道内圧・流量)で、測定値は下に並べる。操作パネルは「操作」のタブのときだけ。
- * 高さを変えたら VentStage.vue のキャンバスの縦横比(aspect-[…])も直す
+ * compact(スマホの縦向き): 波形は 2 段(気道内圧・流量)で、測定値は右に縦一列。操作パネルは「操作」のタブのときだけ。
+ * 「設定」「アラーム」の区画を開いている間(open)は、呼吸器の波形と測定値の区画を低くし、その分パネルを広く使う
+ * (2026-12-14 オーナー指示。波形と重要な測定値は読める大きさのまま・右上の消音と酸素 100 % はいつも押せる)。
+ * 閉じると(PC は「閉じる」・スマホは「操作」の区画か、ほかの下のタブ)元の大きさに戻す。
+ * キャンバスの縦横比は canvasHeight から VentStage.vue が決める
  */
 import { VENT_THEME } from './ventTheme'
 
@@ -27,24 +30,30 @@ export interface LaneSpec {
 
 /** 操作パネルの中の区画 */
 export interface PanelBoxes {
-  /** 設定 / アラーム / 操作 の切り替え(スマホだけ。PC は 3 つを 1 つの区画にまとめるので無い) */
-  tabs: Box | null
+  /** 区画のタブ(PC は「設定」「アラーム」の 2 つ・スマホは「設定」「アラーム」「操作」の 3 つ) */
+  tabs: Box
+  /** パネルを閉じるボタン(PC だけ。閉じると波形を元の大きさに戻す。スマホは「操作」の区画か下のタブで閉じる) */
+  close: Box | null
   /** 受け付けなかった理由・未確定の数 */
   message: Box
   /** 選んだ項目の調整(値・スライダー・増減・確定) */
   adjust: Box
-  /** ホールド・P0.1(PC はいつも・スマホは「操作」のタブで調整の区画の場所に) */
+  /** ホールド・P0.1(PC はタブの右にいつも・スマホは「操作」の区画で)。横に 3 つ並べる */
   actions: Box
-  /** 設定値の列(1 辺に並べる。スマホは設定とアラームのタブで切り替えて使う) */
+  /** 設定値の列 */
   tiles: Box
-  /** アラームの上下限の列(PC だけ。スマホは tiles を使う) */
-  alarmTiles: Box | null
+  /** アラームの上下限のバーの区画(alarmBarsView.ts) */
+  bars: Box
+  /** バーの列の数(PC は 2 列・スマホは 1 列) */
+  barColumns: number
   /** 設定値の列の最大の列数 */
   maxColumns: number
 }
 
 export interface VentLayout {
   kind: ScreenLayout
+  /** 「設定」「アラーム」の区画を開いた配置(波形と測定値を低くし、パネルを広くする) */
+  open: boolean
   width: number
   /** いつも描く部分の高さ(compact はモニターと呼吸器の画面。wide は操作パネルまで含めた全体) */
   topHeight: number
@@ -57,6 +66,11 @@ export interface VentLayout {
   lanes: LaneSpec[]
   /** 測定値の欄(波形の右に縦一列。PC もスマホも。2026-12-14 オーナー指示) */
   readouts: Box
+  /**
+   * 測定値の欄の書き方。stacked: 重要な値を 2 行(名前と上下限 / 値)で大きく+補う値を小さく。
+   * inline: 開いた配置で欄が低いとき。重要な値だけを 1 行(左に名前と上下限・右に値)で出す
+   */
+  readoutStyle: 'stacked' | 'inline'
   /** ホールドの結果の窓(測った直後だけ出す。波形の上に重ねる) */
   holdPopup: Box
   panel: Box
@@ -79,52 +93,128 @@ function _lanes(count: number, x: number, y: number, width: number, height: numb
   }))
 }
 
+const _MONITOR_WIDE: Box = { x: 8, y: 8, width: 1184, height: 408 }
+const _HEADER_WIDE: Box = { x: 8, y: 424, width: 1184, height: 48 }
+const _FONT_WIDE = { label: 18, value: 30, small: 16, header: 24 }
+
+/** PC の閉じた配置: 波形は元の大きさ。パネルはタブ・閉じる・ホールドと P0.1 の 1 行だけ */
 const _WIDE: VentLayout = {
   kind: 'wide',
+  open: false,
   width: 1200,
-  topHeight: 1304,
+  topHeight: 972,
   panelHeight: 0,
-  monitor: { x: 8, y: 8, width: 1184, height: 408 },
+  monitor: _MONITOR_WIDE,
   vent: { x: 8, y: 424, width: 1184, height: 444 },
-  header: { x: 8, y: 424, width: 1184, height: 48 },
+  header: _HEADER_WIDE,
   lanes: _lanes(3, 64, 482, 776, 128),
   readouts: { x: 856, y: 480, width: 328, height: 384 },
+  readoutStyle: 'stacked',
   holdPopup: { x: 360, y: 616, width: 480, height: 240 },
-  panel: { x: 8, y: 876, width: 1184, height: 420 },
+  panel: { x: 8, y: 876, width: 1184, height: 88 },
   panelBoxes: {
-    tabs: null,
-    message: { x: 20, y: 884, width: 1160, height: 36 },
-    adjust: { x: 20, y: 924, width: 800, height: 130 },
-    actions: { x: 836, y: 924, width: 344, height: 130 },
-    tiles: { x: 20, y: 1082, width: 1160, height: 96 },
-    alarmTiles: { x: 20, y: 1204, width: 1160, height: 84 },
+    tabs: { x: 20, y: 888, width: 380, height: 64 },
+    close: { x: 412, y: 888, width: 150, height: 64 },
+    message: { x: 20, y: 888, width: 1160, height: 0 },
+    adjust: { x: 20, y: 888, width: 1160, height: 0 },
+    actions: { x: 620, y: 888, width: 560, height: 64 },
+    tiles: { x: 20, y: 888, width: 1160, height: 0 },
+    bars: { x: 20, y: 888, width: 1160, height: 0 },
+    barColumns: 2,
     maxColumns: 12
   },
-  font: { label: 18, value: 30, small: 16, header: 24, big: 44 }
+  font: { ..._FONT_WIDE, big: 44 }
 }
 
+/** PC の開いた配置: 波形は 3 段のまま 1 段 84 に・測定値は 1 行ずつ。パネルに調整の区画とバー(2 列)・設定値の列 */
+const _WIDE_OPEN: VentLayout = {
+  kind: 'wide',
+  open: true,
+  width: 1200,
+  topHeight: 1284,
+  panelHeight: 0,
+  monitor: _MONITOR_WIDE,
+  vent: { x: 8, y: 424, width: 1184, height: 316 },
+  header: _HEADER_WIDE,
+  lanes: _lanes(3, 64, 480, 776, 84),
+  readouts: { x: 856, y: 478, width: 328, height: 256 },
+  readoutStyle: 'inline',
+  holdPopup: { x: 360, y: 484, width: 480, height: 244 },
+  panel: { x: 8, y: 748, width: 1184, height: 528 },
+  panelBoxes: {
+    tabs: { x: 20, y: 760, width: 380, height: 64 },
+    close: { x: 412, y: 760, width: 150, height: 64 },
+    message: { x: 20, y: 830, width: 1160, height: 32 },
+    adjust: { x: 20, y: 866, width: 1160, height: 130 },
+    actions: { x: 620, y: 760, width: 560, height: 64 },
+    tiles: { x: 20, y: 1008, width: 1160, height: 256 },
+    bars: { x: 20, y: 1008, width: 1160, height: 256 },
+    barColumns: 2,
+    maxColumns: 12
+  },
+  font: { ..._FONT_WIDE, big: 38 }
+}
+
+const _MONITOR_COMPACT: Box = { x: 8, y: 8, width: 704, height: 320 }
+const _HEADER_COMPACT: Box = { x: 8, y: 336, width: 704, height: 52 }
+const _FONT_COMPACT = { label: 17, value: 30, small: 15, header: 24 }
+
+/** スマホの閉じた配置: 波形は元の大きさ。パネル(「操作」のタブのときだけ)は区画のタブとホールド・P0.1 */
 const _COMPACT: VentLayout = {
   kind: 'compact',
+  open: false,
   width: 720,
   topHeight: 712,
-  panelHeight: 624,
-  monitor: { x: 8, y: 8, width: 704, height: 320 },
+  panelHeight: 220,
+  monitor: _MONITOR_COMPACT,
   vent: { x: 8, y: 336, width: 704, height: 368 },
-  header: { x: 8, y: 336, width: 704, height: 52 },
+  header: _HEADER_COMPACT,
   lanes: _lanes(2, 56, 396, 440, 152),
   readouts: { x: 508, y: 394, width: 196, height: 304 },
+  readoutStyle: 'stacked',
   holdPopup: { x: 56, y: 468, width: 440, height: 228 },
-  panel: { x: 8, y: 720, width: 704, height: 608 },
+  panel: { x: 8, y: 720, width: 704, height: 204 },
   panelBoxes: {
     tabs: { x: 20, y: 732, width: 680, height: 48 },
-    message: { x: 20, y: 786, width: 680, height: 36 },
-    adjust: { x: 20, y: 826, width: 680, height: 182 },
-    actions: { x: 20, y: 826, width: 680, height: 120 },
-    tiles: { x: 20, y: 1018, width: 680, height: 300 },
-    alarmTiles: null,
+    close: null,
+    message: { x: 20, y: 786, width: 680, height: 0 },
+    adjust: { x: 20, y: 792, width: 680, height: 0 },
+    actions: { x: 20, y: 792, width: 680, height: 120 },
+    tiles: { x: 20, y: 792, width: 680, height: 0 },
+    bars: { x: 20, y: 792, width: 680, height: 0 },
+    barColumns: 1,
     maxColumns: 4
   },
-  font: { label: 17, value: 30, small: 15, header: 24, big: 34 }
+  font: { ..._FONT_COMPACT, big: 34 }
+}
+
+/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画とバー(1 列)・設定値の列 */
+const _COMPACT_OPEN: VentLayout = {
+  kind: 'compact',
+  open: true,
+  width: 720,
+  topHeight: 608,
+  panelHeight: 850,
+  monitor: _MONITOR_COMPACT,
+  vent: { x: 8, y: 336, width: 704, height: 264 },
+  header: _HEADER_COMPACT,
+  lanes: _lanes(2, 56, 394, 440, 100),
+  readouts: { x: 508, y: 392, width: 196, height: 204 },
+  readoutStyle: 'inline',
+  holdPopup: { x: 56, y: 396, width: 440, height: 196 },
+  panel: { x: 8, y: 608, width: 704, height: 842 },
+  panelBoxes: {
+    tabs: { x: 20, y: 620, width: 680, height: 48 },
+    close: null,
+    message: { x: 20, y: 674, width: 680, height: 34 },
+    adjust: { x: 20, y: 712, width: 680, height: 182 },
+    actions: { x: 20, y: 712, width: 680, height: 120 },
+    tiles: { x: 20, y: 904, width: 680, height: 534 },
+    bars: { x: 20, y: 904, width: 680, height: 534 },
+    barColumns: 1,
+    maxColumns: 4
+  },
+  font: { ..._FONT_COMPACT, big: 30 }
 }
 
 /**
@@ -133,13 +223,15 @@ const _COMPACT: VentLayout = {
  */
 export const MIN_TOUCH: Record<ScreenLayout, number> = { wide: 80, compact: 84 }
 
-export function ventLayout(layout: ScreenLayout): VentLayout {
-  return layout === 'wide' ? _WIDE : _COMPACT
+/** 配置(open は「設定」「アラーム」の区画を開いている間) */
+export function ventLayout(layout: ScreenLayout, open = false): VentLayout {
+  if (layout === 'wide') return open ? _WIDE_OPEN : _WIDE
+  return open ? _COMPACT_OPEN : _COMPACT
 }
 
-/** キャンバスの論理の高さ(compact は操作パネルを出すときだけ伸ばす) */
-export function canvasHeight(layout: ScreenLayout, showPanel: boolean): number {
-  const spec = ventLayout(layout)
+/** キャンバスの論理の高さ(compact は操作パネルを出すときだけ伸ばす。open は区画を開いている間) */
+export function canvasHeight(layout: ScreenLayout, showPanel: boolean, open = false): number {
+  const spec = ventLayout(layout, open && (layout === 'wide' || showPanel))
   return spec.topHeight + (showPanel ? spec.panelHeight : 0)
 }
 

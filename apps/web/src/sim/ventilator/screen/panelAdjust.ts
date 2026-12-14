@@ -33,6 +33,10 @@ function _regions(box: Box, kind: ScreenLayout): _Regions {
   }
 }
 
+function _setHint(text: Text, next: string): void {
+  if (text.text !== next) text.text = next
+}
+
 export class PanelAdjust extends Container {
   private readonly _regions: _Regions
   private readonly _title: Text
@@ -132,10 +136,18 @@ export class PanelAdjust extends Container {
   update(nppvType: string): void {
     const model = this._model
     const item = model.selectedItem()
-    const pending = model.pendingToConfirm() > 0
+    const pending = model.pendingCount() > 0
     this._confirm.setEnabled(pending)
     this._cancel.setEnabled(pending || item !== null)
     this._hint.visible = item === null
+    _setHint(
+      this._hint,
+      this._t(
+        model.section === 'alarms'
+          ? '上限・下限を押すと、ここで調整できます'
+          : '設定値の列から項目を選ぶと、ここで調整できます'
+      )
+    )
     this._number.visible = item?.spec.kind === 'number'
     this._options.visible = item?.spec.kind === 'choice'
     if (!item) {

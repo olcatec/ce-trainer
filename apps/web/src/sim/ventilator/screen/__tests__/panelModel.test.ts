@@ -200,64 +200,54 @@ describe('選ぶ → 調整 → 確定', () => {
     expect(sent).toEqual([])
   })
 
-  it('スマホは区画ごとに確定する: ほかの区画の調整は残る', async () => {
+  it('区画ごとに確定する(PC もスマホも): ほかの区画の調整は残る', async () => {
     const { sent, send } = _fakeSend()
     const model = new PanelModel(spec, send)
     model.sync(_view('vt-001'))
-    model.selectIn('settings', 'fio2_pct')
+    model.select('fio2_pct')
     model.setValue(60)
-    model.selectIn('alarms', 'paw_high_ccm')
-    expect(model.section).toBe('alarms')
+    model.setSection('alarms')
+    model.select('paw_high_ccm')
     expect(model.pendingCount('settings')).toBe(1)
     model.setValue(4000)
-    expect(model.pendingToConfirm()).toBe(1)
-    expect(model.pendingTotal()).toBe(2)
+    expect(model.pendingCount()).toBe(1)
     await model.confirm()
     expect(sent).toEqual([{ type: 'set_alarm_limits', paw_high_ccm: 4000 }])
     expect(model.pendingCount('settings')).toBe(1)
-    expect(model.pendingTotal()).toBe(1)
+    // 取消もいまの区画だけ
+    model.setSection('settings')
+    model.cancel()
+    expect(model.pendingCount('settings')).toBe(0)
     // 同じ項目をもう一度押すと選ぶのをやめる
-    model.selectIn('settings', 'fio2_pct')
-    model.selectIn('settings', 'fio2_pct')
+    model.select('fio2_pct')
+    model.select(model.selected === 'fio2_pct' ? null : 'fio2_pct')
     expect(model.selected).toBeNull()
   })
 
-  it('PC の 1 つにまとめた区画: 「確定」で設定 → アラームの順に全部送り、件数は合計', async () => {
-    const { sent, send } = _fakeSend()
+  it('「操作」の区画にすると閉じる(open が false。波形を元の大きさに戻す合図)', () => {
+    const { send } = _fakeSend()
     const model = new PanelModel(spec, send)
     model.sync(_view('vt-001'))
-    model.setCombined(true)
-    model.selectIn('settings', 'fio2_pct')
-    model.setValue(60)
-    model.selectIn('alarms', 'paw_high_ccm')
-    model.setValue(4000)
-    expect(model.pendingToConfirm()).toBe(2)
-    expect(await model.confirm()).toBe(true)
-    expect(sent).toEqual([
-      { type: 'set_settings', fio2_pct: 60 },
-      { type: 'set_alarm_limits', paw_high_ccm: 4000 }
-    ])
-    expect(model.pendingTotal()).toBe(0)
+    expect(model.open).toBe(true)
+    model.setSection('alarms')
+    expect(model.open).toBe(true)
+    model.setSection('actions')
+    expect(model.open).toBe(false)
   })
 
-  it('PC で設定が受け付けられなければ、そこで止めてアラームの調整は残す。取消は両方を捨てる', async () => {
-    const { sent, send } = _fakeSend('操作: だめ')
+  it('項目は確定した値も持つ(未確定の値と並べて見せる)', () => {
+    const { send } = _fakeSend()
     const model = new PanelModel(spec, send)
-    model.sync(_view('vt-001'))
-    model.setCombined(true)
-    model.selectIn('settings', 'fio2_pct')
-    model.setValue(60)
-    model.selectIn('alarms', 'paw_high_ccm')
-    model.setValue(4000)
-    expect(await model.confirm()).toBe(false)
-    expect(sent).toHaveLength(1)
-    expect(model.error).toBe('だめ')
-    expect(model.pendingCount('settings')).toBe(0)
-    expect(model.pendingCount('alarms')).toBe(1)
-    model.selectIn('settings', 'fio2_pct')
-    model.setValue(70)
-    model.cancel()
-    expect(model.pendingTotal()).toBe(0)
+    const view = _view('vt-001')
+    model.sync(view)
+    model.setSection('alarms')
+    model.select('paw_high_ccm')
+    model.setValue(4500)
+    expect(model.selectedItem()).toMatchObject({
+      value: 4500,
+      confirmed: view.alarm_limits['paw_high_ccm'],
+      pending: true
+    })
   })
 
   it('確定を待つ間に区画を変えても、送った区画の調整を捨てる', async () => {

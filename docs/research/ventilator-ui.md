@@ -48,6 +48,32 @@ Dräger V800・Servo-i・PB840・Hamilton G5/C3・Philips・日本光電は調�
 
 症例の内容(病態)は、終了するまで画面に出しません(AGENTS.md)。
 
+## アラームの上下限の画面(2026-12-14 に追加)
+
+操作パネルの「アラーム」の区画を作り直すために、4 社の取扱説明書・クイックガイドの本文を調べました(画面の写真は見ていません)。
+
+| メーカー  | 機種                | 上下限の出し方                                                                                                                            | 調整のしかた                                                                   |
+| --------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Hamilton  | HAMILTON-G5         | 項目ごとの縦の列。列の上下の丸い数が上限と下限、列を横切る線の左の数が今の実測の値 [G5]                                                   | アラームのボタンを選んで値を調整(Limits 1・2 の窓)                             |
+| Hamilton  | HAMILTON-C3         | Limits の窓に今の実測の値を出し、外れていると優先度に応じた赤か黄の帯で示す [C3]                                                          | 同上。窓を開いても換気は変わらない                                             |
+| Getinge   | Servo-u v4.0        | ALARM LIMITS の窓の「アラームの上下限のバー」に上限と下限を出す [SU]。起動の案内では「上限・下限の設定と今の実測の値」を並べる [SU-guide] | バーの上限か下限の値を押す → 目盛りが出て +/− かスライドで調整 → Accept で確定 |
+| Dräger    | Evita V800/V600     | Alarms のボタンで Alarm limits の頁が開く [V800]                                                                                          | 上限か下限のボタンを押す → つまみで値 → 確定                                   |
+| Medtronic | Puritan Bennett 980 | アラームの印から上下限の画面を開く(早見表だけ。上下限の出し方の本文は開けなかった)[PB]                                                    | 設定と同じく選ぶ → つまみ → Accept [PB-tip]                                    |
+
+- **共通**(3 社以上): 上限と下限を項目ごとに組で出し、どちらかを押して選んでから調整し、確定してから効く(Getinge・Dräger・Medtronic。Hamilton は確定の段の記述を見つけられなかった)。
+- **2 社**: 同じ目盛りに今の実測の値を並べる(Hamilton の列の線・Getinge の上下限と実測の値)。外れたら優先度の色で示す(Hamilton C3 の赤・黄の帯。Getinge・Dräger は本文で確かめられなかった)。
+- **取り入れた形**(独自に融合): 項目ごとに横のバー 1 本、両端に下限と上限の欄(押すと選ぶ)、バーの上に今の実測の値の三角と札、上下限の間を帯で塗る。調整は既存の調整の区画(スライダー・増減・確定)。外れたら外の側の帯・札・行の枠を優先度の色にする。Hamilton の縦の列・Getinge の目盛りの拡張(+ 印)は写さない。
+
+出典(2026-12-14 に開いたもの):
+
+- [G5] Hamilton G5 取扱説明書(写し)5.7.1: https://usme.com/wp-content/uploads/2022/06/Hamilton-G5-Operators-Manual-180213.pdf
+- [C3] Hamilton C3 取扱説明書 v2.0.x 4.7.1・図 4-15: https://www.hamilton-medical.com/dam/jcr:5687919f-6926-4268-aa7c-f935b513fc5b/HAMILTON-C3_ops-manual_v2.0.x_en_624446.04.2026-05-05-08-50-09.pdf
+- [SU] Servo-u 取扱説明書 v4.0(写し)3.8: https://icdn.tradew.com/file/201606/1569362/pdf/7325015.pdf
+- [SU-guide] Servo-u 4.1 起動の案内(検索の要約だけ。本文はリダイレクトで開けず): https://new.getinge.com/dam/hospital/documents/english/servo-u-4.1-trainm-startup-guide-en-nonus-mx-5948-rev07-digital-en-non_us_canada.pdf
+- [V800] Dräger Evita V800/V600 クイックガイド(検索の要約だけ。本文は 403): https://www.draeger.com/Content/Documents/Content/Quick-Guide-Evita-V800-V600-br-9109438-en-master-V3.pdf
+- [PB] PB980 取扱説明書の目次(4 章 Alarm Settings): https://bioclinicalservices.com.au/puritan-bennett/clinical/980-series-operators-manual-rev-a-april-2019
+- [PB-tip] PB980 早見表(上の出典と同じ): https://www.med.upenn.edu/uphscovid19education/assets/user-content/documents/curricula/pb980-4.6.2020.pdf
+
 ## 出典
 
 - Hamilton C6 取扱説明書: https://www.hamilton-medical.com/dam/jcr:32ec370d-3b9e-45b4-92d4-0f40fef81bd3/HAMILTON-C6_ops-manual_v1.2.x_en_10197564.00.2026-05-05-08-50-10.pdf

@@ -66,11 +66,6 @@ const showExam = computed(() => wide.value || tab.value === 'exam')
 const bedsideLayout = computed<BedsideLayout>(() =>
   wide.value ? 'split' : tab.value === 'device' ? 'device' : 'patient'
 )
-/** キャンバスの縦横比(sim/ventilator/screen/layout.ts の幅と高さに合わせる) */
-const pixiAspect = computed(() =>
-  wide.value ? 'aspect-[1200/1304]' : showPanel.value ? 'aspect-[720/1336]' : 'aspect-[720/712]'
-)
-
 const pixi = useVentScreen(pixiCanvas, layout, showPanel, t, command => props.send(command))
 const render3d = computed(() => props.active && show3d.value)
 const bedside = useBedside3d(threeCanvas, {
@@ -129,7 +124,7 @@ defineExpose<StageApi>({
         <canvas
           ref="pixiCanvas"
           class="block w-full touch-pan-y rounded-lg bg-[#070b14]"
-          :class="pixiAspect"
+          :style="{ aspectRatio: pixi.aspect.value }"
           role="img"
           :aria-label="t('生体情報モニタと人工呼吸器の画面')"
           data-testid="vent-pixi"
@@ -144,6 +139,7 @@ defineExpose<StageApi>({
           :panel="pixi.panel.value"
           :version="pixi.panelVersion.value"
           :view="pixi.view.value"
+          :holds-always="wide"
         />
       </div>
       <div v-show="show3d || showExam" class="flex flex-col gap-2">

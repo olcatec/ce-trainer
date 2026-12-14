@@ -4,7 +4,8 @@
  * 呼吸器の波形は、コアの take_samples のチャンネル 0〜2 を掃引でそのまま描く。数値は setView で受け取った値を出す。
  * 生体情報モニタは共通の部品(sim/shared/monitor の PatientMonitor)を同じアプリの子にする(WebGL を増やさない)。
  * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)。
- * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う
+ * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う。
+ * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(setOpen。layout.ts の open)
  */
 import { Container, type Application } from 'pixi.js'
 import type { Translate } from '@/i18n'
@@ -19,7 +20,7 @@ import { channelOf, MMHG_PER_CMH2O, monitorFrameOf, monitorLimitsOf } from '../m
 import type { View } from '../types'
 import { syncBatchShader } from './batchShader'
 import { VentHeader } from './header'
-import { canvasHeight, ventLayout, type ScreenLayout } from './layout'
+import { canvasHeight, ventLayout, type ScreenLayout, type VentLayout } from './layout'
 import type { PanelModel } from './panelModel'
 import { HoldView } from './holdView'
 import { PanelView } from './panelView'
@@ -48,6 +49,7 @@ export class VentScreen {
   private _parts: _Parts | null = null
   private _layout: ScreenLayout
   private _showPanel: boolean
+  private _open: boolean
   private _cssWidth = 0
   private _view: View | null = null
   private _monitor: PatientMonitor | null = null
@@ -60,11 +62,13 @@ export class VentScreen {
     private readonly _app: Application,
     layout: ScreenLayout,
     showPanel: boolean,
+    open: boolean,
     private readonly _t: Translate,
     private readonly _panel: PanelModel
   ) {
     this._layout = layout
     this._showPanel = showPanel
+    this._open = open
     // 縦のスワイプはページのスクロールに通す(スマホで操作パネルがキャンバスを伸ばしても、ページを動かせるように)
     this._offTouch = allowVerticalPan(_app.canvas)
     this._build()
@@ -75,21 +79,30 @@ export class VentScreen {
     canvas: HTMLCanvasElement,
     layout: ScreenLayout,
     showPanel: boolean,
+    open: boolean,
     t: Translate,
     panel: PanelModel
   ): Promise<VentScreen> {
     blockPixiWebgl()
-    const size = { width: ventLayout(layout).width, height: canvasHeight(layout, showPanel) }
+    const size = {
+      width: ventLayout(layout).width,
+      height: canvasHeight(layout, showPanel, open)
+    }
     const app = await createPixiApp(canvas, size, 'canvas')
     syncBatchShader(app)
-    return new VentScreen(app, layout, showPanel, t, panel)
+    return new VentScreen(app, layout, showPanel, open, t, panel)
   }
 
   private get _size(): ScreenSize {
     return {
       width: ventLayout(this._layout).width,
-      height: canvasHeight(this._layout, this._showPanel)
+      height: canvasHeight(this._layout, this._showPanel, this._open)
     }
+  }
+
+  /** いま使う配置(区画を開いているかで替わる) */
+  private get _spec(): VentLayout {
+    return ventLayout(this._layout, this._open && (this._layout === 'wide' || this._showPanel))
   }
 
   /** PC とスマホの配置を切り替える(作り直す) */
@@ -102,8 +115,18 @@ export class VentScreen {
   /** 操作パネルを出す(compact でキャンバスの高さを伸ばす)か、上の 2 つだけにする */
   setPanel(show: boolean): void {
     if (show === this._showPanel) return
+    const before = this._spec
     this._showPanel = show
-    this._resize()
+    if (this._spec !== before) this._build()
+    else this._resize()
+  }
+
+  /** 操作パネルの「設定」「アラーム」を開いた(波形を低くする配置)か、閉じた(元の大きさ)か */
+  setOpen(open: boolean): void {
+    if (open === this._open) return
+    const before = this._spec
+    this._open = open
+    if (this._spec !== before) this._build()
   }
 
   /** 表示の幅(CSS の px)に合わせて描く細かさを変える */
@@ -164,7 +187,7 @@ export class VentScreen {
     if (this._monitor) this._root.removeChild(this._monitor)
     this._root.destroy({ children: true })
     this._root = new Container()
-    const spec = ventLayout(this._layout)
+    const spec = this._spec
     this._root.addChild(buildFrames(spec))
     this._placeMonitor()
     const parts: _Parts = {
@@ -189,7 +212,7 @@ export class VentScreen {
 
   /** 共通の生体情報モニタを枠の中に置く(配置を替えるときは config と大きさだけ替え、波形のバッファは残す) */
   private _placeMonitor(): void {
-    const box = ventLayout(this._layout).monitor
+    const box = this._spec.monitor
     const inset = 4
     if (this._monitor) {
       this._monitor.setConfig(this._monitorConfig())

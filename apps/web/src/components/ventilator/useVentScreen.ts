@@ -1,14 +1,16 @@
 /**
  * PixiJS のキャンバス(VentScreen)を作り、配置・操作パネルの出し入れ・表示の幅に合わせる。
  * 操作パネルの状態(PanelModel)もここで作り、キャンバスと DOM の操作(VentDomControls)で分け合う。
+ * 操作パネルの「設定」「アラーム」を開いている間(open)は、波形を低くしてパネルを広くする配置にする
+ * (キャンバスの高さも替わるので、縦横比 aspect を VentStage.vue に返す)。
  * 作るまでに届いたフレームはためておき、作った後にまとめて流す。
  * canvas(2D)のコンテキストも GPU で描く端末では失われることがある(contextlost)。
  * 2D はブラウザが既定の動きで戻すので preventDefault しない(すると戻らない)
  */
-import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Translate } from '@/i18n'
 import type { FrameMessage } from '@/sim/ventilator/protocol'
-import type { ScreenLayout } from '@/sim/ventilator/screen/layout'
+import { canvasHeight, ventLayout, type ScreenLayout } from '@/sim/ventilator/screen/layout'
 import { PanelModel } from '@/sim/ventilator/screen/panelModel'
 import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
 import { VentScreen } from '@/sim/ventilator/screen/VentScreen'
@@ -34,6 +36,17 @@ export function useVentScreen(
   let _generation = 0
   let _offPanel: (() => void) | null = null
 
+  /** 「設定」「アラーム」の区画を開いている(パネルを作る前は既定の「設定」) */
+  const open = computed(() => {
+    void panelVersion.value
+    return (panel.value?.open ?? true) && showPanel.value
+  })
+  /** キャンバスの縦横比(CSS の aspect-ratio。layout.ts の幅と高さ) */
+  const aspect = computed(
+    () =>
+      `${ventLayout(layout.value).width} / ${canvasHeight(layout.value, showPanel.value, open.value)}`
+  )
+
   const _onLost = () => (lost.value = true)
   const _onRestored = () => (lost.value = false)
 
@@ -55,9 +68,14 @@ export function useVentScreen(
     _channels = channels
     const model = new PanelModel(spec, send)
     model.sync(first)
-    // PC は 1 つにまとめた区画(確定・取消が設定とアラームをまたぐ)
-    model.setCombined(layout.value === 'wide')
-    const screen = await VentScreen.create(element, layout.value, showPanel.value, t, model)
+    const screen = await VentScreen.create(
+      element,
+      layout.value,
+      showPanel.value,
+      model.open && showPanel.value,
+      t,
+      model
+    )
     if (generation !== _generation) {
       screen.destroy()
       return
@@ -108,8 +126,12 @@ export function useVentScreen(
   }
 
   watch(layout, next => {
-    panel.value?.setCombined(next === 'wide')
     _screen?.setLayout(next)
+    _fit()
+  })
+  // 区画を開いた・閉じた(キャンバスの中の押した知らせが済んでから作り直す。watch は後で走る)
+  watch(open, next => {
+    _screen?.setOpen(next)
     _fit()
   })
   watch(showPanel, show => {
@@ -119,5 +141,5 @@ export function useVentScreen(
 
   onBeforeUnmount(stop)
 
-  return { lost, panel, panelVersion, view, start, pushFrame, setView, stop, fit: _fit }
+  return { lost, panel, panelVersion, view, aspect, start, pushFrame, setView, stop, fit: _fit }
 }

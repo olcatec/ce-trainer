@@ -3,10 +3,13 @@
  * 呼吸器の操作パネルの、キャンバスの外の操作(キーボード・読み上げ・自動テスト用)。ふだんは見えず、フォーカスが入ると出る。
  * キャンバスと同じ操作パネルの状態(PanelModel)を通して操作するので、どちらで操作しても同じになる
  * (ペースメーカーの PacemakerDomControls と同じ考え方)。区画は キャンバスと同じ「設定」「アラーム」「操作」。
- * 消音と酸素 100 % はキャンバスでは呼吸器の画面の右上なので、ここでも区画の外にいつも置く
+ * 消音と酸素 100 % はキャンバスでは呼吸器の画面の右上なので、ここでも区画の外にいつも置く。
+ * アラームの区画は、キャンバスのバーと同じく種類ごとに「今の値・上限・下限」を 1 行の文にし、その後に上限と下限のボタンを置く
+ * (alarmBars.ts)。PC はキャンバスでホールド・P0.1 をいつも出すので、ここでも区画によらず出す(holdsAlways)
  */
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
+import { alarmBars, type AlarmBar } from '@/sim/ventilator/screen/alarmBars'
 import { displayUnit, fieldLabel, formatField, optionLabel } from '@/sim/ventilator/screen/fields'
 import type { PanelModel, PanelSection } from '@/sim/ventilator/screen/panelModel'
 import type { HoldKind } from '@/sim/ventilator/screen/panelRunner'
@@ -17,6 +20,8 @@ const props = defineProps<{
   /** 状態が変わるたびに増える数(描き直しの合図) */
   version: number
   view: View | null
+  /** ホールド・P0.1 を区画によらず出す(PC) */
+  holdsAlways?: boolean
 }>()
 
 const t = useT()
@@ -38,8 +43,38 @@ const state = computed(() => {
   const nppvType = String(
     panel.items('settings').find(item => item.spec.field === 'nppv_type')?.value ?? ''
   )
-  return { panel, items, selected: panel.selectedItem(), nppvType }
+  const bars = panel.section === 'alarms' ? alarmBars(items, props.view) : []
+  return { panel, items, bars, selected: panel.selectedItem(), nppvType }
 })
+
+const showHolds = computed(() => props.holdsAlways || state.value?.panel.section === 'actions')
+
+/** バーの 1 行の文(今の値・上限・下限・外れているか) */
+function barText(bar: AlarmBar): string {
+  const value = (item: AlarmBar['high'], raw: number | null) => {
+    if (!item || raw === null) return '--'
+    const spec = item.spec
+    const text =
+      spec.kind === 'number' ? formatField({ ...spec, zero_off: false }, raw, t) : String(raw)
+    return `${text} ${bar.unit}`
+  }
+  const limit = (item: AlarmBar['high']) =>
+    item && item.value !== undefined ? formatField(item.spec, item.value, t) : '--'
+  const sample = bar.high ?? bar.low
+  const state =
+    bar.outside === 'high'
+      ? t('(上限を超えています)')
+      : bar.outside === 'low'
+        ? t('(下限を下回っています)')
+        : ''
+  return t('{name}: 今 {value}・上限 {high}・下限 {low}{state}', {
+    name: bar.label ? t(bar.label) : bar.key,
+    value: bar.hidden ? '***' : value(sample, bar.current),
+    high: limit(bar.high),
+    low: limit(bar.low),
+    state
+  })
+}
 
 function itemText(field: string, value: number | string | undefined): string {
   const s = state.value
@@ -77,16 +112,34 @@ function hold(kind: HoldKind, pressed: boolean): void {
     >
       {{ t(section.label) }}
     </button>
-    <button
-      v-for="item in state.items"
-      :key="item.spec.field"
-      type="button"
-      :aria-pressed="state.panel.selected === item.spec.field"
-      :data-testid="`vent-dom-item-${item.spec.field}`"
-      @click="state.panel.select(item.spec.field)"
-    >
-      {{ itemText(item.spec.field, item.value) }}{{ item.pending ? ` (${t('未確定')})` : '' }}
-    </button>
+    <template v-if="state.panel.section === 'alarms'">
+      <template v-for="bar in state.bars" :key="bar.key">
+        <span :data-testid="`vent-dom-bar-${bar.key}`">{{ barText(bar) }}</span>
+        <template v-for="(item, i) in [bar.low, bar.high]" :key="i">
+          <button
+            v-if="item"
+            type="button"
+            :aria-pressed="state.panel.selected === item.spec.field"
+            :data-testid="`vent-dom-item-${item.spec.field}`"
+            @click="state.panel.select(item.spec.field)"
+          >
+            {{ itemText(item.spec.field, item.value) }}{{ item.pending ? ` (${t('未確定')})` : '' }}
+          </button>
+        </template>
+      </template>
+    </template>
+    <template v-else>
+      <button
+        v-for="item in state.items"
+        :key="item.spec.field"
+        type="button"
+        :aria-pressed="state.panel.selected === item.spec.field"
+        :data-testid="`vent-dom-item-${item.spec.field}`"
+        @click="state.panel.select(item.spec.field)"
+      >
+        {{ itemText(item.spec.field, item.value) }}{{ item.pending ? ` (${t('未確定')})` : '' }}
+      </button>
+    </template>
     <template v-if="state.selected">
       <template v-if="state.selected.spec.kind === 'number'">
         <button type="button" data-testid="vent-dom-minus" @click="state.panel.bump(-1)">−</button>
@@ -124,7 +177,7 @@ function hold(kind: HoldKind, pressed: boolean): void {
         {{ t('取消') }}
       </button>
     </template>
-    <template v-else>
+    <template v-if="showHolds">
       <button
         v-for="item in HOLDS"
         :key="item.id"

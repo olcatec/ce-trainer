@@ -3,9 +3,9 @@
  * 設定の変更は「選ぶ → 調整 → 確定」の 3 段階(複数社に共通の作法。docs/research/ventilator-ui.md)。
  * 確定まではコアに送らない。いくつかの項目を調整してから、まとめて 1 回で確定する(コアが設定の全体で制約を見るため)。
  * 項目・範囲・刻みはコアの settings_spec() から作る。コアがエラーで返したら、理由を残して調整を捨てる(設定は元のまま)。
- * 区画は「設定」「アラーム」「操作」(ホールド・P0.1。2026-12-14 オーナー指示)。スマホは 3 つのタブで切り替え、
- * PC は 3 つを 1 つの区画にまとめて並べる(項目を押すと、その項目の区画に切り替わる。selectIn)。
- * PC(combined)の「確定」「取消」は、設定とアラームの両方の調整をまとめて扱う(2026-12-14 決定)。スマホは区画ごと。
+ * 区画は「設定」「アラーム」「操作」(ホールド・P0.1。2026-12-14 オーナー指示)。スマホは 3 つのタブで、PC も
+ * 「設定」「アラーム」のタブで排他的に切り替える(2026-12-14 オーナー指示。PC のホールド・P0.1 はタブの右にいつも出し、
+ * 「閉じる」で区画を 'actions' にする = パネルを閉じる)。「確定」「取消」は開いている区画の分だけを扱う。
  * 消音と酸素 100 % は呼吸器の画面の右上のボタン(区画に入れない)
  */
 import type { Command, FieldSpec, SettingsSpec, VentMode, View } from '../types'
@@ -22,6 +22,8 @@ export interface PanelItem {
   spec: FieldSpec
   /** 調整中の値か、確定した値(無ければ undefined) */
   value: DraftValue | undefined
+  /** 確定した値(無ければ undefined。未確定の値と並べて見せる) */
+  confirmed: DraftValue | undefined
   /** まだ確定していない */
   pending: boolean
   /** いまは効かない(選んでいないトリガーの値) */
@@ -38,8 +40,6 @@ export class PanelModel extends CommandRunner {
   private _settings: Record<string, unknown> = {}
   private _limits: Record<string, number> = {}
   private _syncKey = ''
-  /** PC の 1 つにまとめた区画(確定・取消・未確定の数が区画をまたぐ)。配置が変わったら setCombined で切り替える */
-  combined = false
 
   constructor(
     private readonly _spec: SettingsSpec,
@@ -81,7 +81,7 @@ export class PanelModel extends CommandRunner {
     const inactive =
       (spec.field === 'flow_trigger_mlpm' && trigger !== 'flow') ||
       (spec.field === 'pressure_trigger_ccm' && trigger !== 'pressure')
-    return { spec, value: draft ?? confirmed, pending: draft !== undefined, inactive }
+    return { spec, value: draft ?? confirmed, confirmed, pending: draft !== undefined, inactive }
   }
 
   /** いまの区画の項目(設定はモード → そのモードの項目。NPPV は型で出し分ける) */
@@ -102,10 +102,9 @@ export class PanelModel extends CommandRunner {
     return this.items().find(item => item.spec.field === this.selected) ?? null
   }
 
-  setCombined(combined: boolean): void {
-    if (combined === this.combined) return
-    this.combined = combined
-    this._changed()
+  /** 「設定」か「アラーム」の区画を開いている(呼吸器の波形を低くし、パネルを広く使う。layout.ts の open) */
+  get open(): boolean {
+    return this.section !== 'actions'
   }
 
   setSection(section: PanelSection): void {
@@ -113,12 +112,6 @@ export class PanelModel extends CommandRunner {
     this.section = section
     this.selected = null
     this._changed()
-  }
-
-  /** 区画をまたいで項目を選ぶ(PC の 1 つにまとめた区画。ほかの区画の調整は残す) */
-  selectIn(section: FieldSection, field: string): void {
-    this.section = section
-    this.select(this.selected === field ? null : field)
   }
 
   /** 項目を選ぶ(null で選ぶのをやめる。調整した値は確定か取り消しまで残す) */
@@ -165,16 +158,6 @@ export class PanelModel extends CommandRunner {
     return section === 'actions' ? 0 : this._drafts[section].size
   }
 
-  /** 区画をまたいだ未確定の数 */
-  pendingTotal(): number {
-    return this._drafts.settings.size + this._drafts.alarms.size
-  }
-
-  /** 「確定」で送る未確定の数(PC は区画をまたいだ合計・スマホはいまの区画) */
-  pendingToConfirm(): number {
-    return this.combined ? this.pendingTotal() : this.pendingCount()
-  }
-
   /** いまの区画(か section)の確定で送る操作(調整が無ければ null) */
   command(section: PanelSection = this.section): Command | null {
     if (section === 'actions') return null
@@ -190,37 +173,24 @@ export class PanelModel extends CommandRunner {
   }
 
   /**
-   * 確定する。受け付けられても、エラーでも、送った区画の調整は捨てる(エラーなら理由を残し、設定は元のまま)。
-   * PC(combined)は設定 → アラームの順に送り、受け付けられなければそこで止める(送らなかった区画の調整は残す)。
-   * 送る区画は await の前に決める(待つ間に区画が変わっても、送った区画の調整を捨てる)
+   * いまの区画を確定する。受け付けられても、エラーでも、送った区画の調整は捨てる(エラーなら理由を残し、設定は元のまま)。
+   * ほかの区画の調整は残す。送る区画は await の前に決める(待つ間に区画が変わっても、送った区画の調整を捨てる)
    */
   async confirm(): Promise<boolean> {
-    const sections: FieldSection[] = this.combined
-      ? ['settings', 'alarms']
-      : this.section === 'actions'
-        ? []
-        : [this.section]
-    const jobs = sections
-      .map(section => ({ section, command: this.command(section) }))
-      .filter((job): job is { section: FieldSection; command: Command } => job.command !== null)
-    if (jobs.length === 0) return false
-    let ok = true
-    for (const { section, command } of jobs) {
-      ok = await this._run(command)
-      this._drafts[section].clear()
-      if (!ok) break
-    }
+    const section = this.section
+    if (section === 'actions') return false
+    const command = this.command(section)
+    if (!command) return false
+    const ok = await this._run(command)
+    this._drafts[section].clear()
     this.selected = null
     this._changed()
     return ok
   }
 
-  /** 調整を取り消す(スマホはいまの区画・PC は設定とアラームの両方) */
+  /** いまの区画の調整を取り消す(ほかの区画の調整は残す) */
   cancel(): void {
-    if (this.combined) {
-      this._drafts.settings.clear()
-      this._drafts.alarms.clear()
-    } else if (this.section !== 'actions') this._drafts[this.section].clear()
+    if (this.section !== 'actions') this._drafts[this.section].clear()
     this.selected = null
     this.error = null
     this._changed()
