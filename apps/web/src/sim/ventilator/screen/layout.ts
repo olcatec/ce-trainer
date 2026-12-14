@@ -189,7 +189,7 @@ const _COMPACT_OPEN: VentLayout = {
   open: true,
   width: 720,
   topHeight: 608,
-  panelHeight: 850,
+  panelHeight: 976,
   monitor: _MONITOR_COMPACT,
   vent: { x: 8, y: 336, width: 704, height: 264 },
   header: _HEADER_COMPACT,
@@ -197,15 +197,16 @@ const _COMPACT_OPEN: VentLayout = {
   readouts: { x: 508, y: 392, width: 196, height: 204 },
   readoutStyle: 'inline',
   holdPopup: { x: 56, y: 396, width: 440, height: 196 },
-  panel: { x: 8, y: 608, width: 704, height: 842 },
+  panel: { x: 8, y: 608, width: 704, height: 968 },
   panelBoxes: {
     tabs: { x: 20, y: 620, width: 680, height: 48 },
     close: null,
     message: { x: 20, y: 674, width: 680, height: 34 },
     adjust: { x: 20, y: 712, width: 680, height: 182 },
     actions: { x: 20, y: 712, width: 680, height: 120 },
-    tiles: { x: 20, y: 904, width: 680, height: 534 },
-    bars: { x: 20, y: 904, width: 680, height: 534 },
+    // 設定はグループの見出しと枠の分も入れて、小さいタイルの高さを指で押せる 84 に保つ(2026-12-15)
+    tiles: { x: 20, y: 904, width: 680, height: 660 },
+    bars: { x: 20, y: 904, width: 680, height: 660 },
     maxColumns: 4
   },
   font: { ..._FONT_COMPACT, big: 30 }
@@ -227,14 +228,6 @@ export function ventLayout(layout: ScreenLayout, open = false): VentLayout {
 export function canvasHeight(layout: ScreenLayout, showPanel: boolean, open = false): number {
   const spec = ventLayout(layout, open && (layout === 'wide' || showPanel))
   return spec.topHeight + (showPanel ? spec.panelHeight : 0)
-}
-
-/** 設定値の列の格子(列の数・行の数)。1 行に収まらなければ折り返す */
-export function tileGrid(count: number, maxColumns: number): { columns: number; rows: number } {
-  if (count <= 0) return { columns: 1, rows: 1 }
-  const rows = Math.ceil(count / maxColumns)
-  const columns = Math.ceil(count / rows)
-  return { columns, rows }
 }
 
 /** 区画の枠の色(モニターと呼吸器は別の機械として描く) */
