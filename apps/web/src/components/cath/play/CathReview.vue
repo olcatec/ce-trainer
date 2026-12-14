@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * 結果の画面の見直し: 冠動脈を強調した 3D と、透視(造影)を切り替えて見る。角度は両方で同じ(3D は透視と同じ向き)。
+ * PC(幅 1024 px 以上)では、既定で 2 つを左右に並べる(左が 3D・右が透視。2026-12-14 オーナー依頼)。
  * 操作(切り替え・表示・ジョイパッド・角度のボタン・PC のスライダー)は、全部画像の上に重ねる(ReviewOverlay)。
  * 全画面にできる。角度: 画像のドラッグ(1 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
  * 3D はピンチと PC のホイールで近づける・離す
- * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視にしたときに作る)
+ * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視を出したときに作る)。
+ * 透視のキャンバスは、表示を切り替えても作り直さない(場面がキャンバスに結び付いているため。v-show で隠すだけ)
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useT } from '@/i18n'
@@ -26,7 +28,10 @@ import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '@/sim/
 const props = defineProps<{ doc: CathCaseDoc }>()
 const t = useT()
 
-const mode = ref<ReviewMode>('3d')
+const _wideQuery = window.matchMedia('(min-width: 1024px)')
+const wide = ref(_wideQuery.matches)
+const mode = ref<ReviewMode>(wide.value ? 'split' : '3d')
+const split = computed(() => mode.value === 'split')
 const visible = ref(true)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const viewer = ref<HTMLElement | null>(null)
@@ -34,7 +39,7 @@ const fullscreen = useViewerFullscreen()
 const scene = useCathScene(
   canvas,
   props.doc,
-  computed(() => mode.value === 'xray' && (visible.value || fullscreen.active.value)),
+  computed(() => mode.value !== '3d' && (visible.value || fullscreen.active.value)),
   props.doc.debrief.views[0] ?? props.doc.start
 )
 const { angles, vessel, state } = scene
@@ -45,7 +50,7 @@ const _zoomControl = {
   get: () => zoom.value,
   set: (next: number) => (zoom.value = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], next)))
 }
-const gestures = useViewerGestures(angles, () => (mode.value === '3d' ? _zoomControl : null))
+const gestures = useViewerGestures(angles, () => (mode.value !== 'xray' ? _zoomControl : null))
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
   numbers: true,
@@ -66,9 +71,14 @@ const views = computed(() => [
   ...props.doc.debrief.views.map(view => ({ ...view, mark: t('解説') }))
 ])
 
-const _wideQuery = window.matchMedia('(min-width: 1024px)')
-const wide = ref(_wideQuery.matches)
-const _onWide = () => (wide.value = _wideQuery.matches)
+const _onWide = () => {
+  wide.value = _wideQuery.matches
+  // 狭くなったら、並べて表示をやめる(広くなっても、選んだ表示のまま)
+  if (!wide.value && mode.value === 'split') mode.value = '3d'
+}
+/** 正方形の 1 辺(並べて表示では、幅の半分まで) */
+const _square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw, 100cqh)'))
+const paneStyle = computed(() => ({ width: _square.value }))
 let _observer: IntersectionObserver | null = null
 
 function goTo(view: CarmAngles & { vessel?: VesselName }): void {
@@ -122,7 +132,9 @@ onBeforeUnmount(() => {
         'overflow-hidden bg-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
         fullscreen.active.value
           ? 'fixed inset-0 z-50 h-[100dvh] w-screen'
-          : 'relative mx-auto h-[75dvh] max-h-[860px] min-h-[420px] w-full max-w-[680px] sm:rounded-lg'
+          : split
+            ? 'relative mx-auto aspect-[20/13] max-h-[88dvh] min-h-[420px] w-full rounded-lg'
+            : 'relative mx-auto h-[75dvh] max-h-[860px] min-h-[420px] w-full max-w-[680px] sm:rounded-lg'
       ]"
       tabindex="0"
       role="region"
@@ -139,45 +151,54 @@ onBeforeUnmount(() => {
         @pointercancel="gestures.up"
         @wheel="gestures.wheel"
       >
-        <!-- 透視も 3D も中央の正方形に描く(操作はそのすぐ上と下。ReviewOverlay) -->
-        <div
-          class="absolute top-1/2 left-1/2 aspect-square w-[min(100cqw,100cqh)] -translate-x-1/2 -translate-y-1/2"
-          data-testid="cath-review-square"
-        >
-          <canvas
-            v-show="mode === 'xray'"
-            ref="canvas"
-            width="512"
-            height="512"
-            class="absolute inset-0 block h-full w-full object-contain"
-            role="img"
-            :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
-          />
-          <CoronaryView
-            v-if="mode === '3d'"
-            class="absolute inset-0"
-            :doc="doc"
-            :angles="shown"
-            :zoom="zoom"
-            :heart="toggles.heart"
-            :numbers="toggles.numbers"
-            :main-only="toggles.mainOnly"
-          />
+        <!-- 透視も 3D も正方形に描く(1 つなら中央、並べて表示では左に 3D・右に透視。操作はそのすぐ上と下。ReviewOverlay) -->
+        <div class="absolute inset-0 flex items-center justify-center">
+          <div
+            v-if="mode !== 'xray'"
+            class="relative aspect-square shrink-0"
+            :style="paneStyle"
+            data-testid="cath-review-square"
+          >
+            <CoronaryView
+              class="absolute inset-0"
+              :doc="doc"
+              :angles="shown"
+              :zoom="zoom"
+              :heart="toggles.heart"
+              :numbers="toggles.numbers"
+              :main-only="toggles.mainOnly"
+            />
+          </div>
+          <div
+            v-show="mode !== '3d'"
+            class="relative aspect-square shrink-0"
+            :style="paneStyle"
+            data-testid="cath-review-xray-pane"
+          >
+            <canvas
+              ref="canvas"
+              width="512"
+              height="512"
+              class="absolute inset-0 block h-full w-full object-contain"
+              role="img"
+              :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
+            />
+            <p
+              v-if="state !== 'ready'"
+              class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
+            >
+              {{
+                state === 'loading'
+                  ? t('準備しています…')
+                  : state === 'unsupported'
+                    ? t('この端末では造影をその場で描けません。')
+                    : state === 'lost'
+                      ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
+                      : t('造影を始められませんでした。')
+              }}
+            </p>
+          </div>
         </div>
-        <p
-          v-if="mode === 'xray' && state !== 'ready'"
-          class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
-        >
-          {{
-            state === 'loading'
-              ? t('準備しています…')
-              : state === 'unsupported'
-                ? t('この端末では造影をその場で描けません。')
-                : state === 'lost'
-                  ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
-                  : t('造影を始められませんでした。')
-          }}
-        </p>
       </div>
       <ReviewOverlay
         :mode="mode"
@@ -207,6 +228,7 @@ onBeforeUnmount(() => {
         )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
+      <template v-if="split">{{ t('左が冠動脈の 3D、右が透視です。') }}</template>
     </p>
   </section>
 </template>

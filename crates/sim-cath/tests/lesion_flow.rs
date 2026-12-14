@@ -286,3 +286,29 @@ fn a_lesion_in_a_branch_segment_goes_into_that_branch() {
             .all(|p| p.radius_mm == p.normal_radius_mm)
     );
 }
+
+#[test]
+fn severe_proximal_lesions_accept_less_of_the_injection() {
+    let accept = |lesions: Vec<Lesion>| build(lesions).acceptance;
+    // 病変が無ければ、左右とも全部受け入れる
+    assert_eq!(accept(vec![]), [1.0, 1.0]);
+    // 75 % 以下はほとんど変わらない(注入の勢いは止まらない)
+    let mild = accept(vec![stenosis(Segment::S6, 75)]);
+    assert!(mild[0] > 0.97, "{mild:?}");
+    // 同じ 90 % でも、近位ほど受け入れられない。反対側は変わらない
+    let s6 = accept(vec![stenosis(Segment::S6, 90)]);
+    let s8 = accept(vec![stenosis(Segment::S8, 90)]);
+    assert!(s6[0] < s8[0] && s8[0] < 1.0, "#6 {s6:?} #8 {s8:?}");
+    assert_eq!(s6[1], 1.0);
+    // 99 % は 90 % より少なく、閉塞はさらに少ない。右の近位の閉塞では、ほとんど受け入れない
+    let s6_99 = accept(vec![stenosis(Segment::S6, 99)]);
+    assert!(s6_99[0] < s6[0], "{s6_99:?} {s6:?}");
+    let rca = accept(vec![stenosis(Segment::S1, 100)]);
+    assert!(rca[1] < 0.25 && rca[0] == 1.0, "{rca:?}");
+    // 左主幹部の 99 % は、左全体が受け入れられない
+    let lm = accept(vec![stenosis(Segment::S5, 99)]);
+    assert!(lm[0] < 0.3, "{lm:?}");
+    eprintln!(
+        "#6 75 {mild:?} / #6 90 {s6:?} / #8 90 {s8:?} / #6 99 {s6_99:?} / #1 100 {rca:?} / #5 99 {lm:?}"
+    );
+}

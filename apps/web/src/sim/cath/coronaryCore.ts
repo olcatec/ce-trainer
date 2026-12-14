@@ -94,6 +94,11 @@ export interface CoronaryTree {
   veins: CoronaryVeins
   /** 左室の壁運動の倍率(木の血流と、指定の梗塞・上書きから) */
   wall: WallMap
+  /**
+   * 冠動脈(0: 左・1: 右)ごとの、注入を受け入れられる割合(病変が無ければ 1)。
+   * 強い狭窄・閉塞が近位にあるほど小さく、受け入れられない分は入口部からカスプへあふれる
+   */
+  acceptance: [number, number]
 }
 
 /** 冠静脈(静脈相。コアの anatomy/veins.rs) */
@@ -104,6 +109,10 @@ export interface CoronaryVeins {
   density: Float32Array
   /** 静脈ごとの点の範囲と、どちらの造影で染まるか(1: 左・2: 右・3: 両方) */
   list: { first: number; count: number; drains: number }[]
+}
+
+function _pair(values: Float32Array): [number, number] {
+  return [values[0] ?? 1, values[1] ?? 1]
 }
 
 /** コアの形を読み、コアの側のものは捨てる */
@@ -128,6 +137,7 @@ export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): Coronar
       names: shape.names().split(','),
       side: shape.sides(),
       segments: shape.segments(),
+      acceptance: _pair(shape.acceptance()),
       heart: {
         frame: {
           apex: [h[0]!, h[1]!, h[2]!],

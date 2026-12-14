@@ -3,7 +3,8 @@
  * 結果の画面の見直しの、画像に添える操作(全画面でも同じ)。
  * 画像は中央の正方形(CathReview)。上の操作はそのすぐ上、下の操作はすぐ下に置く(縦長のスマホで指が届きやすい)。
  * 上下に余白が足りないとき(PC・横向き)は、操作が画像の上に重なる(正方形はいつも中央)。
- * 上: 冠動脈 3D と透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
+ * 並べて表示(split。PC だけ)では、左に冠動脈 3D・右に透視の 2 つの正方形を並べ、両方の操作を出す。
+ * 上: 並べて表示・冠動脈 3D・透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
  * 下: ジョイパッド・凡例(3D)・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
  * 重ねた層は指やマウスを通し(画像のドラッグのため)、ボタンなどだけが受ける
  */
@@ -30,7 +31,8 @@ import { angleLabel, type CarmAngles } from '@/sim/cath/xray/carmCamera'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
-export type ReviewMode = '3d' | 'xray'
+/** split は、冠動脈 3D(左)と透視(右)を並べる(PC だけ) */
+export type ReviewMode = 'split' | '3d' | 'xray'
 export type ReviewToggle = 'mainOnly' | 'numbers' | 'heart'
 
 const props = defineProps<{
@@ -58,10 +60,20 @@ const emit = defineEmits<{
 }>()
 const t = useT()
 
-const MODES: { value: ReviewMode; label: MessageKey }[] = [
+const _MODES: { value: ReviewMode; label: MessageKey }[] = [
+  { value: 'split', label: '並べて表示' },
   { value: '3d', label: '冠動脈 3D' },
   { value: 'xray', label: '透視' }
 ]
+/** 並べて表示は、横に広い画面だけ */
+const modes = computed(() => _MODES.filter(item => item.value !== 'split' || props.wide))
+/** 冠動脈 3D・透視を出しているか(並べて表示では両方) */
+const has3d = computed(() => props.mode !== 'xray')
+const hasXray = computed(() => props.mode !== '3d')
+const split = computed(() => props.mode === 'split')
+/** 正方形の 1 辺(並べて表示では幅の半分まで)。上下の操作は、正方形の外の余白に置く */
+const square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw, 100cqh)'))
+const margin = computed(() => ({ minHeight: `calc((100cqh - ${square.value}) / 2)` }))
 const TOGGLES: { key: ReviewToggle; icon: string; label: MessageKey; title: MessageKey }[] = [
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管', title: '主要血管のみ表示' },
   { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' },
@@ -79,7 +91,7 @@ const isAt = (view: CarmAngles) =>
   props.angles.lao === view.lao && props.angles.cranial === view.cranial
 /** 病変がよく見える角度(いま見ている側に合うもの) */
 const atCaseView = (view: CathView) =>
-  isAt(view) && (props.mode === '3d' || props.vessel === view.vessel)
+  isAt(view) && (!hasXray.value || props.vessel === view.vessel)
 const note = computed(() => props.views.find(view => atCaseView(view))?.note ?? '')
 const padSize = computed(() => (props.full ? 132 : props.wide ? 108 : 96))
 
@@ -108,14 +120,12 @@ const chip = (on: boolean, caseView = false) => [
     data-testid="cath-review-overlay"
   >
     <!-- 上下の余白はそれぞれ (高さ − 正方形) / 2。中身が多ければ画像に重なる(正方形は中央のまま) -->
-    <div
-      class="absolute inset-x-0 top-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-end"
-    >
+    <div class="absolute inset-x-0 top-0 flex flex-col justify-end" :style="margin">
       <div class="space-y-1.5 p-2" data-testid="cath-review-top">
         <div class="flex items-start gap-2">
           <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
             <button
-              v-for="item in MODES"
+              v-for="item in modes"
               :key="item.value"
               type="button"
               role="tab"
@@ -152,17 +162,21 @@ const chip = (on: boolean, caseView = false) => [
             <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
           </button>
         </div>
-        <div class="flex items-center gap-2">
+        <!-- 並べて表示では 1 段: 3D の表示の切り替え(左の画像の上)・角度・左右の冠動脈(右の画像の上) -->
+        <div class="flex flex-wrap items-center gap-2">
           <p
-            class="font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90"
+            :class="[
+              'font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90',
+              split ? 'order-2 text-center' : 'order-1'
+            ]"
             data-testid="cath-review-angle"
           >
             {{ angleLabel(angles)
-            }}<span v-if="mode === 'xray'"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
+            }}<span v-if="hasXray"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
           </p>
           <div
-            v-if="!hidden && mode === 'xray'"
-            class="flex shrink-0 gap-1"
+            v-if="!hidden && hasXray"
+            class="order-3 flex shrink-0 gap-1"
             role="radiogroup"
             :aria-label="t('造影する冠動脈')"
           >
@@ -179,52 +193,56 @@ const chip = (on: boolean, caseView = false) => [
               {{ item === 'lca' ? 'LCA' : 'RCA' }}
             </button>
           </div>
-        </div>
-        <div v-if="!hidden && mode === '3d'" class="flex flex-wrap justify-end gap-1">
-          <button
-            v-for="item in TOGGLES"
-            :key="item.key"
-            type="button"
-            :class="tool(toggles[item.key])"
-            :aria-pressed="toggles[item.key]"
-            :aria-label="t(item.title)"
-            :title="t(item.title)"
-            :data-testid="`cath-review-${item.key}`"
-            @click="emit('toggle', item.key)"
+          <div
+            v-if="!hidden && has3d"
+            :class="[
+              'flex flex-wrap gap-1',
+              split ? 'order-1 shrink-0' : 'order-4 basis-full justify-end'
+            ]"
           >
-            <SvgIcon :path="item.icon" :size="iconSize" />
-            {{ t(item.label) }}
-          </button>
-          <button
-            type="button"
-            :class="tool(false)"
-            :disabled="zoom >= ZOOM_RANGE[1]"
-            :aria-label="t('責任病変に近づける')"
-            :title="t('責任病変に近づける')"
-            data-testid="cath-review-zoom-in"
-            @click="emit('zoom', 1)"
-          >
-            <SvgIcon :path="mdiMagnifyPlusOutline" :size="iconSize" />
-            {{ t('拡大') }}
-          </button>
-          <button
-            type="button"
-            :class="tool(false)"
-            :disabled="zoom <= ZOOM_RANGE[0]"
-            :aria-label="t('離す')"
-            :title="t('離す')"
-            @click="emit('zoom', -1)"
-          >
-            <SvgIcon :path="mdiMagnifyMinusOutline" :size="iconSize" />
-            {{ t('縮小') }}
-          </button>
+            <button
+              v-for="item in TOGGLES"
+              :key="item.key"
+              type="button"
+              :class="tool(toggles[item.key])"
+              :aria-pressed="toggles[item.key]"
+              :aria-label="t(item.title)"
+              :title="t(item.title)"
+              :data-testid="`cath-review-${item.key}`"
+              @click="emit('toggle', item.key)"
+            >
+              <SvgIcon :path="item.icon" :size="iconSize" />
+              {{ t(item.label) }}
+            </button>
+            <button
+              type="button"
+              :class="tool(false)"
+              :disabled="zoom >= ZOOM_RANGE[1]"
+              :aria-label="t('責任病変に近づける')"
+              :title="t('責任病変に近づける')"
+              data-testid="cath-review-zoom-in"
+              @click="emit('zoom', 1)"
+            >
+              <SvgIcon :path="mdiMagnifyPlusOutline" :size="iconSize" />
+              {{ t('拡大') }}
+            </button>
+            <button
+              type="button"
+              :class="tool(false)"
+              :disabled="zoom <= ZOOM_RANGE[0]"
+              :aria-label="t('離す')"
+              :title="t('離す')"
+              @click="emit('zoom', -1)"
+            >
+              <SvgIcon :path="mdiMagnifyMinusOutline" :size="iconSize" />
+              {{ t('縮小') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
-    <div
-      class="absolute inset-x-0 bottom-0 flex min-h-[calc((100cqh_-_min(100cqw,100cqh))/2)] flex-col justify-start"
-    >
+    <div class="absolute inset-x-0 bottom-0 flex flex-col justify-start" :style="margin">
       <div
         v-if="!hidden"
         class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
@@ -245,7 +263,7 @@ const chip = (on: boolean, caseView = false) => [
             {{ note }}
           </p>
           <ul
-            v-if="mode === '3d' && !hidden"
+            v-if="has3d && !hidden"
             class="flex w-fit flex-wrap gap-x-2 gap-y-0.5 rounded-lg bg-slate-900/55 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm"
             data-testid="cath-review-legend"
           >

@@ -126,6 +126,8 @@ pub struct CoronaryTree {
     pub heart: HeartFit,
     /// 病変のまわりの、枝ではない形(石灰化・潰瘍・血栓・解離・側副血行路)
     pub features: Vec<Feature>,
+    /// 冠動脈(0: 左・1: 右)ごとの、注入を受け入れられる割合(flow::FlowResult)
+    pub acceptance: [f64; 2],
 }
 
 /// 主な枝の区域: 論文の記号と AHA の番号(左主幹部は前下行枝の枝に含める)
@@ -1190,7 +1192,8 @@ impl CoronaryTree {
         }
         twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
         let (marks, mut features) = lesion::apply(&mut branches, &spec.lesions, spec.seed);
-        let scale = flow::compute(&mut branches, &marks);
+        let flow = flow::compute(&mut branches, &marks);
+        let scale = flow.scale;
         features.extend(collateral::apply(
             &mut branches,
             &heart,
@@ -1204,6 +1207,7 @@ impl CoronaryTree {
             heart,
             branches,
             features,
+            acceptance: flow.acceptance,
         }
     }
 
