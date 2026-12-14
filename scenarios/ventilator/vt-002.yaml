@@ -41,12 +41,13 @@ rubric:
   version: 1
   # 1 回換気量 4〜8(目標 6)mL/kg・プラトー圧 30 以下・pH 7.30〜7.45 は A・B。駆動圧 15 以下は Q の提案。
   # 1 回換気量の幅 5〜7 mL/kg は 推定(目標 6 の前後)。SpO2 88〜95 % は A(目標を超えたら FiO2 を下げる)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
   targets:
     vt_per_pbw_dmlpkg: [50, 70]
     plateau_max_ccm: 3000
     driving_max_ccm: 1500
     ph_milli: [7300, 7450]
-    spo2_permil: [880, 950]
+    spo2_permil: [880, 1000]
   required_actions: [insp_hold, answer_findings]
   time_limit_ms: 300000
 patient: { sex: male, height_cm: 180 }

@@ -58,14 +58,15 @@ export class NumericTile extends Container {
   setRect(rect: TileLayout): void {
     this._rect = rect
     this.position.set(rect.x, rect.y)
-    const small = Math.max(9, Math.min(16, Math.round(rect.height * 0.15)))
+    const small = Math.max(20, Math.min(26, Math.round(rect.height * 0.26)))
     this._label.style.fontSize = small
     this._label.position.set(8, 4)
-    this._unit.style.fontSize = Math.max(8, small - 4)
-    this._high.style.fontSize = Math.max(8, small - 4)
-    this._low.style.fontSize = Math.max(8, small - 4)
-    this._high.position.set(8, small + 8)
-    this._low.position.set(8, small * 2 + 6)
+    const limit = Math.max(11, small - 5)
+    this._unit.style.fontSize = limit
+    this._high.style.fontSize = limit
+    this._low.style.fontSize = limit
+    this._high.position.set(8, small + 6)
+    this._low.position.set(8, small + 6 + limit + 1)
     this._main.style.fontSize = rect.valueSize
     this._sub.style.fontSize = Math.max(10, Math.round(rect.valueSize * 0.42))
     this._layoutText()
@@ -139,9 +140,21 @@ export class NumericTile extends Container {
     this._unit.position.set(this._label.x + this._label.width + 6, this._label.y + 3)
     // 狭い窓では単位を省く(隣の窓にはみ出さないように)
     this._unit.visible = this._unit.x + this._unit.width <= r.width - 4
+    // 数字は窓の幅(上下限の文字の右)に収まらないときだけ縮める
+    this._main.scale.set(1)
+    const room = r.width - 16 - Math.max(this._high.width, this._low.width)
+    if (this._main.width > room && room > 0) this._main.scale.set(room / this._main.width)
     const hasSub = this._sub.text !== ''
-    this._main.position.set(r.width - 8, r.height * (hasSub ? 0.5 : 0.58))
-    this._sub.position.set(r.width - 8, this._main.y + this._main.height * 0.42)
+    this._main.position.set(r.width - 8, r.height * (hasSub ? 0.46 : 0.58))
+    // かっこの平均は窓の下にはみ出さない所まで上げる
+    const subY = Math.min(this._main.y + this._main.height * 0.42, r.height - this._sub.height - 2)
+    this._sub.position.set(r.width - 8, subY)
+    // 単位が数字と重なるときも省く(スマホの ART など、数字が窓の上の方まで大きい窓)
+    const mainLeft = this._main.x - this._main.width
+    const mainTop = this._main.y - this._main.height / 2
+    const unitBottom = this._unit.y + this._unit.height
+    if (this._unit.x + this._unit.width > mainLeft - 4 && unitBottom > mainTop + 4)
+      this._unit.visible = false
   }
 
   private _draw(): void {

@@ -84,6 +84,9 @@ function _targetText(name: string, target: TargetValue): string {
     return bound === 'min' ? t('{min} 以上', { min: value }) : t('{max} 以下', { max: value })
   }
   const [low, high] = target
+  // SpO2 100 % は上限なし(高くても問題にしない)なので「以上」で出す
+  if (name === 'spo2_permil' && high !== null && high >= 1000 && low !== null)
+    return t('{min} 以上', { min: formatTargetValue(name, low) })
   return `${low === null ? '' : formatTargetValue(name, low)}〜${high === null ? '' : formatTargetValue(name, high)}`
 }
 

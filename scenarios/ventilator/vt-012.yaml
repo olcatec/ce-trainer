@@ -51,7 +51,8 @@ rubric:
   version: 1
   # 1 回換気量 6〜8 mL/kg 前後(AA の PS 13 で 5.9 mL/kg・AM。AA は抄録)。非同調指数 10 % 以下(Z・H・Y)。SpO2 94〜98 %(O・M)
   # 推定: 1 回換気量の範囲は 5.5〜8.5 mL/kg に広げた(AA の 5.9 を含めるため下へ、測る揺れの分を上へ 0.5 ずつ)
-  targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 100, spo2_permil: [940, 980] }
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 100, spo2_permil: [940, 1000] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
 patient: { sex: female, height_cm: 165 }

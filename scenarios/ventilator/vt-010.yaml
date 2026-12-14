@@ -46,7 +46,8 @@ rubric:
   version: 1
   # 推定: 非同調指数 10 % 以下(Z・H・Y の「多い」の閾値)・SpO2 94〜98 %(O・M)
   # 推定: 1 回換気量は正常に近い肺の 6〜8 mL/kg 前後(8.5 までゆとり。圧で支えて大きくしすぎないこと)
-  targets: { sync_index_max_permil: 100, spo2_permil: [940, 980], vt_per_pbw_dmlpkg: [60, 85] }
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets: { sync_index_max_permil: 100, spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
 patient: { sex: female, height_cm: 172 }

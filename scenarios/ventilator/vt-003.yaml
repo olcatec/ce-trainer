@@ -39,11 +39,12 @@ rubric:
   version: 1
   # 1 回換気量 4 mL/kg まで・プラトー圧 30 以下・pH 7.15 以上を許容・SpO2 88〜95 % は A。
   # 1 回換気量の上限 6 mL/kg は 推定(プラトー圧を下げるために 6 未満へ)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
   targets:
     vt_per_pbw_dmlpkg: [40, 59]
     plateau_max_ccm: 3000
     ph_milli: [7150, 7450]
-    spo2_permil: [880, 950]
+    spo2_permil: [880, 1000]
   required_actions: [insp_hold, answer_findings]
   time_limit_ms: 300000
 patient: { sex: female, height_cm: 165 }

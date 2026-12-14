@@ -68,7 +68,7 @@ const bedsideLayout = computed<BedsideLayout>(() =>
 )
 /** キャンバスの縦横比(sim/ventilator/screen/layout.ts の幅と高さに合わせる) */
 const pixiAspect = computed(() =>
-  wide.value ? 'aspect-[1200/1248]' : showPanel.value ? 'aspect-[720/1336]' : 'aspect-[720/712]'
+  wide.value ? 'aspect-[1200/1304]' : showPanel.value ? 'aspect-[720/1336]' : 'aspect-[720/712]'
 )
 
 const pixi = useVentScreen(pixiCanvas, layout, showPanel, t, command => props.send(command))

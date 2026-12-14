@@ -48,12 +48,13 @@ rubric:
   version: 1
   # プラトー圧 30 以下(AV)・駆動圧 15 以下(Q の提案)。非同調指数 10 % 以下(Z・H・Y)。SpO2 は ARDS の目標 88〜95 %(AV)
   # 推定: 1 回換気量は 6〜8 mL/kg(AV)。強い自発呼吸では患者自身の吸う量が大きく、PS 5 でも 8〜9 mL/kg になるので上限を 9 に
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
   targets:
     {
       sync_index_max_permil: 100,
       plateau_max_ccm: 3000,
       driving_max_ccm: 1500,
-      spo2_permil: [880, 950],
+      spo2_permil: [880, 1000],
       vt_per_pbw_dmlpkg: [60, 90]
     }
   required_actions: [answer_findings]

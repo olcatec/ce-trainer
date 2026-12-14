@@ -33,10 +33,11 @@ rubric:
   version: 1
   # 低圧相の終わりの流量 ÷ ピーク: 75 % で打ち切る(症例「APRV」の T)。幅は推定(vt-019 と同じ 60〜85 %)
   # pH は ARDS の 7.30〜7.45(症例「目標の数値」の A)を少し広げた。SpO2 は ARDS の目標 88〜95 %(A)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
   targets:
     aprv_release_end_pct: [60, 85]
     ph_milli: [7280, 7450]
-    spo2_permil: [880, 950]
+    spo2_permil: [880, 1000]
     fio2_max_pct: 60
   required_actions: [answer_findings]
   time_limit_ms: 360000

@@ -40,7 +40,7 @@ const _BAND = { wide: 0.08, compact: 0.12 } as const
 const _COLUMN = { wide: 0.3, compact: 0.46 } as const
 
 function _value(height: number, width: number): number {
-  return Math.max(10, Math.floor(Math.min(height * 0.5, width * 0.28)))
+  return Math.max(12, Math.floor(Math.min(height * 0.6, width * 0.34)))
 }
 
 function _column(keys: MonitorNumericKey[], area: Rect): TileLayout[] {
