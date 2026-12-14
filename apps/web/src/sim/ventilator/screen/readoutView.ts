@@ -1,21 +1,23 @@
 /**
- * 呼吸器の画面の測定値の欄(上)とホールドの結果の欄(下)。値は readouts.ts が作る。
- * 測定値のそばにアラームの上限 / 下限を小さく出す(複数社に共通の作法)。ホールドの結果の「不安定」は印と文で出す
+ * 呼吸器の画面の測定値の欄(波形の右に縦一列。PC もスマホも)。値は readouts.ts が作る。
+ * 臨床的に重要な値(BIG_READOUTS)は大きく 2 行(名前と上下限 / 値と単位)、補う値は小さく 1 行で下に出す。
+ * 上下限は名前の行の右に小さく(複数社に共通の作法)。ホールドの結果は holdView.ts(測った直後だけ出す窓)
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import type { Translate } from '@/i18n'
 import { makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
 import type { VentLayout } from './layout'
-import { HOLD_READOUTS, MAIN_READOUTS, ventReadouts, type Readout } from './readouts'
+import { BIG_READOUTS, MAIN_READOUTS, ventReadouts, type Readout } from './readouts'
 import { VENT_THEME } from './ventTheme'
 
 interface _Cell {
   root: Container
+  big: boolean
+  name: Text
   value: Text
   unit: Text
   limits: Text
-  mark: Text
 }
 
 function _set(text: Text, next: string): void {
@@ -23,8 +25,7 @@ function _set(text: Text, next: string): void {
 }
 
 export class ReadoutView extends Container {
-  private readonly _main: _Cell[]
-  private readonly _hold: _Cell[]
+  private readonly _cells: _Cell[]
 
   constructor(
     private readonly _spec: VentLayout,
@@ -32,64 +33,41 @@ export class ReadoutView extends Container {
   ) {
     super()
     const box = _spec.readouts
-    const mainHeight = Math.round(box.height * box.mainShare)
-    this._main = this._grid(MAIN_READOUTS, box.x, box.y, box.width, mainHeight, box.columns, 1)
-    const holdY = box.y + mainHeight + 4
-    const line = new Graphics()
-      .moveTo(box.x, holdY - 2)
-      .lineTo(box.x + box.width, holdY - 2)
-      .stroke({ width: 1, color: VENT_THEME.border })
-    this.addChild(line)
-    const title = makeLabel(_t('ホールドの結果'), _spec.font.small, VENT_THEME.faint)
-    title.position.set(box.x, holdY)
-    this.addChild(title)
-    const gridY = holdY + _spec.font.small + 4
-    const holdHeight = box.y + box.height - gridY
-    this._hold = this._grid(
-      HOLD_READOUTS,
-      box.x,
-      gridY,
-      box.width,
-      holdHeight,
-      box.holdColumns,
-      0.7
-    )
-  }
-
-  private _grid(
-    defs: typeof MAIN_READOUTS,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    columns: number,
-    scale: number
-  ): _Cell[] {
-    const rows = Math.ceil(defs.length / columns)
-    const cw = width / columns
-    const ch = height / rows
-    const font = this._spec.font
-    return defs.map(([, label], i) => {
+    const font = _spec.font
+    const bigCount = MAIN_READOUTS.filter(([key]) => BIG_READOUTS.has(key)).length
+    const smallRow = font.label + 10
+    const smallTotal = smallRow * (MAIN_READOUTS.length - bigCount)
+    const bigRow = (box.height - smallTotal) / bigCount
+    let y = box.y
+    this._cells = MAIN_READOUTS.map(([key, label]) => {
+      const big = BIG_READOUTS.has(key)
       const root = new Container()
-      root.position.set(x + (i % columns) * cw, y + Math.floor(i / columns) * ch)
-      const name = makeLabel(label, font.label, VENT_THEME.dim, true)
+      root.position.set(box.x, y)
+      if (big && y > box.y) {
+        root.addChild(
+          new Graphics()
+            .moveTo(0, -2)
+            .lineTo(box.width, -2)
+            .stroke({ width: 1, color: VENT_THEME.border })
+        )
+      }
+      const name = makeLabel(label, big ? font.label : font.small, VENT_THEME.dim, true)
       const limits = makeLabel('', font.small, VENT_THEME.faint)
-      limits.position.set(name.width + 6, 2)
-      const valueSize = Math.round(font.value * scale)
-      const value = makeLabel('--', valueSize, VENT_THEME.text, true)
-      value.position.set(2, font.label)
+      limits.anchor.set(1, 0)
+      limits.position.set(box.width - 2, 2)
+      const value = makeLabel('--', big ? font.big : font.label, VENT_THEME.text, true)
+      value.position.set(big ? 2 : box.width * 0.45, big ? font.label - 2 : 0)
       const unit = makeLabel('', font.small, VENT_THEME.faint)
-      const mark = makeLabel('', font.small, VENT_THEME.unstable, true)
-      root.addChild(name, limits, value, unit, mark)
+      root.addChild(name, limits, value, unit)
       this.addChild(root)
-      return { root, value, unit, limits, mark }
+      y += big ? bigRow : smallRow
+      return { root, big, name, value, unit, limits }
     })
   }
 
   update(view: View): void {
-    const { main, hold } = ventReadouts(view)
-    main.forEach((r, i) => this._apply(this._main[i]!, r))
-    hold.forEach((r, i) => this._apply(this._hold[i]!, r))
+    const { main } = ventReadouts(view)
+    main.forEach((r, i) => this._apply(this._cells[i]!, r))
   }
 
   private _apply(cell: _Cell, readout: Readout): void {
@@ -97,14 +75,17 @@ export class ReadoutView extends Container {
     _set(cell.value, readout.value)
     cell.value.style.fill = readout.hidden ? VENT_THEME.faint : VENT_THEME.text
     _set(cell.unit, readout.unit)
+    const gap = cell.big ? 6 : 4
     cell.unit.position.set(
-      cell.value.x + cell.value.width + 4,
-      cell.value.y + cell.value.height - cell.unit.height - 3
+      cell.value.x + cell.value.width + gap,
+      cell.value.y + cell.value.height - cell.unit.height - (cell.big ? 6 : 2)
     )
     _set(cell.limits, readout.limits)
-    const mark = readout.hidden ? this._t('(問いの間)') : readout.unstable ? this._t('不安定') : ''
-    _set(cell.mark, mark)
-    cell.mark.style.fill = readout.hidden ? VENT_THEME.faint : VENT_THEME.unstable
-    cell.mark.position.set(cell.unit.x + cell.unit.width + 6, cell.unit.y)
+    // 計算の問いの間に隠した値は、上下限の場所に印を出す
+    if (readout.hidden) _set(cell.limits, this._t('(問いの間)'))
+    const width = this._spec.readouts.width
+    const room = width - cell.value.x - cell.value.width - gap
+    const natural = cell.unit.width / cell.unit.scale.x
+    cell.unit.scale.set(natural > room ? Math.max(0.6, room / natural) : 1)
   }
 }

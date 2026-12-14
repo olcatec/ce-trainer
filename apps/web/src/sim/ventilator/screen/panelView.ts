@@ -1,12 +1,14 @@
 /**
- * 呼吸器の操作パネル(PixiJS)。上に「設定 / アラーム」の切り替えと知らせの行、中に調整の区画と測定・アラームの操作、
- * 下の辺に設定値の列。状態は panelModel.ts(DOM の操作と同じものを使う)
+ * 呼吸器の操作パネル(PixiJS)。区画は「設定」「アラーム」「操作」(ホールド・P0.1)。2026-12-14 オーナー指示:
+ * - スマホ(compact): 上の 3 つのタブで切り替える。設定とアラームは調整の区画+値の列、操作はボタンだけ
+ * - PC(wide): タブに分けず 1 つにまとめる(調整の区画・操作のボタン・設定値の列・アラームの上下限の列を全部並べる)
+ * 消音と酸素 100 % は呼吸器の画面の右上(header.ts)。状態は panelModel.ts(DOM の操作と同じものを使う)
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import type { MessageKey, Translate } from '@/i18n'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
-import { FRAME, type VentLayout } from './layout'
+import { FRAME, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
 import type { PanelModel, PanelSection } from './panelModel'
 import { PanelTiles } from './panelTiles'
@@ -14,19 +16,20 @@ import { VENT_THEME } from './ventTheme'
 
 const _SECTIONS: { id: PanelSection; label: MessageKey }[] = [
   { id: 'settings', label: '設定' },
-  { id: 'alarms', label: 'アラーム' }
+  { id: 'alarms', label: 'アラーム' },
+  { id: 'actions', label: '操作' }
 ]
 
 export class PanelView extends Container {
-  private readonly _tabs: Button[]
+  private readonly _wide: boolean
+  private readonly _tabs: Button[] = []
   private readonly _message: Text
   private readonly _adjust: PanelAdjust
   private readonly _tiles: PanelTiles
-  private readonly _o2: Button
-  private readonly _silence: Button
+  private readonly _alarmTiles: PanelTiles | null = null
+  private readonly _actions = new Container()
   private readonly _holds: Button[]
   private readonly _off: () => void
-  private _view: View | null = null
 
   constructor(
     spec: VentLayout,
@@ -34,6 +37,7 @@ export class PanelView extends Container {
     private readonly _t: Translate
   ) {
     super()
+    this._wide = spec.kind === 'wide'
     const boxes = spec.panelBoxes
     const font = spec.font
     const p = spec.panel
@@ -43,78 +47,92 @@ export class PanelView extends Container {
         .fill(FRAME.panelFill)
         .stroke({ width: 1, color: FRAME.border })
     )
-    const tw = (boxes.tabs.width - 8) / 2
-    this._tabs = _SECTIONS.map((section, i) => {
-      const button = new Button({
-        width: tw,
-        height: boxes.tabs.height,
-        text: _t(section.label),
-        fontSize: font.label + 2,
-        onPress: () => _model.setSection(section.id)
-      })
-      button.position.set(boxes.tabs.x + i * (tw + 8), boxes.tabs.y)
-      this.addChild(button)
-      return button
-    })
+    if (boxes.tabs) this._buildTabs(boxes.tabs, font.label + 2)
     this._message = makeLabel('', font.label, VENT_THEME.dim, true)
     this._message.position.set(boxes.message.x, boxes.message.y + boxes.message.height / 2)
     this._message.anchor.set(0, 0.5)
     this._message.style.wordWrap = true
     this._message.style.wordWrapWidth = boxes.message.width
     this._adjust = new PanelAdjust(boxes.adjust, spec.kind, font, _model, _t)
-    const tileFont = { label: font.small, value: spec.kind === 'wide' ? 21 : 24 }
+    const tileFont = { label: font.small, value: this._wide ? 22 : 26 }
     this._tiles = new PanelTiles(boxes.tiles, boxes.maxColumns, tileFont, _t, field =>
-      _model.select(_model.selected === field ? null : field)
+      this._wide
+        ? _model.selectIn('settings', field)
+        : _model.select(_model.selected === field ? null : field)
     )
     this.addChild(this._message, this._adjust, this._tiles)
-    const actions = this._actions(spec)
-    this._holds = actions.slice(0, 2)
-    this._silence = actions[3]!
-    this._o2 = actions[4]!
+    if (boxes.alarmTiles) {
+      this._alarmTiles = new PanelTiles(boxes.alarmTiles, boxes.maxColumns, tileFont, _t, field =>
+        _model.selectIn('alarms', field)
+      )
+      this.addChild(this._alarmTiles)
+      this._caption('設定', boxes.tiles, font.small)
+      this._caption('アラーム', boxes.alarmTiles, font.small)
+    }
+    this._holds = this._buildActions(boxes.actions, font.label)
+    this.addChild(this._actions)
     this._off = _model.onChange(() => this.refresh())
     this.refresh()
   }
 
-  /** ホールド(押している間だけ)・P0.1・消音・酸素 100 %。wide は 3 + 2 の 2 行、compact は 1 行 */
-  private _actions(spec: VentLayout): Button[] {
-    const box = spec.panelBoxes.actions
+  private _buildTabs(box: Box, fontSize: number): void {
+    const tw = (box.width - 8 * (_SECTIONS.length - 1)) / _SECTIONS.length
+    _SECTIONS.forEach((section, i) => {
+      const button = new Button({
+        width: tw,
+        height: box.height,
+        text: this._t(section.label),
+        fontSize,
+        onPress: () => this._model.setSection(section.id)
+      })
+      button.position.set(box.x + i * (tw + 8), box.y)
+      this.addChild(button)
+      this._tabs.push(button)
+    })
+  }
+
+  /** PC の値の列の上の小さな見出し */
+  private _caption(label: MessageKey, box: Box, size: number): void {
+    const text = makeLabel(this._t(label), size, VENT_THEME.faint, true)
+    text.position.set(box.x, box.y - size - 6)
+    this.addChild(text)
+  }
+
+  /** 吸気ホールド・呼気ホールド(押している間だけ)・P0.1。PC は縦に 3 つ、スマホは横に 3 つ */
+  private _buildActions(box: Box, fontSize: number): Button[] {
     const m = this._model
     const defs: Array<[MessageKey, () => void, (() => void)?]> = [
       ['吸気ホールド', () => void m.hold('insp_hold', true), () => void m.hold('insp_hold', false)],
       ['呼気ホールド', () => void m.hold('exp_hold', true), () => void m.hold('exp_hold', false)],
-      ['P0.1', () => void m.measureP01()],
-      ['消音 2 分', () => void m.silence()],
-      ['酸素 100 % 2 分', () => void m.o2Boost(this._view?.o2_boost_left_ms === null)]
+      ['P0.1', () => void m.measureP01()]
     ]
-    const wide = spec.kind === 'wide'
+    const vertical = this._wide
+    const w = vertical ? box.width : (box.width - 16) / 3
+    const h = vertical ? (box.height - 16) / 3 : box.height
     return defs.map(([label, onPress, onRelease], i) => {
-      const row = wide ? (i < 3 ? 0 : 1) : 0
-      const perRow = wide ? (row === 0 ? 3 : 2) : 5
-      const col = wide ? (row === 0 ? i : i - 3) : i
-      const h = wide ? (box.height - 10) / 2 : box.height
-      const w = (box.width - 8 * (perRow - 1)) / perRow
       const button = new Button({
         width: w,
         height: h,
         text: this._t(label),
-        fontSize: spec.font.small + 1,
+        fontSize,
         onPress,
         onRelease
       })
-      button.position.set(box.x + col * (w + 8), box.y + row * (h + 10))
-      this.addChild(button)
+      button.position.set(
+        box.x + (vertical ? 0 : i * (w + 8)),
+        box.y + (vertical ? i * (h + 8) : 0)
+      )
+      this._actions.addChild(button)
       return button
     })
   }
 
-  /** 確定した設定・上下限・消音と酸素 100 % の状態を受け取る */
+  /** 確定した設定・上下限・ホールドの状態を受け取る */
   setView(view: View): void {
-    this._view = view
     this._model.sync(view)
-    this._silence.setActive(view.silence_left_ms !== null)
-    this._o2.setActive(view.o2_boost_left_ms !== null)
     this._holds[0]!.setActive(view.maneuver === 'insp_hold')
     this._holds[1]!.setActive(view.maneuver === 'exp_hold')
+    this._holds[2]!.setActive(view.maneuver === 'p01')
   }
 
   refresh(): void {
@@ -123,8 +141,31 @@ export class PanelView extends Container {
     const nppvType = String(
       m.items('settings').find(i => i.spec.field === 'nppv_type')?.value ?? ''
     )
-    this._tiles.update(m.items(), m.selected, nppvType)
+    const fieldSection = m.section !== 'actions'
+    if (this._wide) {
+      this._tiles.update(
+        m.items('settings'),
+        m.section === 'settings' ? m.selected : null,
+        nppvType
+      )
+      this._alarmTiles?.update(
+        m.items('alarms'),
+        m.section === 'alarms' ? m.selected : null,
+        nppvType
+      )
+    } else if (fieldSection) {
+      this._tiles.update(m.items(), m.selected, nppvType)
+    }
+    this._tiles.visible = this._wide || fieldSection
+    this._adjust.visible = this._wide || fieldSection
+    this._actions.visible = this._wide || !fieldSection
+    this._message.visible = this._wide || fieldSection
     this._adjust.update(nppvType)
+    this._refreshMessage()
+  }
+
+  private _refreshMessage(): void {
+    const m = this._model
     const pending = m.pendingCount()
     if (m.error) {
       this._message.text = this._t('受け付けられませんでした: {reason}(設定は元のままです)', {

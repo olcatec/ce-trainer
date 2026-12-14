@@ -8,6 +8,7 @@ import {
   settings_spec,
   VentilatorSim
 } from '@/wasm/sim-ventilator/sim_ventilator'
+import type { ChestView } from './questionTypes'
 import type {
   Command,
   Metrics,
@@ -84,6 +85,15 @@ export class VentilatorEngine {
 
   stateHash(): string {
     return this._sim.state_hash()
+  }
+
+  /** 終えた後の胸部の状態(解説に使う)。終える前はコアがエラーにするので null */
+  chestView(): ChestView | null {
+    try {
+      return JSON.parse(this._sim.chest_view()) as ChestView
+    } catch {
+      return null
+    }
   }
 
   free(): void {

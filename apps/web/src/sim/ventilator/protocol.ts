@@ -1,4 +1,5 @@
 /** 画面と Worker の間のメッセージ */
+import type { ChestView } from './questionTypes'
 import type { Command, Metrics, ReplayCore, SettingsSpec, SimEvent, View } from './types'
 
 export type ToWorker =
@@ -33,6 +34,8 @@ export interface FinishedMessage {
   metrics: Metrics
   replay: ReplayCore
   stateHash: string
+  /** 終えた後の胸部の状態(結果の解説に使う。読めなければ null) */
+  chestView: ChestView | null
   engineVersion: string
   wasmSha256: string
 }

@@ -11,14 +11,19 @@ import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { useT } from '@/i18n'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
+import { type Humidification, humidificationOf } from '@/sim/ventilator/bedside/look'
+import type { FindingsAnswer } from '@/sim/ventilator/findingsOptions'
+import type { ChestView } from '@/sim/ventilator/questionTypes'
 import { parseVentScenarioDoc, type VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
 import { VentilatorSession } from '@/sim/ventilator/session'
 import type { Command, Metrics, View } from '@/sim/ventilator/types'
 import type { WaitKind } from '@/sim/ventilator/waits'
 import VentExamPanel from './VentExamPanel.vue'
+import VentFindingsForm from './VentFindingsForm.vue'
 import VentGameBar from './VentGameBar.vue'
 import VentIntro from './VentIntro.vue'
-import VentResultStub from './VentResultStub.vue'
+import VentQuestionPanel from './VentQuestionPanel.vue'
+import VentResult from './VentResult.vue'
 import type { StageApi, VentTab } from './stage'
 import VentStage from './VentStage.vue'
 import { useMonitorSound } from './useMonitorSound'
@@ -35,10 +40,16 @@ const phase = ref<Phase>('loading')
 const doc = shallowRef<VentScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
+const chest = shallowRef<ChestView | null>(null)
+const durationS = ref(0)
+/** 所見・問いの答えを送っている・終えている間(ボタンを止める) */
+const busy = ref(false)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const speed = ref(1)
 const skipping = ref(false)
 const tab = ref<VentTab>('control')
+/** 加湿の方法(加温加湿器か人工鼻か)。3D で描き分ける */
+const humidification = ref<Humidification>('heated')
 const random = props.entry === undefined
 const sound = useMonitorSound(t)
 const immersive = useImmersive(() => stage.value?.fit(), { landscape: false })
@@ -47,6 +58,10 @@ let _session: VentilatorSession | null = null
 let _startedAt = 0
 
 const elapsedMs = computed(() => view.value?.tick ?? 0)
+const drill = computed(() => doc.value?.kind === 'drill')
+const unanswered = computed(
+  () => view.value?.questions.filter(question => question.status.state !== 'answered').length ?? 0
+)
 
 // モニタのアラームの音は、モニタのアラームに合わせて鳴らす(スイッチが切なら鳴らない)
 watch(view, next => {
@@ -59,6 +74,8 @@ watch(phase, next => {
     void immersive.exit()
     sound.stop()
   }
+  // 所見・結果は画面の上から読む(プレイの区画は v-show で隠すだけなので、スクロールが残る)
+  if (next === 'findings' || next === 'result') void nextTick(() => window.scrollTo({ top: 0 }))
 })
 
 /** 操作を送る。受け付けられなければ理由を出して false を返す */
@@ -110,9 +127,12 @@ function _fail(message: string): void {
 
 async function start(): Promise<void> {
   metrics.value = null
+  chest.value = null
   speed.value = 1
   tab.value = 'control'
   phase.value = 'playing'
+  // スマホは始めると全画面(縦のまま。ペースメーカーマスターと同じく、押した操作の中で入る)
+  if (immersive.shouldAutoEnter()) void immersive.enter()
   _startedAt = performance.now()
   track('sim_start', {
     sim: 'ventilator',
@@ -153,15 +173,44 @@ function backToPlay(): void {
   void nextTick(() => stage.value?.fit())
 }
 
+/** 基礎の課題の問いを出す・答える(正誤はプレイ中に出さない) */
+async function askQuestion(index: number): Promise<void> {
+  busy.value = true
+  await _send({ type: 'ask_question', index })
+  busy.value = false
+}
+
+async function answerQuestion(index: number, choice: string | string[] | undefined): Promise<void> {
+  busy.value = true
+  await _send(
+    choice === undefined
+      ? { type: 'answer_question', index }
+      : { type: 'answer_question', index, choice }
+  )
+  busy.value = false
+}
+
+/** 症例の所見を答えて終える */
+async function submitFindings(answer: FindingsAnswer): Promise<void> {
+  busy.value = true
+  const ok = await _send({ type: 'answer_findings', ...answer })
+  busy.value = false
+  if (ok) await finish()
+}
+
 async function finish(): Promise<void> {
-  if (!_session) return
+  if (!_session || busy.value) return
+  busy.value = true
   const result = await _session.finish()
+  busy.value = false
   metrics.value = result.metrics
+  chest.value = result.chestView
+  durationS.value = Math.round((performance.now() - _startedAt) / 1000)
   track('sim_finish', {
     sim: 'ventilator',
     scenario_id: _entryId(),
     mode: random ? 'random' : 'pick',
-    duration_s: Math.round((performance.now() - _startedAt) / 1000)
+    duration_s: durationS.value
   })
   _cleanup()
   phase.value = 'result'
@@ -181,6 +230,7 @@ async function _load(): Promise<void> {
     if (!current.value) throw new Error('no scenario')
     _scenarioJson = await loadScenarioJson(current.value)
     doc.value = parseVentScenarioDoc(_scenarioJson)
+    humidification.value = humidificationOf(_scenarioJson)
     phase.value = 'intro'
   } catch {
     phase.value = 'failed'
@@ -218,11 +268,20 @@ onBeforeUnmount(_cleanup)
         :fullscreen="immersive.active.value"
         :sound="sound.enabled.value"
         :skipping="skipping"
+        :finish-label="drill ? '終える' : '所見へ'"
         @speed="setSpeed"
         @findings="toFindings"
         @fullscreen="immersive.enter()"
         @exit-fullscreen="immersive.exit()"
         @sound="sound.toggle()"
+      />
+      <VentQuestionPanel
+        v-if="drill && view"
+        :questions="view.questions"
+        :busy="busy"
+        @ask="askQuestion"
+        @answer="answerQuestion"
+        @finish="toFindings"
       />
       <VentStage
         ref="stage"
@@ -230,6 +289,9 @@ onBeforeUnmount(_cleanup)
         class="mt-1"
         :active="phase === 'playing'"
         :send="sendFromPanel"
+        :send-and-wait="sendAndWait"
+        :skipping="skipping"
+        :humidification="humidification"
       >
         <template #exam>
           <VentExamPanel
@@ -242,16 +304,25 @@ onBeforeUnmount(_cleanup)
       </VentStage>
     </div>
 
+    <VentFindingsForm
+      v-if="phase === 'findings' && !drill"
+      :busy="busy"
+      @submit="submitFindings"
+      @skip="finish"
+      @back="backToPlay"
+    />
     <section
-      v-if="phase === 'findings'"
+      v-if="phase === 'findings' && drill"
       class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
-      data-testid="vent-findings"
+      data-testid="vent-drill-finish"
     >
       <p class="text-sm">
         {{
-          doc?.kind === 'drill'
-            ? t('問いの画面は手順 6 で作ります。')
-            : t('所見の入力は手順 6 で作ります。')
+          unanswered > 0
+            ? t('答えていない問いが {count} 個あります。答えていない問いは不正解になります。', {
+                count: unanswered
+              })
+            : t('すべての問いに答えました。正誤は結果の画面で出します。')
         }}
       </p>
       <div class="mt-6 flex justify-end gap-2">
@@ -265,7 +336,8 @@ onBeforeUnmount(_cleanup)
         </button>
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          :disabled="busy"
           data-testid="vent-finish"
           @click="finish"
         >
@@ -274,12 +346,15 @@ onBeforeUnmount(_cleanup)
       </div>
     </section>
 
-    <VentResultStub
+    <VentResult
       v-if="doc && metrics && phase === 'result'"
-      class="mx-2 max-w-3xl"
+      class="mx-2"
       :doc="doc"
       :metrics="metrics"
+      :chest="chest"
       :random="random"
+      :scenario-id="doc.id"
+      :duration-s="durationS"
       @retry="start"
       @next="_load"
     />

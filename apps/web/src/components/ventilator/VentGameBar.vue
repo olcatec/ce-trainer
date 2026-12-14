@@ -25,6 +25,8 @@ defineProps<{
   sound: boolean
   /** 結果を待って早送りしている */
   skipping: boolean
+  /** 終わりへ進むボタンの文(症例は「所見へ」、基礎の課題は「終える」) */
+  finishLabel?: MessageKey
 }>()
 const emit = defineEmits<{
   speed: [speed: number]
@@ -102,7 +104,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
       @click="emit('findings')"
     >
       <SvgIcon :path="mdiFlagCheckered" :size="16" />
-      {{ t('所見へ') }}
+      {{ t(finishLabel ?? '所見へ') }}
     </button>
   </div>
 </template>

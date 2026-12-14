@@ -4,11 +4,15 @@
  */
 import { cathGamification } from '@/sim/cath/quiz/gamification'
 import { pacemakerGamification } from '@/sim/pacemaker/gamification'
+import { ventilatorGamification } from '@/sim/ventilator/gamification'
+import { VENTILATOR_OPEN } from '@/simulators'
 import type { SimGamification, SimId } from './types'
 
 const _REGISTRY: Partial<Record<SimId, SimGamification<never>>> = {
   pacemaker: pacemakerGamification,
-  cath: cathGamification
+  cath: cathGamification,
+  // 監修の前は本番の記録のページに出さない(src/simulators.ts の VENTILATOR_OPEN)
+  ...(VENTILATOR_OPEN ? { ventilator: ventilatorGamification } : {})
 }
 
 /** 登録したシミュレータの一覧(記録のページ・共通のバッジが使う) */

@@ -92,10 +92,8 @@ describe('users/{uid} と users/{uid}/sims/{sim}', () => {
       )
     )
     await assertFails(setDoc(doc(alice, 'users/alice'), { ...user(200), admin: true }))
-    await assertFails(
-      setDoc(doc(alice, 'users/alice'), { ...user(200), sims: { ventilator: true } })
-    )
-    await assertFails(setDoc(doc(alice, 'users/alice/sims/ventilator'), sim(10)))
+    await assertFails(setDoc(doc(alice, 'users/alice'), { ...user(200), sims: { ecmo: true } }))
+    await assertFails(setDoc(doc(alice, 'users/alice/sims/ecmo'), sim(10)))
     await assertFails(
       setDoc(doc(alice, 'users/alice/sims/pacemaker'), { ...sim(100), updatedAt: Timestamp.now() })
     )

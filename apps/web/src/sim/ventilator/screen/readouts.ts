@@ -38,16 +38,30 @@ export interface Readout {
   absent: boolean
 }
 
-/** 測定値の欄(並び)。名前は多くの機種で通じる略号 */
+/**
+ * 測定値の欄(波形の右に縦一列。上から並べる)。名前は多くの機種で通じる略号。
+ * 臨床的に重要で、アラームの上下限を持つ値(気道内圧のピーク・PEEP・呼気の 1 回換気量・分時換気量・呼吸回数)を
+ * 大きく、補う値(平均気道内圧・設定の吸気流量)を小さく下に出す(2026-12-14 オーナー指示)。
+ * 並びは 圧(ピーク → PEEP)→ 量(VTe → MVe)→ 回数。多くの機種の測定値の欄と同じ順の考え方
+ */
 export const MAIN_READOUTS: ReadonlyArray<readonly [ReadoutKey, string, string]> = [
   ['ppeak', 'Ppeak', 'cmH2O'],
-  ['pmean', 'Pmean', 'cmH2O'],
   ['peep', 'PEEP', 'cmH2O'],
   ['vte', 'VTe', 'mL'],
   ['mve', 'MVe', 'L/min'],
   ['ftot', 'fTotal', '/min'],
+  ['pmean', 'Pmean', 'cmH2O'],
   ['flow', 'Flow set', 'L/min']
 ]
+
+/** 大きく出す測定値 */
+export const BIG_READOUTS: ReadonlySet<ReadoutKey> = new Set([
+  'ppeak',
+  'peep',
+  'vte',
+  'mve',
+  'ftot'
+])
 
 /** ホールドの結果の欄 */
 export const HOLD_READOUTS: ReadonlyArray<readonly [ReadoutKey, string, string]> = [

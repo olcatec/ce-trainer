@@ -3,6 +3,8 @@
  * (docs/models/ventilator.md「コアの口」「画面の口」)。単位はコアの整数の単位(名前の末尾)のまま。
  */
 
+import type { QuestionView } from './questionTypes'
+
 export type VentMode = 'VCV' | 'PCV' | 'PSV' | 'SIMV_VC' | 'SIMV_PC' | 'APRV' | 'NPPV'
 
 /** 点検できる箇所(コアの `Site`) */
@@ -136,7 +138,7 @@ export interface View {
   chest_xrays: XraySummary[]
   abg_done_tick: number | null
   xray_done_tick: number | null
-  questions: Record<string, unknown>[]
+  questions: QuestionView[]
   [field: string]: unknown
 }
 
@@ -166,7 +168,7 @@ export interface StepResult {
   samples: Float32Array
 }
 
-/** 生の指標(採点は手順 6。骨組みでは中身を見ずにそのまま出す) */
+/** 生の指標(採点の judge.ts が必要な所を確かめながら読む) */
 export type Metrics = Record<string, unknown>
 
 /** リプレイ(コアの `ReplayCore`。中身は見ずに受け渡す) */

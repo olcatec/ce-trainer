@@ -2,7 +2,8 @@
 /**
  * 呼吸器の操作パネルの、キャンバスの外の操作(キーボード・読み上げ・自動テスト用)。ふだんは見えず、フォーカスが入ると出る。
  * キャンバスと同じ操作パネルの状態(PanelModel)を通して操作するので、どちらで操作しても同じになる
- * (ペースメーカーの PacemakerDomControls と同じ考え方)
+ * (ペースメーカーの PacemakerDomControls と同じ考え方)。区画は キャンバスと同じ「設定」「アラーム」「操作」。
+ * 消音と酸素 100 % はキャンバスでは呼吸器の画面の右上なので、ここでも区画の外にいつも置く
  */
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
@@ -21,7 +22,8 @@ const props = defineProps<{
 const t = useT()
 const SECTIONS: { id: PanelSection; label: MessageKey }[] = [
   { id: 'settings', label: '設定' },
-  { id: 'alarms', label: 'アラーム' }
+  { id: 'alarms', label: 'アラーム' },
+  { id: 'actions', label: '操作' }
 ]
 const HOLDS: { id: HoldKind; label: MessageKey }[] = [
   { id: 'insp_hold', label: '吸気ホールド' },
@@ -114,31 +116,35 @@ function hold(kind: HoldKind, pressed: boolean): void {
         </button>
       </template>
     </template>
-    <button type="button" data-testid="vent-dom-confirm" @click="state.panel.confirm()">
-      {{ t('確定') }}
-    </button>
-    <button type="button" data-testid="vent-dom-cancel" @click="state.panel.cancel()">
-      {{ t('取消') }}
-    </button>
-    <button
-      v-for="item in HOLDS"
-      :key="item.id"
-      type="button"
-      :aria-pressed="state.panel.holding === item.id"
-      :data-testid="`vent-dom-${item.id}`"
-      @pointerdown="hold(item.id, true)"
-      @pointerup="hold(item.id, false)"
-      @pointerleave="hold(item.id, false)"
-      @keydown.space.prevent="!$event.repeat && hold(item.id, true)"
-      @keyup.space.prevent="hold(item.id, false)"
-      @keydown.enter.prevent="!$event.repeat && hold(item.id, true)"
-      @keyup.enter.prevent="hold(item.id, false)"
-    >
-      {{ t(item.label) }}{{ t('(押している間)') }}
-    </button>
-    <button type="button" data-testid="vent-dom-p01" @click="state.panel.measureP01()">
-      {{ t('P0.1') }}
-    </button>
+    <template v-if="state.panel.section !== 'actions'">
+      <button type="button" data-testid="vent-dom-confirm" @click="state.panel.confirm()">
+        {{ t('確定') }}
+      </button>
+      <button type="button" data-testid="vent-dom-cancel" @click="state.panel.cancel()">
+        {{ t('取消') }}
+      </button>
+    </template>
+    <template v-else>
+      <button
+        v-for="item in HOLDS"
+        :key="item.id"
+        type="button"
+        :aria-pressed="state.panel.holding === item.id"
+        :data-testid="`vent-dom-${item.id}`"
+        @pointerdown="hold(item.id, true)"
+        @pointerup="hold(item.id, false)"
+        @pointerleave="hold(item.id, false)"
+        @keydown.space.prevent="!$event.repeat && hold(item.id, true)"
+        @keyup.space.prevent="hold(item.id, false)"
+        @keydown.enter.prevent="!$event.repeat && hold(item.id, true)"
+        @keyup.enter.prevent="hold(item.id, false)"
+      >
+        {{ t(item.label) }}{{ t('(押している間)') }}
+      </button>
+      <button type="button" data-testid="vent-dom-p01" @click="state.panel.measureP01()">
+        {{ t('P0.1') }}
+      </button>
+    </template>
     <button type="button" data-testid="vent-dom-silence" @click="state.panel.silence()">
       {{ t('消音 2 分') }}
     </button>

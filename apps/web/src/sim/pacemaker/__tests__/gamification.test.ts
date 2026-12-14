@@ -114,8 +114,8 @@ describe('pacemakerGamification.score', () => {
   })
 
   it('登録表から引ける', () => {
-    expect(registeredSims()).toEqual(['pacemaker', 'cath'])
+    // 人工呼吸器マスターはテスト系だけ(VENTILATOR_OPEN。テストは本番のビルドでないので入る)
+    expect(registeredSims()).toEqual(['pacemaker', 'cath', 'ventilator'])
     expect(simGamification('pacemaker')).toBe(pacemakerGamification)
-    expect(simGamification('ventilator')).toBeNull()
   })
 })

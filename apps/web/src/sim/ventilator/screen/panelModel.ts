@@ -2,14 +2,19 @@
  * 操作パネルの状態(PixiJS に依らない。キャンバスと DOM の操作の両方が、これを通して操作する)。
  * 設定の変更は「選ぶ → 調整 → 確定」の 3 段階(複数社に共通の作法。docs/research/ventilator-ui.md)。
  * 確定まではコアに送らない。いくつかの項目を調整してから、まとめて 1 回で確定する(コアが設定の全体で制約を見るため)。
- * 項目・範囲・刻みはコアの settings_spec() から作る。コアがエラーで返したら、理由を残して調整を捨てる(設定は元のまま)
+ * 項目・範囲・刻みはコアの settings_spec() から作る。コアがエラーで返したら、理由を残して調整を捨てる(設定は元のまま)。
+ * 区画は「設定」「アラーム」「操作」(ホールド・P0.1。2026-12-14 オーナー指示)。スマホは 3 つのタブで切り替え、
+ * PC は 3 つを 1 つの区画にまとめて並べる(項目を押すと、その項目の区画に切り替わる。selectIn)。
+ * 消音と酸素 100 % は呼吸器の画面の右上のボタン(区画に入れない)
  */
 import type { Command, FieldSpec, SettingsSpec, VentMode, View } from '../types'
 import { snapToStep } from './fields'
 import { modeOptions, visibleFields } from './panelFields'
 import { CommandRunner, type SendCommand } from './panelRunner'
 
-export type PanelSection = 'settings' | 'alarms'
+export type PanelSection = 'settings' | 'alarms' | 'actions'
+/** 設定の項目を持つ区画 */
+export type FieldSection = Exclude<PanelSection, 'actions'>
 export type DraftValue = number | string
 
 export interface PanelItem {
@@ -25,7 +30,7 @@ export interface PanelItem {
 export class PanelModel extends CommandRunner {
   section: PanelSection = 'settings'
   selected: string | null = null
-  private readonly _drafts: Record<PanelSection, Map<string, DraftValue>> = {
+  private readonly _drafts: Record<FieldSection, Map<string, DraftValue>> = {
     settings: new Map(),
     alarms: new Map()
   }
@@ -63,7 +68,7 @@ export class PanelModel extends CommandRunner {
     return this._drafts.settings.get(field) ?? (this._settings[field] as DraftValue | undefined)
   }
 
-  private _item(spec: FieldSpec, section: PanelSection): PanelItem {
+  private _item(spec: FieldSpec, section: FieldSection): PanelItem {
     const draft = this._drafts[section].get(spec.field)
     const confirmed =
       section === 'settings'
@@ -78,6 +83,7 @@ export class PanelModel extends CommandRunner {
 
   /** いまの区画の項目(設定はモード → そのモードの項目。NPPV は型で出し分ける) */
   items(section: PanelSection = this.section): PanelItem[] {
+    if (section === 'actions') return []
     if (section === 'alarms') return this._spec.alarm_limits.map(s => this._item(s, 'alarms'))
     const modeSpec: FieldSpec = {
       kind: 'choice',
@@ -100,6 +106,12 @@ export class PanelModel extends CommandRunner {
     this._changed()
   }
 
+  /** 区画をまたいで項目を選ぶ(PC の 1 つにまとめた区画。ほかの区画の調整は残す) */
+  selectIn(section: FieldSection, field: string): void {
+    this.section = section
+    this.select(this.selected === field ? null : field)
+  }
+
   /** 項目を選ぶ(null で選ぶのをやめる。調整した値は確定か取り消しまで残す) */
   select(field: string | null): void {
     this.selected = field
@@ -115,6 +127,7 @@ export class PanelModel extends CommandRunner {
     let next: DraftValue = value
     if (spec.kind === 'number') next = snapToStep(spec, Number(value))
     else if (!spec.options.includes(String(value))) return
+    if (this.section === 'actions') return
     const draft = this._drafts[this.section]
     const confirmed =
       this.section === 'settings' ? this._settings[spec.field] : this._limits[spec.field]
@@ -140,11 +153,12 @@ export class PanelModel extends CommandRunner {
   }
 
   pendingCount(section: PanelSection = this.section): number {
-    return this._drafts[section].size
+    return section === 'actions' ? 0 : this._drafts[section].size
   }
 
   /** いまの区画の確定で送る操作(調整が無ければ null) */
   command(): Command | null {
+    if (this.section === 'actions') return null
     const draft = this._drafts[this.section]
     if (draft.size === 0) return null
     if (this.section === 'alarms') {
@@ -161,7 +175,7 @@ export class PanelModel extends CommandRunner {
     const command = this.command()
     if (!command) return false
     const ok = await this._run(command)
-    this._drafts[this.section].clear()
+    if (this.section !== 'actions') this._drafts[this.section].clear()
     this.selected = null
     this._changed()
     return ok
@@ -169,7 +183,7 @@ export class PanelModel extends CommandRunner {
 
   /** 調整を取り消す(いまの区画) */
   cancel(): void {
-    this._drafts[this.section].clear()
+    if (this.section !== 'actions') this._drafts[this.section].clear()
     this.selected = null
     this.error = null
     this._changed()

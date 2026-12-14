@@ -4,6 +4,7 @@
  * 早送り(skip)の間は速さに関係なく、1 回の frame で時間の予算いっぱいまで進める(点検・採血・撮影の待ち)。
  */
 import type { FromWorker } from './protocol'
+import type { ChestView } from './questionTypes'
 import type { Command, Metrics, ReplayCore, SimEvent, StepResult, View } from './types'
 
 /** SimLoop が使うコアの口(VentilatorEngine と同じ) */
@@ -15,6 +16,7 @@ export interface LoopEngine {
   metrics(): Metrics
   replay(): ReplayCore
   stateHash(): string
+  chestView(): ChestView | null
   free(): void
 }
 
@@ -120,6 +122,7 @@ export class SimLoop {
       metrics: this._engine.metrics(),
       replay: this._engine.replay(),
       stateHash: this._engine.stateHash(),
+      chestView: this._engine.chestView(),
       ...meta
     })
     this._engine.free()

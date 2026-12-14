@@ -27,16 +27,18 @@ export interface LaneSpec {
 
 /** 操作パネルの中の区画 */
 export interface PanelBoxes {
-  /** 設定 / アラーム の切り替え */
-  tabs: Box
+  /** 設定 / アラーム / 操作 の切り替え(スマホだけ。PC は 3 つを 1 つの区画にまとめるので無い) */
+  tabs: Box | null
   /** 受け付けなかった理由・未確定の数 */
   message: Box
   /** 選んだ項目の調整(値・スライダー・増減・確定) */
   adjust: Box
-  /** ホールド・P0.1・消音・酸素 100 % */
+  /** ホールド・P0.1(PC はいつも・スマホは「操作」のタブで調整の区画の場所に) */
   actions: Box
-  /** 設定値の列(1 辺に並べる) */
+  /** 設定値の列(1 辺に並べる。スマホは設定とアラームのタブで切り替えて使う) */
   tiles: Box
+  /** アラームの上下限の列(PC だけ。スマホは tiles を使う) */
+  alarmTiles: Box | null
   /** 設定値の列の最大の列数 */
   maxColumns: number
 }
@@ -50,15 +52,17 @@ export interface VentLayout {
   panelHeight: number
   monitor: Box
   vent: Box
-  /** 呼吸器の画面の上の段(モード・アラームの文・消音の残り) */
+  /** 呼吸器の画面の上の段(モード・アラームの文・右上に消音と酸素 100 % のボタン) */
   header: Box
   lanes: LaneSpec[]
-  /** 測定値(上)とホールドの結果(下)の欄、それぞれの列の数 */
-  readouts: Box & { columns: number; holdColumns: number; mainShare: number }
+  /** 測定値の欄(波形の右に縦一列。PC もスマホも。2026-12-14 オーナー指示) */
+  readouts: Box
+  /** ホールドの結果の窓(測った直後だけ出す。波形の上に重ねる) */
+  holdPopup: Box
   panel: Box
   panelBoxes: PanelBoxes
-  /** 字の大きさ(compact はキャンバスを縮めて出すので大きめ) */
-  font: { label: number; value: number; small: number; header: number }
+  /** 字の大きさ(compact はキャンバスを縮めて出すので大きめ)。big は臨床的に重要な測定値 */
+  font: { label: number; value: number; small: number; header: number; big: number }
 }
 
 /** 波形の名前と色(名前は多くの機種で通じる略号。色は独自) */
@@ -78,53 +82,49 @@ function _lanes(count: number, x: number, y: number, width: number, height: numb
 const _WIDE: VentLayout = {
   kind: 'wide',
   width: 1200,
-  topHeight: 1164,
+  topHeight: 1248,
   panelHeight: 0,
   monitor: { x: 8, y: 8, width: 1184, height: 352 },
   vent: { x: 8, y: 368, width: 1184, height: 444 },
-  header: { x: 8, y: 368, width: 1184, height: 46 },
-  lanes: _lanes(3, 64, 424, 836, 126),
-  readouts: {
-    x: 916,
-    y: 424,
-    width: 264,
-    height: 380,
-    columns: 2,
-    holdColumns: 2,
-    mainShare: 0.58
-  },
-  panel: { x: 8, y: 820, width: 1184, height: 336 },
+  header: { x: 8, y: 368, width: 1184, height: 48 },
+  lanes: _lanes(3, 64, 426, 776, 128),
+  readouts: { x: 856, y: 424, width: 328, height: 384 },
+  holdPopup: { x: 360, y: 560, width: 480, height: 240 },
+  panel: { x: 8, y: 820, width: 1184, height: 420 },
   panelBoxes: {
-    tabs: { x: 20, y: 830, width: 300, height: 40 },
-    message: { x: 336, y: 830, width: 844, height: 40 },
-    adjust: { x: 20, y: 878, width: 740, height: 130 },
-    actions: { x: 772, y: 878, width: 408, height: 130 },
-    tiles: { x: 20, y: 1018, width: 1160, height: 130 },
-    maxColumns: 8
+    tabs: null,
+    message: { x: 20, y: 828, width: 1160, height: 36 },
+    adjust: { x: 20, y: 868, width: 800, height: 130 },
+    actions: { x: 836, y: 868, width: 344, height: 130 },
+    tiles: { x: 20, y: 1026, width: 1160, height: 96 },
+    alarmTiles: { x: 20, y: 1148, width: 1160, height: 84 },
+    maxColumns: 12
   },
-  font: { label: 16, value: 30, small: 14, header: 24 }
+  font: { label: 18, value: 30, small: 16, header: 24, big: 44 }
 }
 
 const _COMPACT: VentLayout = {
   kind: 'compact',
   width: 720,
-  topHeight: 904,
+  topHeight: 712,
   panelHeight: 624,
   monitor: { x: 8, y: 8, width: 704, height: 320 },
-  vent: { x: 8, y: 336, width: 704, height: 560 },
+  vent: { x: 8, y: 336, width: 704, height: 368 },
   header: { x: 8, y: 336, width: 704, height: 52 },
-  lanes: _lanes(2, 60, 396, 644, 126),
-  readouts: { x: 16, y: 650, width: 688, height: 240, columns: 4, holdColumns: 3, mainShare: 0.5 },
-  panel: { x: 8, y: 912, width: 704, height: 608 },
+  lanes: _lanes(2, 56, 396, 440, 152),
+  readouts: { x: 508, y: 394, width: 196, height: 304 },
+  holdPopup: { x: 56, y: 468, width: 440, height: 228 },
+  panel: { x: 8, y: 720, width: 704, height: 608 },
   panelBoxes: {
-    tabs: { x: 20, y: 924, width: 680, height: 48 },
-    message: { x: 20, y: 978, width: 680, height: 36 },
-    adjust: { x: 20, y: 1018, width: 680, height: 182 },
-    actions: { x: 20, y: 1208, width: 680, height: 60 },
-    tiles: { x: 20, y: 1276, width: 680, height: 236 },
+    tabs: { x: 20, y: 732, width: 680, height: 48 },
+    message: { x: 20, y: 786, width: 680, height: 36 },
+    adjust: { x: 20, y: 826, width: 680, height: 182 },
+    actions: { x: 20, y: 826, width: 680, height: 120 },
+    tiles: { x: 20, y: 1018, width: 680, height: 300 },
+    alarmTiles: null,
     maxColumns: 4
   },
-  font: { label: 17, value: 30, small: 15, header: 24 }
+  font: { label: 17, value: 30, small: 15, header: 24, big: 34 }
 }
 
 export function ventLayout(layout: ScreenLayout): VentLayout {

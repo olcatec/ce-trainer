@@ -2,8 +2,23 @@
  * 人工呼吸器マスターのシナリオのうち、画面が使う部分。ビルドで検査済みの JSON を読む。
  * 題・解説(debrief)は終えた後の結果でだけ見せる。プレイ中の画面には出さない(AGENTS.md)
  */
+import { parseRubric, type VentRubric } from './rubric'
 
 export type ScenarioKind = 'case' | 'drill'
+
+/** 基礎の課題の問い(シナリオに書いた文と選択肢。計算の問いの選択肢はコアが作るので無い) */
+export interface VentQuestionDoc {
+  type: 'calc' | 'read' | 'action'
+  text: string
+  choices: { id: string; text: string }[]
+}
+
+/** 終えた後の解説 */
+export interface VentDebrief {
+  explanation: string
+  examNote: string
+  references: { title: string; url: string }[]
+}
 
 export interface VentScenarioDoc {
   id: string
@@ -17,6 +32,9 @@ export interface VentScenarioDoc {
   questionCount: number
   /** 始めの設定のモード */
   mode: string
+  rubric: VentRubric
+  questions: VentQuestionDoc[]
+  debrief: VentDebrief
 }
 
 function _record(value: unknown): Record<string, unknown> {
@@ -25,21 +43,47 @@ function _record(value: unknown): Record<string, unknown> {
     : {}
 }
 
+const _text = (value: unknown) => (typeof value === 'string' ? value : '')
+const _list = (value: unknown) => (Array.isArray(value) ? value.map(_record) : [])
+
+function _question(raw: Record<string, unknown>): VentQuestionDoc {
+  const type = raw.type === 'calc' || raw.type === 'action' ? raw.type : 'read'
+  return {
+    type,
+    text: _text(raw.text),
+    choices: _list(raw.choices).map(choice => ({ id: _text(choice.id), text: _text(choice.text) }))
+  }
+}
+
+function _debrief(raw: Record<string, unknown>): VentDebrief {
+  return {
+    explanation: _text(raw.explanation),
+    examNote: _text(raw.exam_note),
+    references: _list(raw.references)
+      .map(item => ({ title: _text(item.title), url: _text(item.url) }))
+      .filter(item => item.url.startsWith('https://'))
+  }
+}
+
 /** 形を確かめて読む。kind・debrief.diagnosis が無ければ例外 */
 export function parseVentScenarioDoc(json: string): VentScenarioDoc {
   const doc = _record(JSON.parse(json) as unknown)
   const kind = doc.kind
   if (kind !== 'case' && kind !== 'drill') throw new Error('シナリオの kind が違います')
-  const diagnosis = _record(doc.debrief).diagnosis
-  if (typeof diagnosis !== 'string') throw new Error('シナリオの debrief がありません')
-  const limit = _record(doc.rubric).time_limit_ms
+  const debrief = _record(doc.debrief)
+  if (typeof debrief.diagnosis !== 'string') throw new Error('シナリオの debrief がありません')
+  const rubric = parseRubric(doc.rubric)
   const mode = _record(_record(doc.machine).settings).mode
+  const questions = _list(doc.questions).map(_question)
   return {
-    id: typeof doc.id === 'string' ? doc.id : '',
+    id: _text(doc.id),
     kind,
-    diagnosis,
-    timeLimitMs: typeof limit === 'number' ? limit : null,
-    questionCount: Array.isArray(doc.questions) ? doc.questions.length : 0,
-    mode: typeof mode === 'string' ? mode : 'VCV'
+    diagnosis: debrief.diagnosis,
+    timeLimitMs: rubric.time_limit_ms,
+    questionCount: questions.length,
+    mode: typeof mode === 'string' ? mode : 'VCV',
+    rubric,
+    questions,
+    debrief: _debrief(debrief)
   }
 }

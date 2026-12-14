@@ -1,0 +1,125 @@
+/**
+ * 呼吸回路(場面の座標)。組みと見える異常(look.ts の CircuitSpec)が変わったら作り直す。
+ * - 気管チューブ: 二重回路。吸気の枝(加温加湿器のチャンバーから。人工鼻の症例は吸気口から)と、
+ *   呼気の枝(Y ピースから呼気側のフィルターへ)。どちらもベッドの横で垂れ、呼気の枝のいちばん低い所にウォータートラップ。
+ *   Y ピース → カテーテルマウント(人工鼻の症例は人工鼻)→ 気管チューブ
+ * - NPPV: 一本回路(加温加湿器から)の途中にウォータートラップ、マスクのエルボーへ
+ * - 見える異常: 枝の低い所の水(low は短く・high は長く)・ウォータートラップの水の量・Y ピースの外れ(端が離れて落ちる)
+ */
+import { Group, type Object3D } from 'three'
+import type { Site } from '../types'
+import type { DeviceAnchors } from './deviceModel'
+import { pointOn, type Kit, type Vec3 } from './kit'
+import type { CircuitSpec } from './look'
+
+/** 回路の端(場面の座標) */
+export interface PatientEnd {
+  port: Vec3
+  outward: Vec3
+}
+
+const _INSP = { color: 0xa8cde6, roughness: 0.35, opacity: 0.7 }
+const _EXP = { color: 0xe4ebf0, roughness: 0.35, opacity: 0.7 }
+const _PART = { color: 0xcfd8de, roughness: 0.4 }
+const _WATER = { color: 0x1d6fd1, roughness: 0.1, opacity: 0.95, emissive: 0x0b3a7a }
+const _TRAP_FILL = { normal: 0.1, low: 0.5, high: 0.92 } as const
+const _R = 0.011
+
+const _add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+
+export function buildCircuit(
+  kit: Kit,
+  parent: Object3D,
+  spec: CircuitSpec,
+  device: DeviceAnchors,
+  end: PatientEnd
+): Partial<Record<Site, Vec3>> {
+  const g = new Group()
+  parent.add(g)
+  const sites: Partial<Record<Site, Vec3>> = {}
+  const hme = spec.interface === 'tube' && spec.humidification === 'hme'
+  // 人工鼻は気管チューブと Y ピースの間
+  let socket = end.port
+  if (hme) {
+    const at = _add(end.port, end.outward, 0.04)
+    const body = kit.cylinder(0.03, 0.05, at, { color: 0xeef4f7, roughness: 0.3, opacity: 0.85 }, g)
+    body.rotation.z = Math.PI / 2
+    kit.cylinder(0.031, 0.008, at, { color: 0x3b82c4 }, g).rotation.z = Math.PI / 2
+    sites.humidifier = at
+    socket = _add(end.port, end.outward, 0.075)
+  }
+  const join = _add(socket, end.outward, spec.interface === 'tube' ? 0.06 : 0.02)
+  // 外れ: Y ピース(一本回路の端)が離れて、ベッドの上へ落ちる
+  const y: Vec3 = spec.disconnected ? _add(join, [0.08, -0.12, 0.07]) : join
+  if (spec.interface === 'tube') {
+    const mountEnd = spec.disconnected ? _add(socket, end.outward, 0.025) : join
+    kit.tube(
+      [socket, _add(socket, end.outward, 0.5 * 0.06), mountEnd],
+      0.009,
+      { color: 0xd9e2e8, roughness: 0.5 },
+      g
+    )
+  }
+  kit.sphere(0.016, y, _PART, g)
+  sites.y_piece = y
+  if (device.chamberIn) kit.tube(_feed(device.inspPort, device.chamberIn), _R, _INSP, g)
+  const start = device.chamberOut ?? device.inspPort
+  const inspY = _add(y, [0.025, 0, -0.02])
+  const insp = _limb(start, inspY, spec.interface === 'tube' ? -0.07 : 0, 0.56)
+  kit.tube(insp, _R, _INSP, g)
+  kit.tube([inspY, y], _R * 0.9, _PART, g)
+  sites.insp_limb = pointOn(insp, 0.72)
+  _limbWater(kit, g, insp, spec.water.insp_limb)
+  let trapAt: Vec3
+  if (spec.interface === 'tube' && device.expPort) {
+    const expY = _add(y, [0.025, 0, 0.02])
+    const exp = _limb(device.expPort, expY, 0.07, 0.47)
+    kit.tube(exp, _R, _EXP, g)
+    kit.tube([expY, y], _R * 0.9, _PART, g)
+    sites.exp_limb = pointOn(exp, 0.72)
+    _limbWater(kit, g, exp, spec.water.exp_limb)
+    trapAt = exp[1]!
+  } else {
+    trapAt = insp[1]!
+  }
+  sites.water_trap = _trap(kit, g, trapAt, spec.water.water_trap)
+  return sites
+}
+
+/** 吸気口からチャンバーの入口への短い管 */
+function _feed(from: Vec3, to: Vec3): Vec3[] {
+  return [from, _add(from, [0, -0.06, 0.04]), _add(to, [0, 0.1, 0.02]), to]
+}
+
+/** 本体からベッドの横で垂れて、患者の端へ上がる枝(lowY がいちばん低い所の高さ) */
+function _limb(from: Vec3, to: Vec3, dz: number, lowY: number): Vec3[] {
+  // ベッドの縁(x 0.48)より外で垂れる(マットレスに隠れないように)
+  const sag: Vec3 = [
+    Math.max((from[0] + to[0]) / 2 + 0.06, 0.64),
+    lowY,
+    (from[2] + to[2]) / 2 + 0.12 + dz
+  ]
+  const rise: Vec3 = [to[0] + 0.14, to[1] - 0.08, to[2] + 0.06 + dz * 0.5]
+  return [from, sag, rise, to]
+}
+
+/** 枝の低い所にたまった水(管の中の下側に見える) */
+function _limbWater(kit: Kit, g: Object3D, limb: Vec3[], level: 'low' | 'high' | undefined): void {
+  if (!level) return
+  const half = level === 'high' ? 0.12 : 0.05
+  const center = 0.33
+  const water = kit.tube(limb, _R * 0.72, _WATER, g, center - half, center + half)
+  water.position.y = -_R * 0.3
+}
+
+/** 下へぶら下がるウォータートラップのカップ(水の量の段階) */
+function _trap(kit: Kit, g: Object3D, at: Vec3, level: 'low' | 'high' | undefined): Vec3 {
+  kit.cylinder(0.012, 0.035, _add(at, [0, -0.025, 0]), _PART, g)
+  const cup = _add(at, [0, -0.08, 0])
+  kit.cylinder(0.026, 0.08, cup, { color: 0xeef4f8, roughness: 0.15, opacity: 0.45 }, g)
+  kit.cylinder(0.028, 0.012, _add(cup, [0, 0.04, 0]), _PART, g)
+  const fill = _TRAP_FILL[level ?? 'normal']
+  const h = 0.074 * fill
+  kit.cylinder(0.023, h, _add(cup, [0, -0.037 + h / 2, 0]), _WATER, g)
+  return cup
+}

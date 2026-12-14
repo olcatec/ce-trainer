@@ -21,6 +21,7 @@ import { syncBatchShader } from './batchShader'
 import { VentHeader } from './header'
 import { canvasHeight, ventLayout, type ScreenLayout } from './layout'
 import type { PanelModel } from './panelModel'
+import { HoldView } from './holdView'
 import { PanelView } from './panelView'
 import { buildFrames } from './parts'
 import { blockPixiWebgl } from './pixiWebglGuard'
@@ -36,6 +37,7 @@ interface _Parts {
   header: VentHeader
   lanes: WaveLanes
   readouts: ReadoutView
+  hold: HoldView
   panel: PanelView
 }
 
@@ -139,6 +141,7 @@ export class VentScreen {
     if (!parts) return
     parts.header.update(view)
     parts.readouts.update(view)
+    parts.hold.update(view)
     parts.panel.setView(view)
   }
 
@@ -160,12 +163,19 @@ export class VentScreen {
     this._root.addChild(buildFrames(spec))
     this._placeMonitor()
     const parts: _Parts = {
-      header: new VentHeader(spec.header, spec.font.header, this._t),
+      header: new VentHeader(
+        spec.header,
+        spec.font.header,
+        this._t,
+        this._panel,
+        spec.kind === 'wide'
+      ),
       lanes: new WaveLanes(spec.lanes, spec.font.label),
       readouts: new ReadoutView(spec, this._t),
+      hold: new HoldView(spec, this._t),
       panel: new PanelView(spec, this._panel, this._t)
     }
-    this._root.addChild(parts.header, parts.lanes, parts.readouts, parts.panel)
+    this._root.addChild(parts.header, parts.lanes, parts.readouts, parts.hold, parts.panel)
     this._parts = parts
     this._app.stage.addChild(this._root)
     this._resize()

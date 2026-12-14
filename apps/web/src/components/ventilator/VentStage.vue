@@ -1,26 +1,41 @@
 <script setup lang="ts">
 /**
  * プレイ中の区画の配置(docs/specs/ventilator-screen.md「配置」)。
- * PC(1024 px 以上): 左に PixiJS のキャンバス 1 つ(モニター+呼吸器の画面+操作パネル)、右に three.js のキャンバス 1 つと検査。
+ * PC(1024 px 以上): 左に PixiJS のキャンバス 1 つ(モニター+呼吸器の画面+操作パネル)、右に three.js のキャンバス 1 つ
+ * (患者と機器の 2 つの視点をシザーで上下に描く)・点検・検査。
  * スマホ: 上にモニターと呼吸器の波形をいつも出し、下をタブで切り替える。「操作」のときだけ PixiJS のキャンバスを伸ばして
  * 操作パネルを描き、「機器」「患者」のときだけ three.js を描く(ほかのタブでは描くのを止める。コンテキストは捨てない)。
- * キャンバスはどちらの配置でも同じ要素を使う(作り直して WebGL のコンテキストを増やさない)
+ * キャンバスはどちらの配置でも同じ要素を使う(作り直して WebGL のコンテキストを増やさない)。
+ * 点検は sendAndWait(結果の刻みまで早送り)で送る。渡されなければ send で送り、時間は普通に進む
  */
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
+import type { BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
+import type { Humidification } from '@/sim/ventilator/bedside/look'
 import type { SendCommand } from '@/sim/ventilator/screen/panelRunner'
-import type { BedsideView } from '@/sim/ventilator/spike/bedsideScene'
+import type { Command, Site, View } from '@/sim/ventilator/types'
+import type { WaitKind } from '@/sim/ventilator/waits'
 import type { StageApi, VentTab } from './stage'
 import { useBedside3d } from './useBedside3d'
 import { useVentScreen } from './useVentScreen'
 import { useWideLayout } from './useWideLayout'
+import VentBedsidePanel from './VentBedsidePanel.vue'
 import VentDomControls from './VentDomControls.vue'
 
-const props = defineProps<{
-  active: boolean
-  /** 操作パネルから操作を送る(受け付けられなければ理由で reject) */
-  send: SendCommand
-}>()
+const props = withDefaults(
+  defineProps<{
+    active: boolean
+    /** 操作パネルから操作を送る(受け付けられなければ理由で reject) */
+    send: SendCommand
+    /** 時間のかかる操作(点検・直す)を送り、結果の刻みまで早送りする(VentilatorPlay の sendAndWait) */
+    sendAndWait?: (command: Command, kind: WaitKind) => Promise<void>
+    /** 早送りの最中 */
+    skipping?: boolean
+    /** 加湿の方法(症例の tube.humidifier.type。bedside/look.ts の humidificationOf) */
+    humidification?: Humidification
+  }>(),
+  { sendAndWait: undefined, skipping: false, humidification: 'heated' }
+)
 const tab = defineModel<VentTab>('tab', { required: true })
 
 const TABS: { id: VentTab; label: MessageKey }[] = [
@@ -29,39 +44,75 @@ const TABS: { id: VentTab; label: MessageKey }[] = [
   { id: 'patient', label: '患者' },
   { id: 'exam', label: '検査' }
 ]
-const VIEWS: { id: BedsideView; label: MessageKey }[] = [
-  { id: 'patient', label: '患者' },
-  { id: 'device', label: '機器' }
-]
 
 const t = useT()
 const pixiCanvas = ref<HTMLCanvasElement | null>(null)
 const threeCanvas = ref<HTMLCanvasElement | null>(null)
 const wide = useWideLayout()
-/** PC の 3D の視点(手順 5 で 2 つの視点をシザーで並べるまでの仮の切り替え) */
-const wideView = ref<BedsideView>('patient')
+const view = shallowRef<View | null>(null)
+const selected = ref<Site | null>(null)
+const bedsideError = ref('')
+let _channels = 7
 
 const layout = computed(() => (wide.value ? 'wide' : 'compact'))
 const showPanel = computed(() => wide.value || tab.value === 'control')
 const is3dTab = computed(() => tab.value === 'device' || tab.value === 'patient')
 const show3d = computed(() => wide.value || is3dTab.value)
 const showExam = computed(() => wide.value || tab.value === 'exam')
-const bedsideView = computed<BedsideView>(() =>
-  wide.value ? wideView.value : tab.value === 'device' ? 'device' : 'patient'
+/** PC は 2 つの視点を上下に(シザー)、スマホはタブの視点 1 つ */
+const bedsideLayout = computed<BedsideLayout>(() =>
+  wide.value ? 'split' : tab.value === 'device' ? 'device' : 'patient'
 )
 /** キャンバスの縦横比(sim/ventilator/screen/layout.ts の幅と高さに合わせる) */
 const pixiAspect = computed(() =>
-  wide.value ? 'aspect-[1200/1164]' : showPanel.value ? 'aspect-[720/1528]' : 'aspect-[720/904]'
+  wide.value ? 'aspect-[1200/1248]' : showPanel.value ? 'aspect-[720/1336]' : 'aspect-[720/712]'
 )
 
 const pixi = useVentScreen(pixiCanvas, layout, showPanel, t, command => props.send(command))
 const render3d = computed(() => props.active && show3d.value)
-const { state: threeState } = useBedside3d(threeCanvas, render3d, bedsideView)
+const bedside = useBedside3d(threeCanvas, {
+  active: render3d,
+  layout: bedsideLayout,
+  view,
+  humidification: computed(() => props.humidification),
+  selected
+})
+
+function _setView(next: View): void {
+  view.value = next
+  pixi.setView(next)
+}
+
+/** 3D の印を押す */
+function onPick(event: MouseEvent): void {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const site = bedside.pick(event.clientX - rect.left, event.clientY - rect.top)
+  if (site) selected.value = site
+}
+
+async function runBedside(type: 'inspect' | 'fix', site: Site): Promise<void> {
+  bedsideError.value = ''
+  const command: Command = { type, site }
+  try {
+    if (props.sendAndWait) await props.sendAndWait(command, 'bedside')
+    else await props.send(command)
+  } catch (error) {
+    bedsideError.value = error instanceof Error ? error.message : String(error)
+  }
+}
 
 defineExpose<StageApi>({
-  start: (spec, channels, intervalMs, view) => pixi.start(spec, channels, intervalMs, view),
-  pushFrame: frame => pixi.pushFrame(frame),
-  setView: view => pixi.setView(view),
+  start: (spec, channels, intervalMs, first) => {
+    _channels = channels
+    view.value = first
+    return pixi.start(spec, channels, intervalMs, first)
+  },
+  pushFrame: frame => {
+    view.value = frame.view
+    bedside.pushSamples(frame.samples, _channels)
+    pixi.pushFrame(frame)
+  },
+  setView: _setView,
   stop: () => pixi.stop(),
   fit: () => pixi.fit()
 })
@@ -69,7 +120,7 @@ defineExpose<StageApi>({
 
 <template>
   <div>
-    <div class="grid gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-testid="vent-stage">
+    <div class="grid gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-testid="vent-stage">
       <div class="relative">
         <canvas
           ref="pixiCanvas"
@@ -95,41 +146,51 @@ defineExpose<StageApi>({
         <div
           v-show="show3d"
           class="relative overflow-hidden rounded-lg bg-slate-200"
-          :class="wide ? 'aspect-[4/3]' : 'aspect-[6/5]'"
+          :class="wide ? 'aspect-[4/5]' : 'aspect-[6/5]'"
         >
           <canvas
             ref="threeCanvas"
-            class="block h-full w-full"
+            class="block h-full w-full cursor-pointer"
             role="img"
-            :aria-label="t('ベッドサイドの 3D(仮の場面)')"
+            :aria-label="
+              t('ベッドサイドの 3D(患者と呼吸器・回路。輪を押すと点検する場所を選びます)')
+            "
             data-testid="vent-three"
+            @click="onPick"
           />
-          <div v-if="wide" class="absolute top-2 left-2 flex gap-1" role="group">
-            <button
-              v-for="item in VIEWS"
-              :key="item.id"
-              type="button"
-              class="rounded-md px-2 py-1 text-xs font-bold"
-              :class="
-                wideView === item.id ? 'bg-teal-700 text-white' : 'bg-white/80 text-slate-700'
-              "
-              :aria-pressed="wideView === item.id"
-              @click="wideView = item.id"
+          <template v-if="wide">
+            <span
+              class="absolute top-1 left-2 rounded bg-white/80 px-1.5 text-xs font-bold text-slate-700"
             >
-              {{ t(item.label) }}
-            </button>
-          </div>
+              {{ t('患者') }}
+            </span>
+            <span
+              class="absolute top-1/2 left-2 mt-1 rounded bg-white/80 px-1.5 text-xs font-bold text-slate-700"
+            >
+              {{ t('機器') }}
+            </span>
+            <div class="absolute inset-x-0 top-1/2 h-0.5 bg-white" />
+          </template>
           <p
-            v-if="threeState === 'lost' || threeState === 'failed'"
+            v-if="bedside.state.value === 'lost' || bedside.state.value === 'failed'"
             class="absolute inset-0 grid place-items-center bg-white/70 p-4 text-center text-sm text-slate-700"
           >
             {{
-              threeState === 'lost'
+              bedside.state.value === 'lost'
                 ? t('3D の表示が止まりました。戻るのを待っています。')
                 : t('3D を始められませんでした。')
             }}
           </p>
         </div>
+        <VentBedsidePanel
+          v-show="show3d"
+          v-model:selected="selected"
+          :view="view"
+          :skipping="skipping"
+          @inspect="runBedside('inspect', $event)"
+          @fix="runBedside('fix', $event)"
+        />
+        <p v-if="bedsideError" class="text-sm text-red-700" role="alert">{{ bedsideError }}</p>
         <div v-show="showExam">
           <slot name="exam" />
         </div>
