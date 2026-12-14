@@ -76,6 +76,8 @@ const findingRows = computed<Row[]>(() => {
 })
 
 function _targetText(name: string, target: TargetValue): string {
+  // 不正な形の目標(満たさない扱い)は値を出さない
+  if (target === null) return '—'
   if (!Array.isArray(target)) {
     const bound = props.judgment.targets.find(item => item.name === name)?.bound
     const value = formatTargetValue(name, target)

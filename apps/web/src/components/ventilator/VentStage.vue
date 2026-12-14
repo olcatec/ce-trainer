@@ -128,7 +128,7 @@ defineExpose<StageApi>({
       <div class="relative">
         <canvas
           ref="pixiCanvas"
-          class="block w-full touch-none rounded-lg bg-[#070b14]"
+          class="block w-full touch-pan-y rounded-lg bg-[#070b14]"
           :class="pixiAspect"
           role="img"
           :aria-label="t('生体情報モニタと人工呼吸器の画面')"

@@ -3,8 +3,15 @@
  * モニターの中身は共通の生体情報モニタ、呼吸器の画面の中身は header.ts・waveLanes.ts・readoutView.ts、
  * 操作パネルは panelView.ts
  */
-import { Graphics } from 'pixi.js'
+import { Graphics, Rectangle, type Container } from 'pixi.js'
 import { FRAME, type Box, type VentLayout } from './layout'
+
+/** 見た目(width × height)はそのままで、当たりの範囲を min 四方以上に広げる(中心はそろえる。layout.ts の MIN_TOUCH) */
+export function widenHitArea(target: Container, width: number, height: number, min: number): void {
+  const w = Math.max(width, min)
+  const h = Math.max(height, min)
+  target.hitArea = new Rectangle((width - w) / 2, (height - h) / 2, w, h)
+}
 
 function _frame(g: Graphics, box: Box, fill: number): void {
   g.roundRect(box.x, box.y, box.width, box.height, 10)

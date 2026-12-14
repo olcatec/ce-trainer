@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { Color, type WebGLRenderer } from 'three'
-import { RendererLender } from '../rendererLender'
+import { RendererLender, RendererUnavailableError } from '../rendererLender'
 
 /** 貸し借りで触る口だけを持つ、偽のレンダラー */
 function _fakeRenderer(name: string) {
-  const state = { target: null as unknown, autoClear: true, color: new Color(0x123456), alpha: 1 }
+  const state = {
+    target: null as unknown,
+    autoClear: true,
+    color: new Color(0x123456),
+    alpha: 1,
+    lost: false
+  }
   const renderer = {
     name,
     state,
+    getContext: () => ({ isContextLost: () => state.lost }),
     getRenderTarget: () => state.target,
     setRenderTarget: (target: unknown) => {
       state.target = target
@@ -109,5 +116,32 @@ describe('RendererLender(レンダラーの貸し借り)', () => {
     await expect(job).rejects.toThrow('canceled')
     lender.lend(_fakeRenderer('a'))
     expect(ran).toBe(false)
+  })
+
+  it('持ち主が作れなかったら、待っている仕事を失敗にし、その後の borrow もすぐ失敗にする。lend で戻る', async () => {
+    const lender = new RendererLender()
+    const waiting = lender.borrow(() => 1)
+    lender.fail()
+    await expect(waiting).rejects.toBeInstanceOf(RendererUnavailableError)
+    await expect(lender.borrow(() => 2)).rejects.toBeInstanceOf(RendererUnavailableError)
+    lender.lend(_fakeRenderer('later'))
+    await expect(lender.borrow(() => 3)).resolves.toBe(3)
+  })
+
+  it('コンテキストを失っている間は仕事を行わず列に残し、戻って lend されたら行う', async () => {
+    const lender = new RendererLender()
+    const renderer = _fakeRenderer('bedside')
+    renderer.state.lost = true
+    lender.lend(renderer)
+    let ran = false
+    const job = lender.borrow(() => {
+      ran = true
+      return 'ok'
+    })
+    expect(ran).toBe(false)
+    renderer.state.lost = false
+    lender.lend(renderer)
+    expect(ran).toBe(true)
+    await expect(job).resolves.toBe('ok')
   })
 })

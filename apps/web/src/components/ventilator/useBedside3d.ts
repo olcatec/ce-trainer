@@ -9,7 +9,7 @@
  * スマホで 3D のタブを開いていなくてもレンダラーはある(描くのを止めているだけ)
  */
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import type { RendererLender } from '@/sim/shared/xray/rendererLender'
+import { RendererUnavailableError, type RendererLender } from '@/sim/shared/xray/rendererLender'
 import { BedsideScene, type BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
 import type { Site, View } from '@/sim/ventilator/types'
@@ -79,8 +79,12 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
   function _create(element: HTMLCanvasElement): void {
     try {
       _scene = new BedsideScene(element)
-    } catch {
+    } catch (error) {
       state.value = 'failed'
+      // 貸せないことを借り手(レントゲン)に知らせる(待ち続けないように)
+      inputs.lender?.fail(
+        new RendererUnavailableError(error instanceof Error ? error.message : String(error))
+      )
       return
     }
     _element = element

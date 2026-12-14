@@ -134,6 +134,8 @@ function hold(kind: HoldKind, pressed: boolean): void {
         @pointerdown="hold(item.id, true)"
         @pointerup="hold(item.id, false)"
         @pointerleave="hold(item.id, false)"
+        @pointercancel="hold(item.id, false)"
+        @blur="hold(item.id, false)"
         @keydown.space.prevent="!$event.repeat && hold(item.id, true)"
         @keyup.space.prevent="hold(item.id, false)"
         @keydown.enter.prevent="!$event.repeat && hold(item.id, true)"

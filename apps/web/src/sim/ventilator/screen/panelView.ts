@@ -8,10 +8,11 @@ import { Container, Graphics, type Text } from 'pixi.js'
 import type { MessageKey, Translate } from '@/i18n'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
-import { FRAME, type Box, type VentLayout } from './layout'
+import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
 import type { PanelModel, PanelSection } from './panelModel'
 import { PanelTiles } from './panelTiles'
+import { widenHitArea } from './parts'
 import { VENT_THEME } from './ventTheme'
 
 const _SECTIONS: { id: PanelSection; label: MessageKey }[] = [
@@ -86,6 +87,8 @@ export class PanelView extends Container {
         onPress: () => this._model.setSection(section.id)
       })
       button.position.set(box.x + i * (tw + 8), box.y)
+      // スマホは CSS で約 0.53 倍に縮むので、当たりの範囲を縦に広げる(上は枠の外・下は文の欄で、押せる物と重ならない)
+      widenHitArea(button, tw, box.height, Math.min(MIN_TOUCH.compact, tw))
       this.addChild(button)
       this._tabs.push(button)
     })
@@ -166,18 +169,17 @@ export class PanelView extends Container {
 
   private _refreshMessage(): void {
     const m = this._model
-    // PC は区画を 1 つにまとめたので、設定とアラームの合計を出す(確定は選んでいる区画の分だけ)
-    const pending = this._wide ? m.pendingTotal() : m.pendingCount()
+    // PC は区画を 1 つにまとめたので、設定とアラームの合計を出す(「確定」で両方を送る)
+    const pending = m.pendingToConfirm()
     if (m.error) {
       this._message.text = this._t('受け付けられませんでした: {reason}(設定は元のままです)', {
         reason: m.error
       })
       this._message.style.fill = VENT_THEME.alarmHigh
-    } else if (pending > 0 && this._wide) {
-      this._message.text = this._t(
-        '未確定の変更 計 {count} 件(設定 {settings}・アラーム {alarms})。「確定」で選んでいる区画の分を送ります',
-        { count: pending, settings: m.pendingCount('settings'), alarms: m.pendingCount('alarms') }
-      )
+    } else if (pending > 0 && m.combined) {
+      this._message.text = this._t('未確定の変更 計 {count} 件。「確定」ですべて送ります', {
+        count: pending
+      })
       this._message.style.fill = VENT_THEME.pending
     } else if (pending > 0) {
       this._message.text = this._t('未確定の変更 {count} 件。「確定」で呼吸器に送ります', {

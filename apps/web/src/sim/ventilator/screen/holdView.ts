@@ -8,7 +8,8 @@ import type { Translate } from '@/i18n'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
 import { hasHoldValues, HoldPopupState } from './holdPopup'
-import type { VentLayout } from './layout'
+import { MIN_TOUCH, type VentLayout } from './layout'
+import { widenHitArea } from './parts'
 import { HOLD_READOUTS, ventReadouts } from './readouts'
 import { VENT_THEME } from './ventTheme'
 
@@ -57,6 +58,8 @@ export class HoldView extends Container {
       onPress: () => this._toggle()
     })
     close.position.set(box.x + box.width - 52, box.y + 6)
+    // CSS で縮んで出るので、当たりの範囲を指で押せる大きさに広げる
+    widenHitArea(close, 44, 36, MIN_TOUCH[spec.kind])
     this._window.addChild(title, close)
     const top = box.y + 50
     const cw = (box.width - 24) / _COLUMNS

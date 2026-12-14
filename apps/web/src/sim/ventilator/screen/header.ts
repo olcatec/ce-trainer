@@ -14,7 +14,8 @@ import type { View } from '../types'
 import { clock } from './format'
 import { MODE_NAME } from './fields'
 import { headerStatus } from './headerStatus'
-import type { Box } from './layout'
+import { MIN_TOUCH, type Box } from './layout'
+import { widenHitArea } from './parts'
 import type { PanelModel } from './panelModel'
 import { alarmLabelKey, PRIORITY_LABEL, ventAlarmsOf } from './ventAlarms'
 import { alarmColors, VENT_THEME, type AlarmPriority } from './ventTheme'
@@ -87,6 +88,10 @@ export class VentHeader extends Container {
       fontSize: _font - 6,
       onPress: () => void model.o2Boost(!this._o2On)
     })
+    // CSS で縮んで出るので、当たりの範囲を指で押せる大きさに広げる(縦だけ。横は隣のボタンと重ねない)
+    const touch = MIN_TOUCH[wide ? 'wide' : 'compact']
+    widenHitArea(this._silence, buttonWidth, buttonHeight, Math.min(touch, buttonWidth))
+    widenHitArea(this._o2, buttonWidth, buttonHeight, Math.min(touch, buttonWidth))
     const right = _box.x + _box.width - 8
     this._o2.position.set(right - buttonWidth, _box.y + 5)
     this._silence.position.set(right - buttonWidth * 2 - 8, _box.y + 5)
@@ -158,9 +163,12 @@ export class VentHeader extends Container {
     const message = labelKey ? this._t(labelKey) : top.alarm
     _set(this._alarm, `${this._t(PRIORITY_LABEL[top.priority])}  ${message}`)
     this._alarm.style.fill = text
+    // スマホで印を出して帯が狭いときは「+N」に縮める(アラームの文を縮めすぎないように)
+    const narrow = b.width < this._bannerFull.width
+    const others = alarms.length - 1
     _set(
       this._more,
-      alarms.length > 1 ? this._t('ほか {count} 件', { count: alarms.length - 1 }) : ''
+      others <= 0 ? '' : narrow ? `+${others}` : this._t('ほか {count} 件', { count: others })
     )
     this._more.style.fill = text
     // 帯に収まらなければ文を縮める(スマホで印を出して帯が狭くなったとき・長いアラームの名前)

@@ -35,7 +35,7 @@ export const VENT_POINTS = {
   inTime: 10
 } as const
 
-/** 1 回の点の上限(firestore.rules の maxPoints() の ventilator)。いまの症例では vt-004(目標 6)の 100 */
+/** 1 回の点の上限(firestore.rules の maxPoints() の ventilator)。いまの症例では vt-002・004・005・006 の 100 */
 export const VENT_MAX_POINTS = 100
 
 const _FINDINGS = [

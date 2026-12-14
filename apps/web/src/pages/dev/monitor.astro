@@ -6,6 +6,9 @@
  */
 import BaseLayout from '@/layouts/BaseLayout.astro'
 
+// 開発用なので、本番のビルド(PUBLIC_DEPLOY_ENV=production)ではトップへ移す
+if (import.meta.env.PUBLIC_DEPLOY_ENV === 'production') return Astro.redirect('/')
+
 const sliders = [
   { name: 'hr', label: '心拍数', min: 0, max: 200, value: 72 },
   { name: 'sys', label: '収縮期', min: 30, max: 240, value: 122 },

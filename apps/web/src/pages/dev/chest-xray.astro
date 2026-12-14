@@ -6,6 +6,9 @@
  * 文言は i18n の一覧に入れていない(/dev/monitor/ と同じ扱い)
  */
 import BaseLayout from '@/layouts/BaseLayout.astro'
+
+// 開発用なので、本番のビルド(PUBLIC_DEPLOY_ENV=production)ではトップへ移す
+if (import.meta.env.PUBLIC_DEPLOY_ENV === 'production') return Astro.redirect('/')
 ---
 
 <BaseLayout title="胸部のレントゲンの確かめ" noindex wide>

@@ -55,6 +55,8 @@ export function useVentScreen(
     _channels = channels
     const model = new PanelModel(spec, send)
     model.sync(first)
+    // PC は 1 つにまとめた区画(確定・取消が設定とアラームをまたぐ)
+    model.setCombined(layout.value === 'wide')
     const screen = await VentScreen.create(element, layout.value, showPanel.value, t, model)
     if (generation !== _generation) {
       screen.destroy()
@@ -106,6 +108,7 @@ export function useVentScreen(
   }
 
   watch(layout, next => {
+    panel.value?.setCombined(next === 'wide')
     _screen?.setLayout(next)
     _fit()
   })

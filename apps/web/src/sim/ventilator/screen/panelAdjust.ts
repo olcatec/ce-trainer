@@ -132,7 +132,7 @@ export class PanelAdjust extends Container {
   update(nppvType: string): void {
     const model = this._model
     const item = model.selectedItem()
-    const pending = model.pendingCount() > 0
+    const pending = model.pendingToConfirm() > 0
     this._confirm.setEnabled(pending)
     this._cancel.setEnabled(pending || item !== null)
     this._hint.visible = item === null

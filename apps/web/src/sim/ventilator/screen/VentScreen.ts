@@ -27,6 +27,7 @@ import { buildFrames } from './parts'
 import { blockPixiWebgl } from './pixiWebglGuard'
 import { ReadoutView } from './readoutView'
 import { SweepTrace } from './sweep'
+import { allowVerticalPan } from './touchScroll'
 import { WaveLanes } from './waveLanes'
 
 /** 1 周の点の数(10 ms ごとで 6 秒)と、書いている位置の先に空ける点の数 */
@@ -53,6 +54,7 @@ export class VentScreen {
   private _limits: MonitorLimits | undefined
   private _limitsKey = ''
   private _intervalMs = 10
+  private readonly _offTouch: () => void
 
   private constructor(
     private readonly _app: Application,
@@ -63,6 +65,8 @@ export class VentScreen {
   ) {
     this._layout = layout
     this._showPanel = showPanel
+    // 縦のスワイプはページのスクロールに通す(スマホで操作パネルがキャンバスを伸ばしても、ページを動かせるように)
+    this._offTouch = allowVerticalPan(_app.canvas)
     this._build()
     _app.ticker.add(() => this._parts?.lanes.draw(this._traces))
   }
@@ -147,6 +151,7 @@ export class VentScreen {
 
   /** 片付ける(キャンバスは呼ぶ側が持つ) */
   destroy(): void {
+    this._offTouch()
     this._app.destroy({ removeView: false }, { children: true })
   }
 

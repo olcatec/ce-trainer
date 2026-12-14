@@ -37,6 +37,10 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 - 症例の JSON を書き出さない(`scripts/build-scenarios.mjs`。`apps/web/public/scenarios/{sim}/` を作らず、`index.json` にも載せない)。
   ビルドのログに「本番のビルドなので、監修の前の sim を書き出しません: ventilator」と出ます。
 - ページを作らない(`apps/web/src/simulators.ts` の `VENTILATOR_OPEN`。`/ventilator/` はトップへ移し、ホームのカードは「予定」)。
+- 開発用のページ `/dev/monitor/`・`/dev/chest-xray/` もトップへ移す(人工呼吸器の試作 `/ventilator/spike/` は `VENTILATOR_OPEN`)。
+- コードを出さない(`apps/web/astro.config.mts` の `hideUnreviewedVentilator`)。Astro はページを描かなくても島とページのスクリプトを束ねるので、
+  遊ぶ画面(`VentilatorPlay.vue`)・試作(`VentSpike.vue`)・確かめのページのスクリプト・点の計算(`sim/ventilator/gamification.ts`)を
+  空のモジュールに差し替える。そのため Worker と `sim_ventilator_bg.wasm` も出ない。`/ventilator/cases.json` は空の `{}`。
 
 テスト系・手元のビルド(環境変数なし)では、今までどおりすべて出します。
 
@@ -44,7 +48,7 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 `apps/web/src/scenarios/__tests__/buildScenarios.test.ts` の 3 つ目も直す)。あわせて、`simulators.ts` の状態(`dev` → `open`)・
 ページの noindex・`docs/review/` の確認表を、ペースメーカー・心カテのときと同じ手順で見直します。
 確かめ方: `PUBLIC_DEPLOY_ENV=production npm run build` の後、`apps/web/public/scenarios/` と `apps/web/dist/scenarios/` に
-その sim のフォルダが無く、`index.json` にその sim の行が無いこと(確かめた後は、環境変数なしでビルドし直して手元を戻す)。
+その sim のフォルダが無く、`index.json` にその sim の行が無いこと。人工呼吸器なら、`apps/web/dist/_astro/` に `sim_ventilator_bg` の wasm・`VentilatorPlay`・`VentSpike` が無いこと(確かめた後は、環境変数なしでビルドし直して手元を戻す)。
 Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査(下)→ ビルド → 配布の順に流します。
 
 検査: `cargo fmt --all --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test`・`npm run format:check`・

@@ -3,7 +3,7 @@
  * 記録の中身(胸部の状態の写し)が届いたら、記録ごとに 1 回だけ描いて画像(JPEG の data URL)にし、とっておく。
  * プレイ中に今の肺を毎フレーム描くことはしない。終えたときの胸部の状態(chest_view)も、結果の画面のために 1 枚描く。
  * 描くのは借りた three.js のレンダラー(ベッドサイドの 3D のもの。RendererLender)。貸せるレンダラーが無い間
- * (コンテキストを失っている間・3D を始められなかったとき)は待つだけで、新しいコンテキストは作らない
+ * (コンテキストを失っている間)は待つだけで、新しいコンテキストは作らない。3D を始められなかったときは失敗にする(failed)
  */
 import { ref, shallowRef } from 'vue'
 import type { RendererLender } from '@/sim/shared/xray/rendererLender'
@@ -32,6 +32,8 @@ export function useChestXrays(lender: RendererLender) {
     const generation = _generation
     try {
       const assets = await loadRadiographAssets()
+      // 素材を読んでいる間にやり直した・画面を離れたなら、借りずにやめる
+      if (generation !== _generation) return null
       const gray = await lender.borrow(renderer => renderRadiograph(renderer, assets, chest, seed))
       return generation === _generation ? pixelsToDataUrl(gray) : null
     } catch (error) {

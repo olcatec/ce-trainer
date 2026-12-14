@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * ゲームの帯(実機に無い操作なのでキャンバスの外。docs/specs/ventilator-screen.md「区画」)。
- * 経過時間・速さ(一時停止 / 1 倍 / 早送り)・所見へ・全画面・モニタの音のスイッチ(生体情報モニタのアラームの音。初めは切。useMonitorSound.ts)
+ * 経過時間・速さ(一時停止 / 1 倍 / 早送り)・所見へ・全画面・モニタの音のスイッチ(生体情報モニタのアラームの音。初めは切。useMonitorSound.ts)。
+ * ボタンは指で押せるように 44 px 四方以上(スマホは 1 行に収まるよう余白を詰める)
  */
 import {
   mdiFastForward,
@@ -46,10 +47,10 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-1.5 rounded-lg bg-ink-900 px-2 py-1.5 text-white"
+    class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white sm:gap-1.5 sm:px-2"
     data-testid="vent-bar"
   >
-    <span class="min-w-14 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
+    <span class="min-w-12 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
       {{ clock(elapsedMs) }}
     </span>
     <span v-if="skipping" class="text-xs text-amber-300" data-testid="vent-skipping">
@@ -60,7 +61,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
         v-for="item in SPEEDS"
         :key="item.speed"
         type="button"
-        class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-bold"
+        class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-xs font-bold"
         :class="speed === item.speed ? 'bg-teal-600' : 'bg-white/10 hover:bg-white/20'"
         :aria-pressed="speed === item.speed"
         :data-testid="`vent-speed-${item.speed}`"
@@ -74,7 +75,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     <span class="flex-1" />
     <button
       type="button"
-      class="inline-flex h-8 items-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
+      class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
       :aria-pressed="sound"
       data-testid="vent-sound"
       @click="emit('sound')"
@@ -85,7 +86,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     </button>
     <button
       type="button"
-      class="inline-flex h-8 items-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
+      class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
       data-testid="vent-fullscreen"
       @click="fullscreen ? emit('exitFullscreen') : emit('fullscreen')"
     >
@@ -99,7 +100,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     </button>
     <button
       type="button"
-      class="inline-flex h-8 items-center gap-1 rounded-md bg-teal-600 px-3 text-xs font-bold hover:bg-teal-500"
+      class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-teal-600 px-2 text-xs font-bold hover:bg-teal-500 sm:px-3"
       data-testid="vent-to-findings"
       @click="emit('findings')"
     >

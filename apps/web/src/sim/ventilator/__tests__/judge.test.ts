@@ -63,6 +63,27 @@ describe('rubric の目標', () => {
     ])
     expect(result.targetsMet).toBe(false)
   })
+
+  it('不正な形の目標は捨てずに、満たさない目標として残す(Rust の check_rubric と同じ)', () => {
+    const rubric = parseRubric({
+      version: 1,
+      targets: {
+        vt_per_pbw_dmlpkg: [60],
+        ph_milli: [7350, 'x'],
+        total_peep_ccm: [1, 2, 3],
+        plateau_max_ccm: 'high'
+      }
+    })
+    expect(rubric.targets).toEqual({
+      vt_per_pbw_dmlpkg: null,
+      ph_milli: null,
+      total_peep_ccm: null,
+      plateau_max_ccm: null
+    })
+    const result = judge(_metrics, rubric, _case)
+    expect(result.targets.map(target => target.ok)).toEqual([false, false, false, false])
+    expect(result.targetsMet).toBe(false)
+  })
 })
 
 describe('行うべき操作', () => {

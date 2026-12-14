@@ -8,8 +8,11 @@ import type { Metrics } from './types'
 /** 目標の形: 範囲 [下限, 上限]・上限だけ・下限だけ */
 export type TargetBound = 'range' | 'max' | 'min'
 
-/** 目標の値。範囲は [下限, 上限](両端を含む。片側は null)、上限・下限は 1 つの数 */
-export type TargetValue = number | [number | null, number | null]
+/**
+ * 目標の値。範囲は [下限, 上限](両端を含む。片側は null)、上限・下限は 1 つの数。
+ * null は不正な形(長さが 2 でない・数でも null でもない値がある・数でも配列でもない)。満たさない目標として残す
+ */
+export type TargetValue = number | [number | null, number | null] | null
 
 export interface VentRubric {
   version: number
@@ -55,7 +58,7 @@ export function metricNumber(metrics: Metrics, path: string): number | null {
 
 /** 目標を満たすか。指標が無いときは満たさない(Rust の rubric_misses と同じ) */
 export function targetMet(bound: TargetBound, target: TargetValue, actual: number | null): boolean {
-  if (actual === null) return false
+  if (actual === null || target === null) return false
   if (bound === 'range') {
     if (!Array.isArray(target)) return false
     const [low, high] = target
@@ -65,11 +68,15 @@ export function targetMet(bound: TargetBound, target: TargetValue, actual: numbe
   return bound === 'max' ? actual <= target : actual >= target
 }
 
-function _target(value: unknown): TargetValue | null {
+const _numberOrNullItem = (value: unknown): value is number | null =>
+  value === null || typeof value === 'number'
+
+/** 目標の値を読む。不正な形は null(Rust の check_rubric と同じく、捨てずに満たさない目標にする) */
+function _target(value: unknown): TargetValue {
   if (typeof value === 'number') return value
-  if (Array.isArray(value) && value.length === 2) {
-    const [low, high] = value.map(_numOrNull)
-    return [low ?? null, high ?? null]
+  if (Array.isArray(value) && value.length === 2 && value.every(_numberOrNullItem)) {
+    const [low, high] = value as [number | null, number | null]
+    return [low, high]
   }
   return null
 }
@@ -78,10 +85,7 @@ function _target(value: unknown): TargetValue | null {
 export function parseRubric(value: unknown): VentRubric {
   const rubric = _record(value)
   const targets: Record<string, TargetValue> = {}
-  for (const [name, raw] of Object.entries(_record(rubric.targets))) {
-    const target = _target(raw)
-    if (target !== null) targets[name] = target
-  }
+  for (const [name, raw] of Object.entries(_record(rubric.targets))) targets[name] = _target(raw)
   const actions = Array.isArray(rubric.required_actions) ? rubric.required_actions : []
   return {
     version: _numOrNull(rubric.version) ?? 1,

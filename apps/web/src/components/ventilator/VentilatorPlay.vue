@@ -17,7 +17,7 @@ import { type Humidification, humidificationOf } from '@/sim/ventilator/bedside/
 import type { FindingsAnswer } from '@/sim/ventilator/findingsOptions'
 import type { ChestView } from '@/sim/ventilator/questionTypes'
 import { parseVentScenarioDoc, type VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
-import { VentilatorSession } from '@/sim/ventilator/session'
+import { SessionClosedError, VentilatorSession } from '@/sim/ventilator/session'
 import type { Command, Metrics, View } from '@/sim/ventilator/types'
 import type { WaitKind } from '@/sim/ventilator/waits'
 import VentExamPanel from './VentExamPanel.vue'
@@ -91,6 +91,8 @@ async function _send(command: Command): Promise<boolean> {
     await _session.send(command)
     return true
   } catch (error) {
+    // セッションを捨てた(やり直し・失敗・画面を離れた)ときは、理由を出さずに捨てる
+    if (error instanceof SessionClosedError) return false
     toast.value?.show(error instanceof Error ? error.message : String(error))
     return false
   }
@@ -107,6 +109,8 @@ async function sendAndWait(command: Command, kind: WaitKind): Promise<void> {
   skipping.value = true
   try {
     await _session.fastForward(kind)
+  } catch (error) {
+    if (!(error instanceof SessionClosedError)) throw error
   } finally {
     skipping.value = false
   }
@@ -209,7 +213,15 @@ async function submitFindings(answer: FindingsAnswer): Promise<void> {
 async function finish(): Promise<void> {
   if (!_session || busy.value) return
   busy.value = true
-  const result = await _session.finish()
+  let result: Awaited<ReturnType<VentilatorSession['finish']>>
+  try {
+    result = await _session.finish()
+  } catch (error) {
+    // 終える前にセッションを捨てた(失敗・画面を離れた)。失敗なら _fail が知らせている
+    busy.value = false
+    if (error instanceof SessionClosedError) return
+    throw error
+  }
   // 結果の画面の胸部の画像は、ベッドサイドの 3D がまだあるうちに描く(結果の画面ではレンダラーが無い)
   await xrays.drawFinal(result.chestView)
   xrays.settle()

@@ -127,6 +127,12 @@ const _COMPACT: VentLayout = {
   font: { label: 17, value: 30, small: 15, header: 24, big: 34 }
 }
 
+/**
+ * 指で押す的の最小の大きさ(論理の px)。キャンバスは CSS で縮んで出る(スマホの 390 px で約 0.53 倍、
+ * PC の 1024 px で約 0.56 倍)ので、どちらも 44 CSS px 以上になる大きさ。見た目より小さいボタンは、当たりの範囲だけ広げる(parts.ts の widenHitArea)
+ */
+export const MIN_TOUCH: Record<ScreenLayout, number> = { wide: 80, compact: 84 }
+
 export function ventLayout(layout: ScreenLayout): VentLayout {
   return layout === 'wide' ? _WIDE : _COMPACT
 }
