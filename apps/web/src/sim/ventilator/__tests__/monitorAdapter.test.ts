@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  channelOf,
-  MONITOR_DEFAULT_LIMITS,
-  monitorAlarmsOf,
-  monitorFrameOf,
-  monitorLimitsOf
-} from '../monitorAdapter'
+import { channelOf, monitorAlarmsOf, monitorFrameOf, monitorLimitsOf } from '../monitorAdapter'
 import { ventAlarmsOf } from '../screen/ventAlarms'
 import type { View } from '../types'
 
@@ -67,30 +61,35 @@ describe('モニタのアラームの振り分け', () => {
     expect(vent.map(status => status.alarm)).toEqual(['paw_high', 'apnea', 'vt_low'])
   })
 
-  it('HR・動脈圧はコアに無いので、画面の既定の上下限で判定する(境の値は鳴らない)', () => {
-    const high = { ...MONITOR_DEFAULT_LIMITS }
+  it('HR・動脈圧のアラームもコアの alarm_status から出す(2026-12-15 にコアへ移した)', () => {
     const view = _view({
-      monitor: {
-        spo2_permil: 970,
-        map_mmhg: 60,
-        sbp_mmhg: high.abp.low - 1,
-        dbp_mmhg: 50,
-        hr_bpm: high.hr.high + 1
-      }
+      alarm_status: [
+        { alarm: 'hr_high', priority: 'medium' },
+        { alarm: 'abp_low', priority: 'medium' }
+      ] as View['alarm_status']
     })
     expect(monitorAlarmsOf(view, _t)).toEqual([
       { message: 'HR 上限', priority: 'warning', key: 'hr' },
       { message: 'ART 下限', priority: 'warning', key: 'abp' }
     ])
-    const edge = _view({
-      monitor: { spo2_permil: 970, map_mmhg: 80, sbp_mmhg: 90, dbp_mmhg: 60, hr_bpm: 120 }
+    // コアが鳴らしていなければ、値が外れていても出さない(判定はコア)
+    const quiet = _view({
+      monitor: { spo2_permil: 970, map_mmhg: 40, sbp_mmhg: 60, dbp_mmhg: 30, hr_bpm: 160 }
     })
-    expect(monitorAlarmsOf(edge, _t)).toEqual([])
+    expect(monitorAlarmsOf(quiet, _t)).toEqual([])
   })
 
-  it('モニタの上下限: SpO2・EtCO2 はコアの値、下限の 0(切)は出さない', () => {
+  it('モニタの上下限はコアの値、下限の 0(切)は出さない', () => {
     const limits = monitorLimitsOf({
-      alarm_limits: { spo2_low_permil: 900, etco2_high_dmmhg: 550, etco2_low_dmmhg: 0 }
+      alarm_limits: {
+        spo2_low_permil: 900,
+        etco2_high_dmmhg: 550,
+        etco2_low_dmmhg: 0,
+        hr_high_bpm: 120,
+        hr_low_bpm: 50,
+        abp_high_mmhg: 160,
+        abp_low_mmhg: 90
+      }
     })
     expect(limits).toEqual({
       hr: { low: 50, high: 120 },

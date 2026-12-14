@@ -164,7 +164,7 @@ fn spec_edges_pass_and_one_step_out_fails() {
         }
         checked += 1;
     }
-    assert_eq!(spec.alarm_limits.len(), 10);
+    assert_eq!(spec.alarm_limits.len(), 14);
     println!("確かめた項目: {checked}");
 }
 
@@ -180,6 +180,10 @@ fn with_partner_open(field: &str, value: i64) -> Value {
         ("vt_high_ml", "vt_low_ml", 0),
         ("etco2_low_dmmhg", "etco2_high_dmmhg", 1000),
         ("etco2_high_dmmhg", "etco2_low_dmmhg", 0),
+        ("hr_low_bpm", "hr_high_bpm", 250),
+        ("hr_high_bpm", "hr_low_bpm", 0),
+        ("abp_low_mmhg", "abp_high_mmhg", 300),
+        ("abp_high_mmhg", "abp_low_mmhg", 0),
     ];
     let mut change = json!({ field: value });
     if let Some((_, other, open)) = partner.iter().find(|(name, _, _)| *name == field) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * モニタの上下限の窓(SpO2・EtCO2)の、キャンバスの外の操作(キーボード・読み上げ・自動テスト用)。ふだんは見えず、フォーカスが入ると出る。
+ * モニタの上下限の窓(HR・ART・SpO2・EtCO2)の、キャンバスの外の操作(キーボード・読み上げ・自動テスト用)。ふだんは見えず、フォーカスが入ると出る。
  * キャンバスでモニタの数値の窓を押したときと同じ状態(MonitorAlarmModel)を通す(monitorAlarmPopup.ts。2026-12-15 オーナー指示)
  */
 import { computed } from 'vue'
@@ -19,7 +19,12 @@ const props = defineProps<{
 }>()
 
 const t = useT()
-const NAME: Record<string, MessageKey> = { spo2: 'SpO2', etco2: 'EtCO2' }
+const NAME: Record<string, MessageKey> = {
+  hr: 'HR',
+  abp: 'ART(収縮期)',
+  spo2: 'SpO2',
+  etco2: 'EtCO2'
+}
 
 const state = computed(() => {
   void props.version

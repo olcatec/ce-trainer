@@ -28,7 +28,11 @@ export const ALARM_LABEL: Record<string, MessageKey> = {
   vt_low: '1 回換気量 下限',
   rate_high: '呼吸回数 上限',
   etco2_high: 'EtCO2 上限',
-  etco2_low: 'EtCO2 下限'
+  etco2_low: 'EtCO2 下限',
+  hr_high: 'HR 上限',
+  hr_low: 'HR 下限',
+  abp_high: 'ART 上限',
+  abp_low: 'ART 下限'
 }
 
 /** 秒 → m:ss(ゲームの帯の経過時間) */

@@ -32,7 +32,7 @@ describe('アラームの上下限のバー', () => {
   it('上限と下限を種類ごとに組にする(並びはコアの並び・上限だけ・下限だけの種類もある)', () => {
     const view = _view('vt-001')
     const bars = alarmBars(_model(view).items('alarms'), view)
-    expect(bars.map(bar => bar.key)).toEqual(['paw', 'mv', 'vt', 'rate', 'etco2', 'spo2'])
+    expect(bars.map(bar => bar.key)).toEqual(['paw', 'mv', 'vt', 'rate', 'etco2', 'spo2', 'hr', 'abp'])
     const rate = bars.find(bar => bar.key === 'rate')!
     expect(rate.high?.spec.field).toBe('rate_high_bpm')
     expect(rate.low).toBeNull()

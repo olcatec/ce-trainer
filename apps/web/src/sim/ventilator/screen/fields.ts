@@ -44,7 +44,11 @@ const _FIELD_LABEL: Record<string, MessageKey> = {
   rate_high_bpm: '呼吸回数 上限',
   etco2_high_dmmhg: 'EtCO2 上限',
   etco2_low_dmmhg: 'EtCO2 下限',
-  spo2_low_permil: 'SpO2 下限'
+  spo2_low_permil: 'SpO2 下限',
+  hr_high_bpm: 'HR 上限',
+  hr_low_bpm: 'HR 下限',
+  abp_high_mmhg: 'ART 上限',
+  abp_low_mmhg: 'ART 下限'
 }
 
 /** 選ぶ項目の値の名前 */

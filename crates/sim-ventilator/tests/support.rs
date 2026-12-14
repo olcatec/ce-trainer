@@ -690,6 +690,8 @@ fn json_shape_of_events_metrics_and_view() {
             "vt_low_count": 0, "vt_low_ms": 0, "rate_high_count": 0, "rate_high_ms": 0,
             "spo2_low_count": 0, "spo2_low_ms": 0, "etco2_high_count": 0, "etco2_high_ms": 0,
             "etco2_low_count": 0, "etco2_low_ms": 0,
+            "hr_high_count": 0, "hr_high_ms": 0, "hr_low_count": 0, "hr_low_ms": 0,
+            "abp_high_count": 0, "abp_high_ms": 0, "abp_low_count": 0, "abp_low_ms": 0,
             "limit_changes": 0, "limit_change_ticks": [], "silences": 0
         })
     );

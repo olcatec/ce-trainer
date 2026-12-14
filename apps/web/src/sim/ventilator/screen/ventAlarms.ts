@@ -1,6 +1,6 @@
 /**
  * コアのアラーム(alarm_status)を、呼吸器の画面に出すものと生体情報モニタに出すものに分ける(純粋な関数)。
- * SpO2・EtCO2 は患者のモニタの項目なのでモニタに出し、呼吸器の画面には出さない。
+ * SpO2・EtCO2・HR・動脈圧は患者のモニタの項目なのでモニタに出し、呼吸器の画面には出さない。
  * 呼吸器のアラームの文は上の段に、優先度の高い順に並べる(複数社に共通の作法)
  */
 import type { MessageKey } from '@/i18n'
@@ -12,7 +12,11 @@ import type { AlarmPriority } from './ventTheme'
 export const MONITOR_ALARM_KINDS: ReadonlySet<string> = new Set([
   'spo2_low',
   'etco2_high',
-  'etco2_low'
+  'etco2_low',
+  'hr_high',
+  'hr_low',
+  'abp_high',
+  'abp_low'
 ])
 
 const _RANK: Record<AlarmPriority, number> = { high: 3, medium: 2, low: 1 }

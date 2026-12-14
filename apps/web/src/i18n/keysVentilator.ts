@@ -457,5 +457,6 @@ export const VENTILATOR_MESSAGE_KEYS = [
   '{name} のアラーム',
   '未確定の変更 {count} 件。「確定」で決まります',
   'モニタの数値を押すと、その項目のアラームの上下限を変えられます',
-  '{name} のアラームを開く'
+  '{name} のアラームを開く',
+  'ART(収縮期)'
 ] as const

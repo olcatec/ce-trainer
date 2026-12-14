@@ -23,7 +23,7 @@ describe('モニタの上下限の窓(SpO2・EtCO2 は呼吸器の操作パネ�
     const { ventilator, monitor } = splitAlarmSpec(spec)
     const groups = (s: SettingsSpec) => [...new Set(s.alarm_limits.map(f => alarmGroupOf(f.field)))]
     expect(groups(ventilator)).toEqual(['paw', 'mv', 'vt', 'rate'])
-    expect(groups(monitor).sort()).toEqual(['etco2', 'spo2'])
+    expect(groups(monitor).sort()).toEqual(['abp', 'etco2', 'hr', 'spo2'])
     expect(ventilator.alarm_limits.length + monitor.alarm_limits.length).toBe(
       spec.alarm_limits.length
     )

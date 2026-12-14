@@ -529,10 +529,9 @@ impl Machine {
     }
 
     /// 患者のモニターの値(EtCO2 0.1 mmHg・SpO2 0.1 %)でアラームを見る。鳴り始めた・止んだ種類を返す
-    pub fn monitor(&mut self, etco2_dmmhg: Option<i32>, spo2_permil: Option<i32>) -> AlarmChanges {
+    pub fn monitor(&mut self, values: alarm::MonitorValues) -> AlarmChanges {
         let mut changes = AlarmChanges::default();
-        self.alarms
-            .monitor(etco2_dmmhg, spo2_permil, &self.limits, &mut changes);
+        self.alarms.monitor(values, &self.limits, &mut changes);
         changes
     }
 
@@ -749,6 +748,18 @@ impl Machine {
         limits
             .spo2_low_permil
             .get_or_insert(SPO2_LOW_DEFAULT_PERMIL);
+        limits
+            .hr_high_bpm
+            .get_or_insert(settings::HR_HIGH_DEFAULT_BPM);
+        limits
+            .hr_low_bpm
+            .get_or_insert(settings::HR_LOW_DEFAULT_BPM);
+        limits
+            .abp_high_mmhg
+            .get_or_insert(settings::ABP_HIGH_DEFAULT_MMHG);
+        limits
+            .abp_low_mmhg
+            .get_or_insert(settings::ABP_LOW_DEFAULT_MMHG);
     }
 
     /// 弁への指令を作る。`sensed` は前の刻みの測定値、`pc_integral_cmh2o` は圧の制御の積分(連続量の状態)
@@ -2316,6 +2327,10 @@ mod tests {
                 etco2_high_dmmhg: Some(550),
                 etco2_low_dmmhg: Some(280),
                 spo2_low_permil: Some(900),
+                hr_high_bpm: Some(120),
+                hr_low_bpm: Some(50),
+                abp_high_mmhg: Some(160),
+                abp_low_mmhg: Some(90),
             }
         );
         for tick in 0..5000 {

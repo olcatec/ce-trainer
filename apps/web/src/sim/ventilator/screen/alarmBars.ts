@@ -45,7 +45,9 @@ const _LABEL: Record<string, MessageKey> = {
   vt: '1 回換気量',
   rate: '呼吸回数',
   etco2: 'EtCO2',
-  spo2: 'SpO2'
+  spo2: 'SpO2',
+  hr: 'HR',
+  abp: 'ART(収縮期)'
 }
 
 /**
@@ -58,7 +60,9 @@ const _PRIORITY: Record<string, AlarmPriority> = {
   spo2: 'high',
   vt: 'medium',
   rate: 'medium',
-  etco2: 'medium'
+  etco2: 'medium',
+  hr: 'medium',
+  abp: 'medium'
 }
 
 /** いまの実測の値(コアの単位)。コアがアラームの判定に使う値と同じ */
@@ -68,7 +72,9 @@ const _CURRENT: Record<string, (view: View) => number | null | undefined> = {
   mv: view => view.trend?.minute_volume_mlpm,
   rate: view => view.trend?.rate_total_bpm,
   etco2: view => view.etco2_dmmhg,
-  spo2: view => view.monitor?.spo2_permil
+  spo2: view => view.monitor?.spo2_permil,
+  hr: view => view.monitor?.hr_bpm,
+  abp: view => view.monitor?.sbp_mmhg
 }
 
 /** 計算の問いの間に隠す測定値と同じ量 */

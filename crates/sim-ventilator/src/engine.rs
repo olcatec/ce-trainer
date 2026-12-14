@@ -44,7 +44,7 @@ use crate::gas::{self, Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
 use crate::incident::config::{Change, LOW_CUFF_CCM};
-use crate::machine::alarm::{ALARM_KINDS, AlarmChanges, AlarmKind, Priority};
+use crate::machine::alarm::{ALARM_KINDS, AlarmChanges, AlarmKind, MonitorValues, Priority};
 use crate::machine::maneuver::{
     ExpHoldResult, InspHoldResult, ManeuverKind, ManeuverResult, Measured,
 };
@@ -383,6 +383,14 @@ pub struct AlarmMetrics {
     pub etco2_high_ms: u64,
     pub etco2_low_count: u32,
     pub etco2_low_ms: u64,
+    pub hr_high_count: u32,
+    pub hr_high_ms: u64,
+    pub hr_low_count: u32,
+    pub hr_low_ms: u64,
+    pub abp_high_count: u32,
+    pub abp_high_ms: u64,
+    pub abp_low_count: u32,
+    pub abp_low_ms: u64,
     /// アラームの上下限を確定した回数と、その刻み
     pub limit_changes: u32,
     pub limit_change_ticks: Vec<u64>,
@@ -550,6 +558,20 @@ pub struct MonitorView {
     pub dbp_mmhg: i32,
     /// 心拍数(/分)
     pub hr_bpm: i32,
+}
+
+/// 患者のモニターのアラームに渡す値(画面の MonitorView と同じ心拍数・収縮期の動脈圧)
+fn monitor_values(gas: &Gas, track: &GasTrack) -> MonitorValues {
+    let (sbp_mmhg, _) = gas
+        .params
+        .circulation
+        .systolic_diastolic(track.map_mmhg, track.hr_bpm);
+    MonitorValues {
+        etco2_dmmhg: gas.etco2_dmmhg(),
+        spo2_permil: Some(gas.spo2_permil()),
+        hr_bpm: Some(track.hr_bpm),
+        sbp_mmhg: Some(sbp_mmhg),
+    }
 }
 
 /// ガス交換の値の、10 ms ごとの整数の写し(指標と画面用)
@@ -992,7 +1014,8 @@ impl Sim {
             track.min_map_mmhg = to_int(reading.map_mmhg);
             Self::note_reading(track, &reading, hr_bpm, 0);
             // 開始の値でモニターのアラームを見直す(鳴り始めたものは、下で刻み 0 の開始として出す)
-            sim.machine.monitor(gas.etco2_dmmhg(), Some(spo2_permil));
+            let values = monitor_values(gas, &sim.tracker.gas);
+            sim.machine.monitor(values);
         }
         sim.restate_at_start();
         let start = sim.chest_snapshot();
@@ -1278,9 +1301,7 @@ impl Sim {
             && gas.running()
             && self.clock.is_multiple_of(crate::gas::SLOW_INTERVAL_MS)
         {
-            let changes = self
-                .machine
-                .monitor(gas.etco2_dmmhg(), Some(gas.spo2_permil()));
+            let changes = self.machine.monitor(monitor_values(gas, &self.tracker.gas));
             self.note_alarm_changes(tick, &changes, during_suction);
         }
         // 時間のかかる操作の結果
@@ -2485,6 +2506,14 @@ impl Sim {
                 etco2_high_ms: ms(AlarmKind::Etco2High),
                 etco2_low_count: count(AlarmKind::Etco2Low),
                 etco2_low_ms: ms(AlarmKind::Etco2Low),
+                hr_high_count: count(AlarmKind::HrHigh),
+                hr_high_ms: ms(AlarmKind::HrHigh),
+                hr_low_count: count(AlarmKind::HrLow),
+                hr_low_ms: ms(AlarmKind::HrLow),
+                abp_high_count: count(AlarmKind::AbpHigh),
+                abp_high_ms: ms(AlarmKind::AbpHigh),
+                abp_low_count: count(AlarmKind::AbpLow),
+                abp_low_ms: ms(AlarmKind::AbpLow),
                 limit_changes: u32::try_from(tracker.limit_change_ticks.len()).unwrap_or(u32::MAX),
                 limit_change_ticks: tracker.limit_change_ticks.clone(),
                 silences: tracker.silences,

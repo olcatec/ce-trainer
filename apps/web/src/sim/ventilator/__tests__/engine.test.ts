@@ -65,7 +65,7 @@ describe('VentilatorEngine(WebAssembly)', () => {
     _play(engine)
     expect(engine.view().blood_gases).toHaveLength(4)
     // 基準の値。crates/sim-ventilator/tests/wasm_baseline.rs(ネイティブ)と同じ値でなければならない
-    expect(engine.stateHash()).toBe('1d3e692c5b91be80')
+    expect(engine.stateHash()).toBe('3b3e96ffbbc64c66')
     const outcome = runReplay(scenarioJson('vt-001'), engine.replay())
     expect(outcome.state_hash).toBe(engine.stateHash())
     expect(outcome.checkpoints_match).toBe(true)

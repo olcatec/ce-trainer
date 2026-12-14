@@ -6,7 +6,7 @@
  * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)。
  * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う。
  * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(setOpen。layout.ts の open)
- * SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
+ * HR・ART・SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
  */
 import { Container, type Application } from 'pixi.js'
 import type { Translate } from '@/i18n'

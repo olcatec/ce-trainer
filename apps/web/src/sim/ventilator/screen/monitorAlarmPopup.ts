@@ -1,5 +1,5 @@
 /**
- * 生体情報モニタの上下限の窓(SpO2・EtCO2。2026-12-15 オーナー指示)。モニタの数値の窓を押すと、モニタの上に開く。
+ * 生体情報モニタの上下限の窓(HR・ART・SpO2・EtCO2。2026-12-15 オーナー指示)。モニタの数値の窓を押すと、モニタの上に開く。
  * 左にその種類の縦のバー(alarmBarsView.ts。上限・下限の欄を押して選ぶ)、右に調整の区画(panelAdjust.ts。スライダー・増減・確定・取消)。
  * PC はモニタの波形の部分だけを覆い、数値の窓は見えたままにする。スマホはモニタ全体を覆う(波形の部分だけでは狭い)。
  * 状態は MonitorAlarmModel(monitorAlarms.ts。DOM の操作と同じものを使う)
@@ -15,7 +15,12 @@ import { PanelAdjust } from './panelAdjust'
 import { widenHitArea } from './parts'
 import { VENT_THEME } from './ventTheme'
 
-const _NAME: Record<string, MessageKey> = { spo2: 'SpO2', etco2: 'EtCO2' }
+const _NAME: Record<string, MessageKey> = {
+  hr: 'HR',
+  abp: 'ART(収縮期)',
+  spo2: 'SpO2',
+  etco2: 'EtCO2'
+}
 
 export class MonitorAlarmPopup extends Container {
   private readonly _title: Text

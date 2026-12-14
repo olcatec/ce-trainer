@@ -10,6 +10,8 @@
 //! | 無呼吸             | 高     | バックアップ換気に入った                           | バックアップ換気から戻った             |
 //! | EtCO2(高・低)      | 中     | EtCO2(0.1 mmHg)が上限を越えた・下限未満          | 範囲に戻った(10 刻みごと)              |
 //! | SpO2(低)           | 高     | SpO2(0.1 %)が下限未満(患者のモニターのアラーム)  | 下限以上に戻った(10 刻みごと)           |
+//! | 心拍数(高・低)     | 中     | 心拍数(/分)が上限を越えた・下限未満(モニター)    | 範囲に戻った(10 刻みごと)              |
+//! | 動脈圧(高・低)     | 中     | 収縮期の動脈圧(mmHg)が上限を越えた・下限未満      | 範囲に戻った(10 刻みごと)              |
 //!
 //! 上下限を変えたときは、鳴っているアラームを、最後に見た値と新しい上下限で見直す(範囲に入っていれば止む)。
 //! 分時換気量と呼吸回数は、変えた刻みに鳴り始めることもある(続けての数を数えないため)。
@@ -24,7 +26,7 @@ use super::settings::AlarmLimits;
 use crate::hash::Fnv;
 
 /// アラームの種類の数
-pub const ALARM_KINDS: usize = 11;
+pub const ALARM_KINDS: usize = 15;
 /// 気道内圧の下限のアラームが鳴るまでの、続けての呼吸の数
 const PAW_LOW_BREATHS: u32 = 2;
 /// 1 回換気量のアラームが鳴るまでの、続けての呼吸の数
@@ -58,6 +60,27 @@ pub enum AlarmKind {
     Etco2High,
     /// EtCO2 の下限(テスト肺は鳴らない。呼吸を検出しないときの EtCO2 は 0 なので、回路外れ・無呼吸でも鳴る)
     Etco2Low,
+    /// 心拍数の上限(患者のモニター。テスト肺は鳴らない)
+    HrHigh,
+    /// 心拍数の下限
+    HrLow,
+    /// 動脈圧(収縮期)の上限(患者のモニター)
+    AbpHigh,
+    /// 動脈圧(収縮期)の下限
+    AbpLow,
+}
+
+/// 患者のモニターの値(アラームの判定に使う。無い値は鳴らさない)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MonitorValues {
+    /// EtCO2(0.1 mmHg)
+    pub etco2_dmmhg: Option<i32>,
+    /// SpO2(0.1 %)
+    pub spo2_permil: Option<i32>,
+    /// 心拍数(/分)
+    pub hr_bpm: Option<i32>,
+    /// 動脈圧の収縮期(mmHg)
+    pub sbp_mmhg: Option<i32>,
 }
 
 /// 優先度。画面は、色と形と文で分ける
@@ -83,6 +106,10 @@ impl AlarmKind {
         AlarmKind::RateHigh,
         AlarmKind::Etco2High,
         AlarmKind::Etco2Low,
+        AlarmKind::HrHigh,
+        AlarmKind::HrLow,
+        AlarmKind::AbpHigh,
+        AlarmKind::AbpLow,
     ];
 
     /// `ALL` の中の番号
@@ -99,6 +126,10 @@ impl AlarmKind {
             AlarmKind::RateHigh => 8,
             AlarmKind::Etco2High => 9,
             AlarmKind::Etco2Low => 10,
+            AlarmKind::HrHigh => 11,
+            AlarmKind::HrLow => 12,
+            AlarmKind::AbpHigh => 13,
+            AlarmKind::AbpLow => 14,
         }
     }
 
@@ -114,7 +145,11 @@ impl AlarmKind {
             | AlarmKind::VtLow
             | AlarmKind::RateHigh
             | AlarmKind::Etco2High
-            | AlarmKind::Etco2Low => Priority::Medium,
+            | AlarmKind::Etco2Low
+            | AlarmKind::HrHigh
+            | AlarmKind::HrLow
+            | AlarmKind::AbpHigh
+            | AlarmKind::AbpLow => Priority::Medium,
         }
     }
 }
@@ -137,6 +172,9 @@ pub struct Alarms {
     /// 最後に見た EtCO2(0.1 mmHg)と SpO2(0.1 %)
     last_etco2_dmmhg: Option<i32>,
     last_spo2_permil: Option<i32>,
+    /// 最後に見た心拍数(/分)と収縮期の動脈圧(mmHg)
+    last_hr_bpm: Option<i32>,
+    last_sbp_mmhg: Option<i32>,
 }
 
 impl Alarms {
@@ -204,16 +242,17 @@ impl Alarms {
         self.set(AlarmKind::RateHigh, outside.rate_high, changes);
     }
 
-    /// 患者のモニターの値(EtCO2・SpO2)を見る。値が無ければ(テスト肺・まだ呼吸が無い)鳴らさない
+    /// 患者のモニターの値(EtCO2・SpO2・心拍数・動脈圧)を見る。値が無ければ(テスト肺・まだ呼吸が無い)鳴らさない
     pub fn monitor(
         &mut self,
-        etco2_dmmhg: Option<i32>,
-        spo2_permil: Option<i32>,
+        values: MonitorValues,
         limits: &AlarmLimits,
         changes: &mut AlarmChanges,
     ) {
-        self.last_etco2_dmmhg = etco2_dmmhg;
-        self.last_spo2_permil = spo2_permil;
+        self.last_etco2_dmmhg = values.etco2_dmmhg;
+        self.last_spo2_permil = values.spo2_permil;
+        self.last_hr_bpm = values.hr_bpm;
+        self.last_sbp_mmhg = values.sbp_mmhg;
         self.evaluate_monitor(limits, changes);
     }
 
@@ -222,6 +261,10 @@ impl Alarms {
         self.set(AlarmKind::Etco2High, outside.etco2_high, changes);
         self.set(AlarmKind::Etco2Low, outside.etco2_low, changes);
         self.set(AlarmKind::Spo2Low, outside.spo2_low, changes);
+        self.set(AlarmKind::HrHigh, outside.hr_high, changes);
+        self.set(AlarmKind::HrLow, outside.hr_low, changes);
+        self.set(AlarmKind::AbpHigh, outside.abp_high, changes);
+        self.set(AlarmKind::AbpLow, outside.abp_low, changes);
     }
 
     /// 上下限を変えた。最後に見た値を、新しい上下限で見直す。
@@ -277,6 +320,8 @@ impl Alarms {
         }
         h.write_opt(self.last_etco2_dmmhg.map(|v| i64::from(v) as u64));
         h.write_opt(self.last_spo2_permil.map(|v| i64::from(v) as u64));
+        h.write_opt(self.last_hr_bpm.map(|v| i64::from(v) as u64));
+        h.write_opt(self.last_sbp_mmhg.map(|v| i64::from(v) as u64));
     }
 }
 
@@ -291,6 +336,10 @@ struct Outside {
     etco2_high: bool,
     etco2_low: bool,
     spo2_low: bool,
+    hr_high: bool,
+    hr_low: bool,
+    abp_high: bool,
+    abp_low: bool,
 }
 
 impl Outside {
@@ -324,6 +373,18 @@ impl Outside {
             spo2_low: alarms
                 .last_spo2_permil
                 .is_some_and(|value| below(value.into(), limits.spo2_low_permil.map(i64::from))),
+            hr_high: alarms
+                .last_hr_bpm
+                .is_some_and(|value| above(value.into(), limits.hr_high_bpm.map(i64::from))),
+            hr_low: alarms
+                .last_hr_bpm
+                .is_some_and(|value| below(value.into(), limits.hr_low_bpm.map(i64::from))),
+            abp_high: alarms
+                .last_sbp_mmhg
+                .is_some_and(|value| above(value.into(), limits.abp_high_mmhg.map(i64::from))),
+            abp_low: alarms
+                .last_sbp_mmhg
+                .is_some_and(|value| below(value.into(), limits.abp_low_mmhg.map(i64::from))),
         }
     }
 }
@@ -586,6 +647,48 @@ mod tests {
         assert_eq!(listed(&changes), vec![(AlarmKind::PawHigh, false)]);
     }
 
+    /// 心拍数・動脈圧(収縮期): 上下限を外れたら鳴り(境の値は鳴らない)、戻ったら止む。下限の 0 は鳴らない
+    #[test]
+    fn monitor_hr_and_abp_alarms() {
+        let mut limits = AlarmLimits {
+            hr_high_bpm: Some(120),
+            hr_low_bpm: Some(50),
+            abp_high_mmhg: Some(160),
+            abp_low_mmhg: Some(90),
+            ..AlarmLimits::default()
+        };
+        let mut alarms = Alarms::default();
+        let see = |alarms: &mut Alarms, hr: i32, sbp: i32, limits: &AlarmLimits| {
+            let mut changes = AlarmChanges::default();
+            let values = MonitorValues {
+                hr_bpm: Some(hr),
+                sbp_mmhg: Some(sbp),
+                ..MonitorValues::default()
+            };
+            alarms.monitor(values, limits, &mut changes);
+            listed(&changes)
+        };
+        assert_eq!(see(&mut alarms, 120, 90, &limits), vec![]);
+        assert_eq!(
+            see(&mut alarms, 121, 89, &limits),
+            vec![(AlarmKind::HrHigh, true), (AlarmKind::AbpLow, true)]
+        );
+        assert_eq!(
+            see(&mut alarms, 49, 161, &limits),
+            vec![
+                (AlarmKind::HrHigh, false),
+                (AlarmKind::HrLow, true),
+                (AlarmKind::AbpHigh, true),
+                (AlarmKind::AbpLow, false)
+            ]
+        );
+        assert_eq!(AlarmKind::HrLow.priority(), Priority::Medium);
+        limits.hr_low_bpm = Some(0);
+        let mut changes = AlarmChanges::default();
+        alarms.limits_changed(&limits, &mut changes);
+        assert_eq!(listed(&changes), vec![(AlarmKind::HrLow, false)]);
+    }
+
     /// EtCO2・SpO2: 上下限を外れたら鳴り、戻ったら止む。値が無ければ鳴らない。上下限を変えると見直す
     #[test]
     fn monitor_alarms() {
@@ -599,7 +702,12 @@ mod tests {
         let see =
             |alarms: &mut Alarms, etco2: Option<i32>, spo2: Option<i32>, limits: &AlarmLimits| {
                 let mut changes = AlarmChanges::default();
-                alarms.monitor(etco2, spo2, limits, &mut changes);
+                let values = MonitorValues {
+                    etco2_dmmhg: etco2,
+                    spo2_permil: spo2,
+                    ..MonitorValues::default()
+                };
+                alarms.monitor(values, limits, &mut changes);
                 listed(&changes)
             };
         assert_eq!(see(&mut alarms, None, None, &limits), vec![]);

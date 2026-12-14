@@ -1,9 +1,9 @@
 /**
- * モニタのアラーム(SpO2・EtCO2)の上下限は、呼吸器の操作パネルに出さず、生体情報モニタの数値の窓を押して開く窓で変える
+ * モニタのアラーム(HR・ART・SpO2・EtCO2)の上下限は、呼吸器の操作パネルに出さず、生体情報モニタの数値の窓を押して開く窓で変える
  * (2026-12-15 オーナー指示: EtCO2・SpO2 はモニタの設定なので、呼吸器のエリアに出さない)。
  * コアの上下限(settings_spec().alarm_limits)を、呼吸器の項目とモニタの項目に分ける。モニタの項目は
  * MonitorAlarmModel(PanelModel と同じ 選ぶ → 調整 → 確定 の流れ。送るのは同じ set_alarm_limits)で扱う。
- * HR・動脈圧の上下限はコアに無い(画面の既定。monitorAdapter.ts)ので、ここでは変えない
+ * HR・動脈圧(収縮期)の上下限も 2026-12-15 にコアへ足し、同じ窓で変える
  */
 import type { MonitorNumericKey } from '@/sim/shared/monitor'
 import type { FieldSpec, SettingsSpec } from '../types'
@@ -11,7 +11,12 @@ import { PanelModel, type PanelItem, type PanelSection } from './panelModel'
 import type { SendCommand } from './panelRunner'
 
 /** モニタの数値の窓のうち、押すと上下限の窓を開くもの(コアのアラームの種類の名前と同じ) */
-export const MONITOR_ALARM_KEYS = ['spo2', 'etco2'] as const satisfies readonly MonitorNumericKey[]
+export const MONITOR_ALARM_KEYS = [
+  'hr',
+  'abp',
+  'spo2',
+  'etco2'
+] as const satisfies readonly MonitorNumericKey[]
 export type MonitorAlarmKey = (typeof MONITOR_ALARM_KEYS)[number]
 
 export function isMonitorAlarmKey(key: string): key is MonitorAlarmKey {

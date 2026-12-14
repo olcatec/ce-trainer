@@ -271,6 +271,14 @@ pub const ETCO2_HIGH_DMMHG: Range = Range::new(200, 1000, 10);
 pub const ETCO2_LOW_DMMHG: Range = Range::new(0, 600, 10);
 /// SpO2 の下限のアラーム(0.1 %): 70〜100 %・1 刻み
 pub const SPO2_LOW_PERMIL: Range = Range::new(700, 1000, 10);
+/// 心拍数の上限のアラーム(/分): 40〜250・1 刻み【独自】
+pub const HR_HIGH_BPM: Range = Range::new(40, 250, 1);
+/// 心拍数の下限のアラーム(/分): 0〜200・1 刻み。0 は鳴らない【独自】
+pub const HR_LOW_BPM: Range = Range::new(0, 200, 1);
+/// 動脈圧(収縮期)の上限のアラーム(mmHg): 50〜300・5 刻み【独自】
+pub const ABP_HIGH_MMHG: Range = Range::new(50, 300, 5);
+/// 動脈圧(収縮期)の下限のアラーム(mmHg): 0〜250・5 刻み。0 は鳴らない【独自】
+pub const ABP_LOW_MMHG: Range = Range::new(0, 250, 5);
 /// APRV の高圧(0.01 cmH2O。絶対の圧): 5〜45・1 刻み
 pub const APRV_HIGH_CCM: Range = Range::new(500, 4500, 100);
 /// APRV の低圧(0.01 cmH2O。絶対の圧): 0〜20・1 刻み
@@ -334,6 +342,7 @@ const UNIT_PCT: &str = "%";
 const UNIT_MLPM: &str = "mL/min";
 const UNIT_DMMHG: &str = "0.1 mmHg";
 const UNIT_PERMIL: &str = "0.1 %";
+const UNIT_MMHG: &str = "mmHg";
 
 /// 数の設定項目の全部(`Settings::check` が見る順)。呼吸回数の範囲は、モードで変わる(SIMV は 2 から)
 pub fn number_items(mode: Mode) -> [NumberItem; 23] {
@@ -414,7 +423,7 @@ impl AlarmItem {
 }
 
 /// アラームの上下限の項目の全部(`AlarmLimits::check` が見る順)
-pub const ALARM_ITEMS: [AlarmItem; 10] = [
+pub const ALARM_ITEMS: [AlarmItem; 14] = [
     AlarmItem {
         field: "paw_high_ccm",
         unit: UNIT_CCM,
@@ -485,6 +494,34 @@ pub const ALARM_ITEMS: [AlarmItem; 10] = [
         zero_off: false,
         get: |l| l.spo2_low_permil.map(i64::from),
     },
+    AlarmItem {
+        field: "hr_high_bpm",
+        unit: UNIT_BPM,
+        range: HR_HIGH_BPM,
+        zero_off: false,
+        get: |l| l.hr_high_bpm.map(i64::from),
+    },
+    AlarmItem {
+        field: "hr_low_bpm",
+        unit: UNIT_BPM,
+        range: HR_LOW_BPM,
+        zero_off: true,
+        get: |l| l.hr_low_bpm.map(i64::from),
+    },
+    AlarmItem {
+        field: "abp_high_mmhg",
+        unit: UNIT_MMHG,
+        range: ABP_HIGH_MMHG,
+        zero_off: false,
+        get: |l| l.abp_high_mmhg.map(i64::from),
+    },
+    AlarmItem {
+        field: "abp_low_mmhg",
+        unit: UNIT_MMHG,
+        range: ABP_LOW_MMHG,
+        zero_off: true,
+        get: |l| l.abp_low_mmhg.map(i64::from),
+    },
 ];
 
 /// 気道内圧の上限が決まるまで(準備の時間の間)に、吸気を打ち切る値(0.01 cmH2O)。
@@ -511,6 +548,11 @@ pub const ETCO2_HIGH_DEFAULT_DMMHG: u32 = 550;
 pub const ETCO2_LOW_DEFAULT_DMMHG: u32 = 280;
 /// 既定: SpO2 の下限(0.1 %)
 pub const SPO2_LOW_DEFAULT_PERMIL: u32 = 900;
+/// 既定: 心拍数の上限・下限(/分)と、動脈圧(収縮期)の上限・下限(mmHg)。画面が決めていた既定と同じ(2026-12-15 にコアへ移した)
+pub const HR_HIGH_DEFAULT_BPM: u32 = 120;
+pub const HR_LOW_DEFAULT_BPM: u32 = 50;
+pub const ABP_HIGH_DEFAULT_MMHG: u32 = 160;
+pub const ABP_LOW_DEFAULT_MMHG: u32 = 90;
 
 /// 吸気時間 + ポーズ が、周期に占めてよい割合の上限(%)
 const MAX_INSP_PCT: u64 = 80;
@@ -698,6 +740,18 @@ pub struct AlarmLimits {
     /// SpO2 の下限(0.1 %)。既定 90 %。患者のモニターのアラーム
     #[serde(default)]
     pub spo2_low_permil: Option<u32>,
+    /// 心拍数の上限(/分)。既定 120。患者のモニターのアラーム
+    #[serde(default)]
+    pub hr_high_bpm: Option<u32>,
+    /// 心拍数の下限(/分)。既定 50。0 は鳴らない
+    #[serde(default)]
+    pub hr_low_bpm: Option<u32>,
+    /// 動脈圧(収縮期)の上限(mmHg)。既定 160。患者のモニターのアラーム
+    #[serde(default)]
+    pub abp_high_mmhg: Option<u32>,
+    /// 動脈圧(収縮期)の下限(mmHg)。既定 90。0 は鳴らない
+    #[serde(default)]
+    pub abp_low_mmhg: Option<u32>,
 }
 
 /// アラームの上下限の変更。書いた項目だけが変わる(まとめて確定する)
@@ -724,6 +778,14 @@ pub struct AlarmLimitsChange {
     pub etco2_low_dmmhg: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spo2_low_permil: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hr_high_bpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hr_low_bpm: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abp_high_mmhg: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abp_low_mmhg: Option<u32>,
 }
 
 impl AlarmLimitsChange {
@@ -752,6 +814,10 @@ impl AlarmLimits {
             etco2_high_dmmhg: change.etco2_high_dmmhg.or(self.etco2_high_dmmhg),
             etco2_low_dmmhg: change.etco2_low_dmmhg.or(self.etco2_low_dmmhg),
             spo2_low_permil: change.spo2_low_permil.or(self.spo2_low_permil),
+            hr_high_bpm: change.hr_high_bpm.or(self.hr_high_bpm),
+            hr_low_bpm: change.hr_low_bpm.or(self.hr_low_bpm),
+            abp_high_mmhg: change.abp_high_mmhg.or(self.abp_high_mmhg),
+            abp_low_mmhg: change.abp_low_mmhg.or(self.abp_low_mmhg),
         }
     }
 
@@ -762,7 +828,7 @@ impl AlarmLimits {
                 item.range.check(item.field, value)?;
             }
         }
-        let pairs: [(&str, Option<i64>, Option<i64>); 4] = [
+        let pairs: [(&str, Option<i64>, Option<i64>); 6] = [
             (
                 "気道内圧",
                 self.paw_low_ccm.map(i64::from),
@@ -782,6 +848,16 @@ impl AlarmLimits {
                 "EtCO2",
                 self.etco2_low_dmmhg.map(i64::from),
                 self.etco2_high_dmmhg.map(i64::from),
+            ),
+            (
+                "心拍数",
+                self.hr_low_bpm.map(i64::from),
+                self.hr_high_bpm.map(i64::from),
+            ),
+            (
+                "動脈圧",
+                self.abp_low_mmhg.map(i64::from),
+                self.abp_high_mmhg.map(i64::from),
             ),
         ];
         for (name, low, high) in pairs {
@@ -806,6 +882,10 @@ impl AlarmLimits {
         h.write_opt(self.etco2_high_dmmhg.map(u64::from));
         h.write_opt(self.etco2_low_dmmhg.map(u64::from));
         h.write_opt(self.spo2_low_permil.map(u64::from));
+        h.write_opt(self.hr_high_bpm.map(u64::from));
+        h.write_opt(self.hr_low_bpm.map(u64::from));
+        h.write_opt(self.abp_high_mmhg.map(u64::from));
+        h.write_opt(self.abp_low_mmhg.map(u64::from));
     }
 }
 
