@@ -157,7 +157,8 @@ export class PatientMonitor extends Container {
   private _lane(kind: MonitorTraceKind): MonitorLane {
     let lane = this._lanes.get(kind)
     if (!lane) {
-      lane = new MonitorLane(this._t(TRACE_LABEL[kind]), TRACE_COLOR[kind])
+      // カプノグラムは波形の下を薄い縦線で塗る(多くの機種の見せ方)
+      lane = new MonitorLane(this._t(TRACE_LABEL[kind]), TRACE_COLOR[kind], kind === 'co2')
       lane.visible = false
       this._lanes.set(kind, lane)
       this.addChild(lane)

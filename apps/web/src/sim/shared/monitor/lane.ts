@@ -8,6 +8,9 @@ import { MONITOR_FONT, MONITOR_THEME, SWEEP } from './theme'
 
 const _SLOTS = Math.round(SWEEP.windowMs / SWEEP.sampleMs)
 const _GAP = Math.round(SWEEP.gapMs / SWEEP.sampleMs)
+/** 塗りの縦線の間隔(px)と濃さ */
+const _HATCH_PX = 4
+const _HATCH_ALPHA = 0.25
 
 export class MonitorLane extends Container {
   private readonly _buffer = new Float32Array(_SLOTS).fill(Number.NaN)
@@ -25,7 +28,9 @@ export class MonitorLane extends Container {
 
   constructor(
     label: string,
-    private readonly _color: number
+    private readonly _color: number,
+    /** 波形の下(0 の線まで)を薄い縦線で塗る(カプノグラム) */
+    private readonly _hatch = false
   ) {
     super()
     this._label = new Text({
@@ -91,6 +96,7 @@ export class MonitorLane extends Container {
     const top = this._height * 0.18
     const span = this._height * 0.74
     const range = this._max - this._min || 1
+    if (this._hatch) this._drawHatch(g, head, top, span, range)
     let drawing = false
     for (let i = 0; i < _SLOTS; i++) {
       const ahead = (i - head + _SLOTS) % _SLOTS
@@ -113,5 +119,23 @@ export class MonitorLane extends Container {
         .lineTo(x, top + span + 4)
         .stroke({ width: 1, color: MONITOR_THEME.sweepCursor })
     }
+  }
+
+  /** 波形と 0 の線の間を、一定の間隔の縦線で塗る(消去の帯と、まだ書いていない所は塗らない) */
+  private _drawHatch(g: Graphics, head: number, top: number, span: number, range: number): void {
+    const base = top + span * (1 - Math.min(1.05, Math.max(-0.05, (0 - this._min) / range)))
+    const step = Math.max(1, Math.round((_HATCH_PX / this._width) * _SLOTS))
+    let any = false
+    for (let i = 0; i < _SLOTS; i += step) {
+      const ahead = (i - head + _SLOTS) % _SLOTS
+      const value = this._buffer[i] ?? Number.NaN
+      if ((ahead > 0 && ahead <= _GAP) || Number.isNaN(value)) continue
+      const y = top + span * (1 - Math.min(1.05, Math.max(-0.05, (value - this._min) / range)))
+      if (base - y < 1) continue
+      const x = (i / _SLOTS) * this._width
+      g.moveTo(x, y).lineTo(x, base)
+      any = true
+    }
+    if (any) g.stroke({ width: 1, color: this._color, alpha: _HATCH_ALPHA })
   }
 }
