@@ -1,11 +1,12 @@
 /**
  * 操作パネルの「アラーム」の区画: 項目ごとに 1 行(左に名前と単位、両端に下限と上限の欄、間にバー)。
- * バーには、上下限の間(鳴らない範囲)の帯・上下限の印・いまの実測の値の印と数を出す(中身は alarmBars.ts)。
+ * バーには、上下限の間(鳴らない範囲)の帯・上下限の印・いまの実測の値の下向きの三角を出す(中身は alarmBars.ts)。
+ * 実測の値は三角だけで、数は出さない(数は呼吸器の画面とモニタにある。2026-12-14 オーナー指示)。
  * - 上限・下限の欄を押すと選ぶ → 調整の区画(panelAdjust.ts)で調整 → 確定(設定と同じ流れ。PanelModel)。
  *   欄の見た目は設定値の列(panelTiles.ts)と同じ: 選んでいる間は青緑、未確定の値は橙
  * - 未確定の値はバーの上でも橙の印で出し、確定した値の場所に細い印を残す
  * - 下限の 0 は「切」: 欄に「切」、バーには下限の印を出さず、帯を左端までつなげる
- * - 実測の値が上下限の外なら、外の側の帯と値の札をアラームの色(優先度の高は赤・中は黄)で塗り、行の枠も同じ色にする
+ * - 実測の値が上下限の外なら、外の側の帯と三角をアラームの色(優先度の高は赤・中は黄)で塗り、行の枠も同じ色にする
  */
 import { Container, Graphics, Rectangle, type Text } from 'pixi.js'
 import type { Translate } from '@/i18n'
@@ -39,9 +40,6 @@ interface _Row {
   min: Text
   max: Text
   off: Text
-  tag: Container
-  tagBg: Graphics
-  tagText: Text
   chips: Record<LimitBound, _Chip>
 }
 
@@ -142,27 +140,11 @@ export class AlarmBarsView extends Container {
       const off = makeLabel(this._t('切'), this._font.small - 1, VENT_THEME.dim, true)
       off.anchor.set(0, 1)
       off.position.set(g.barLeft, g.trackY - 4)
-      const tag = new Container()
-      const tagBg = new Graphics()
-      const tagText = makeLabel('', this._font.label + 2, VENT_THEME.text, true)
-      tagText.anchor.set(0.5, 0.5)
-      tag.addChild(tagBg, tagText)
       const chips = {
         low: this._chip('low', nameWidth + _GAP, chipWidth, height),
         high: this._chip('high', width - chipWidth, chipWidth, height)
       }
-      root.addChild(
-        frame,
-        name,
-        unit,
-        barGraphics,
-        min,
-        max,
-        off,
-        tag,
-        chips.low.root,
-        chips.high.root
-      )
+      root.addChild(frame, name, unit, barGraphics, min, max, off, chips.low.root, chips.high.root)
       this.addChild(root)
       return {
         key: bar.key,
@@ -174,9 +156,6 @@ export class AlarmBarsView extends Container {
         min,
         max,
         off,
-        tag,
-        tagBg,
-        tagText,
         chips
       }
     })
@@ -330,30 +309,12 @@ export class AlarmBarsView extends Container {
             : VENT_THEME.text
       b.roundRect(x - 3, y - 8, 6, _TRACK + 16, 3).fill(color)
     }
-    // いまの実測の値: バーの上の三角と札
-    const tag = row.tag
-    const showValue = bar.current !== null && !bar.hidden
-    const text = bar.hidden
-      ? '***'
-      : bar.current === null
-        ? '--'
-        : _plain(sample, bar.current, this._t)
-    _set(row.tagText, `${this._t('今')} ${text}`)
-    const tw = row.tagText.width + 16
-    const th = row.tagText.height + 6
-    const cx = showValue ? this._x(bar, bar.current!, g) : (left + right) / 2
-    const pointerColor = alarm ? alarm.fill : VENT_THEME.text
-    if (showValue) {
-      b.poly([cx - 8, y - 14, cx + 8, y - 14, cx, y - 2]).fill(pointerColor)
+    // いまの実測の値: バーの上の下向きの三角(隠している間・値が無い間は出さない)
+    if (bar.current !== null && !bar.hidden) {
+      const cx = this._x(bar, bar.current, g)
+      b.poly([cx - 10, y - 18, cx + 10, y - 18, cx, y - 2]).fill(
+        alarm ? alarm.fill : VENT_THEME.text
+      )
     }
-    const tagX = Math.min(right - tw / 2, Math.max(left + tw / 2, cx))
-    const tagY = y - 16 - th / 2
-    tag.position.set(tagX, tagY)
-    row.tagBg.clear().roundRect(-tw / 2, -th / 2, tw, th, 6)
-    if (alarm) row.tagBg.fill(alarm.fill)
-    else row.tagBg.fill(VENT_THEME.screen).stroke({ width: 1, color: VENT_THEME.border })
-    row.tagText.style.fill = alarm ? alarm.text : showValue ? VENT_THEME.text : VENT_THEME.faint
-    // 「切」の字は札と重なるときは出さない
-    if (row.off.visible && tagX - tw / 2 < left + row.off.width + 4) row.off.visible = false
   }
 }

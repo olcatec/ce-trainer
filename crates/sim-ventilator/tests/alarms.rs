@@ -295,7 +295,11 @@ fn tidal_volume_alarms_after_three_breaths() {
 #[test]
 fn silence_lasts_120_seconds() {
     let mut sim = sim(&base());
-    set_limits(&mut sim, json!({ "paw_low_ccm": 3000 }));
+    // 下限は上限より低くしか置けないので、上限も上げてから下限をピーク圧より上にする
+    set_limits(
+        &mut sim,
+        json!({ "paw_high_ccm": 4000, "paw_low_ccm": 3000 }),
+    );
     sim.step(15_000).expect("数値の異常");
     assert!(sim.view().alarms.contains(&AlarmKind::PawLow));
     assert_eq!(sim.view().silence_left_ms, None);

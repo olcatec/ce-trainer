@@ -449,7 +449,6 @@ export const VENTILATOR_MESSAGE_KEYS = [
   '下限',
   '上限なし',
   '下限なし',
-  '今',
   '上限・下限を押すと、ここで調整できます',
   '{name}: 今 {value}・上限 {high}・下限 {low}{state}',
   '(上限を超えています)',

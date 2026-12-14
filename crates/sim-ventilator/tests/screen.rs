@@ -148,7 +148,7 @@ fn spec_edges_pass_and_one_step_out_fails() {
         };
         for edge in [*min, *max] {
             assert!(
-                accepts(&base, "set_alarm_limits", &json!({ *field: edge })),
+                accepts(&base, "set_alarm_limits", &with_partner_open(field, edge)),
                 "{field} = {edge} が通らない"
             );
         }
@@ -166,6 +166,26 @@ fn spec_edges_pass_and_one_step_out_fails() {
     }
     assert_eq!(spec.alarm_limits.len(), 10);
     println!("確かめた項目: {checked}");
+}
+
+/// アラームの上下限の 1 項目を変える命令。下限は上限より低くしか置けないので、対になる側を端まで開けておく
+/// (下限なら対の上限を最大に、上限なら対の下限を 0 = 鳴らないに)
+fn with_partner_open(field: &str, value: i64) -> Value {
+    let partner = [
+        ("paw_low_ccm", "paw_high_ccm", 8000),
+        ("paw_high_ccm", "paw_low_ccm", 0),
+        ("mv_low_mlpm", "mv_high_mlpm", 60_000),
+        ("mv_high_mlpm", "mv_low_mlpm", 0),
+        ("vt_low_ml", "vt_high_ml", 3000),
+        ("vt_high_ml", "vt_low_ml", 0),
+        ("etco2_low_dmmhg", "etco2_high_dmmhg", 1000),
+        ("etco2_high_dmmhg", "etco2_low_dmmhg", 0),
+    ];
+    let mut change = json!({ field: value });
+    if let Some((_, other, open)) = partner.iter().find(|(name, _, _)| *name == field) {
+        change[*other] = json!(open);
+    }
+    change
 }
 
 /// 30 秒ぶんの波形と出来事

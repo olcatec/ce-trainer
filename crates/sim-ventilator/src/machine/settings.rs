@@ -755,11 +755,41 @@ impl AlarmLimits {
         }
     }
 
-    /// 項目ごとの範囲と刻みを見る(決まっていない項目は見ない)
+    /// 項目ごとの範囲と刻みと、下限が上限より低いことを見る(決まっていない項目は見ない。下限 0 は「鳴らない」なので比べない)
     pub fn check(&self) -> Result<(), String> {
         for item in &ALARM_ITEMS {
             if let Some(value) = item.value(self) {
                 item.range.check(item.field, value)?;
+            }
+        }
+        let pairs: [(&str, Option<i64>, Option<i64>); 4] = [
+            (
+                "気道内圧",
+                self.paw_low_ccm.map(i64::from),
+                self.paw_high_ccm.map(i64::from),
+            ),
+            (
+                "分時換気量",
+                self.mv_low_mlpm.map(i64::from),
+                self.mv_high_mlpm.map(i64::from),
+            ),
+            (
+                "1 回換気量",
+                self.vt_low_ml.map(i64::from),
+                self.vt_high_ml.map(i64::from),
+            ),
+            (
+                "EtCO2",
+                self.etco2_low_dmmhg.map(i64::from),
+                self.etco2_high_dmmhg.map(i64::from),
+            ),
+        ];
+        for (name, low, high) in pairs {
+            if let (Some(low), Some(high)) = (low, high)
+                && low > 0
+                && low >= high
+            {
+                return Err(format!("{name}の下限が、上限と同じか上になります"));
             }
         }
         Ok(())
@@ -1238,6 +1268,46 @@ mod tests {
         assert!(with_vt_low(250).check().is_ok());
         assert!(with_vt_low(255).check().is_err());
         assert!(with_vt_low(2010).check().is_err());
+    }
+
+    /// 下限は上限より低くなければならない(同じも断る)。下限 0(鳴らない)は比べない。片方だけ決まっていれば見ない
+    #[test]
+    fn low_limit_must_be_below_high_limit() {
+        let mv = |low: u32, high: u32| AlarmLimits {
+            mv_low_mlpm: Some(low),
+            mv_high_mlpm: Some(high),
+            ..AlarmLimits::default()
+        };
+        assert!(mv(7900, 8000).check().is_ok());
+        assert!(mv(8000, 8000).check().is_err());
+        assert_eq!(
+            mv(9000, 8000).check(),
+            Err("分時換気量の下限が、上限と同じか上になります".to_string())
+        );
+        assert!(mv(0, 8000).check().is_ok());
+        let paw = AlarmLimits {
+            paw_low_ccm: Some(3000),
+            paw_high_ccm: Some(2500),
+            ..AlarmLimits::default()
+        };
+        assert!(paw.check().is_err());
+        let vt = AlarmLimits {
+            vt_low_ml: Some(700),
+            vt_high_ml: Some(600),
+            ..AlarmLimits::default()
+        };
+        assert!(vt.check().is_err());
+        let etco2 = AlarmLimits {
+            etco2_low_dmmhg: Some(500),
+            etco2_high_dmmhg: Some(450),
+            ..AlarmLimits::default()
+        };
+        assert!(etco2.check().is_err());
+        let only_low = AlarmLimits {
+            mv_low_mlpm: Some(9000),
+            ..AlarmLimits::default()
+        };
+        assert!(only_low.check().is_ok());
     }
 
     /// 仕様書の既定(PS 8・流量トリガー 2.0 L/min・圧トリガー 2.0・終了基準 25 %・無呼吸時間 20 秒)
