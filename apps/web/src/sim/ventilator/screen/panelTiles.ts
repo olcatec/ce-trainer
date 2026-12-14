@@ -22,6 +22,13 @@ interface _Tile {
 
 const _GAP = 6
 
+/** 字がタイルの幅に収まらないときだけ縮める(PC のまとめたパネルはタイルが細く、名前や単位が切れていた) */
+function _fitWidth(text: Text, maxWidth: number): void {
+  text.scale.set(1)
+  const width = text.width
+  if (width > maxWidth && width > 0) text.scale.set(maxWidth / width)
+}
+
 export class PanelTiles extends Container {
   private _tiles: _Tile[] = []
   private _signature = ''
@@ -86,11 +93,17 @@ export class PanelTiles extends Container {
       .fill(fill)
       .stroke({ width: isSelected || item.pending ? 3 : 1, color: border })
     const label = fieldLabel(tile.field, this._t, nppvType)
-    if (tile.label.text !== label) tile.label.text = label
+    if (tile.label.text !== label) {
+      tile.label.text = label
+      _fitWidth(tile.label, tile.width - 16)
+    }
     const unit = displayUnit(item.spec).unit
     const value = item.value === undefined ? '--' : formatField(item.spec, item.value, this._t)
     const text = unit && item.value !== undefined ? `${value} ${unit}` : value
-    if (tile.value.text !== text) tile.value.text = text
+    if (tile.value.text !== text) {
+      tile.value.text = text
+      _fitWidth(tile.value, tile.width - 16)
+    }
     tile.value.style.fill = item.pending ? VENT_THEME.pending : VENT_THEME.text
     tile.root.alpha = item.inactive ? 0.45 : 1
   }
