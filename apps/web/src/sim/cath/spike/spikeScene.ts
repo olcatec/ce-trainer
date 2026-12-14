@@ -20,7 +20,13 @@ import type { CarmAngles } from '../xray/carmCamera'
 import { XrayRenderer } from '../xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
-import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
+import {
+  aortaRootSpheres,
+  DEFAULT_CATHETER,
+  defaultInjection,
+  TEST_AORTA,
+  withAcceptance
+} from './testAorta'
 import { LOOP_SECONDS, type ContrastSources } from './testTree'
 import { contrastSource, createSecondInjection, type SecondInjection } from './dualInjection'
 
@@ -37,7 +43,10 @@ export interface SpikeScene {
   setRhythm(rhythm: Rhythm): void
   /** カテーテルを替える(かけられない組み合わせは例外)。注入は、その冠動脈の既定の値に戻る */
   setCatheter(spec: CatheterSpec): void
-  /** 注入と逆流の値を替える */
+  /**
+   * 注入と逆流の値を替える。冠動脈の流れは、病変で注入を受け入れられない分を減らして使う
+   * (強い狭窄・近位の閉塞ほど、カスプへの逆流が増える)
+   */
   setInjection(spec: RefluxSpec): void
   /** いまのカテーテルの、かかっている冠動脈と、腕と対側の壁の角度(度。JR には無い) */
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
@@ -88,10 +97,13 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let catheterSpec = DEFAULT_CATHETER
   let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
-  let { model: injection, source } = contrastSource(injectionSpec, rhythm)
+  /** 病変で受け入れられない分を減らした、いまの冠動脈への注入 */
+  const effectiveInjection = () =>
+    withAcceptance(injectionSpec, coronary.acceptance[engaged.shape.vessel === 'rca' ? 1 : 0])
+  let { model: injection, source } = contrastSource(effectiveInjection(), rhythm)
   const refreshInjection = () => {
     injection.dispose()
-    ;({ model: injection, source } = contrastSource(injectionSpec, rhythm))
+    ;({ model: injection, source } = contrastSource(effectiveInjection(), rhythm))
   }
   // 両側同時の造影の、反対側のカテーテルと注入(無ければ null)
   let second: SecondInjection | null = null
@@ -103,7 +115,8 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
           aorta,
           { ...catheterSpec, vessel: engaged.shape.vessel },
           reference,
-          rhythm
+          rhythm,
+          coronary.acceptance
         )
       : null
   }
@@ -200,11 +213,13 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         aortaRoot = aortaRootSpheres(aortaSpec)
         engaged.dispose()
         engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
-        refreshSecond(second !== null)
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)
       thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
+      // 病変で、注入を受け入れられる割合が変わる
+      refreshInjection()
+      refreshSecond(second !== null)
     }
   }
 }

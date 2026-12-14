@@ -420,6 +420,12 @@ impl CoronaryShape {
         names.join(",")
     }
 
+    /// 冠動脈(左・右)ごとの、注入を受け入れられる割合(病変が無ければ 1。強い狭窄・閉塞が近位にあるほど小さい)。
+    /// 受け入れられない分は、入口部からカスプへあふれる
+    pub fn acceptance(&self) -> Vec<f32> {
+        self.inner.acceptance.iter().map(|&a| a as f32).collect()
+    }
+
     /// 点ごとの冠動脈(0: 左・1: 右)
     pub fn sides(&self) -> Vec<u8> {
         self.inner

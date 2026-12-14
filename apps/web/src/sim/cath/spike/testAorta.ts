@@ -81,6 +81,19 @@ export function defaultInjection(vessel: VesselName): RefluxSpec {
 }
 
 /**
+ * 病変で冠動脈が注入を受け入れられない分(acceptance: 受け入れられる割合 0〜1)だけ、冠動脈の流れを減らす。
+ * 注入の速さは変えないので、減った分が入口部からカスプへあふれ、強い狭窄・近位の閉塞ほどカスプが濃く染まる
+ */
+export function withAcceptance(spec: RefluxSpec, acceptance: number): RefluxSpec {
+  const a = Math.min(1, Math.max(0, acceptance))
+  return {
+    ...spec,
+    flow_systole_ul_s: spec.flow_systole_ul_s * a,
+    flow_diastole_ul_s: spec.flow_diastole_ul_s * a
+  }
+}
+
+/**
  * 大動脈の基部を、心膜の中に入れる球の並びにする(弁輪から ST 接合部、その上の上行大動脈の下の方まで)。
  * 心膜は上行大動脈の基部を包み、腕頭動脈の起始の少し下で折り返す。どこまで包むかは目安(reach: ST 接合部から上行大動脈の始まりの点までの割合)
  */

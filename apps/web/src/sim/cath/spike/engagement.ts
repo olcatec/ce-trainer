@@ -21,7 +21,7 @@ const _PLUME_LENGTH_MM = 45
 const _PLUME_RADIUS_MM: [number, number] = [3, 8]
 const _PLUME_DENSITY = 0.12
 /** カスプに溜まった造影剤は血液と混ざって薄い(溜まった量 1 のときの、造影剤の濃さ) */
-const _POOL_DENSITY = 0.35
+const _POOL_DENSITY = 0.6
 
 const _smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
