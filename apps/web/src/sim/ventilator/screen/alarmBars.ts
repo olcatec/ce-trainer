@@ -34,8 +34,8 @@ export interface AlarmBar {
   outside: LimitBound | null
   /** 外れたときの色の優先度(鳴っていればコアの優先度・鳴る前はコアの AlarmKind::priority と同じ表) */
   priority: AlarmPriority
-  /** コアのアラームが鳴っている(alarm_status にある) */
-  sounding: boolean
+  /** コアのアラームが鳴っている側(alarm_status にある。鳴っていなければ null)。鳴っている間はバーとその閾値の色を変える */
+  sounding: LimitBound | null
 }
 
 /** 種類の名前 */
@@ -155,9 +155,14 @@ export function alarmBars(items: PanelItem[], view: View | null): AlarmBar[] {
     const current = _num(raw)
     const readout = _READOUT[key]
     const outside = _outside(current, high, low)
-    const status = outside
-      ? view?.alarm_status.find(s => s.alarm === `${key}_${outside}`)
-      : undefined
+    const status = view?.alarm_status.find(
+      s => s.alarm === `${key}_high` || s.alarm === `${key}_low`
+    )
+    const sounding: LimitBound | null = status
+      ? status.alarm.endsWith('_high')
+        ? 'high'
+        : 'low'
+      : null
     const spec = (high ?? low)!.spec
     return {
       key,
@@ -170,7 +175,7 @@ export function alarmBars(items: PanelItem[], view: View | null): AlarmBar[] {
       domain: barDomain(high, low, current),
       outside,
       priority: status?.priority ?? _PRIORITY[key] ?? 'medium',
-      sounding: status !== undefined
+      sounding
     }
   })
 }

@@ -71,6 +71,22 @@ describe('アラームの上下限のバー', () => {
     expect(vt.priority).toBe('medium')
   })
 
+  it('鳴っている側を sounding に出す(鳴っていなければ外れていても null)', () => {
+    const view = _view('vt-001')
+    const silent: View = { ...view, alarm_status: [] }
+    const quiet = alarmBars(_model(silent).items('alarms'), silent)
+    expect(quiet.every(bar => bar.sounding === null)).toBe(true)
+    const ringing: View = {
+      ...view,
+      alarm_status: [{ alarm: 'mv_low', priority: 'high' }]
+    }
+    const bars = alarmBars(_model(ringing).items('alarms'), ringing)
+    const mv = bars.find(bar => bar.key === 'mv')!
+    expect(mv.sounding).toBe('low')
+    expect(mv.priority).toBe('high')
+    expect(bars.find(bar => bar.key === 'vt')!.sounding).toBeNull()
+  })
+
   it('未確定の上限では外れの判定を変えない(コアは確定した値で鳴らす)', () => {
     const view = _view('vt-001')
     const model = _model(view)

@@ -42,10 +42,8 @@ export interface PanelBoxes {
   actions: Box
   /** 設定値の列 */
   tiles: Box
-  /** アラームの上下限のバーの区画(alarmBarsView.ts) */
+  /** アラームの上下限のバーの区画(alarmBarsView.ts。縦のバーを横に並べる) */
   bars: Box
-  /** バーの列の数(PC は 2 列・スマホは 1 列) */
-  barColumns: number
   /** 設定値の列の最大の列数 */
   maxColumns: number
 }
@@ -120,7 +118,6 @@ const _WIDE: VentLayout = {
     actions: { x: 620, y: 888, width: 560, height: 64 },
     tiles: { x: 20, y: 888, width: 1160, height: 0 },
     bars: { x: 20, y: 888, width: 1160, height: 0 },
-    barColumns: 2,
     maxColumns: 12
   },
   font: { ..._FONT_WIDE, big: 44 }
@@ -149,7 +146,6 @@ const _WIDE_OPEN: VentLayout = {
     actions: { x: 620, y: 760, width: 560, height: 64 },
     tiles: { x: 20, y: 1008, width: 1160, height: 256 },
     bars: { x: 20, y: 1008, width: 1160, height: 256 },
-    barColumns: 2,
     maxColumns: 12
   },
   font: { ..._FONT_WIDE, big: 38 }
@@ -182,13 +178,12 @@ const _COMPACT: VentLayout = {
     actions: { x: 20, y: 792, width: 680, height: 120 },
     tiles: { x: 20, y: 792, width: 680, height: 0 },
     bars: { x: 20, y: 792, width: 680, height: 0 },
-    barColumns: 1,
     maxColumns: 4
   },
   font: { ..._FONT_COMPACT, big: 34 }
 }
 
-/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画とバー(1 列)・設定値の列 */
+/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(6 本を 1 段)・設定値の列 */
 const _COMPACT_OPEN: VentLayout = {
   kind: 'compact',
   open: true,
@@ -211,7 +206,6 @@ const _COMPACT_OPEN: VentLayout = {
     actions: { x: 20, y: 712, width: 680, height: 120 },
     tiles: { x: 20, y: 904, width: 680, height: 534 },
     bars: { x: 20, y: 904, width: 680, height: 534 },
-    barColumns: 1,
     maxColumns: 4
   },
   font: { ..._FONT_COMPACT, big: 30 }
