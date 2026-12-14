@@ -48,7 +48,6 @@ export function createSecondInjection(
   scene: Scene,
   aorta: AortaModel,
   main: CatheterSpec,
-  reference: number,
   rhythm: Rhythm,
   acceptance: readonly [number, number] = [1, 1]
 ): SecondInjection {
@@ -59,7 +58,7 @@ export function createSecondInjection(
     vessel,
     size: 4
   }
-  const engaged = createEngagement(scene, aorta, spec, reference)
+  const engaged = createEngagement(scene, aorta, spec)
   const { model, source } = contrastSource(
     withAcceptance(defaultInjection(vessel), acceptance[vessel === 'rca' ? 1 : 0]),
     rhythm
@@ -69,7 +68,7 @@ export function createSecondInjection(
     source,
     engaged,
     update(seconds, shift) {
-      engaged.update(model.state((seconds % LOOP_SECONDS) * 1000), shift)
+      engaged.update(model.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
     },
     dispose() {
       engaged.dispose()

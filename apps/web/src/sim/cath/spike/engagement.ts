@@ -2,13 +2,13 @@
  * 冠動脈にかかったカテーテルと、注入であふれた造影剤(カスプの溜まり・上行大動脈へ流れる分)の層。
  * カテーテルの道筋はコア(AortaModel.catheter)が作る。ここでは、それを厚みの層にして、毎コマ動かす:
  * - カテーテルの壁(catheter の層)と、内腔の造影剤(iodine の層)
- * - カスプの溜まり: 入口部のある洞の、入口部より下の楕円体(iodine の層。濃さは逆流の状態から)
+ * - カスプの溜まり: 入口部のある洞の、入口部より下の楕円体の中で、渦を巻くもやもやした雲(cuspCloud。濃さは逆流の状態から)
  * - 上行大動脈へ流れる分: 入口部から上への、太く薄い筋
  * 拍動では、先とカスプは大動脈の基部と一緒に動き、弓のあたりはほぼ動かない(先からの距離で重みを付ける)
  */
-import { Matrix4, SphereGeometry, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
+import { Matrix4, Vector3, type Scene } from 'three'
 import type { AortaModel, CatheterShape, CatheterSpec, InjectionState } from '../aortaCore'
-import { createThicknessMesh } from '../xray/backgroundLayer'
+import { createCuspCloud } from './cuspCloud'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 
 /** 内腔の半径は、外径の半分のこの割合(5 Fr で内径 約 1.2 mm) */
@@ -29,17 +29,12 @@ export interface Engagement {
   shape: CatheterShape
   /** 描く区間の数(重さの目安) */
   segments: number
-  /** 注入の状態 state と、基部の動き shift(mm)を入れて、層を書き直す */
-  update(state: InjectionState, shift: readonly number[]): void
+  /** 注入の状態 state と、基部の動き shift(mm)と、時刻(秒。カスプの雲の渦に使う)を入れて、層を書き直す */
+  update(state: InjectionState, shift: readonly number[], seconds: number): void
   dispose(): void
 }
 
-export function createEngagement(
-  scene: Scene,
-  aorta: AortaModel,
-  spec: CatheterSpec,
-  reference: number
-): Engagement {
+export function createEngagement(scene: Scene, aorta: AortaModel, spec: CatheterSpec): Engagement {
   const shape = aorta.catheter(spec)
   const count = shape.points.length / 3
   // カテーテルの壁と、内腔の造影剤
@@ -60,8 +55,9 @@ export function createEngagement(
   const lumen = new VesselLayer(branch, 'iodine')
   // カスプの溜まり(楕円体)
   const pool = aorta.sinusPool(shape.vessel)
-  const poolMesh: Mesh = createThicknessMesh(new SphereGeometry(1, 24, 16), 'iodine', reference, 0)
-  poolMesh.matrixAutoUpdate = false
+  // 左右で雲の模様を変える
+  const cloud = createCuspCloud(shape.vessel === 'rca' ? 0.37 : 0)
+  const poolMatrix = new Matrix4()
   const scaled = pool.axes.map((axis, k) => new Vector3(...axis).multiplyScalar(pool.radii[k]!))
   const poolBasis = new Matrix4().makeBasis(scaled[0]!, scaled[1]!, scaled[2]!)
   // 上行大動脈へ流れる筋
@@ -76,12 +72,12 @@ export function createEngagement(
   }
   const plumePoints = plumeBase.slice()
   const plume = new VesselLayer([{ first: 0, count: plumeCount }], 'iodine')
-  scene.add(wall.mesh, lumen.mesh, poolMesh, plume.mesh)
+  scene.add(wall.mesh, lumen.mesh, cloud.mesh, plume.mesh)
 
   return {
     shape,
     segments: wall.segments + lumen.segments + plume.segments,
-    update(state, shift) {
+    update(state, shift, seconds) {
       for (let i = 0; i < count; i++) {
         for (let k = 0; k < 3; k++) {
           const moved = wallBase[i * POINT_STRIDE + k]! + shift[k]! * weights[i]!
@@ -94,16 +90,14 @@ export function createEngagement(
       wall.update(wallPoints)
       lumen.update(lumenPoints)
       // カスプは基部と一緒に動く。濃さは、溜まった量 ÷ 溜まる所の容量
-      poolMesh.matrix
+      poolMatrix
         .copy(poolBasis)
         .setPosition(
           pool.center[0] + shift[0]!,
           pool.center[1] + shift[1]!,
           pool.center[2] + shift[2]!
         )
-      poolMesh.matrixWorldNeedsUpdate = true
-      const uniforms = (poolMesh.material as ShaderMaterial).uniforms
-      uniforms.uChannel!.value = [state.pool * _POOL_DENSITY, 0, 0, 0]
+      cloud.update(poolMatrix, state.pool * _POOL_DENSITY, seconds)
       for (let i = 0; i < plumeCount; i++) {
         const t = i / (plumeCount - 1)
         for (let k = 0; k < 3; k++) {
@@ -115,12 +109,11 @@ export function createEngagement(
       plume.update(plumePoints)
     },
     dispose() {
-      scene.remove(wall.mesh, lumen.mesh, poolMesh, plume.mesh)
+      scene.remove(wall.mesh, lumen.mesh, cloud.mesh, plume.mesh)
       wall.dispose()
       lumen.dispose()
       plume.dispose()
-      poolMesh.geometry.dispose()
-      ;(poolMesh.material as ShaderMaterial).dispose()
+      cloud.dispose()
     }
   }
 }

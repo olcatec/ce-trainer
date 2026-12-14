@@ -95,7 +95,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, DEFAULT_TREE, reference, rhythm)
   thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
   let catheterSpec = DEFAULT_CATHETER
-  let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+  let engaged = createEngagement(xray.scene, aorta, catheterSpec)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
   /** 病変で受け入れられない分を減らした、いまの冠動脈への注入 */
   const effectiveInjection = () =>
@@ -114,7 +114,6 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
           xray.scene,
           aorta,
           { ...catheterSpec, vessel: engaged.shape.vessel },
-          reference,
           rhythm,
           coronary.acceptance
         )
@@ -132,7 +131,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     thorax.breathe(coronary.breathAt(ms))
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
-    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
+    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
     second?.update(seconds, coronary.shiftAt(ostia[second.vessel].position, ms))
   }
   return {
@@ -162,7 +161,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     },
     setCatheter(spec) {
       // 先に作ってみる(かけられない組み合わせなら、いまの形を残したまま例外になる)
-      const next = createEngagement(xray.scene, aorta, spec, reference)
+      const next = createEngagement(xray.scene, aorta, spec)
       const changedVessel = next.shape.vessel !== engaged.shape.vessel
       engaged.dispose()
       engaged = next
@@ -212,7 +211,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
         aortaRoot = aortaRootSpheres(aortaSpec)
         engaged.dispose()
-        engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+        engaged = createEngagement(xray.scene, aorta, catheterSpec)
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)
