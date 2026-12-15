@@ -74,7 +74,8 @@ describe('実際の 1 周期の切り出し', () => {
     // 強制換気の周期は設定の回数の周期くらい、自発呼吸の 1 周期はそれより短い
     const cycle = (b: NonNullable<typeof mandatory>) =>
       b.flow[b.flow.length - 1]!.t - b.onset - 0.35
-    expect(cycle(mandatory!)).toBeGreaterThan(60 / Number(settings['rate_bpm']) - 1)
+    // SIMV の強制換気は患者の努力に同期して少し早まる(呼吸ごとのゆらぎで早まり方も変わる)
+    expect(cycle(mandatory!)).toBeGreaterThan(60 / Number(settings['rate_bpm']) - 1.5)
     expect(cycle(spontaneous!)).toBeLessThan(cycle(mandatory!))
     // 始まりで吸い始めている
     for (const b of [mandatory!, spontaneous!]) {

@@ -79,11 +79,11 @@ impl Patient {
                 ccm(config.pexp_ccm),
                 config.variability_pct * 10,
             )
-            .with_gauss(
-                scenario
-                    .variability
-                    .map(|v| (v.effort_cv_pct * 10, v.period_cv_pct * 10)),
-            ),
+            .with_gauss(scenario.variability.map(|v| effort::GaussJitter {
+                strength_cv: v.effort_cv_pct * 10,
+                period_cv: v.period_cv_pct * 10,
+                ti_cv: v.ti_cv_pct * 10,
+            })),
             drive: DriveParams {
                 sigma: f64::from(drive.sigma_pct()) / 100.0,
                 d0: f64::from(drive.d0_pct()) / 100.0,
@@ -159,10 +159,10 @@ impl Patient {
     /// 周期と強さのゆらぎ(千分率)を引く。症例に `variability` があれば真ん中に集まる形、無ければ一様
     fn jitters_permil(&self, rng: &mut Rng) -> (i32, i32) {
         match self.params.gauss.filter(|_| self.gauss_active) {
-            Some((strength_cv, period_cv)) => {
-                let period = crate::jitter::gauss_permil(rng, period_cv);
+            Some(g) => {
+                let period = crate::jitter::gauss_permil(rng, g.period_cv);
                 // 強さは弱い側を 1 標準偏差で止める(トリガーに届かない努力が増えすぎないように)
-                let strength = crate::jitter::gauss_floor_permil(rng, strength_cv, 10);
+                let strength = crate::jitter::gauss_floor_permil(rng, g.strength_cv, 10);
                 (period, strength)
             }
             None => (self.jitter_permil(rng), self.jitter_permil(rng)),
@@ -196,18 +196,30 @@ impl Patient {
         let mut started = None;
         if self.schedule.due(clock, d_e4, self.min_period_ms) {
             let (period_jitter, strength_jitter) = self.jitters_permil(rng);
+            // 神経の吸気時間のゆらぎ(症例の variability。準備の時間の後だけ。2026-12-16 オーナー指示)
+            let ti_ms = match self.params.gauss.filter(|_| self.gauss_active) {
+                Some(g) => {
+                    let jitter = i64::from(crate::jitter::gauss_permil(rng, g.ti_cv));
+                    let ti = i64::from(self.params.ti_ms) * (1000 + jitter) / 1000;
+                    u32::try_from(ti.max(300)).unwrap_or(self.params.ti_ms)
+                }
+                None => self.params.ti_ms,
+            };
             // 回数は、つぶれた肺の上乗せを足した駆動で決める(強さには足さない)
             let rate_e4 = drive::drive_e4(drive::rate_drive(&self.drive, d, state.aerated_ratio));
-            // 真ん中に集まる形のゆらぎは、努力が重ならないよう「Ti + 弛緩の 4 時定数」より短くしない
-            let period_ms = drive::period_ms(self.params.f0_bpm, rate_e4, period_jitter)
-                .max(self.params.min_cycle_ms());
+            // 真ん中に集まる形のゆらぎは、努力が重ならないよう「この努力の Ti + 弛緩の 4 時定数」より短くしない
+            let mut period_ms = drive::period_ms(self.params.f0_bpm, rate_e4, period_jitter);
+            if self.params.gauss.is_some() && self.gauss_active {
+                let relax_ms = self.params.min_cycle_ms() - u64::from(self.params.ti_ms);
+                period_ms = period_ms.max(u64::from(ti_ms) + relax_ms);
+            }
             state.pk_cmh2o = drive::strength_cmh2o(
                 self.params.pmus1_cmh2o,
                 self.params.pcap_cmh2o,
                 d,
                 strength_jitter,
             );
-            let effort = self.schedule.start(clock, self.params.ti_ms, period_ms);
+            let effort = self.schedule.start(clock, ti_ms, period_ms);
             started = Some(EffortStart {
                 start_tick: effort.start_tick,
                 ti_end_tick: effort.ti_end_tick,
@@ -244,9 +256,11 @@ impl Patient {
     /// 刻み `clock` の `Pmus`(cmH2O)。いまの努力の波形から、呼気の努力の項を引く
     pub fn pmus_cmh2o(&self, clock: u64, state: &Continuous) -> f64 {
         let wave_cmh2o = match self.schedule.current {
-            Some(effort) => self
-                .params
-                .pmus_cmh2o(state.pk_cmh2o, clock.saturating_sub(effort.start_tick)),
+            Some(effort) => self.params.pmus_with_ti_cmh2o(
+                state.pk_cmh2o,
+                clock.saturating_sub(effort.start_tick),
+                effort.ti_end_tick - effort.start_tick,
+            ),
             None => 0.0,
         };
         wave_cmh2o - state.pexp_term_cmh2o

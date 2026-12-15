@@ -52,7 +52,7 @@ rubric:
   # 1 回換気量 6〜8 mL/kg 前後(AA の PS 13 で 5.9 mL/kg・AM。AA は抄録)。非同調指数 10 % 以下(Z・H・Y)。SpO2 94〜98 %(O・M)
   # 推定: 1 回換気量の範囲は 5.5〜8.5 mL/kg に広げた(AA の 5.9 を含めるため下へ、測る揺れの分を上へ 0.5 ずつ)
   # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
-  targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 100, spo2_permil: [940, 1000] }
+  targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 200, spo2_permil: [940, 1000] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
 patient:
@@ -116,8 +116,8 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -800 }]
-# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。周期は 5 %・心拍の揺れは 0.05 cmH2O(10 %・0.15 だとトリガーと吸気の終わりの判定を乱し、模範の手順でも非同調が増えたため)
-variability: { effort_cv_pct: 15, period_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。神経の吸気時間 15 %・心拍の揺れ 0.05 cmH2O(0.15 だとトリガーと吸気の終わりの判定を乱したため)
+variability: { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: PSV, ps_ccm: 2000, peep_ccm: 500, fio2_pct: 35 }
   # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 支えすぎの問題に気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値

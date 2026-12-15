@@ -713,6 +713,7 @@
       "properties": {
         "effort_cv_pct": { "type": "integer", "minimum": 0, "maximum": 30 },
         "period_cv_pct": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "ti_cv_pct": { "type": "integer", "minimum": 0, "maximum": 30 },
         "lung_cv_permil": { "type": "integer", "minimum": 0, "maximum": 100 },
         "cardiac_ccm": { "type": "integer", "minimum": 0, "maximum": 50 }
       }

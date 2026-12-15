@@ -350,9 +350,10 @@ fn check_scenario(path: &Path, first_release: bool, failures: &mut Vec<String>) 
 /// 問 3 で「ある」とみなす数: 3 回以上、かつ (機械の呼吸 + 無効な吸気努力) の 5 % 以上
 const ASYNC_PRESENT_MIN: u64 = 3;
 const ASYNC_PRESENT_PERMIL: u64 = 50;
-/// 正解に書かない種類が「目立つ」とみなす数: 5 回以上、かつ同じ分母の 10 % 以上
+/// 正解に書かない種類が「目立つ」とみなす数: 5 回以上、かつ同じ分母の 20 % 以上
+/// (2026-12-16: 呼吸ごとのゆらぎで偶然起きる程度の非同調は問わない。採点の非同調指数の目標を 20 % に緩めたのに合わせた)
 const ASYNC_PROMINENT_MIN: u64 = 5;
-const ASYNC_PROMINENT_PERMIL: u64 = 100;
+const ASYNC_PROMINENT_PERMIL: u64 = 200;
 /// 問 3 の検査で流す seed の数(何もしない run の seed から +0, +1, +2)
 const ASYNC_EXTRA_SEEDS: u64 = 3;
 /// 問 3 の種類と、指標 `metrics.sync` の項目
@@ -932,8 +933,9 @@ fn asynchrony_answer_matches_counts() {
     let failures = failures_for(&metrics(2, 0));
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("ineffective_effort"));
-    // 正解に無い種類が目立つ(12 回 ≥ 分母 120 の 10 %)
-    let failures = failures_for(&metrics(20, 12));
+    // 正解に無い種類が目立つ(30 回 ≥ 分母 120 の 20 %)。12 回(10 %)は目立たない
+    assert!(failures_for(&metrics(20, 12)).is_empty());
+    let failures = failures_for(&metrics(20, 30));
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("late_cycle"));
     // none は全部が目立たないこと

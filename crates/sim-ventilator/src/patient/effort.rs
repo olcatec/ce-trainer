@@ -37,8 +37,8 @@ pub struct EffortParams {
     pub pexp_cmh2o: f64,
     /// 呼吸ごとの周期と強さのゆらぎの幅(千分率。50 = ± 5 %)。`gauss` があれば使わない
     pub variability_permil: u32,
-    /// 真ん中に集まる形のゆらぎ(強さ・周期の変動係数の千分率)。症例に `variability` を書いたときだけ
-    pub gauss: Option<(u32, u32)>,
+    /// 真ん中に集まる形のゆらぎ。症例に `variability` を書いたときだけ
+    pub gauss: Option<GaussJitter>,
     /// `1 / (1 − e^(−Ti/τc))`(収縮の終わりにちょうど `Pk` になるようにする係数)
     rise_norm: f64,
     /// 弛緩を 0 とみなす、努力の始まりからの時間(ms)
@@ -79,10 +79,31 @@ impl EffortParams {
         u64::from(self.ti_ms) + (4.0 * self.tau_r_s * 1000.0).round() as u64
     }
 
-    /// 真ん中に集まる形のゆらぎにする(強さ・周期の変動係数の千分率)
-    pub fn with_gauss(mut self, gauss: Option<(u32, u32)>) -> Self {
+    /// 真ん中に集まる形のゆらぎにする
+    pub fn with_gauss(mut self, gauss: Option<GaussJitter>) -> Self {
         self.gauss = gauss;
         self
+    }
+
+    /// 努力の始まりから `since_ms` 後の `Pmus`(cmH2O)。その努力の `Ti`(ゆらぎ込み)で描く。
+    /// 症例の `Ti` と同じなら `pmus_cmh2o` と同じ計算
+    pub fn pmus_with_ti_cmh2o(&self, pk_cmh2o: f64, since_ms: u64, ti_ms: u64) -> f64 {
+        if ti_ms == u64::from(self.ti_ms) {
+            return self.pmus_cmh2o(pk_cmh2o, since_ms);
+        }
+        let tau_r_ms = (self.tau_r_s * 1000.0).round() as u64;
+        if since_ms >= ti_ms + RELAX_CUT_TAUS * tau_r_ms {
+            return 0.0;
+        }
+        if since_ms < ti_ms {
+            let ti_s = ti_ms as f64 / 1000.0;
+            let rise_norm = 1.0 / (1.0 - libm::exp(-ti_s / self.tau_c_s));
+            let t_s = since_ms as f64 / 1000.0;
+            pk_cmh2o * (1.0 - libm::exp(-t_s / self.tau_c_s)) * rise_norm
+        } else {
+            let t_s = (since_ms - ti_ms) as f64 / 1000.0;
+            pk_cmh2o * libm::exp(-t_s / self.tau_r_s)
+        }
     }
 
     /// 努力の始まりから `since_ms` 後の `Pmus`(cmH2O。吸気で正)。`pk_cmh2o` はその呼吸の強さ
@@ -99,6 +120,14 @@ impl EffortParams {
             pk_cmh2o * libm::exp(-t_s / self.tau_r_s)
         }
     }
+}
+
+/// 真ん中に集まる形のゆらぎ(変動係数の千分率)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GaussJitter {
+    pub strength_cv: u32,
+    pub period_cv: u32,
+    pub ti_cv: u32,
 }
 
 /// いま(か最後)の努力

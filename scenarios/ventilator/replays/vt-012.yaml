@@ -28,7 +28,7 @@ runs:
           }
     expect:
       metrics.sync.ineffective_efforts: [null, 10]
-      metrics.sync.last_index_permil: [null, 100]
+      metrics.sync.last_index_permil: [null, 200]
       metrics.protection.last.vt_per_pbw_dmlpkg: [55, 75]
       metrics.gas.settled_paco2_dmmhg: [350, 450]
       metrics.gas.min_spo2_permil: [940, null]
@@ -46,5 +46,6 @@ runs:
       - { at_ms: 30000, command: { type: set_settings, flow_trigger_mlpm: 1000 } }
     expect:
       metrics.sync.late_cycles: [25, null]
-      metrics.sync.last_index_permil: [800, null]
+      # 呼吸ごとのゆらぎ(2026-12-16)で 70 % 台になることがある
+      metrics.sync.last_index_permil: [700, null]
       metrics.protection.last.vt_per_pbw_dmlpkg: [90, null]

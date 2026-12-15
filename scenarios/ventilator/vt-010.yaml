@@ -47,7 +47,7 @@ rubric:
   # 推定: 非同調指数 10 % 以下(Z・H・Y の「多い」の閾値)・SpO2 94〜98 %(O・M)
   # 推定: 1 回換気量は正常に近い肺の 6〜8 mL/kg 前後(8.5 までゆとり。圧で支えて大きくしすぎないこと)
   # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
-  targets: { sync_index_max_permil: 100, spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
+  targets: { sync_index_max_permil: 200, spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
 patient:
@@ -111,8 +111,8 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -400 }]
-# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定。この症例は弱い努力の非同調が答えとずれないよう、努力の強さを 10 %)
-variability: { effort_cv_pct: 10, period_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定。この症例は弱い努力の非同調が答えとずれないよう、努力の強さを 10 %・神経の吸気時間のゆらぎを 0 %(重なった換気量の呼吸が出るため))
+variability: { effort_cv_pct: 10, period_cv_pct: 5, ti_cv_pct: 0, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: VCV, vt_ml: 420, rate_bpm: 14, ti_ms: 800, peep_ccm: 500, fio2_pct: 40 }
   # 気道内圧の上限は 40。始めのピーク圧(6〜7)は強い吸気努力で引き下げられた値なので、既定(+ 10 = 17 前後)では

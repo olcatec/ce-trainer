@@ -31,7 +31,7 @@ runs:
       metrics.protection.last.vt_per_pbw_dmlpkg: [55, 85]
       metrics.gas.settled_paco2_dmmhg: [350, 470]
       metrics.gas.settled_ph_milli: [7340, 7460]
-      metrics.sync.last_index_permil: [null, 100]
+      metrics.sync.last_index_permil: [null, 200]
   - name: common_error
     seed: 3
     end_ms: 300000

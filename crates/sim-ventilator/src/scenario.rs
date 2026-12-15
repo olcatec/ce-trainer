@@ -539,6 +539,9 @@ pub struct VariabilityConfig {
     /// 努力の周期の変動係数(%。既定 10)
     #[serde(default = "nominal::period_cv_pct")]
     pub period_cv_pct: u32,
+    /// 神経の吸気時間 `Ti` の変動係数(%。既定 15。2026-12-16 オーナー指示)【推定】
+    #[serde(default = "nominal::ti_cv_pct")]
+    pub ti_cv_pct: u32,
     /// 肺の容量(硬さ)の、呼吸の始まりごとの変動係数(千分率。既定 25 = 2.5 %)【推定】
     #[serde(default = "nominal::lung_cv_permil")]
     pub lung_cv_permil: u32,
@@ -650,6 +653,9 @@ mod nominal {
     }
     pub fn period_cv_pct() -> u32 {
         10
+    }
+    pub fn ti_cv_pct() -> u32 {
+        15
     }
     pub fn lung_cv_permil() -> u32 {
         25
@@ -1144,6 +1150,7 @@ impl Scenario {
         if let Some(v) = &self.variability {
             in_range("variability.effort_cv_pct", v.effort_cv_pct.into(), 0, 30)?;
             in_range("variability.period_cv_pct", v.period_cv_pct.into(), 0, 20)?;
+            in_range("variability.ti_cv_pct", v.ti_cv_pct.into(), 0, 30)?;
             in_range(
                 "variability.lung_cv_permil",
                 v.lung_cv_permil.into(),

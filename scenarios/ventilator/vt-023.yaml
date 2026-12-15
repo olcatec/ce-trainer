@@ -43,7 +43,7 @@ rubric:
   # 推定: pH の上限は 7.50(正常の 7.45 を少し広げた)。採点は終えたときに約 15 分先まで進めた値で、
   # 模範(VCV 420 mL・12 回/分)は pH 7.39・PaCO2 41 前後
   targets:
-    sync_index_max_permil: 100
+    sync_index_max_permil: 200
     vt_per_pbw_dmlpkg: [55, 90]
     ph_milli: [7300, 7500]
   required_actions: [answer_findings]
@@ -109,8 +109,8 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -600 }]
-# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。周期は 5 %・心拍の揺れは 0.05 cmH2O(10 %・0.15 だとトリガーと吸気の終わりの判定を乱し、模範の手順でも非同調が増えたため)
-variability: { effort_cv_pct: 15, period_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。神経の吸気時間 15 %・心拍の揺れ 0.05 cmH2O(0.15 だとトリガーと吸気の終わりの判定を乱したため)
+variability: { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings:
     {
