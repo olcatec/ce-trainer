@@ -10,6 +10,7 @@ import { Container, Graphics, type Text } from 'pixi.js'
 import type { MessageKey, Translate } from '@/i18n'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
+import type { ActualBreath } from './actualBreath'
 import { AlarmBarsView } from './alarmBarsView'
 import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
@@ -44,6 +45,8 @@ export class PanelView extends Container {
   private readonly _holds: Button[]
   private readonly _off: () => void
   private _view: View | null = null
+  /** 絵に実際の 1 周期をまだ渡していない(作り直した・絵を出し直した) */
+  private _actualStale = true
 
   constructor(
     spec: VentLayout,
@@ -130,7 +133,7 @@ export class PanelView extends Container {
     })
   }
 
-  /** 「絵」「一覧」の切り替え(文の欄の右端) */
+  /** 「絵」「一覧」の切り替え(文の欄の右端。設定とアラームの区画で、それぞれの見せ方を替える) */
   private _buildViewToggle(box: Box, fontSize: number, touch: number): void {
     const views: Array<['diagram' | 'list', MessageKey]> = [
       ['diagram', '絵'],
@@ -144,7 +147,7 @@ export class PanelView extends Container {
         height: h,
         text: this._t(label),
         fontSize,
-        onPress: () => this._model.setSettingsView(id)
+        onPress: () => this._model.setSectionView(id)
       })
       button.position.set(
         box.x + box.width - (2 - i) * w - (1 - i) * 8,
@@ -193,6 +196,21 @@ export class PanelView extends Container {
     }
   }
 
+  /** 絵を出している(実際の 1 周期を渡す要がある) */
+  get diagramVisible(): boolean {
+    return this.visible && this._diagram.visible
+  }
+
+  /** 絵に渡す実際の 1 周期を、取り出し直す要がある(作り直した・絵を出し直した) */
+  get actualStale(): boolean {
+    return this._actualStale
+  }
+
+  setActual(breath: ActualBreath | null): void {
+    this._actualStale = false
+    this._diagram.setActual(breath)
+  }
+
   refresh(): void {
     const m = this._model
     this._tabs.forEach((tab, i) => tab.setActive(this._sections[i]!.id === m.section))
@@ -203,18 +221,31 @@ export class PanelView extends Container {
     // 配置を替える前の 1 フレームは、開いた形の配置でだけ区画の中身を描く
     const open = this._openLayout && m.open
     const settings = open && m.section === 'settings'
-    this._tiles.visible = settings && m.settingsView === 'list'
-    this._diagram.visible = settings && m.settingsView === 'diagram'
-    this._viewToggle.visible = settings
+    const alarms = open && m.section === 'alarms'
+    const diagram = m.sectionView === 'diagram'
+    this._tiles.visible = settings && !diagram
+    const wasDiagram = this._diagram.visible
+    this._diagram.visible = (settings || alarms) && diagram
+    if (this._diagram.visible && !wasDiagram) this._actualStale = true
+    this._viewToggle.visible = settings || alarms
     this._viewButtons.forEach((button, i) =>
-      button.setActive((i === 0 ? 'diagram' : 'list') === m.settingsView)
+      button.setActive((i === 0 ? 'diagram' : 'list') === m.sectionView)
     )
-    this._bars.visible = open && m.section === 'alarms'
+    this._bars.visible = alarms && !diagram
     this._adjust.visible = open
     this._message.visible = open
     this._actions.visible = this._wide || m.section === 'actions'
     if (this._tiles.visible) this._tiles.update(m.items(), m.selected, nppvType)
-    if (this._diagram.visible) this._diagram.update(m.items(), m.selected, nppvType)
+    if (this._diagram.visible) {
+      this._diagram.update({
+        badges: m.items(),
+        settings: m.items('settings'),
+        // 上下限はアラームの区画の絵でだけ描く(設定の絵には重ねない。2026-12-15 オーナー指示)
+        limits: alarms ? m.items('alarms') : [],
+        selected: m.selected,
+        nppvType
+      })
+    }
     if (this._bars.visible) this._bars.update(m.items('alarms'), this._view, m.selected)
     this._adjust.update(nppvType)
     this._refreshMessage()

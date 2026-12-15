@@ -3,8 +3,14 @@
  * 1 回換気量は流量の面・トリガーは立ち上がり・PEEP は基線・吸気時間は横の幅、など)。
  * 圧と流量の 2 つの模式の曲線を、設定値(調整中の値を含む)から作る。値を変えると形も変わる(吸気時間を延ばすと幅が延びる)。
  * 患者で決まる量(量規定の圧の高さ・流量の大きさ)は、形が分かる程度の目安で描き、数値は付けない。
- * 単位は 時間 = 秒・圧 = cmH2O・流量 = L/min。描く場所(ピクセル)は settingsDiagramView.ts が決める
+ * 単位は 時間 = 秒・圧 = cmH2O・流量 = L/min。描く場所(ピクセル)は settingsDiagramView.ts が決める。
+ * 2026-12-15 オーナー決定で 2 つを重ねる:
+ * - 実際の波形(actualBreath.ts が切り出した直近の 1 周期)。周期の始まりを模式の吸気の始まりにそろえる
+ * - アラームの上下限(赤): 気道内圧の上限は線・下限は破線、1 回換気量の上下限は吸気の流量の面を拡大・縮小した輪郭、
+ *   呼吸回数の上限は「次の呼吸がこれより早いと鳴る」最短の周期。上下限はアラームの区画の絵でだけ渡す
+ *   (設定の絵には重ねない。2026-12-15 オーナー指示)
  */
+import type { ActualBreath } from './actualBreath'
 import type { DraftValue } from './panelModel'
 
 export type DiagramPlot = 'pressure' | 'flow'
@@ -16,16 +22,31 @@ export interface DiagramPoint {
   v: number
 }
 
+/** 飾りの種類: 設定(ふだんの色)か、アラームの上下限(赤) */
+export type MarkTone = 'setting' | 'limit'
+
 /** 曲線の上の飾り(選んだ項目の飾りは色を変える) */
-export type DiagramMark =
+export type DiagramMark = { tone?: MarkTone } &
   /** 横の幅(吸気時間・ポーズ・周期など)。v の高さに両矢印 */
-  | { kind: 'span'; field: string; plot: DiagramPlot; t0: number; t1: number; v: number }
-  /** 横の破線(PEEP・吸気圧・終了基準など) */
-  | { kind: 'level'; field: string; plot: DiagramPlot; t0: number; t1: number; v: number }
-  /** 面(1 回換気量 = 吸気の流量の下の面) */
-  | { kind: 'area'; field: string; plot: DiagramPlot; points: DiagramPoint[] }
-  /** 点(トリガー・立ち上がり・流量の形) */
-  | { kind: 'dot'; field: string; plot: DiagramPlot; t: number; v: number }
+  (
+    | { kind: 'span'; field: string; plot: DiagramPlot; t0: number; t1: number; v: number }
+    /** 横の線(PEEP・吸気圧・終了基準などは破線。solid なら実線) */
+    | {
+        kind: 'level'
+        field: string
+        plot: DiagramPlot
+        t0: number
+        t1: number
+        v: number
+        solid?: boolean
+      }
+    /** 面(1 回換気量 = 吸気の流量の下の面) */
+    | { kind: 'area'; field: string; plot: DiagramPlot; points: DiagramPoint[] }
+    /** 輪郭の破線(1 回換気量の上下限 = 吸気の面を拡大・縮小した形) */
+    | { kind: 'outline'; field: string; plot: DiagramPlot; points: DiagramPoint[] }
+    /** 点(トリガー・立ち上がり・流量の形) */
+    | { kind: 'dot'; field: string; plot: DiagramPlot; t: number; v: number }
+  )
 
 export interface DiagramAnchor {
   field: string
@@ -49,6 +70,10 @@ export interface SettingsDiagram {
   anchors: DiagramAnchor[]
   /** 絵に置かない項目(モード・酸素濃度・無呼吸時間・NPPV の型・マスク。絵の横に並べる) */
   aside: string[]
+  /** 実際の波形(周期の始まりを模式の吸気の始まりにそろえ、時間の軸の中に切ったもの。無ければ null) */
+  actual: { pressure: DiagramPoint[]; flow: DiagramPoint[] } | null
+  /** アラームの上下限を 1 つでも描いた */
+  hasLimits: boolean
 }
 
 /** 絵の横に並べる項目(波形の部分に対応しない) */
@@ -105,8 +130,12 @@ export interface DiagramInput {
   mode: string
   /** 項目の値(調整中なら調整中の値) */
   values: Values
-  /** いまのモードで出す項目(この順で札を置く) */
+  /** いまのモードで出す項目(この順で札を置く。アラームの区画の絵では上下限の項目) */
   fields: string[]
+  /** アラームの上下限の値(調整中なら調整中の値)。無ければ上下限を描かない */
+  limits?: Values
+  /** 実際の 1 周期(actualBreath.ts) */
+  actual?: ActualBreath | null
 }
 
 export function settingsDiagram(input: DiagramInput): SettingsDiagram {
@@ -174,6 +203,8 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
   let duration: number
   let pressureTop: number
   let flowMax: number
+  /** 1 回換気量の上下限の輪郭のもと(量規定の吸気の面と、その量 mL) */
+  let vtRef: { points: DiagramPoint[]; volume: number } | null = null
 
   if (isAprv) {
     const high = _num(values, 'aprv_high_ccm', 2500) / _CCM
@@ -341,6 +372,7 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
         ...f.points.filter(pt => pt.t >= start && pt.t <= start + ti),
         { t: start + ti, v: 0 }
       ]
+      vtRef = { points: vtArea, volume: vt }
       topP = base + drive
       if (pause > 0) {
         p.fill(start + ti, start + ti + pause, () => base + drive)
@@ -507,23 +539,168 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
     anchor('flow_trigger_mlpm', 'bottom', 'flow', start, 4)
   }
 
+  // 実際の波形: 周期の始まりを模式の吸気の始まり(_LEAD)にそろえる。時間の軸は実際の周期が長ければ延ばす(模式の 1.6 倍まで)
+  const actual = _alignActual(input.actual ?? null)
+  if (actual) {
+    const end = actual.pressure[actual.pressure.length - 1]?.t ?? duration
+    duration = Math.min(Math.max(duration, end), duration * 1.6)
+    actual.pressure = actual.pressure.filter(pt => pt.t >= 0 && pt.t <= duration)
+    actual.flow = actual.flow.filter(pt => pt.t >= 0 && pt.t <= duration)
+  }
+  // 量規定でなければ、実際の吸気の面を 1 回換気量の上下限の輪郭のもとにする
+  if (!vtRef && actual) vtRef = _actualInspiration(actual.flow)
+
+  const limitTop = _limits(input.limits, {
+    duration,
+    pressureTop,
+    vtRef,
+    fields,
+    marks,
+    anchors
+  })
+
   const aside = input.fields.filter(field => _ASIDE.has(field))
   // 札の場所が決まらなかった項目も、横に並べて押せるようにする
   for (const field of input.fields) {
     if (!_ASIDE.has(field) && !anchors.some(a => a.field === field)) aside.push(field)
   }
+  const actualP = actual?.pressure.map(pt => pt.v) ?? []
+  const actualF = actual?.flow.map(pt => Math.abs(pt.v)) ?? []
   return {
     pressure: p.points,
     flow: f.points,
     duration,
     pressureMax: Math.max(
       20,
-      Math.ceil((Math.max(pressureTop, ...p.points.map(pt => pt.v)) + 6) / 5) * 5
+      Math.ceil(
+        (Math.max(pressureTop, limitTop, ...p.points.map(pt => pt.v), ...actualP) + 6) / 5
+      ) * 5
     ),
     // 軸は描いた曲線が収まる大きさ(目安の頂点より、自発の呼吸や解放の流量が大きいことがある)
-    flowMax: Math.max(30, flowMax, ...f.points.map(pt => Math.abs(pt.v))) * 1.15,
+    flowMax: Math.max(30, flowMax, ...f.points.map(pt => Math.abs(pt.v)), ...actualF) * 1.15,
     marks,
     anchors,
-    aside
+    aside,
+    actual,
+    hasLimits: marks.some(m => m.tone === 'limit')
   }
+}
+
+function _alignActual(
+  breath: ActualBreath | null
+): { pressure: DiagramPoint[]; flow: DiagramPoint[] } | null {
+  if (!breath || breath.pressure.length < 2) return null
+  const shift = _LEAD - breath.onset
+  const move = (pt: DiagramPoint) => ({ t: pt.t + shift, v: pt.v })
+  return { pressure: breath.pressure.map(move), flow: breath.flow.map(move) }
+}
+
+/** 実際の吸気の面(吸気の始まりから、流量が 0 を下回るまで)と、その量(mL) */
+function _actualInspiration(
+  flow: DiagramPoint[]
+): { points: DiagramPoint[]; volume: number } | null {
+  const i0 = flow.findIndex(pt => pt.t >= _LEAD - 1e-6)
+  if (i0 < 0) return null
+  const inside: DiagramPoint[] = []
+  for (let i = i0; i < flow.length; i++) {
+    const pt = flow[i]!
+    if (pt.v < 0 && pt.t > _LEAD + 0.1) break
+    inside.push({ t: pt.t, v: Math.max(0, pt.v) })
+  }
+  if (inside.length < 3) return null
+  let volume = 0
+  for (let i = 1; i < inside.length; i++) {
+    const a = inside[i - 1]!
+    const b = inside[i]!
+    volume += (((a.v + b.v) / 2) * (b.t - a.t) * 1000) / 60
+  }
+  if (volume < 20) return null
+  const first = inside[0]!
+  const last = inside[inside.length - 1]!
+  return { points: [{ t: first.t, v: 0 }, ...inside, { t: last.t, v: 0 }], volume }
+}
+
+interface _LimitContext {
+  duration: number
+  pressureTop: number
+  vtRef: { points: DiagramPoint[]; volume: number } | null
+  /** 札を置く項目(アラームの区画の絵でだけ上下限が入る) */
+  fields: Set<string>
+  marks: DiagramMark[]
+  anchors: DiagramAnchor[]
+}
+
+/** アラームの上下限の飾りと札の場所を足す。圧の軸に入れたい高さ(cmH2O)を返す */
+function _limits(limits: Values | undefined, c: _LimitContext): number {
+  if (!limits) return 0
+  const { duration, pressureTop } = c
+  const anchor = (field: string, rail: DiagramRail, plot: DiagramPlot, t: number, v: number) => {
+    if (c.fields.has(field)) c.anchors.push({ field, rail, plot, t, v })
+  }
+  let top = 0
+  const pawHigh = _num(limits, 'paw_high_ccm', 0) / _CCM
+  if (pawHigh > 0) {
+    c.marks.push({
+      tone: 'limit',
+      kind: 'level',
+      field: 'paw_high_ccm',
+      plot: 'pressure',
+      t0: 0,
+      t1: duration,
+      v: pawHigh,
+      solid: true
+    })
+    anchor('paw_high_ccm', 'top', 'pressure', duration - 0.5, pawHigh)
+    top = Math.max(top, pawHigh + 2)
+  }
+  // 下限の 0 は「切」
+  const pawLow = _num(limits, 'paw_low_ccm', 0) / _CCM
+  if (pawLow > 0) {
+    c.marks.push({
+      tone: 'limit',
+      kind: 'level',
+      field: 'paw_low_ccm',
+      plot: 'pressure',
+      t0: 0,
+      t1: duration,
+      v: pawLow
+    })
+    anchor('paw_low_ccm', 'middle', 'pressure', duration - 0.8, pawLow)
+  }
+  // 呼吸回数の上限: 吸気の始まりから 60 ÷ 上限 秒より前に次の呼吸が来ると鳴る
+  const rateHigh = _num(limits, 'rate_high_bpm', 0)
+  if (rateHigh > 0) {
+    const v = pressureTop + 5
+    c.marks.push({
+      tone: 'limit',
+      kind: 'span',
+      field: 'rate_high_bpm',
+      plot: 'pressure',
+      t0: _LEAD,
+      t1: _LEAD + 60 / rateHigh,
+      v
+    })
+    anchor('rate_high_bpm', 'top', 'pressure', _LEAD + 30 / rateHigh, v)
+    top = Math.max(top, v + 2)
+  }
+  // 1 回換気量の上下限: 吸気の面を 上限 ÷ 量 倍した輪郭
+  const ref = c.vtRef
+  for (const [field, at] of [
+    ['vt_low_ml', 0.35],
+    ['vt_high_ml', 0.6]
+  ] as const) {
+    const limit = _num(limits, field, 0)
+    if (limit <= 0) continue
+    if (!ref) {
+      anchor(field, 'bottom', 'flow', _LEAD + 0.3 + at, 10)
+      continue
+    }
+    const k = limit / ref.volume
+    const points = ref.points.map(pt => ({ t: pt.t, v: pt.v * k }))
+    c.marks.push({ tone: 'limit', kind: 'outline', field, plot: 'flow', points })
+    const inner = points.slice(1, -1)
+    const pick = inner[Math.min(inner.length - 1, Math.floor(inner.length * at))]
+    if (pick) anchor(field, 'bottom', 'flow', pick.t, pick.v)
+  }
+  return top
 }

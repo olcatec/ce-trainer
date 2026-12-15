@@ -43,6 +43,44 @@ function _shape(g: Graphics, priority: AlarmPriority, cx: number, cy: number, r:
   }
 }
 
+/** 消音のアイコン: 斜線の入ったスピーカー */
+function _silenceIcon(size: number, color: number): Container {
+  const s = size
+  const g = new Graphics()
+  g.poly([
+    0,
+    s * 0.35,
+    s * 0.25,
+    s * 0.35,
+    s * 0.55,
+    s * 0.08,
+    s * 0.55,
+    s * 0.92,
+    s * 0.25,
+    s * 0.65,
+    0,
+    s * 0.65
+  ]).fill(color)
+  g.moveTo(s * 0.68, s * 0.3)
+    .lineTo(s * 0.98, s * 0.7)
+    .moveTo(s * 0.98, s * 0.3)
+    .lineTo(s * 0.68, s * 0.7)
+    .stroke({ width: Math.max(2, s * 0.1), color, cap: 'round' })
+  return g
+}
+
+/** 酸素 100 % のアイコン: 丸に O₂ */
+function _o2Icon(size: number, color: number): Container {
+  const root = new Container()
+  const r = size / 2
+  root.addChild(new Graphics().circle(r, r, r - 1).stroke({ width: 2, color }))
+  const label = makeLabel('O₂', Math.round(size * 0.48), color, true)
+  label.anchor.set(0.5)
+  label.position.set(r, r + 0.5)
+  root.addChild(label)
+  return root
+}
+
 export class VentHeader extends Container {
   private readonly _mode: Text
   private readonly _banner = new Graphics()
@@ -74,11 +112,15 @@ export class VentHeader extends Container {
     const buttonWidth = wide ? 150 : 104
     const buttonHeight = _box.height - 10
     const buttonsWidth = buttonWidth * 2 + 8 + 8
+    // アイコンを付け、消音は橙の地にする(2026-12-15 オーナー指示)
+    const iconSize = Math.round(Math.min(buttonHeight * 0.55, _font - 4))
     this._silence = new Button({
       width: buttonWidth,
       height: buttonHeight,
       text: _t('消音 2 分'),
       fontSize: _font - 6,
+      variant: 'warning',
+      icon: _silenceIcon(iconSize, 0xffffff),
       onPress: () => void model.silence()
     })
     this._o2 = new Button({
@@ -86,6 +128,7 @@ export class VentHeader extends Container {
       height: buttonHeight,
       text: _t('酸素 100 %'),
       fontSize: _font - 6,
+      icon: _o2Icon(iconSize, VENT_THEME.text),
       onPress: () => void model.o2Boost(!this._o2On)
     })
     // CSS で縮んで出るので、当たりの範囲を指で押せる大きさに広げる(縦だけ。横は隣のボタンと重ねない)

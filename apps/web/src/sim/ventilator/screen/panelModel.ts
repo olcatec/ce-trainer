@@ -17,6 +17,8 @@ export type PanelSection = 'settings' | 'alarms' | 'actions'
 /** 設定の項目を持つ区画 */
 export type FieldSection = Exclude<PanelSection, 'actions'>
 export type DraftValue = number | string
+/** 区画の見せ方: 絵(模式の波形の各部分に置く)か一覧 */
+export type SectionView = 'diagram' | 'list'
 
 export interface PanelItem {
   spec: FieldSpec
@@ -111,11 +113,25 @@ export class PanelModel extends CommandRunner {
    * 「設定」の見せ方: 絵(模式の波形の各部分に設定を置く)か一覧(グループのタイル)。既定は絵(2026-12-15 オーナー決定。
    * PC もスマホも切り替えられる)。配置を作り直しても残るように、ここで持つ
    */
-  settingsView: 'diagram' | 'list' = 'diagram'
+  settingsView: SectionView = 'diagram'
+  /**
+   * 「アラーム」の見せ方: 一覧(縦のバー)か絵(上下限を模式の波形に重ねる。2026-12-15 オーナー決定)。
+   * 既定は一覧(縦のバーはオーナーの指示で作った形なので、それを先に出す)
+   */
+  alarmsView: SectionView = 'list'
 
-  setSettingsView(view: 'diagram' | 'list'): void {
-    if (view === this.settingsView) return
-    this.settingsView = view
+  /** いまの区画の見せ方(操作の区画は一覧) */
+  get sectionView(): SectionView {
+    if (this.section === 'settings') return this.settingsView
+    if (this.section === 'alarms') return this.alarmsView
+    return 'list'
+  }
+
+  /** いまの区画の見せ方を替える */
+  setSectionView(view: SectionView): void {
+    if (view === this.sectionView || this.section === 'actions') return
+    if (this.section === 'settings') this.settingsView = view
+    else this.alarmsView = view
     this._changed()
   }
 

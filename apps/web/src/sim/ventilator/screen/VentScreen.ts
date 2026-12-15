@@ -32,6 +32,7 @@ import { blockPixiWebgl } from './pixiWebglGuard'
 import { ReadoutView } from './readoutView'
 import { SweepTrace } from './sweep'
 import { allowVerticalPan } from './touchScroll'
+import { BreathRecorder } from './actualBreath'
 import { WaveLanes } from './waveLanes'
 
 /** 1 周の点の数(10 ms ごとで 6 秒)と、書いている位置の先に空ける点の数 */
@@ -49,6 +50,10 @@ interface _Parts {
 
 export class VentScreen {
   private readonly _traces = [0, 1, 2].map(() => new SweepTrace(_SWEEP_POINTS, _SWEEP_GAP))
+  /** 設定の絵に重ねる実際の 1 周期のための波形(配置を作り直しても残す) */
+  private _recorder = new BreathRecorder()
+  /** 最後に実際の 1 周期を取り出したときの、ためた点の数 */
+  private _actualAt = -1
   private _root = new Container()
   private _parts: _Parts | null = null
   private _layout: ScreenLayout
@@ -143,11 +148,13 @@ export class VentScreen {
 
   /** 波形の点の間隔(ms。コアの sample_interval_ms) */
   setSampleInterval(ms: number): void {
+    if (ms !== this._intervalMs) this._recorder = new BreathRecorder(ms)
     this._intervalMs = ms
   }
 
   /** フレームの波形(1 点につき channels 個の値)を足す */
   pushSamples(samples: Float32Array, channels: number): void {
+    this._recorder.push(samples, channels)
     for (let i = 0; i + channels <= samples.length; i += channels) {
       for (let c = 0; c < 3; c++) this._traces[c]!.push(samples[i + c]!)
     }
@@ -177,6 +184,17 @@ export class VentScreen {
     parts.hold.update(view)
     parts.panel.setView(view)
     parts.monitorAlarms.setView(view)
+    this._updateActual(parts.panel, view)
+  }
+
+  /** 設定の絵を出している間だけ、実際の 1 周期を取り出す(0.25 秒分の点がたまるごと) */
+  private _updateActual(panel: PanelView, view: View): void {
+    if (!panel.diagramVisible) return
+    const total = this._recorder.total
+    if (!panel.actualStale && total - this._actualAt < 25) return
+    this._actualAt = total
+    const settings = view.settings as unknown as Record<string, unknown>
+    panel.setActual(this._recorder.latest(view.settings.mode, settings))
   }
 
   /** 片付ける(キャンバスは呼ぶ側が持つ) */

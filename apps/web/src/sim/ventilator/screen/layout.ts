@@ -226,35 +226,47 @@ function _up(box: Box, dy: number): Box {
   return { ...box, y: box.y - dy }
 }
 
-/** 生体情報モニタを出さず、その下の区画をモニタの高さ(と間)だけ上に詰めた配置 */
-function _withoutMonitor(spec: VentLayout): VentLayout {
+/**
+ * 生体情報モニタを出さず、その下の区画をモニタの高さ(と間)だけ上に詰めた配置。
+ * 空いた分のうち grow だけ呼吸器の画面(波形と測定値の欄)を高くする(測定値に FiO2 を足して 6 行にしたため。2026-12-15)
+ */
+function _withoutMonitor(spec: VentLayout, grow: number): VentLayout {
   const dy = spec.vent.y - spec.monitor.y
   const b = spec.panelBoxes
+  const below = dy - grow
+  const laneGrow = grow / spec.lanes.length
   return {
     ...spec,
     showMonitor: false,
-    topHeight: spec.topHeight - dy,
+    topHeight: spec.topHeight - below,
     monitor: { ...spec.monitor, height: 0 },
-    vent: _up(spec.vent, dy),
+    vent: { ..._up(spec.vent, dy), height: spec.vent.height + grow },
     header: _up(spec.header, dy),
-    lanes: spec.lanes.map(lane => ({ ...lane, box: _up(lane.box, dy) })),
-    readouts: _up(spec.readouts, dy),
+    lanes: spec.lanes.map((lane, i) => ({
+      ...lane,
+      box: {
+        ...lane.box,
+        y: lane.box.y - dy + i * laneGrow,
+        height: lane.box.height + laneGrow
+      }
+    })),
+    readouts: { ..._up(spec.readouts, dy), height: spec.readouts.height + grow },
     holdPopup: _up(spec.holdPopup, dy),
-    panel: _up(spec.panel, dy),
+    panel: _up(spec.panel, below),
     panelBoxes: {
-      tabs: _up(b.tabs, dy),
-      close: b.close && _up(b.close, dy),
-      message: _up(b.message, dy),
-      adjust: _up(b.adjust, dy),
-      actions: _up(b.actions, dy),
-      tiles: _up(b.tiles, dy),
-      bars: _up(b.bars, dy),
+      tabs: _up(b.tabs, below),
+      close: b.close && _up(b.close, below),
+      message: _up(b.message, below),
+      adjust: _up(b.adjust, below),
+      actions: _up(b.actions, below),
+      tiles: _up(b.tiles, below),
+      bars: _up(b.bars, below),
       maxColumns: b.maxColumns
     }
   }
 }
 
-const _COMPACT_OPEN = _withoutMonitor(_COMPACT_OPEN_WITH_MONITOR)
+const _COMPACT_OPEN = _withoutMonitor(_COMPACT_OPEN_WITH_MONITOR, 48)
 
 /**
  * 指で押す的の最小の大きさ(論理の px)。キャンバスは CSS で縮んで出る(スマホの 390 px で約 0.53 倍、

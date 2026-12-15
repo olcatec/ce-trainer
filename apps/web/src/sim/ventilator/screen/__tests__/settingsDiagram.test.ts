@@ -75,3 +75,81 @@ describe('設定の絵', () => {
     expect(ti?.kind === 'span' && Math.abs(trigger.t - ti.t0) < 0.1).toBe(true)
   })
 })
+
+describe('アラームの上下限を絵に重ねる', () => {
+  const _LIMITS = {
+    paw_high_ccm: 4000,
+    paw_low_ccm: 800,
+    mv_high_mlpm: 12000,
+    mv_low_mlpm: 4000,
+    vt_high_ml: 700,
+    vt_low_ml: 300,
+    rate_high_bpm: 30
+  }
+  const _ALARM_FIELDS = Object.keys(_LIMITS)
+
+  it('札の項目に上下限が無ければ、上下限は赤い飾りだけ(札は置かない)', () => {
+    const d = settingsDiagram({
+      mode: 'VCV',
+      values: { vt_ml: 450 },
+      fields: _fields('VCV', 'ST'),
+      limits: _LIMITS
+    })
+    expect(d.hasLimits).toBe(true)
+    const limits = d.marks.filter(m => m.tone === 'limit')
+    expect(limits.map(m => m.field).sort()).toEqual(
+      ['paw_high_ccm', 'paw_low_ccm', 'rate_high_bpm', 'vt_high_ml', 'vt_low_ml'].sort()
+    )
+    for (const field of _ALARM_FIELDS) {
+      expect(d.anchors.some(a => a.field === field)).toBe(false)
+    }
+    // 気道内圧の上限は実線・圧の軸に入る
+    const high = limits.find(m => m.field === 'paw_high_ccm')
+    expect(high?.kind === 'level' && high.solid && high.v === 40).toBe(true)
+    expect(d.pressureMax).toBeGreaterThanOrEqual(40)
+    // 呼吸回数の上限: 吸気の始まりから 60 / 30 = 2 秒
+    const rate = limits.find(m => m.field === 'rate_high_bpm')
+    expect(rate?.kind === 'span' && rate.t1 - rate.t0).toBeCloseTo(2)
+  })
+
+  it('1 回換気量の上下限は、吸気の面を 上下限 ÷ 1 回換気量 倍した輪郭', () => {
+    const d = settingsDiagram({
+      mode: 'VCV',
+      values: { vt_ml: 500, flow_shape: 'square' },
+      fields: _fields('VCV', 'ST'),
+      limits: _LIMITS
+    })
+    const area = d.marks.find(m => m.field === 'vt_ml')
+    const low = d.marks.find(m => m.field === 'vt_low_ml')
+    const high = d.marks.find(m => m.field === 'vt_high_ml')
+    const peak = (m: typeof area) =>
+      m && (m.kind === 'area' || m.kind === 'outline') ? Math.max(...m.points.map(p => p.v)) : 0
+    expect(peak(low) / peak(area)).toBeCloseTo(300 / 500)
+    expect(peak(high) / peak(area)).toBeCloseTo(700 / 500)
+  })
+
+  it('下限の 0(切)は描かない', () => {
+    const d = settingsDiagram({
+      mode: 'VCV',
+      values: {},
+      fields: _fields('VCV', 'ST'),
+      limits: { ..._LIMITS, paw_low_ccm: 0 }
+    })
+    expect(d.marks.some(m => m.field === 'paw_low_ccm')).toBe(false)
+  })
+
+  for (const [mode, nppvType] of _CASES) {
+    it(`アラームの区画の絵 ${mode} ${mode === 'NPPV' ? nppvType : ''}: 上下限の札は 1 度だけ・分時換気量は横・設定の飾りは描かない`, () => {
+      const settings = _fields(mode, nppvType)
+      const values = { mode, nppv_type: nppvType }
+      const d = settingsDiagram({ mode, values, fields: _ALARM_FIELDS, limits: _LIMITS })
+      const placed = [...d.anchors.map(a => a.field), ...d.aside]
+      expect(placed.sort()).toEqual([..._ALARM_FIELDS].sort())
+      expect(d.aside.sort()).toEqual(['mv_high_mlpm', 'mv_low_mlpm'])
+      expect(d.marks.some(m => m.tone !== 'limit' && settings.includes(m.field))).toBe(false)
+      for (const rail of ['top', 'middle', 'bottom'] as const) {
+        expect(d.anchors.filter(a => a.rail === rail).length, rail).toBeLessThanOrEqual(5)
+      }
+    })
+  }
+})

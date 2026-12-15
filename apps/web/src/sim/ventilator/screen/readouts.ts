@@ -14,6 +14,7 @@ export type ReadoutKey =
   | 'vte'
   | 'mve'
   | 'ftot'
+  | 'fio2'
   | 'flow'
   | 'pplat'
   | 'cstat'
@@ -50,6 +51,7 @@ export const MAIN_READOUTS: ReadonlyArray<readonly [ReadoutKey, string, string]>
   ['vte', 'VTe', 'mL'],
   ['mve', 'MVe', 'L/min'],
   ['ftot', 'fTotal', '/min'],
+  ['fio2', 'FiO2', '%'],
   ['pmean', 'Pmean', 'cmH2O'],
   ['flow', 'Flow set', 'L/min']
 ]
@@ -60,7 +62,8 @@ export const BIG_READOUTS: ReadonlySet<ReadoutKey> = new Set([
   'peep',
   'vte',
   'mve',
-  'ftot'
+  'ftot',
+  'fio2'
 ])
 
 /** ホールドの結果の欄 */
@@ -127,6 +130,8 @@ function _values(view: View): Record<ReadoutKey, string> {
     vte: _int(b?.vte_ml),
     mve: litersPerMin(mve),
     ftot: _int(view.trend?.rate_total_bpm),
+    // 送っている酸素濃度: 酸素 100 % の間は 100、ほかは設定(コアの effective_fio2 と同じ。回路外れでも呼吸器が送るのは設定の濃度)
+    fio2: _int(view.o2_boost_left_ms !== null ? 100 : view.settings.fio2_pct),
     flow: _int(view.settings_flow_lpm),
     pplat: cmH2O(m?.['pplat_ccm']),
     cstat: _int(m?.['cstat_ulpc'], 1000),
