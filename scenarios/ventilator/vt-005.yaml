@@ -119,7 +119,7 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -200 }]
-# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。周期と神経の吸気時間は 5 %・心拍の揺れは 0.05 cmH2O(大きくすると非同調の判定が乱れるため。docs/models/ventilator.md「呼吸ごとのゆらぎ」)
-variability: { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 16, ti_ms: 1200, peep_ccm: 0, fio2_pct: 35 }

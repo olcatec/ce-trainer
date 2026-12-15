@@ -10,18 +10,19 @@ const SUM4_SD: i64 = 1155;
 /// 変動係数 `cv_permil`(千分率)のゆらぎを引く(千分率。変動係数の 2.5 倍で止める)。
 /// 幅が 0 なら、乱数を引かずに 0(幅 0 は「乱数に依らない」ことを保つ)
 pub fn gauss_permil(rng: &mut Rng, cv_permil: u32) -> i32 {
-    gauss_floor_permil(rng, cv_permil, 25)
+    // 小さい側も大きい側と同じく、変動係数の 2.5 倍で止める
+    gauss_floor_permil(rng, cv_permil, i64::from(cv_permil) * 5 / 2)
 }
 
-/// `gauss_permil` と同じゆらぎを、小さい側だけ変動係数の `low_tenths / 10` 倍で止める
+/// `gauss_permil` と同じゆらぎを、小さい側だけ `floor_permil`(千分率)で止める
 /// (努力の強さ: 弱い側に大きく振れると、トリガーに届かない努力が実際より多くなるため)
-pub fn gauss_floor_permil(rng: &mut Rng, cv_permil: u32, low_tenths: i64) -> i32 {
+pub fn gauss_floor_permil(rng: &mut Rng, cv_permil: u32, floor_permil: i64) -> i32 {
     if cv_permil == 0 {
         return 0;
     }
     let sum: i64 = (0..4).map(|_| i64::from(rng.below(2001)) - 1000).sum();
     let cv = i64::from(cv_permil);
-    let jitter = (cv * sum / SUM4_SD).clamp(-cv * low_tenths / 10, cv * 5 / 2);
+    let jitter = (cv * sum / SUM4_SD).clamp(-floor_permil.min(cv * 5 / 2), cv * 5 / 2);
     i32::try_from(jitter).unwrap_or(0)
 }
 

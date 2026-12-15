@@ -22,6 +22,9 @@ use crate::units::round_i64;
 use drive::DriveParams;
 use effort::{EffortParams, PEXP_DELAY_MS, Schedule};
 
+/// 真ん中に集まる形の努力の強さのゆらぎの、弱い側の止め(千分率。2026-12-16)
+const STRENGTH_FLOOR_PERMIL: i64 = 150;
+
 /// 非同調の数えに入れる、強さの下限(0.01 cmH2O)。`Pk` が 1 cmH2O 未満の努力は数えない
 const COUNTED_PK_CCM: i64 = 100;
 
@@ -161,8 +164,9 @@ impl Patient {
         match self.params.gauss.filter(|_| self.gauss_active) {
             Some(g) => {
                 let period = crate::jitter::gauss_permil(rng, g.period_cv);
-                // 強さは弱い側を 1 標準偏差で止める(トリガーに届かない努力が増えすぎないように)
-                let strength = crate::jitter::gauss_floor_permil(rng, g.strength_cv, 10);
+                // 強さは弱い側を 15 % で止める(トリガーに届かない努力が増えすぎないように。強い側は変動係数の 2.5 倍まで)
+                let strength =
+                    crate::jitter::gauss_floor_permil(rng, g.strength_cv, STRENGTH_FLOOR_PERMIL);
                 (period, strength)
             }
             None => (self.jitter_permil(rng), self.jitter_permil(rng)),
