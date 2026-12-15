@@ -468,7 +468,7 @@ impl Incidents {
                         ..w
                     });
                 }
-                Change::HmeClog { rhme_cres } => {
+                Change::HmeClog { rhme_cres, .. } => {
                     m.rhme_cres =
                         m.rhme_cres
                             .max(lerp_u32(self.base.rhme_cres, rhme_cres, progress));

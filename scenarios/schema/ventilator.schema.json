@@ -897,6 +897,10 @@
               "type": "integer",
               "minimum": 70,
               "maximum": 5000
+            },
+            "with_heated": {
+              "description": "加温加湿器の回路に人工鼻を付けてしまった(併用)。加温加湿器の症例だけ",
+              "type": "boolean"
             }
           }
         },

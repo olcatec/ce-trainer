@@ -7,7 +7,15 @@
 import type { Site, View } from '../types'
 
 export type InspectStatus =
-  'normal' | 'loose' | 'water' | 'water_full' | 'clogged' | 'open' | 'displaced' | 'value'
+  | 'normal'
+  | 'loose'
+  | 'water'
+  | 'water_full'
+  | 'clogged'
+  | 'hme_on_heated'
+  | 'open'
+  | 'displaced'
+  | 'value'
 
 export interface InspectResult {
   type: 'inspect'
@@ -42,6 +50,7 @@ const _STATUSES: readonly InspectStatus[] = [
   'water',
   'water_full',
   'clogged',
+  'hme_on_heated',
   'open',
   'displaced',
   'value'

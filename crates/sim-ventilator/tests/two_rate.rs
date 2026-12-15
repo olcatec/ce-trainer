@@ -312,7 +312,8 @@ fn two_rate_projection_matches_fine_projection() {
         outcomes.len(),
         worst
     );
-    assert_eq!(outcomes.len(), 72, "72 run");
+    // 症例ごとに untreated・model・common_error の 3 run
+    assert_eq!(outcomes.len(), ids.len() * RUNS.len(), "run の数");
     let failures: Vec<&String> = outcomes.iter().flat_map(|o| &o.failures).collect();
     assert!(
         failures.is_empty(),

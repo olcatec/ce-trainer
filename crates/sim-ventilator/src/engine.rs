@@ -2386,7 +2386,17 @@ impl Sim {
                 }
             }
             Site::Humidifier => {
-                if any(&|c| matches!(c, Change::HmeClog { .. })) {
+                if any(&|c| {
+                    matches!(
+                        c,
+                        Change::HmeClog {
+                            with_heated: true,
+                            ..
+                        }
+                    )
+                }) {
+                    Status::HmeOnHeated
+                } else if any(&|c| matches!(c, Change::HmeClog { .. })) {
                     Status::Clogged
                 } else if leak_at(site) {
                     Status::Loose

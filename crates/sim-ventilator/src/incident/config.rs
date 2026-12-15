@@ -199,8 +199,14 @@ pub enum Change {
         #[serde(default = "water_site")]
         site: Site,
     },
-    /// 人工鼻の目詰まり: `Rhme` をこの値(0.01 cmH2O/(L/s))まで上げる。人工鼻を換える(`fix humidifier`)と戻る
-    HmeClog { rhme_cres: u32 },
+    /// 人工鼻の目詰まり: `Rhme` をこの値(0.01 cmH2O/(L/s))まで上げる。人工鼻を換える(`fix humidifier`)と戻る。
+    /// `with_heated` は、加温加湿器の回路に人工鼻を付けてしまった(併用。人工鼻が水を吸って詰まる。2026-12-16)。
+    /// その症例は加温加湿器(`tube.humidifier.type` が heated)で、人工鼻の抵抗は 0 から上がる。直すと人工鼻を外す
+    HmeClog {
+        rhme_cres: u32,
+        #[serde(default)]
+        with_heated: bool,
+    },
     /// 呼気の側のフィルターの目詰まり: `Rexv` をこの値(0.01 cmH2O/(L/s))まで上げる。換える(`fix exp_filter`)と戻る
     FilterClog { rexv_cres: u32 },
     /// 患者の状態の変化。書いた項目だけが、その値へ変わる
@@ -524,7 +530,21 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
                 ));
             }
         }
-        Change::HmeClog { rhme_cres } => {
+        Change::HmeClog {
+            rhme_cres,
+            with_heated: true,
+        } => {
+            if !matches!(
+                scenario.tube.as_ref().map(|tube| tube.humidifier),
+                Some(Humidifier::Heated)
+            ) {
+                return fail(format!(
+                    "{own}: 加温加湿器との併用(with_heated)は、加温加湿器(tube.humidifier.type が heated)の症例だけに書けます"
+                ));
+            }
+            in_range(&name("rhme_cres"), rhme_cres.into(), 100, 5000)?;
+        }
+        Change::HmeClog { rhme_cres, .. } => {
             let base_cres = match scenario.tube.as_ref().map(|tube| tube.humidifier) {
                 Some(Humidifier::Hme { rhme_cres }) => rhme_cres,
                 _ => {

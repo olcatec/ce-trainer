@@ -18,7 +18,7 @@ export type VentCategory = (typeof VENT_CATEGORIES)[number]['id']
 const _CASES: Record<Exclude<VentCategory, 'drill'>, readonly number[]> = {
   protective: [1, 2, 3, 4, 18, 19],
   obstructive: [5, 6, 7],
-  circuit: [8, 9, 22, 25],
+  circuit: [8, 9, 22, 25, 26],
   asynchrony: [10, 11, 12, 13, 14, 23, 24],
   weaning: [15, 16, 17, 20, 21]
 }

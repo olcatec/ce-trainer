@@ -30,6 +30,7 @@ const _STATUS: Record<Exclude<InspectStatus, 'value'>, MessageKey> = {
   water: '水がたまっている',
   water_full: '水がいっぱい',
   clogged: '目詰まり',
+  hme_on_heated: '加温加湿器の回路に人工鼻が付いている(人工鼻が水を吸って重い)',
   open: '外れている',
   displaced: 'ずれている'
 }
