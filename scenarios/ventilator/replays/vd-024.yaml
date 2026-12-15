@@ -1,0 +1,47 @@
+# vd-024 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 170000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 5000, command: { type: set_settings, atc_pct: 100 } }
+      - { at_ms: 25000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 26000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: flow_shaped } }
+      - { at_ms: 31000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 35000, command: { type: answer_question, index: 2, choice: tube } }
+      - { at_ms: 36000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 150000, command: { type: answer_question, index: 3, choice: rate_down } }
+      - { at_ms: 151000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 160000, command: { type: answer_question, index: 4, choice: not_compensated } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.questions.3.correct: true
+      metrics.questions.4.correct: true
+      # 吸気の始めで上乗せが上限(10 cmH2O)に届く
+      view.last_breath.peak_ccm: [1800, 2100]
+  - name: wrong
+    seed: 2
+    end_ms: 170000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      # ATC を入れずに PS を上げる
+      - { at_ms: 5000, command: { type: set_settings, ps_ccm: 1000 } }
+      - { at_ms: 25000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 26000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: flat } }
+      - { at_ms: 31000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 35000, command: { type: answer_question, index: 2, choice: muscle } }
+      - { at_ms: 36000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 150000, command: { type: answer_question, index: 3, choice: none } }
+      - { at_ms: 151000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 160000, command: { type: answer_question, index: 4, choice: auto } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      metrics.questions.3.correct: false
+      metrics.questions.4.correct: false

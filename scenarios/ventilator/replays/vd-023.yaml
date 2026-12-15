@@ -1,0 +1,65 @@
+# vd-023 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 140000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 5000, command: { type: set_settings, mode: PRVC } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 35000, command: { type: answer_question, index: 1, choice: pressure } }
+      - { at_ms: 36000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 38000, command: { type: set_settings, peep_ccm: 1800 } }
+      - { at_ms: 75000, command: { type: answer_question, index: 2 } }
+      - { at_ms: 76000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 80000, command: { type: answer_question, index: 3, choice: pressure_up } }
+      - { at_ms: 81000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 85000, command: { type: answer_question, index: 4, choice: pinsp } }
+      - { at_ms: 86000, command: { type: ask_question, index: 5 } }
+      - { at_ms: 88000, command: { type: set_alarm_limits, paw_high_ccm: 3800 } }
+      - { at_ms: 125000, command: { type: answer_question, index: 5 } }
+      - { at_ms: 126000, command: { type: ask_question, index: 6 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 6, choice: capped } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.questions.3.correct: true
+      metrics.questions.4.correct: true
+      metrics.questions.5.correct: true
+      metrics.questions.6.correct: true
+      # 調整圧が上限の 5 cmH2O 下で頭打ちになり、1 回換気量が目標の 9 割を下回る
+      view.last_breath.vte_ml: [340, 378]
+      view.last_breath.peak_ccm: [3200, 3400]
+  - name: wrong
+    seed: 2
+    end_ms: 140000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      # PRVC ではなく PCV に切り替える
+      - { at_ms: 5000, command: { type: set_settings, mode: PCV } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 35000, command: { type: answer_question, index: 1, choice: flow } }
+      - { at_ms: 36000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 38000, command: { type: set_settings, peep_ccm: 1800 } }
+      - { at_ms: 75000, command: { type: answer_question, index: 2 } }
+      - { at_ms: 76000, command: { type: ask_question, index: 3 } }
+      # PCV のままなので、量が減ったと読む
+      - { at_ms: 80000, command: { type: answer_question, index: 3, choice: volume_down } }
+      - { at_ms: 81000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 85000, command: { type: answer_question, index: 4, choice: vt_alarm } }
+      - { at_ms: 86000, command: { type: ask_question, index: 5 } }
+      - { at_ms: 88000, command: { type: set_alarm_limits, paw_high_ccm: 4500 } }
+      - { at_ms: 125000, command: { type: answer_question, index: 5 } }
+      - { at_ms: 126000, command: { type: ask_question, index: 6 } }
+      - { at_ms: 130000, command: { type: answer_question, index: 6, choice: nothing } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      metrics.questions.3.correct: false
+      metrics.questions.4.correct: false
+      metrics.questions.5.correct: false
+      metrics.questions.6.correct: false

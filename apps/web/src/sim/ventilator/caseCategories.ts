@@ -30,7 +30,7 @@ export const VENT_CATEGORY_BY_CASE: Readonly<Record<string, VentCategory>> = Obj
   ...Object.entries(_CASES).flatMap(([category, ids]) =>
     ids.map(n => [_id('vt', n), category as VentCategory])
   ),
-  ...Array.from({ length: 22 }, (_, i) => [_id('vd', i + 1), 'drill'])
+  ...Array.from({ length: 24 }, (_, i) => [_id('vd', i + 1), 'drill'])
 ])
 
 /** 症例の一覧(/ventilator/cases.json から。本番のビルドでは空) */
