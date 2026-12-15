@@ -79,6 +79,8 @@ pub enum Problem {
     MaskLeak,
     /// 異常なし
     None,
+    /// 回路の誤接続(加温加湿器が呼気の枝。2026-12-16。番号がずれないよう後ろに足す)
+    Misconnection,
 }
 
 impl Problem {
@@ -222,6 +224,7 @@ pub fn expected_of(change: &Change) -> Option<(Location, Problem)> {
             (Location::TubeCircuit, Problem::HmeFilterClog)
         }
         Change::MaskLeak { .. } => (Location::TubeCircuit, Problem::MaskLeak),
+        Change::Misconnection { .. } => (Location::TubeCircuit, Problem::Misconnection),
         Change::PatientChange { .. } => return None,
     };
     Some(pair)
@@ -289,7 +292,8 @@ pub fn check(scenario: &Scenario) -> Result<(), SimError> {
             Problem::TensionPneumothorax
             | Problem::MainstemIntubation
             | Problem::CircuitWater
-            | Problem::HmeFilterClog => has(problem),
+            | Problem::HmeFilterClog
+            | Problem::Misconnection => has(problem),
             Problem::CuffLeak => {
                 has(problem)
                     || scenario

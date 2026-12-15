@@ -48,6 +48,7 @@ export const PROBLEM_OPTIONS: readonly Option[] = [
   { id: 'ready_to_wean', label: '離脱できる' },
   { id: 'not_ready_to_wean', label: '離脱できない' },
   { id: 'mask_leak', label: 'マスクのリーク' },
+  { id: 'misconnection', label: '回路の誤接続' },
   { id: 'none', label: '異常なし' }
 ]
 

@@ -13,6 +13,7 @@ export type InspectStatus =
   | 'water_full'
   | 'clogged'
   | 'hme_on_heated'
+  | 'misconnected'
   | 'open'
   | 'displaced'
   | 'value'
@@ -51,6 +52,7 @@ const _STATUSES: readonly InspectStatus[] = [
   'water_full',
   'clogged',
   'hme_on_heated',
+  'misconnected',
   'open',
   'displaced',
   'value'

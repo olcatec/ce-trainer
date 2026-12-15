@@ -419,6 +419,11 @@ impl Incidents {
                     }
                 }
                 _ if resolved => {}
+                Change::Misconnection { deff_dmm } => {
+                    m.deff_um =
+                        m.deff_um
+                            .min(lerp_u32(self.base_deff_um, deff_dmm * 100, progress));
+                }
                 Change::Bronchospasm {
                     resistance_pct,
                     q0_pct,

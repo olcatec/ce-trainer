@@ -31,6 +31,7 @@ const _STATUS: Record<Exclude<InspectStatus, 'value'>, MessageKey> = {
   water_full: '水がいっぱい',
   clogged: '目詰まり',
   hme_on_heated: '加温加湿器の回路に人工鼻が付いている(人工鼻が水を吸って重い)',
+  misconnected: '加温加湿器が呼気の枝に付いている(吸気・呼気の誤接続)',
   open: '外れている',
   displaced: 'ずれている'
 }

@@ -209,6 +209,9 @@ pub enum Change {
     },
     /// 呼気の側のフィルターの目詰まり: `Rexv` をこの値(0.01 cmH2O/(L/s))まで上げる。換える(`fix exp_filter`)と戻る
     FilterClog { rexv_cres: u32 },
+    /// 吸気・呼気の誤接続: 加温加湿器が呼気の枝に付いている(2026-12-16)。乾いた気体で痰が乾き、チューブの内腔が
+    /// `deff_dmm`(0.1 mm)まで狭くなる。つなぎ直す(`fix humidifier`)と、加湿が戻って内腔も戻る。加温加湿器の症例だけ
+    Misconnection { deff_dmm: u32 },
     /// 患者の状態の変化。書いた項目だけが、その値へ変わる
     PatientChange {
         /// 鎮静の深さ `σ`(%)
@@ -247,6 +250,7 @@ impl Change {
             Change::CircuitWater { .. } => "circuit_water",
             Change::HmeClog { .. } => "hme_clog",
             Change::FilterClog { .. } => "filter_clog",
+            Change::Misconnection { .. } => "misconnection",
             Change::PatientChange { .. } => "patient_change",
         }
     }
@@ -261,6 +265,7 @@ impl Change {
             Change::MaskLeak { .. } => Some(Site::Mask),
             Change::HmeClog { .. } => Some(Site::Humidifier),
             Change::FilterClog { .. } => Some(Site::ExpFilter),
+            Change::Misconnection { .. } => Some(Site::Humidifier),
             Change::Bronchospasm { .. }
             | Change::Secretions { .. }
             | Change::TensionPneumothorax { .. }
@@ -427,6 +432,17 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
                 }
                 in_range(&name(field), value.into(), 5, 100)?;
             }
+        }
+        Change::Misconnection { deff_dmm } => {
+            let Some(tube) = scenario.tube.as_ref() else {
+                return fail(format!("{own}: 誤接続は、気管チューブの症例だけに書けます"));
+            };
+            if !matches!(tube.humidifier, Humidifier::Heated) {
+                return fail(format!(
+                    "{own}: 誤接続(加温加湿器が呼気の枝)は、加温加湿器(tube.humidifier.type が heated)の症例だけに書けます"
+                ));
+            }
+            in_range(&name("deff_dmm"), deff_dmm.into(), 20, tube.id_dmm.into())?;
         }
         Change::Secretions {
             deff_dmm,

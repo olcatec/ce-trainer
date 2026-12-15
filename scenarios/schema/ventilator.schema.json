@@ -169,6 +169,7 @@
               "ready_to_wean",
               "not_ready_to_wean",
               "mask_leak",
+              "misconnection",
               "none"
             ]
           }
@@ -916,6 +917,16 @@
               "minimum": 150,
               "maximum": 5000
             }
+          }
+        },
+        {
+          "description": "吸気・呼気の誤接続(加温加湿器が呼気の枝)。乾いた気体で痰が乾き、内腔が狭くなる",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "deff_dmm"],
+          "properties": {
+            "type": { "const": "misconnection" },
+            "deff_dmm": { "type": "integer", "minimum": 20, "maximum": 100 }
           }
         },
         {

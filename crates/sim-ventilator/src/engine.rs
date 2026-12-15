@@ -2398,6 +2398,8 @@ impl Sim {
                     )
                 }) {
                     Status::HmeOnHeated
+                } else if any(&|c| matches!(c, Change::Misconnection { .. })) {
+                    Status::Misconnected
                 } else if any(&|c| matches!(c, Change::HmeClog { .. })) {
                     Status::Clogged
                 } else if leak_at(site) {
