@@ -6,7 +6,7 @@
  * 「設定」「アラーム」の区画を開いている間(open)は、呼吸器の波形と測定値の区画を低くし、その分パネルを広く使う
  * (2026-12-14 オーナー指示。波形と重要な測定値は読める大きさのまま・右上の消音と酸素 100 % はいつも押せる)。
  * 閉じると(PC は「閉じる」・スマホは「操作」の区画か、ほかの下のタブ)元の大きさに戻す。
- * キャンバスの縦横比は canvasHeight から VentStage.vue が決める
+ * 3D の液晶には atlas.ts が各区画を移動して載せる。
  */
 import { VENT_THEME } from './ventTheme'
 
@@ -329,12 +329,6 @@ export const MIN_TOUCH: Record<ScreenLayout, number> = { wide: 80, compact: 84 }
 export function ventLayout(layout: ScreenLayout, open = false): VentLayout {
   if (layout === 'wide') return open ? _WIDE_OPEN : _WIDE
   return open ? _COMPACT_OPEN : _COMPACT
-}
-
-/** キャンバスの論理の高さ(compact は操作パネルを出すときだけ伸ばす。open は区画を開いている間) */
-export function canvasHeight(layout: ScreenLayout, showPanel: boolean, open = false): number {
-  const spec = ventLayout(layout, open && (layout === 'wide' || showPanel))
-  return spec.topHeight + (showPanel ? spec.panelHeight : 0)
 }
 
 /** 区画の枠の色(モニターと呼吸器は別の機械として描く) */

@@ -1,16 +1,8 @@
-/**
- * ベッドサイドの 3D(three.js のレンダラー 1 つ。ページの WebGL はこれだけ)。
- * 30 fps までで、見えている間(active)だけ描く。見えないときは描くのを止めるだけで、コンテキストは捨てない
- * (docs/specs/ventilator-screen.md「描画の仕組み」)。コンテキストを失ったら止めて知らせ、戻ったら描き直す
- * (心カテの useCathScene と同じ扱い)。捨てるときは forceContextLoss でコンテキストも手放す。
- * 場面は sim/ventilator/bedside/BedsideScene(PC は 2 つの視点をシザーで上下に、スマホは 1 つの視点)。
- * レンダラーは lender で検査のレントゲンに貸す(作ったら貸し、失ったら・捨てるときは貸すのをやめ、戻ったらまた貸す。
- * 新しいコンテキストは作らない。sim/shared/xray/rendererLender.ts)。キャンバスは v-show で隠れていても残るので、
- * スマホで 3D のタブを開いていなくてもレンダラーはある(描くのを止めているだけ)
- */
+/** 波形・病室・検査で WebGL を 1 つだけ使う。視点が液晶に着いた後は Pixi で直接操作する。 */
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { RendererUnavailableError, type RendererLender } from '@/sim/shared/xray/rendererLender'
-import { BedsideScene, type BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
+import { BedsideScene } from '@/sim/ventilator/bedside/BedsideScene'
+import { isScreen, type CameraView } from '@/sim/ventilator/bedside/views'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
 import type { Site, View } from '@/sim/ventilator/types'
 
@@ -20,7 +12,10 @@ export type Bedside3dState = 'idle' | 'ready' | 'lost' | 'failed'
 
 export interface Bedside3dInputs {
   active: Ref<boolean>
-  layout: Ref<BedsideLayout>
+  target: Ref<CameraView>
+  source: Ref<HTMLCanvasElement | null>
+  images: Ref<Record<number, string>>
+  failed: Ref<boolean>
   view: Ref<View | null>
   humidification: Ref<Humidification>
   selected: Ref<Site | null>
@@ -30,6 +25,11 @@ export interface Bedside3dInputs {
 
 export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Bedside3dInputs) {
   const state = ref<Bedside3dState>('idle')
+  const settled = ref<CameraView | null>(null)
+  const blur = ref(false)
+  const landscape = ref(false)
+  let _departing = false
+  let _dirty = true
   let _scene: BedsideScene | null = null
   let _element: HTMLCanvasElement | null = null
   let _observer: ResizeObserver | null = null
@@ -40,8 +40,21 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _raf = requestAnimationFrame(_tick)
     if (!_scene || !inputs.active.value || state.value !== 'ready') return
     if (now - _lastAt < 1000 / _FPS - 1) return
+    if (
+      !_dirty &&
+      settled.value === inputs.target.value &&
+      (settled.value === 'control' || settled.value === 'monitor')
+    )
+      return
     _lastAt = now
-    _scene.render(now / 1000)
+    _dirty = false
+    const progress = _scene.render(now / 1000, inputs.source.value)
+    blur.value =
+      (progress < 0.31 && _departing) ||
+      (progress > 0.68 && progress < 1 && isScreen(inputs.target.value))
+    // ぼけてから Pixi の切り出し範囲を替える。縦長の設定画面を離れるときも同じ。
+    if (progress === 1) settled.value = inputs.target.value
+    else if (progress >= 0.18) settled.value = null
   }
 
   function _onLost(event: Event): void {
@@ -49,16 +62,26 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     event.preventDefault()
     state.value = 'lost'
     if (_scene) inputs.lender?.revoke(_scene.renderer)
+    blur.value = false
   }
 
   function _onRestored(): void {
     state.value = 'ready'
     _lastAt = -Infinity
-    if (_scene) inputs.lender?.lend(_scene.renderer)
+    if (_scene) {
+      _scene.restore()
+      _dirty = true
+      inputs.lender?.lend(_scene.renderer)
+    }
   }
 
   function _fit(): void {
-    if (_scene && _element) _scene.resize(_element.clientWidth, _element.clientHeight)
+    _dirty = true
+    if (!_scene || !_element) return
+    const { clientWidth, clientHeight } = _element
+    // compact の操作面より筐体の液晶のほうが横に広がる場合は wide を使う。
+    landscape.value = clientWidth > clientHeight * 1.19
+    _scene.resize(clientWidth, clientHeight)
   }
 
   function _release(): void {
@@ -90,8 +113,8 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _element = element
     element.addEventListener('webglcontextlost', _onLost)
     element.addEventListener('webglcontextrestored', _onRestored)
-    _scene.setLayout(inputs.layout.value)
-    _scene.setView(inputs.view.value, inputs.humidification.value)
+    _sync()
+    _scene.move(inputs.target.value, false)
     _scene.select(inputs.selected.value)
     _observer = new ResizeObserver(_fit)
     _observer.observe(element)
@@ -107,9 +130,17 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _scene?.pushSamples(samples, channels)
   }
 
-  /** キャンバスの上の点(css px)に近い点検の場所 */
-  function pick(x: number, y: number): Site | null {
-    return _scene?.pick(x, y) ?? null
+  function pick(x: number, y: number) {
+    return state.value === 'ready' ? _scene?.pick(x, y) : undefined
+  }
+
+  function _sync(): void {
+    _scene?.setView(
+      inputs.view.value,
+      inputs.humidification.value,
+      inputs.images.value,
+      inputs.failed.value
+    )
   }
 
   watch(
@@ -122,14 +153,20 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     { immediate: true, flush: 'post' }
   )
 
-  watch(inputs.layout, next => {
-    _scene?.setLayout(next)
+  watch(inputs.target, (next, previous) => {
+    const animate =
+      next !== 'overview' &&
+      previous !== 'overview' &&
+      settled.value !== next &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    _departing = animate && (blur.value || (!!settled.value && isScreen(settled.value)))
+    blur.value = _departing
+    if (!_departing) settled.value = null
+    _scene?.move(next, animate)
     _lastAt = -Infinity
-    requestAnimationFrame(_fit)
+    _dirty = true
   })
-  watch([inputs.view, inputs.humidification], ([view, humidification]) =>
-    _scene?.setView(view, humidification)
-  )
+  watch([inputs.view, inputs.humidification, inputs.images, inputs.failed], _sync)
   watch(inputs.selected, site => _scene?.select(site))
 
   // 見えるようになったら、大きさを測り直してすぐ描く
@@ -141,5 +178,5 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
 
   onBeforeUnmount(_release)
 
-  return { state, pushSamples, pick }
+  return { state, settled, blur, landscape, pushSamples, pick }
 }

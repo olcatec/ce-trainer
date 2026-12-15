@@ -4,9 +4,9 @@
  * 押す判定は画面の上の距離で行う(BedsideScene.pick)
  */
 import { Group, Mesh, MeshBasicMaterial, RingGeometry, type Camera, type Object3D } from 'three'
-import type { Site } from '../types'
-import type { SiteStage } from './inspection'
-import type { Vec3 } from './kit'
+import type { Site } from '@/sim/ventilator/types'
+import type { SiteStage } from '@/sim/ventilator/bedside/inspection'
+import type { Vec3 } from '@/sim/ventilator/bedside/kit'
 
 const _COLORS: Record<SiteStage | 'selected', number> = {
   unchecked: 0x0f9488,
@@ -21,7 +21,7 @@ const _COLORS: Record<SiteStage | 'selected', number> = {
 
 export class SiteMarkers {
   private readonly _group = new Group()
-  private readonly _geometry = new RingGeometry(0.018, 0.026, 28)
+  private readonly _geometry = new RingGeometry(0.018, 0.023, 36)
   private readonly _items = new Map<
     Site,
     { mesh: Mesh; material: MeshBasicMaterial; stage: SiteStage }
@@ -53,7 +53,8 @@ export class SiteMarkers {
         const material = new MeshBasicMaterial({
           depthTest: false,
           transparent: true,
-          opacity: 0.95
+          opacity: 0.94,
+          toneMapped: false
         })
         const mesh = new Mesh(this._geometry, material)
         mesh.renderOrder = 10
@@ -64,6 +65,14 @@ export class SiteMarkers {
       item.mesh.position.set(...at)
       item.stage = stageOf(site)
     }
+  }
+
+  get visible(): boolean {
+    return this._group.visible
+  }
+
+  set visible(show: boolean) {
+    this._group.visible = show
   }
 
   select(site: Site | null): void {
@@ -77,13 +86,14 @@ export class SiteMarkers {
 
   /** カメラに向け、色と脈打ちを決める(描く前にカメラごとに呼ぶ) */
   face(camera: Camera, timeS: number): void {
+    if (!this.visible) return
     for (const [site, item] of this._items) {
       item.mesh.quaternion.copy(camera.quaternion)
       const selected = site === this._selected
       item.material.color.setHex(_COLORS[selected ? 'selected' : item.stage])
       const pulse =
         item.stage === 'unchecked' || item.stage === 'abnormal' ? 1 + 0.15 * Math.sin(timeS * 4) : 1
-      item.mesh.scale.setScalar((selected ? 1.5 : 1.1) * pulse)
+      item.mesh.scale.setScalar((selected ? 1.3 : 1.04) * pulse)
     }
   }
 

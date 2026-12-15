@@ -5,7 +5,7 @@
  * 生体情報モニタは共通の部品(sim/shared/monitor の PatientMonitor)を同じアプリの子にする(WebGL を増やさない)。
  * カプノグラムはチャンネル 3、動脈圧の呼吸の揺れはチャンネル 4(食道内圧)から。時計はシミュレーションの時計(点の数 × 間隔)。
  * 操作パネルの状態(PanelModel)は呼ぶ側が持ち、DOM の操作と分け合う。
- * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(setOpen。layout.ts の open)
+ * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(atlas.ts)
  * HR・ART・SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
  */
 import { Container, type Application } from 'pixi.js'
@@ -17,26 +17,36 @@ import {
   type MonitorLimits
 } from '@/sim/shared/monitor'
 import { createPixiApp, fitResolution, type ScreenSize } from '@/sim/pacemaker/screen/viewportFit'
-import { channelOf, MMHG_PER_CMH2O, monitorFrameOf, monitorLimitsOf } from '../monitorAdapter'
-import type { SimEvent, View } from '../types'
-import { syncBatchShader } from './batchShader'
-import { VentHeader } from './header'
-import { canvasHeight, ventLayout, type Box, type ScreenLayout, type VentLayout } from './layout'
-import type { PanelModel } from './panelModel'
-import { HoldView } from './holdView'
-import { MonitorAlarmPopup } from './monitorAlarmPopup'
-import { isMonitorAlarmKey, MONITOR_ALARM_KEYS, type MonitorAlarmModel } from './monitorAlarms'
-import { PanelView } from './panelView'
-import { buildFrames } from './parts'
-import { blockPixiWebgl } from './pixiWebglGuard'
-import { ReadoutView } from './readoutView'
-import { SweepTrace } from './sweep'
+import {
+  channelOf,
+  MMHG_PER_CMH2O,
+  monitorFrameOf,
+  monitorLimitsOf
+} from '@/sim/ventilator/monitorAdapter'
+import type { SimEvent, View } from '@/sim/ventilator/types'
+import { syncBatchShader } from '@/sim/ventilator/screen/batchShader'
+import { VentHeader } from '@/sim/ventilator/screen/header'
+import type { Box, VentLayout } from '@/sim/ventilator/screen/layout'
+import { screenAtlas, type DisplayLayout } from '@/sim/ventilator/screen/atlas'
+import type { PanelModel } from '@/sim/ventilator/screen/panelModel'
+import { HoldView } from '@/sim/ventilator/screen/holdView'
+import { MonitorAlarmPopup } from '@/sim/ventilator/screen/monitorAlarmPopup'
+import {
+  isMonitorAlarmKey,
+  MONITOR_ALARM_KEYS,
+  type MonitorAlarmModel
+} from '@/sim/ventilator/screen/monitorAlarms'
+import { PanelView } from '@/sim/ventilator/screen/panelView'
+import { buildFrames } from '@/sim/ventilator/screen/parts'
+import { blockPixiWebgl } from '@/sim/ventilator/screen/pixiWebglGuard'
+import { ReadoutView } from '@/sim/ventilator/screen/readoutView'
+import { SweepTrace } from '@/sim/ventilator/screen/sweep'
 import { Tabs } from '@/sim/pacemaker/screen/tabs'
-import { LoopTrace } from './loopTrace'
-import { LoopView } from './loopView'
-import { allowVerticalPan } from './touchScroll'
-import { BreathRecorder } from './actualBreath'
-import { WaveLanes } from './waveLanes'
+import { LoopTrace } from '@/sim/ventilator/screen/loopTrace'
+import { LoopView } from '@/sim/ventilator/screen/loopView'
+import { allowVerticalPan } from '@/sim/ventilator/screen/touchScroll'
+import { BreathRecorder } from '@/sim/ventilator/screen/actualBreath'
+import { WaveLanes } from '@/sim/ventilator/screen/waveLanes'
 
 /** 1 周の点の数(10 ms ごとで 6 秒)と、書いている位置の先に空ける点の数 */
 const _SWEEP_POINTS = 600
@@ -69,9 +79,8 @@ export class VentScreen {
   private _actualAt = -1
   private _root = new Container()
   private _parts: _Parts | null = null
-  private _layout: ScreenLayout
-  private _showPanel: boolean
-  private _open: boolean
+  private _layout: DisplayLayout
+  private _spec: VentLayout
   private _cssWidth = 0
   private _view: View | null = null
   private _monitor: PatientMonitor | null = null
@@ -82,16 +91,14 @@ export class VentScreen {
 
   private constructor(
     private readonly _app: Application,
-    layout: ScreenLayout,
-    showPanel: boolean,
+    layout: DisplayLayout,
     open: boolean,
     private readonly _t: Translate,
     private readonly _panel: PanelModel,
     private readonly _monitorPanel: MonitorAlarmModel
   ) {
     this._layout = layout
-    this._showPanel = showPanel
-    this._open = open
+    this._spec = screenAtlas(layout, open)
     // 縦のスワイプはページのスクロールに通す(スマホで操作パネルがキャンバスを伸ばしても、ページを動かせるように)
     this._offTouch = allowVerticalPan(_app.canvas)
     this._build()
@@ -105,57 +112,36 @@ export class VentScreen {
 
   static async create(
     canvas: HTMLCanvasElement,
-    layout: ScreenLayout,
-    showPanel: boolean,
+    layout: DisplayLayout,
     open: boolean,
     t: Translate,
     panel: PanelModel,
     monitorPanel: MonitorAlarmModel
   ): Promise<VentScreen> {
     blockPixiWebgl()
-    const size = {
-      width: ventLayout(layout).width,
-      height: canvasHeight(layout, showPanel, open)
-    }
+    const atlas = screenAtlas(layout, open)
+    const size = { width: atlas.width, height: atlas.topHeight }
     const app = await createPixiApp(canvas, size, 'canvas')
+    app.ticker.maxFPS = 30
     syncBatchShader(app)
-    return new VentScreen(app, layout, showPanel, open, t, panel, monitorPanel)
+    return new VentScreen(app, layout, open, t, panel, monitorPanel)
   }
 
   private get _size(): ScreenSize {
-    return {
-      width: ventLayout(this._layout).width,
-      height: canvasHeight(this._layout, this._showPanel, this._open)
-    }
+    return { width: this._spec.width, height: this._spec.topHeight }
   }
 
-  /** いま使う配置(区画を開いているかで替わる) */
-  private get _spec(): VentLayout {
-    return ventLayout(this._layout, this._open && (this._layout === 'wide' || this._showPanel))
-  }
-
-  /** PC とスマホの配置を切り替える(作り直す) */
-  setLayout(layout: ScreenLayout): void {
-    if (layout === this._layout) return
+  /** 視点を替えても波形のバッファ・操作中の値・モニタを引き継ぐ。 */
+  configure(layout: DisplayLayout, open: boolean): void {
+    if (layout === this._layout && open === this._spec.open) return
     this._layout = layout
+    this._spec = screenAtlas(layout, open)
     this._build()
   }
 
-  /** 操作パネルを出す(compact でキャンバスの高さを伸ばす)か、上の 2 つだけにする */
-  setPanel(show: boolean): void {
-    if (show === this._showPanel) return
-    const before = this._spec
-    this._showPanel = show
-    if (this._spec !== before) this._build()
-    else this._resize()
-  }
-
-  /** 操作パネルの「設定」「アラーム」を開いた(波形を低くする配置)か、閉じた(元の大きさ)か */
-  setOpen(open: boolean): void {
-    if (open === this._open) return
-    const before = this._spec
-    this._open = open
-    if (this._spec !== before) this._build()
+  /** 病室では上下限の窓だけを隠し、モードを替えても未確定の値を残す。 */
+  showMonitorControls(visible: boolean): void {
+    if (this._parts) this._parts.monitorAlarms.renderable = visible
   }
 
   /** 表示の幅(CSS の px)に合わせて描く細かさを変える */
@@ -270,7 +256,7 @@ export class VentScreen {
   }
 
   private _monitorConfig(): MonitorConfig {
-    return { ...defaultMonitorConfig(this._layout), limits: this._limits }
+    return { ...defaultMonitorConfig('wide'), limits: this._limits }
   }
 
   private _build(): void {
@@ -357,7 +343,7 @@ export class VentScreen {
   private _monitorAlarmBox(): Box {
     const box = this._spec.monitor
     const tiles = this._monitor?.layout.tiles ?? []
-    if (this._layout !== 'wide' || tiles.length === 0) return box
+    if (this._spec.kind !== 'wide' || tiles.length === 0) return box
     const left = Math.min(...tiles.map(tile => tile.x))
     return { ...box, width: Math.max(480, left) }
   }
@@ -366,17 +352,7 @@ export class VentScreen {
   private _placeMonitor(): void {
     const box = this._spec.monitor
     const inset = 4
-    // スマホで区画を開いている間はモニタを出さない(波形のバッファは残すので、隠すだけ。上下限の窓も閉じる)
-    if (!this._spec.showMonitor) {
-      if (this._monitor) {
-        this._monitor.visible = false
-        this._root.addChild(this._monitor)
-      }
-      this._monitorPanel.close()
-      return
-    }
     if (this._monitor) {
-      this._monitor.visible = true
       this._monitor.setConfig(this._monitorConfig())
       this._monitor.setSize(box.width - inset * 2, box.height - inset * 2)
     } else {
@@ -395,7 +371,6 @@ export class VentScreen {
   }
 
   private _resize(): void {
-    if (this._parts) this._parts.panel.visible = this._layout === 'wide' || this._showPanel
     const size = this._size
     this._app.renderer.resize(size.width, size.height)
     if (this._cssWidth > 0) fitResolution(this._app, this._cssWidth, size)

@@ -2,8 +2,7 @@
 import type { FrameMessage } from '@/sim/ventilator/protocol'
 import type { SettingsSpec, View } from '@/sim/ventilator/types'
 
-/** スマホの下のタブ */
-export type VentTab = 'control' | 'device' | 'patient' | 'exam'
+export type { BedsideView as VentTab } from '@/sim/ventilator/bedside/views'
 
 /** 親(VentilatorPlay)から使う口 */
 export interface StageApi {

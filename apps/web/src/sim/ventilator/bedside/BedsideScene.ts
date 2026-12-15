@@ -1,161 +1,157 @@
-/**
- * ベッドサイドの 3D の場面(three.js のレンダラー 1 つ。ページの WebGL はこれだけ)。
- * 患者の人形・ベッド・呼吸器・加温加湿器・回路・点検の印を 1 つの場面に置き、カメラを 2 つ持つ(患者・機器)。
- * PC は 1 つのキャンバスを上下に分け、シザーで 2 つの視点を描く(split)。スマホは 1 つの視点(タブで切り替え)。
- * 回路と頭に付くもの(気管チューブかマスク)は、組みと見える異常が変わったときだけ作り直す
- */
+/** 1 台のカメラで病室と液晶の間を移動する。WebGL は検査の描画と共有。 */
 import {
-  Color,
-  DirectionalLight,
-  Group,
-  HemisphereLight,
-  type PerspectiveCamera,
+  ACESFilmicToneMapping,
+  type DirectionalLight,
+  PCFShadowMap,
+  PMREMGenerator,
   Scene,
-  Vector3,
-  WebGLRenderer
+  Vector2,
+  WebGLRenderer,
+  type WebGLRenderTarget
 } from 'three'
-import type { Site, View } from '../types'
-import { AirwayModel } from './airwayModel'
-import { buildCircuit } from './circuitModel'
-import { buildDevice } from './deviceModel'
-import { DollModel } from './dollModel'
-import { siteStage } from './inspection'
-import { Kit, type Vec3 } from './kit'
-import { circuitKey, circuitSpec, patientLook, type Humidification, type PatientLook } from './look'
-import { SiteMarkers } from './markers'
-import { REST_POSE, easePose, latestPose, type BreathPose } from './motion'
-import { makeCamera, pickSite, viewports, type BedsideLayout, type BedsideViewId } from './views'
-
-export type { BedsideLayout, BedsideViewId } from './views'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import type { Site, View } from '@/sim/ventilator/types'
+import { buildBedsideRoom } from '@/sim/ventilator/bedside/bedsideRoom'
+import { BedsideDisplays } from '@/sim/ventilator/bedside/deviceDisplay'
+import { siteStage } from '@/sim/ventilator/bedside/inspection'
+import { Kit } from '@/sim/ventilator/bedside/kit'
+import type { Humidification } from '@/sim/ventilator/bedside/look'
+import { SiteMarkers } from '@/sim/ventilator/bedside/markers'
+import { buildMonitor } from '@/sim/ventilator/bedside/monitorModel'
+import { PatientCircuit } from '@/sim/ventilator/bedside/patientCircuit'
+import {
+  BedsideCamera,
+  isScreen,
+  type BedsideView,
+  type CameraView
+} from '@/sim/ventilator/bedside/views'
+import { BedsideOverview } from '@/sim/ventilator/bedside/overview'
+import { buildWorkstation } from '@/sim/ventilator/bedside/workstation'
 
 export class BedsideScene {
   readonly renderer: WebGLRenderer
   private readonly _scene = new Scene()
   private readonly _kit = new Kit()
-  private _parts = new Kit()
-  private readonly _partsRoot = new Group()
-  private readonly _cameras: Record<BedsideViewId, PerspectiveCamera>
-  private readonly _doll: DollModel
-  private readonly _markers: SiteMarkers
-  private _airway: AirwayModel | null = null
-  private _layout: BedsideLayout = 'patient'
-  private _size = { width: 1, height: 1 }
-  private _key = ''
-  private _anchors: Partial<Record<Site, Vec3>> = {}
-  private _look: PatientLook | null = null
-  private _target: BreathPose = REST_POSE
-  private _pose: BreathPose = REST_POSE
+  private readonly _displays = new BedsideDisplays()
+  private readonly _rig = new BedsideCamera(this._displays)
+  private readonly _markers = new SiteMarkers(this._scene)
+  private readonly _overview = new BedsideOverview(this._displays, this._markers)
+  private _tiled = false
+  private readonly _patient: PatientCircuit
+  private readonly _keyLight: DirectionalLight
+  private readonly _monitor = buildMonitor(this._kit, this._scene, this._displays.monitor)
+  private readonly _pc = buildWorkstation(this._kit, this._scene, this._displays.exam)
+  private _environment: WebGLRenderTarget | null = null
+  private _size = new Vector2(1, 1)
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this.renderer.setScissorTest(true)
-    this._scene.background = new Color(0xe4e9ef)
-    const sun = new DirectionalLight(0xffffff, 1.9)
-    sun.position.set(-1.5, 3, 2)
-    this._scene.add(new HemisphereLight(0xffffff, 0x9aa5b4, 1.5), sun)
-    const room = this._scene
-    this._kit.box([6, 0.02, 6], [0, -0.01, 0], { color: 0xc7ced8 }, room)
-    this._kit.box([6, 3, 0.02], [0, 1.5, -1.36], { color: 0xeef1f4 }, room)
-    this._doll = new DollModel(this._kit, room)
-    room.add(this._partsRoot)
-    this._markers = new SiteMarkers(room)
-    this._cameras = { patient: makeCamera('patient'), device: makeCamera('device') }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    this.renderer.toneMapping = ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 0.76
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFShadowMap
+    this._keyLight = buildBedsideRoom(this._kit, this._scene)
+    this._patient = new PatientCircuit(this._kit, this._scene, this._displays)
+    this.restore()
   }
 
-  setLayout(layout: BedsideLayout): void {
-    this._layout = layout
-    this._aspects()
+  restore(): void {
+    this._environment?.dispose()
+    const pmrem = new PMREMGenerator(this.renderer)
+    const room = new RoomEnvironment()
+    this._environment = pmrem.fromScene(room, 0.04)
+    pmrem.dispose()
+    room.dispose()
+    this._scene.environment = this._environment.texture
+    this._scene.environmentIntensity = 0.31
+    this._keyLight.shadow.needsUpdate = true
   }
 
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return
-    this._size = { width, height }
+    this._size.set(width, height)
     this.renderer.setSize(width, height, false)
-    this._aspects()
+    this._rig.resize(width, height)
+    this._overview.resize(width, height)
   }
 
-  private _aspects(): void {
-    const { width, height } = this._size
-    const h = this._layout === 'split' ? height / 2 : height
-    for (const camera of Object.values(this._cameras)) {
-      camera.aspect = width / Math.max(1, h)
-      camera.updateProjectionMatrix()
+  move(view: CameraView, animate: boolean): void {
+    this._tiled = view === 'overview'
+    this._rig.move(view === 'overview' ? 'room' : view, animate && !this._tiled)
+  }
+
+  setView(
+    view: View | null,
+    humidification: Humidification,
+    images: Record<number, string>,
+    failed: boolean
+  ): void {
+    if (this._patient.sync(view, humidification)) {
+      this._keyLight.shadow.needsUpdate = true
+      if (this._rig.view === 'control' && this._rig.progress === 1) this._rig.move('control', false)
     }
-  }
-
-  /** コアの view を受け取る(様子・回路の組み・見える異常・点検の段) */
-  setView(view: View | null, humidification: Humidification): void {
-    this._look = patientLook(view)
-    const spec = circuitSpec(view, humidification)
-    const key = circuitKey(spec)
-    if (key !== this._key) {
-      this._key = key
-      this._rebuild(spec)
-    }
-    const sites = view?.inspect_sites ?? []
-    this._markers.set(this._anchors, sites, site => siteStage(view, site))
-  }
-
-  private _rebuild(spec: ReturnType<typeof circuitSpec>): void {
-    this._airway?.dispose()
-    this._partsRoot.clear()
-    this._parts.dispose()
-    this._parts = new Kit()
-    const nppv = spec.interface === 'mask'
-    const device = buildDevice(this._parts, this._partsRoot, nppv, spec.humidification === 'heated')
-    this._airway = new AirwayModel(this._parts, this._doll.head, spec.interface, spec.mask)
-    const a = this._airway.anchors
-    const port = this._doll.toWorld(a.port)
-    const tip = this._doll.toWorld([
-      a.port[0] + a.outward[0],
-      a.port[1] + a.outward[1],
-      a.port[2] + a.outward[2]
-    ])
-    const outward = new Vector3(...tip).sub(new Vector3(...port)).normalize()
-    const circuit = buildCircuit(this._parts, this._partsRoot, spec, device, {
-      port,
-      outward: [outward.x, outward.y, outward.z]
-    })
-    const airwaySites = Object.fromEntries(
-      Object.entries(a.sites).map(([site, at]) => [site, this._doll.toWorld(at)])
+    this._markers.set(this._patient.anchors, view?.inspect_sites ?? [], site =>
+      siteStage(view, site)
     )
-    this._anchors = { ...device.sites, ...circuit, ...airwaySites }
+    this._displays.chart.sync(view, images, failed)
   }
 
-  /** 届いた波形(フレームごと)から、人形の動きの目標を決める */
   pushSamples(samples: Float32Array, channels: number): void {
-    const pose = latestPose(samples, channels)
-    if (pose) this._target = pose
+    this._patient.pushSamples(samples, channels)
   }
 
   select(site: Site | null): void {
     this._markers.select(site)
   }
 
-  render(timeS: number): void {
-    this._pose = easePose(this._pose, this._target, 0.5)
-    this._doll.update(this._pose, this._look, timeS)
-    this._airway?.update(this._look?.maskLeak ?? 0, Math.max(0, this._pose.chest))
-    for (const [id, box] of viewports(this._layout, this._size)) {
-      const camera = this._cameras[id]
-      this._markers.face(camera, timeS)
-      this.renderer.setViewport(box.x, box.y, box.width, box.height)
-      this.renderer.setScissor(box.x, box.y, box.width, box.height)
-      this.renderer.render(this._scene, camera)
+  render(timeS: number, source: HTMLCanvasElement | null): number {
+    this._rig.update(timeS)
+    this._patient.update(timeS)
+    if (source) this._displays.draw(source, timeS, this._tiled)
+    const { camera, view, progress } = this._rig
+    // 移動中は塗る画素を減らし、止まったフレームで元の解像度に戻す。
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * (progress < 1 ? 0.72 : 1)
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
+    if (this._tiled) {
+      this._overview.render(this.renderer, this._scene, timeS)
+      return 1
     }
+    this._markers.visible = (view === 'patient' || view === 'device') && progress > 0.85
+    this._markers.face(camera, timeS)
+    this.renderer.render(this._scene, camera)
+    return progress
   }
 
-  /** キャンバスの上の点(css px)に近い点検の印。無ければ null */
-  pick(x: number, y: number): Site | null {
-    return pickSite(this._markers.positions(), this._cameras, this._layout, this._size, x, y)
+  pick(x: number, y: number): { site?: Site; view?: BedsideView } {
+    if (this._tiled) {
+      const site = this._overview.pick(x, y)
+      return site ? { site } : {}
+    }
+    const { x: width, y: height } = this._size
+    const point = new Vector2((2 * x) / width - 1, 1 - (2 * y) / height)
+    if (this._markers.visible) {
+      const site = this._rig.pickSite(this._markers.positions(), point, width, height)
+      if (site) return { site }
+    }
+    const view = this._rig.target(point, {
+      monitor: this._monitor,
+      exam: this._pc,
+      control: this._patient.ventilator,
+      patient: this._patient.patient,
+      device: this._patient.hoses
+    })
+    if (view) return { view }
+    return isScreen(this._rig.view) ? { view: 'room' } : {}
   }
 
   dispose(loseContext: boolean): void {
-    this._airway?.dispose()
     this._markers.dispose()
-    this._parts.dispose()
+    this._patient.dispose()
     this._kit.dispose()
+    this._displays.dispose()
+    this._environment?.dispose()
+    this._keyLight.shadow.dispose()
     this.renderer.dispose()
     if (loseContext) this.renderer.forceContextLoss()
   }
