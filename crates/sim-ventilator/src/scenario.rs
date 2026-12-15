@@ -52,6 +52,10 @@ pub struct Scenario {
     /// 呼吸の駆動。書かなければ、全部が既定(覚醒・設定点 40 mmHg)。`effort` が無いのに書くとエラー
     #[serde(default)]
     pub drive: Option<DriveConfig>,
+    /// 呼吸ごとのゆらぎ(2026-12-15 オーナー決定: 実際の症例のように、呼吸ごとに 1 回換気量などが多少変わる)。
+    /// 書かなければ、努力の `variability_pct` の一様なゆらぎだけ(基礎の課題・力学のテストの決まった動き)
+    #[serde(default)]
+    pub variability: Option<VariabilityConfig>,
     /// 途中の出来事(docs/models/ventilator.md「途中の出来事」)。書かなければ、何も起きない
     #[serde(default)]
     pub events: Vec<EventConfig>,
@@ -524,6 +528,25 @@ pub struct EffortConfig {
     pub variability_pct: u32,
 }
 
+/// 呼吸ごとのゆらぎ。ゆらぎは真ん中に集まる形(4 つの一様乱数の和。`jitter::gauss_permil`)で、変動係数の 2.5 倍で止める
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariabilityConfig {
+    /// 努力の強さの変動係数(%。既定 15。文献の PSV の 1 回換気量のばらつき 15〜20 % に合わせた)。
+    /// これを書いた症例では、努力の `variability_pct`(一様なゆらぎ)の代わりに使う
+    #[serde(default = "nominal::effort_cv_pct")]
+    pub effort_cv_pct: u32,
+    /// 努力の周期の変動係数(%。既定 10)
+    #[serde(default = "nominal::period_cv_pct")]
+    pub period_cv_pct: u32,
+    /// 肺の容量(硬さ)の、呼吸の始まりごとの変動係数(千分率。既定 25 = 2.5 %)【推定】
+    #[serde(default = "nominal::lung_cv_permil")]
+    pub lung_cv_permil: u32,
+    /// 心拍の揺れ(心原性振動)の、肺にかかる圧の振幅(0.01 cmH2O。既定 15 = 0.15 cmH2O)【推定】
+    #[serde(default = "nominal::cardiac_ccm")]
+    pub cardiac_ccm: u32,
+}
+
 /// 呼吸の駆動(docs/models/ventilator.md「呼吸の駆動」)
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -621,6 +644,18 @@ mod nominal {
     }
     pub fn variability_pct() -> u32 {
         5
+    }
+    pub fn effort_cv_pct() -> u32 {
+        15
+    }
+    pub fn period_cv_pct() -> u32 {
+        10
+    }
+    pub fn lung_cv_permil() -> u32 {
+        25
+    }
+    pub fn cardiac_ccm() -> u32 {
+        15
     }
 }
 
@@ -1106,6 +1141,17 @@ impl Scenario {
     }
 
     fn check_effort(&self) -> Result<(), SimError> {
+        if let Some(v) = &self.variability {
+            in_range("variability.effort_cv_pct", v.effort_cv_pct.into(), 0, 30)?;
+            in_range("variability.period_cv_pct", v.period_cv_pct.into(), 0, 20)?;
+            in_range(
+                "variability.lung_cv_permil",
+                v.lung_cv_permil.into(),
+                0,
+                100,
+            )?;
+            in_range("variability.cardiac_ccm", v.cardiac_ccm.into(), 0, 50)?;
+        }
         let Some(effort) = &self.effort else {
             if self.drive.is_some() {
                 return fail("drive を書くときは effort も要ります".to_string());
@@ -1127,6 +1173,7 @@ impl Scenario {
         )?;
         // いちばん短い周期(駆動が上限・ゆらぎが短い側)でも、前の努力の弛緩が次の努力の始まりまでに消えていること。
         // 努力は 1 つずつ持つ(重なりを持たない)ので、重なる組み合わせは症例のエラーにする。4 時定数で 2 % 未満
+        // (`variability` を書いた症例の周期のゆらぎは、この長さより短くならないよう Patient が止める)
         let shortest_ms = 60_000 * (100 - i64::from(effort.variability_pct))
             / (2 * i64::from(effort.f0_bpm) * 100);
         let needed_ms = i64::from(effort.ti_ms) + 4 * i64::from(effort.tau_r_ms);

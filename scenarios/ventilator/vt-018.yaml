@@ -108,6 +108,8 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -240, opacity: diffuse_bilateral }]
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。周期は 5 %・心拍の揺れは 0.05 cmH2O(10 %・0.15 だとトリガーと吸気の終わりの判定を乱し、模範の手順でも非同調が増えたため)
+variability: { effort_cv_pct: 15, period_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings:
     {

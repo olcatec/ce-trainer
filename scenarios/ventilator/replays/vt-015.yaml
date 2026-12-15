@@ -45,5 +45,6 @@ runs:
       # 落ち着いているからと PS を上げる
       - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1500 } }
     expect:
-      metrics.protection.last.vt_per_pbw_dmlpkg: [95, null]
+      # 呼吸ごとのゆらぎ(2026-12-15)で 9.2〜 mL/kg になることがある
+      metrics.protection.last.vt_per_pbw_dmlpkg: [90, null]
       view.trend.rsbi: [null, 20]

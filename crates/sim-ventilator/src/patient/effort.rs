@@ -35,8 +35,10 @@ pub struct EffortParams {
     pub tau_r_s: f64,
     /// 吸気の終了が遅いときの呼気の努力 `Pexp`(cmH2O)
     pub pexp_cmh2o: f64,
-    /// 呼吸ごとの周期と強さのゆらぎの幅(千分率。50 = ± 5 %)
+    /// 呼吸ごとの周期と強さのゆらぎの幅(千分率。50 = ± 5 %)。`gauss` があれば使わない
     pub variability_permil: u32,
+    /// 真ん中に集まる形のゆらぎ(強さ・周期の変動係数の千分率)。症例に `variability` を書いたときだけ
+    pub gauss: Option<(u32, u32)>,
     /// `1 / (1 − e^(−Ti/τc))`(収縮の終わりにちょうど `Pk` になるようにする係数)
     rise_norm: f64,
     /// 弛緩を 0 とみなす、努力の始まりからの時間(ms)
@@ -66,9 +68,21 @@ impl EffortParams {
             tau_r_s: f64::from(tau_r_ms) / 1000.0,
             pexp_cmh2o,
             variability_permil,
+            gauss: None,
             rise_norm: 1.0 / (1.0 - libm::exp(-ti_s / tau_c_s)),
             silent_after_ms: u64::from(ti_ms) + RELAX_CUT_TAUS * u64::from(tau_r_ms),
         }
+    }
+
+    /// 努力が重ならない最短の周期(ms): `Ti + 4 × τr`(症例の検査と同じ)
+    pub fn min_cycle_ms(&self) -> u64 {
+        u64::from(self.ti_ms) + (4.0 * self.tau_r_s * 1000.0).round() as u64
+    }
+
+    /// 真ん中に集まる形のゆらぎにする(強さ・周期の変動係数の千分率)
+    pub fn with_gauss(mut self, gauss: Option<(u32, u32)>) -> Self {
+        self.gauss = gauss;
+        self
     }
 
     /// 努力の始まりから `since_ms` 後の `Pmus`(cmH2O。吸気で正)。`pk_cmh2o` はその呼吸の強さ

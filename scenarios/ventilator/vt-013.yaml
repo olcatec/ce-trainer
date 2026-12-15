@@ -104,6 +104,8 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定)。周期は 5 %・心拍の揺れは 0.05 cmH2O(10 %・0.15 だとトリガーと吸気の終わりの判定を乱し、模範の手順でも非同調が増えたため)。この症例は硬い肺の吸気の終わりが乱れないよう、肺のゆらぎを 1 %
+variability: { effort_cv_pct: 15, period_cv_pct: 5, lung_cv_permil: 10, cardiac_ccm: 5 }
 machine:
   settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 1000, fio2_pct: 45, psv_cycle_pct: 25 }
   # 肺胞死腔が多く EtCO2 が PaCO2 より低いので、EtCO2 の下限を 20 mmHg にしてある

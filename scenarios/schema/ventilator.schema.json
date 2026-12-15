@@ -41,6 +41,7 @@
     "circuit": { "$ref": "#/definitions/circuit" },
     "effort": { "$ref": "#/definitions/effort" },
     "drive": { "$ref": "#/definitions/drive" },
+    "variability": { "$ref": "#/definitions/variability" },
     "events": {
       "description": "途中の出来事(docs/models/ventilator.md「途中の出来事」)",
       "type": "array",
@@ -703,6 +704,17 @@
         "tau_r_ms": { "type": "integer", "minimum": 20, "maximum": 500 },
         "pexp_ccm": { "type": "integer", "minimum": 0, "maximum": 800 },
         "variability_pct": { "type": "integer", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "variability": {
+      "description": "呼吸ごとのゆらぎ(書かなければ努力の一様なゆらぎだけ)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effort_cv_pct": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "period_cv_pct": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "lung_cv_permil": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "cardiac_ccm": { "type": "integer", "minimum": 0, "maximum": 50 }
       }
     },
     "drive": {

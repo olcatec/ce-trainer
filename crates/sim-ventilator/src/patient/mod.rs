@@ -58,6 +58,8 @@ pub struct Patient {
     min_period_ms: u64,
     /// 呼気の努力の項が 1 刻みに目標へ近づく割合
     pexp_factor: f64,
+    /// 真ん中に集まる形のゆらぎ(症例の `variability`)を使い始めた。準備の時間の間は使わない(落ち着いたかの判定のため)
+    gauss_active: bool,
 }
 
 impl Patient {
@@ -76,6 +78,11 @@ impl Patient {
                 config.tau_r_ms,
                 ccm(config.pexp_ccm),
                 config.variability_pct * 10,
+            )
+            .with_gauss(
+                scenario
+                    .variability
+                    .map(|v| (v.effort_cv_pct * 10, v.period_cv_pct * 10)),
             ),
             drive: DriveParams {
                 sigma: f64::from(drive.sigma_pct()) / 100.0,
@@ -88,6 +95,7 @@ impl Patient {
             schedule: Schedule::default(),
             min_period_ms: drive::min_period_ms(config.f0_bpm),
             pexp_factor: effort::pexp_factor(),
+            gauss_active: false,
         })
     }
 
@@ -148,6 +156,19 @@ impl Patient {
         drive::paco2d_for_drive(&self.drive, d, spo2_ratio)
     }
 
+    /// 周期と強さのゆらぎ(千分率)を引く。症例に `variability` があれば真ん中に集まる形、無ければ一様
+    fn jitters_permil(&self, rng: &mut Rng) -> (i32, i32) {
+        match self.params.gauss.filter(|_| self.gauss_active) {
+            Some((strength_cv, period_cv)) => {
+                let period = crate::jitter::gauss_permil(rng, period_cv);
+                // 強さは弱い側を 1 標準偏差で止める(トリガーに届かない努力が増えすぎないように)
+                let strength = crate::jitter::gauss_floor_permil(rng, strength_cv, 10);
+                (period, strength)
+            }
+            None => (self.jitter_permil(rng), self.jitter_permil(rng)),
+        }
+    }
+
     /// ゆらぎ(千分率)を引く。幅が 0 なら、乱数を引かずに 0(引いても結果は同じだが、幅 0 は「乱数に依らない」ことを保つ)
     fn jitter_permil(&self, rng: &mut Rng) -> i32 {
         let width = self.params.variability_permil;
@@ -174,11 +195,12 @@ impl Patient {
 
         let mut started = None;
         if self.schedule.due(clock, d_e4, self.min_period_ms) {
-            let period_jitter = self.jitter_permil(rng);
-            let strength_jitter = self.jitter_permil(rng);
+            let (period_jitter, strength_jitter) = self.jitters_permil(rng);
             // 回数は、つぶれた肺の上乗せを足した駆動で決める(強さには足さない)
             let rate_e4 = drive::drive_e4(drive::rate_drive(&self.drive, d, state.aerated_ratio));
-            let period_ms = drive::period_ms(self.params.f0_bpm, rate_e4, period_jitter);
+            // 真ん中に集まる形のゆらぎは、努力が重ならないよう「Ti + 弛緩の 4 時定数」より短くしない
+            let period_ms = drive::period_ms(self.params.f0_bpm, rate_e4, period_jitter)
+                .max(self.params.min_cycle_ms());
             state.pk_cmh2o = drive::strength_cmh2o(
                 self.params.pmus1_cmh2o,
                 self.params.pcap_cmh2o,
@@ -212,6 +234,11 @@ impl Patient {
             pmus_cmh2o: self.pmus_cmh2o(clock, state),
             started,
         }
+    }
+
+    /// 準備の時間が終わった(症例の `variability` のゆらぎを使い始める)
+    pub fn start_variability(&mut self) {
+        self.gauss_active = true;
     }
 
     /// 刻み `clock` の `Pmus`(cmH2O)。いまの努力の波形から、呼気の努力の項を引く

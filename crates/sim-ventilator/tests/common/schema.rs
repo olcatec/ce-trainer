@@ -100,15 +100,18 @@ impl Checker<'_> {
                         );
                     }
                 }
-                "minLength" | "maxLength" => {
-                    // 文字列の長さ(文字の数)。患者の経過の文(2026-12-15)
+                "maxLength" => {
+                    // 文字列の長さ(文字の数)の上限。患者の経過の文(2026-12-15)
                     let (Some(text), Some(limit)) = (value.as_str(), rule.as_u64()) else {
                         continue;
                     };
                     let count = text.chars().count() as u64;
-                    let ok = if key == "minLength" { count >= limit } else { count <= limit };
-                    if !ok {
-                        push(errors, path, format!("{key} {limit} を満たさない({count} 文字)"));
+                    if count > limit {
+                        push(
+                            errors,
+                            path,
+                            format!("{key} {limit} を満たさない({count} 文字)"),
+                        );
                     }
                 }
                 "pattern" => {

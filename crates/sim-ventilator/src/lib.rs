@@ -24,6 +24,7 @@ pub mod error;
 pub mod findings;
 pub mod gas;
 pub mod incident;
+pub mod jitter;
 pub mod lung;
 pub mod machine;
 pub mod modifiers;

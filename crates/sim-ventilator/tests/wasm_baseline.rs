@@ -9,7 +9,7 @@ use serde_json::Value;
 use sim_ventilator::Sim;
 
 /// 画面のテストと同じ値でなければならない
-const BASELINE_HASH: &str = "3b3e96ffbbc64c66";
+const BASELINE_HASH: &str = "5a804ae297ad29f0";
 
 fn scenario_json(id: &str) -> String {
     let path = format!(

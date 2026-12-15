@@ -117,6 +117,9 @@ const EXTRAPOLATE_RATIO: f64 = 0.5;
 /// 内因性 PEEP が育つ形(1 呼吸ごとに残りが 0.77 倍)では、4 呼吸の平均どうしの差が d のとき、この先の動きの合計は
 /// 約 0.5 d なので、残りは 1 mL・0.03 cmH2O ほど。落ち着いた受け身の症例は差が 0.1 mL 未満で、ここに十分入る
 const SETTLE_BREATHS: usize = 4;
+
+/// 千分率の 1(倍率が症例のまま)
+const PERMIL_U32: u32 = 1000;
 const SETTLE_EELV_UL: i64 = 2_000;
 const SETTLE_PEEP_CCM: i64 = 5;
 
@@ -699,8 +702,13 @@ pub struct Sim {
     machine: Machine,
     /// 患者の吸気努力。症例に `effort` が無ければ無い
     patient: Option<Patient>,
-    /// 吸気努力のゆらぎで引く(出来事の時刻と揺れは、別の列。`Incidents::from_scenario`)
+    /// 吸気努力のゆらぎ・呼吸ごとの肺のゆらぎで引く(出来事の時刻と揺れは、別の列。`Incidents::from_scenario`)
     rng: Rng,
+    /// 呼吸ごとの肺の容量の倍率(千分率。1000 = 症例のまま)。患者(ガス交換がある)では、呼吸の始まりごとに
+    /// 症例の `variability.lung_cv_permil` で引き直す(2026-12-15 オーナー決定: 自発の無い症例も呼吸ごとに少し変わる)
+    breath_lung_permil: u32,
+    /// 心拍の揺れ(心原性振動)の位相(周期の割合 0〜1)。心拍数で進める
+    cardiac_phase: f64,
     /// 途中の出来事
     incidents: Incidents,
     /// 機器の外の操作
@@ -931,6 +939,8 @@ impl Sim {
             machine,
             patient,
             rng: Rng::new(seed),
+            breath_lung_permil: PERMIL_U32,
+            cardiac_phase: 0.0,
             incidents,
             bedside: Bedside::default(),
             patient_mods,
@@ -979,6 +989,10 @@ impl Sim {
                 .shift_time_triggers(sim.clock as i64 - WARMUP_MAX_TICKS as i64);
         }
         sim.start_clock = sim.clock;
+        // 症例の呼吸ごとのゆらぎは、ここから(準備の時間は落ち着いたかの判定のため、ゆらぎを足さない)
+        if let Some(patient) = &mut sim.patient {
+            patient.start_variability();
+        }
         // 準備の間の出来事・波形・指標は残さない。非同調は、ここから数える
         sim.events.clear();
         sim.wave.clear();
@@ -1100,6 +1114,13 @@ impl Sim {
         modifiers.disconnected |=
             self.bedside.circuit_open || suction_open || self.debug_disconnected;
         modifiers.y_occluded |= self.bedside.y_occluded;
+        // 呼吸ごとの肺のゆらぎ(出来事の倍率に掛ける)
+        if self.breath_lung_permil != PERMIL_U32 {
+            modifiers.lung_b_permil = u32::try_from(
+                u64::from(modifiers.lung_b_permil) * u64::from(self.breath_lung_permil) / 1000,
+            )
+            .unwrap_or(u32::MAX);
+        }
         if modifiers != *self.plant.applied() {
             self.plant.apply(&modifiers);
         }
@@ -1136,10 +1157,12 @@ impl Sim {
             .machine
             .control(clock, &self.sensed, &mut self.state.pc_integral_cmh2o);
 
-        // 4. 力学(1 刻みを 4 回に分ける)
+        // 4. 力学(1 刻みを 4 回に分ける)。患者では、心拍の揺れ(心原性振動)を肺にかかる圧として足す
+        // (吸気筋の圧の波形・表示には入れない)
+        let cardiac_cmh2o = self.cardiac_cmh2o();
         let flows = self
             .plant
-            .advance(clock, &mut self.state, &valves, pmus_cmh2o);
+            .advance(clock, &mut self.state, &valves, pmus_cmh2o + cardiac_cmh2o);
 
         // 5. 測定値を作る(有限でなければ、ここで止まる)。呼気の始まり(流量の頭打ちの尖り)も、この測定値で決める
         self.sensed = Sensed::measure(&self.state, &flows)?;
@@ -1295,6 +1318,13 @@ impl Sim {
                 kind: started.kind,
                 trigger: started.trigger,
             });
+            // 呼吸ごとの肺のゆらぎを引き直す(吸気が始まった後なので、トリガーを踏まない)
+            let started = self.start_clock != u64::MAX;
+            if let (Some(v), true) = (self.scenario.variability, self.gas.is_some() && started) {
+                let jitter = crate::jitter::gauss_permil(&mut self.rng, v.lung_cv_permil);
+                self.breath_lung_permil =
+                    u32::try_from(1000 + i64::from(jitter)).unwrap_or(PERMIL_U32);
+            }
         }
         // 患者のモニターのアラーム(EtCO2・SpO2。10 刻みごとに見る)
         if let Some(gas) = &self.gas
@@ -1357,6 +1387,21 @@ impl Sim {
     }
 
     /// ガス交換を 1 刻み進める(手順 5 の後)
+    /// 心拍の揺れ(心原性振動)の圧(cmH2O)。症例に `variability` を書いた患者(ガス交換がある)だけ。
+    /// 心拍数で位相を 1 刻み進める
+    fn cardiac_cmh2o(&mut self) -> f64 {
+        let Some(v) = self.scenario.variability else {
+            return 0.0;
+        };
+        if self.gas.is_none() || v.cardiac_ccm == 0 || self.start_clock == u64::MAX {
+            return 0.0;
+        }
+        let hr_bpm = f64::from(self.tracker.gas.hr_bpm.clamp(30, 200));
+        self.cardiac_phase = (self.cardiac_phase + hr_bpm / 60_000.0).fract();
+        f64::from(v.cardiac_ccm) / 100.0
+            * libm::sin(2.0 * std::f64::consts::PI * self.cardiac_phase)
+    }
+
     fn advance_gas(&mut self, clock: u64, flows: &TickFlows, pmus_cmh2o: f64) {
         let fio2 = self.effective_fio2(clock);
         let vco2_ratio = self.vco2_ratio();
@@ -2734,6 +2779,7 @@ impl Sim {
         h.write_u64(i64::from(self.sensed.q_ex_mlpm) as u64);
         h.write_u64(i64::from(self.sensed.q_lung_mlpm) as u64);
         self.rng.hash_into(&mut h);
+        h.write_u64(self.breath_lung_permil.into());
         h.write_bool(self.patient.is_some());
         if let Some(patient) = &self.patient {
             patient.hash_into(&mut h);

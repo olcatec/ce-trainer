@@ -110,7 +110,10 @@ history:
         reflects_start: true
       }
   chest_xrays: [{ at_min: -1500 }]
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定。この症例は弱い努力の非同調が答えとずれないよう、努力の強さを 5 %)
+variability: { effort_cv_pct: 5, period_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: PSV, ps_ccm: 1200, peep_ccm: 500, fio2_pct: 30, psv_cycle_pct: 10 }
   # 肺胞死腔が多く EtCO2 が PaCO2 より低いので、EtCO2 の下限を 20 mmHg にしてある
-  alarm_limits: { etco2_low_dmmhg: 200 }
+  # SpO2 の下限は COPD の目標(88〜92 %)に合わせる(呼吸ごとのゆらぎで 90 % 前後を行き来するため。2026-12-15)
+  alarm_limits: { etco2_low_dmmhg: 200, spo2_low_permil: 880 }
