@@ -29,7 +29,7 @@ export interface Engagement {
   shape: CatheterShape
   /** 描く区間の数(重さの目安) */
   segments: number
-  /** 注入の状態 state と、基部の動き shift(mm)と、時刻(秒。カスプの雲の渦に使う)を入れて、層を書き直す */
+  /** 注入の状態 state と、基部の動き shift(mm)と、時刻(秒。雲のむらがゆっくり形を変えるのに使う)を入れて、層を書き直す */
   update(state: InjectionState, shift: readonly number[], seconds: number): void
   dispose(): void
 }

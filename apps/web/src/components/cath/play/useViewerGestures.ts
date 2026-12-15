@@ -1,6 +1,6 @@
 /**
  * 結果の画面の見直し(3D と透視)の、画像の上の操作。
- * 1 本指・マウスのドラッグで回す。2 本指のピンチと、PC のホイールで近づける・離す(zoom を渡したときだけ。3D のとき)。
+ * 1 本指・マウスのドラッグで回す。2 本指のピンチと、PC のホイールで近づける・離す(その位置で zoom が操作を返したときだけ。3D の上)。
  * 画像の上では指の操作をページのスクロールに渡さない(枠の外を触ればページは動く)
  */
 import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
@@ -14,11 +14,17 @@ export interface ZoomControl {
 /** ホイールの 1 画素あたりの倍率の変わり方(指数) */
 const WHEEL_RATE = 0.0015
 
-/** zoom は、いま近づける・離すができるならその操作(できなければ null) */
-export function useViewerGestures(angles: CarmAngles, zoom: () => ZoomControl | null) {
+/**
+ * zoom は、画面の位置 (x, y)(clientX・clientY。ホイールはマウスの位置、ピンチは 2 本の指の中点)で
+ * 近づける・離すができるならその操作(できなければ null)
+ */
+export function useViewerGestures(
+  angles: CarmAngles,
+  zoom: (x: number, y: number) => ZoomControl | null
+) {
   const _points = new Map<number, { x: number; y: number }>()
   let _drag: { id: number; x: number; y: number; start: CarmAngles } | null = null
-  let _pinch: { distance: number; zoom: number } | null = null
+  let _pinch: { distance: number; zoom: number; control: ZoomControl } | null = null
 
   const _distance = () => {
     const [a, b] = [..._points.values()]
@@ -32,9 +38,10 @@ export function useViewerGestures(angles: CarmAngles, zoom: () => ZoomControl | 
   }
 
   function _startPinch(): void {
-    const control = zoom()
+    const [a, b] = [..._points.values()]
+    const control = a && b ? zoom((a.x + b.x) / 2, (a.y + b.y) / 2) : null
     _drag = null
-    _pinch = control ? { distance: Math.max(1, _distance()), zoom: control.get() } : null
+    _pinch = control ? { distance: Math.max(1, _distance()), zoom: control.get(), control } : null
   }
 
   function down(event: PointerEvent): void {
@@ -57,7 +64,7 @@ export function useViewerGestures(angles: CarmAngles, zoom: () => ZoomControl | 
     if (_points.size === 1 && _drag?.id === event.pointerId)
       Object.assign(angles, dragAngles(_drag.start, point.x - _drag.x, point.y - _drag.y))
     else if (_points.size === 2 && _pinch)
-      zoom()?.set((_pinch.zoom * _distance()) / _pinch.distance)
+      _pinch.control.set((_pinch.zoom * _distance()) / _pinch.distance)
   }
 
   function up(event: PointerEvent): void {
@@ -74,7 +81,7 @@ export function useViewerGestures(angles: CarmAngles, zoom: () => ZoomControl | 
    * (いっぱいまで近づけた・離したときは、ページのスクロールに渡す)
    */
   function wheel(event: WheelEvent): void {
-    const control = zoom()
+    const control = zoom(event.clientX, event.clientY)
     if (!control) return
     const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1)
     const before = control.get()
