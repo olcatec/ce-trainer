@@ -71,12 +71,14 @@ const FLOW_TRIGGER: &str = "flow_trigger_mlpm";
 const PRESSURE_TRIGGER: &str = "pressure_trigger_ccm";
 const CYCLE: &str = "psv_cycle_pct";
 const APNEA: &str = "apnea_ms";
+const ATC: &str = "atc_pct";
 
 /// モードごとに出す項目の並び。そのモードで効く設定だけ。
 /// トリガーの値は、流量・圧の両方を出す(効くのは `trigger_type` で選んだ方。画面が選んだ方だけを出す)。
 /// 立ち上がり `rise_ms` は、PCV・SIMV の圧規定・PS・APRV の高圧相・無呼吸のバックアップ換気に効く(VCV は流量で決まるので出さない)。
 /// NPPV は自前の立ち上がり `nppv_rise_ms` を出す(S の無呼吸のバックアップ換気だけは `rise_ms` を使うが、画面には出さない)。
-/// NPPV と APRV には PEEP の項目が無い(呼気相の圧は EPAP・低圧)
+/// NPPV と APRV には PEEP の項目が無い(呼気相の圧は EPAP・低圧)。
+/// ATC(チューブの抵抗の補正)は、離脱(PSV・CPAP での自発呼吸トライアル)で使うので PSV だけに出す(2026-12-16)
 pub fn mode_fields(mode: Mode) -> &'static [&'static str] {
     match mode {
         Mode::Vcv => &[
@@ -102,12 +104,24 @@ pub fn mode_fields(mode: Mode) -> &'static [&'static str] {
             FLOW_TRIGGER,
             PRESSURE_TRIGGER,
         ],
+        Mode::Prvc => &[
+            VT,
+            RATE,
+            TI,
+            RISE,
+            PEEP,
+            FIO2,
+            TRIGGER,
+            FLOW_TRIGGER,
+            PRESSURE_TRIGGER,
+        ],
         Mode::Psv => &[
             PS,
             PEEP,
             FIO2,
             RISE,
             CYCLE,
+            ATC,
             TRIGGER,
             FLOW_TRIGGER,
             PRESSURE_TRIGGER,

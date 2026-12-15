@@ -5,7 +5,7 @@
 
 import type { QuestionView } from './questionTypes'
 
-export type VentMode = 'VCV' | 'PCV' | 'PSV' | 'SIMV_VC' | 'SIMV_PC' | 'APRV' | 'NPPV'
+export type VentMode = 'VCV' | 'PCV' | 'PRVC' | 'PSV' | 'SIMV_VC' | 'SIMV_PC' | 'APRV' | 'NPPV'
 
 /** 点検できる箇所(コアの `Site`) */
 export type Site =
@@ -126,6 +126,8 @@ export interface View {
   silence_left_ms: number | null
   maneuver: string | null
   settings_flow_lpm: number | null
+  /** PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC でなければ・試しの呼吸の間は null */
+  regulated_ccm?: number | null
   inspect_sites: Site[]
   visible: { water: { site: Site; level: 'low' | 'high' }[]; disconnected: Site[] }
   bedside: BedsideProgress | null

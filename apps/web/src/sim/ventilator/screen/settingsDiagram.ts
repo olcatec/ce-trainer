@@ -405,7 +405,9 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
   } else {
     // VCV・PCV・PSV・SIMV
     const volume = mode === 'VCV' || mode === 'SIMV_VC'
-    const pressureMode = mode === 'PCV' || mode === 'SIMV_PC'
+    // PRVC は圧規定と同じ吸気の形(圧の高さは自動で決まるので目安の高さで描き、目標の 1 回換気量を流量の面に置く)
+    const prvc = mode === 'PRVC'
+    const pressureMode = mode === 'PCV' || mode === 'SIMV_PC' || prvc
     const simv = mode === 'SIMV_VC' || mode === 'SIMV_PC'
     const psv = mode === 'PSV'
     const rate = _num(values, 'rate_bpm', 12)
@@ -451,12 +453,20 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
       inspEnd = start + ti + pause
       pressureTop = base + drive + peakFlow / 12
     } else if (pressureMode) {
-      const pinsp = _num(values, 'pinsp_ccm', 1500) / _CCM
+      const pinsp = prvc ? 15 : _num(values, 'pinsp_ccm', 1500) / _CCM
       topP = base + pinsp
       peakFlow = Math.max(30, pinsp * 4)
       pressureBreath(start, topP, peakFlow, start + ti)
       inspEnd = start + ti
       pressureTop = topP
+      if (prvc) {
+        vtArea = [
+          { t: start, v: 0 },
+          ...f.points.filter(pt => pt.t >= start && pt.t <= start + ti && pt.v >= 0),
+          { t: start + ti, v: 0 }
+        ]
+        vtRef = { points: vtArea, volume: _num(values, 'vt_ml', 450) }
+      }
     } else {
       // PSV: 患者のトリガーで始まり、流量が頂点の終了基準 % に落ちたら終える
       topP = base + ps
@@ -530,6 +540,10 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
       anchor('pause_ms', 'top', 'pressure', start + ti + Math.max(pause, 0.05) / 2, topP + 1.5)
       anchor('vt_ml', 'bottom', 'flow', start + ti * 0.3, peakFlow * 0.45)
       anchor('flow_shape', 'bottom', 'flow', start + ti * 0.7, peakFlow * (volume ? 0.9 : 0.5))
+    }
+    if (prvc) {
+      mark({ kind: 'area', field: 'vt_ml', plot: 'flow', points: vtArea })
+      anchor('vt_ml', 'bottom', 'flow', start + ti * 0.25, peakFlow * 0.4)
     }
     if (pressureMode) {
       mark({

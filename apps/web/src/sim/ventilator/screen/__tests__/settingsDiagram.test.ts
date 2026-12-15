@@ -25,6 +25,7 @@ function _fields(mode: VentMode, nppvType: string): string[] {
 const _CASES: Array<[VentMode, string]> = [
   ['VCV', 'ST'],
   ['PCV', 'ST'],
+  ['PRVC', 'ST'],
   ['PSV', 'ST'],
   ['SIMV_VC', 'ST'],
   ['SIMV_PC', 'ST'],
@@ -173,6 +174,7 @@ describe('強制換気と自発呼吸に分けた絵', () => {
     for (const [mode, type] of [
       ['VCV', 'ST'],
       ['PCV', 'ST'],
+      ['PRVC', 'ST'],
       ['PSV', 'ST'],
       ['APRV', 'ST'],
       ['NPPV', 'S'],
@@ -243,5 +245,24 @@ describe('波形の左の列', () => {
     // 高さの破線は左端から
     const level = d.marks.find(m => m.field === 'ipap_ccm')
     expect(level?.kind === 'level' && level.t0).toBe(0)
+  })
+})
+
+describe('PRVC と ATC の絵', () => {
+  it('PRVC: 圧規定の形で、目標の 1 回換気量を流量の面に置く', () => {
+    const d = settingsDiagram({
+      mode: 'PRVC',
+      values: { vt_ml: 450 },
+      fields: _fields('PRVC', 'ST')
+    })
+    expect(d.marks.some(m => m.field === 'vt_ml' && m.kind === 'area')).toBe(true)
+    expect(d.anchors.find(a => a.field === 'vt_ml')?.rail).toBe('bottom')
+    expect(d.marks.some(m => m.field === 'pinsp_ccm')).toBe(false)
+  })
+
+  it('ATC は PSV だけの項目で、絵の横に並べる', () => {
+    const psv = settingsDiagram({ mode: 'PSV', values: {}, fields: _fields('PSV', 'ST') })
+    expect(psv.aside).toContain('atc_pct')
+    expect(_fields('SIMV_VC', 'ST')).not.toContain('atc_pct')
   })
 })

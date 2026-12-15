@@ -41,6 +41,8 @@ const _GROUP_OF: Record<string, SettingGroupId> = {
   nppv_ti_ms: 'timing',
   nppv_max_ti_ms: 'timing',
   nppv_rise_ms: 'timing',
+  // ATC は吸気の圧の形を変える(立ち上がりと同じグループ)
+  atc_pct: 'timing',
   trigger_type: 'trigger',
   flow_trigger_mlpm: 'trigger',
   pressure_trigger_ccm: 'trigger',

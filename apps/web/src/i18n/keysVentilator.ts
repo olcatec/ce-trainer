@@ -78,6 +78,8 @@ export const VENTILATOR_MESSAGE_KEYS = [
   '予測体重 {kg} kg',
   '経過',
   '強制換気',
+  'ATC',
+  '調整圧の上限',
   '自発呼吸(PS)',
   '強制換気(T)',
   '自発呼吸(S)',

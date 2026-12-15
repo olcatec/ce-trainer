@@ -19,6 +19,10 @@ pub enum Mode {
     /// 圧規定の調節換気
     #[serde(rename = "PCV")]
     Pcv,
+    /// 目標の 1 回換気量に合わせて、吸気圧を呼吸ごとに自動で加減する圧規定の調節換気(PRVC・VC+。2026-12-16 オーナー決定)。
+    /// 吸気は PCV と同じ(圧を保って時間で終わる)。調整した圧は機械が持つ(`Machine::regulated_ccm`)
+    #[serde(rename = "PRVC")]
+    Prvc,
     /// プレッシャーサポート(患者のトリガーだけで始まる)。PS 0 が CPAP
     #[serde(rename = "PSV")]
     Psv,
@@ -38,9 +42,10 @@ pub enum Mode {
 
 impl Mode {
     /// 全部のモード(画面に出す並び)
-    pub const ALL: [Mode; 7] = [
+    pub const ALL: [Mode; 8] = [
         Mode::Vcv,
         Mode::Pcv,
+        Mode::Prvc,
         Mode::Psv,
         Mode::SimvVc,
         Mode::SimvPc,
@@ -57,6 +62,7 @@ impl Mode {
             Mode::SimvPc => 5,
             Mode::Aprv => 6,
             Mode::Nppv => 7,
+            Mode::Prvc => 8,
         }
     }
 
@@ -87,7 +93,15 @@ impl Mode {
 
     /// 吸気時間と回数で決まる強制換気があるか(吸気時間 + ポーズ と周期の制約を見るモード)
     pub fn timed_mandatory(self) -> bool {
-        matches!(self, Mode::Vcv | Mode::Pcv | Mode::SimvVc | Mode::SimvPc)
+        matches!(
+            self,
+            Mode::Vcv | Mode::Pcv | Mode::Prvc | Mode::SimvVc | Mode::SimvPc
+        )
+    }
+
+    /// 吸気圧を呼吸ごとに自動で加減する(PRVC)
+    pub fn regulated(self) -> bool {
+        self == Mode::Prvc
     }
 }
 
@@ -299,6 +313,8 @@ pub const NPPV_TI_MS: Range = Range::new(400, 2500, 100);
 pub const NPPV_MAX_TI_MS: Range = Range::new(500, 2500, 100);
 /// NPPV の立ち上がり(ms): 0.05〜0.5 秒・0.05 秒刻み
 pub const NPPV_RISE_MS: Range = Range::new(50, 500, 50);
+/// ATC(チューブの抵抗の補正)の割合(%): 0〜100・10 刻み。0 は切
+pub const ATC_PCT: Range = Range::new(0, 100, 10);
 
 /// 数の設定項目の 1 つ(名前・整数の単位・範囲と、`Settings` からの値の読み方)。
 /// `Settings::check` と、画面に渡す `settings_spec`(`machine::spec`)の両方が、この表を使う
@@ -345,7 +361,7 @@ const UNIT_PERMIL: &str = "0.1 %";
 const UNIT_MMHG: &str = "mmHg";
 
 /// 数の設定項目の全部(`Settings::check` が見る順)。呼吸回数の範囲は、モードで変わる(SIMV は 2 から)
-pub fn number_items(mode: Mode) -> [NumberItem; 23] {
+pub fn number_items(mode: Mode) -> [NumberItem; 24] {
     let rate = if mode.is_simv() {
         RATE_SIMV_BPM
     } else {
@@ -398,6 +414,7 @@ pub fn number_items(mode: Mode) -> [NumberItem; 23] {
         NumberItem::new("nppv_rise_ms", UNIT_MS, NPPV_RISE_MS, |s| {
             s.nppv_rise_ms.into()
         }),
+        NumberItem::new("atc_pct", UNIT_PCT, ATC_PCT, |s| s.atc_pct.into()),
     ]
 }
 
@@ -628,6 +645,8 @@ pub struct Settings {
     pub nppv_max_ti_ms: u32,
     /// NPPV の立ち上がり(ms)
     pub nppv_rise_ms: u32,
+    /// ATC(気管チューブの抵抗の補正)の割合(%。0 は切)。PS の吸気の目標の圧に、チューブの圧の低下 × 割合を足す
+    pub atc_pct: u32,
 }
 
 /// 設定の変更。書いた項目だけが変わる(まとめて確定する)
@@ -690,6 +709,8 @@ pub struct SettingsChange {
     pub nppv_max_ti_ms: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nppv_rise_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atc_pct: Option<u32>,
 }
 
 impl SettingsChange {
@@ -922,6 +943,7 @@ impl Settings {
             nppv_ti_ms: 1200,
             nppv_max_ti_ms: 1300,
             nppv_rise_ms: 200,
+            atc_pct: 0,
         }
     }
 
@@ -958,6 +980,7 @@ impl Settings {
             nppv_ti_ms: change.nppv_ti_ms.unwrap_or(self.nppv_ti_ms),
             nppv_max_ti_ms: change.nppv_max_ti_ms.unwrap_or(self.nppv_max_ti_ms),
             nppv_rise_ms: change.nppv_rise_ms.unwrap_or(self.nppv_rise_ms),
+            atc_pct: change.atc_pct.unwrap_or(self.atc_pct),
         }
     }
 
@@ -1103,6 +1126,10 @@ impl Settings {
         h.write_u64(self.nppv_ti_ms.into());
         h.write_u64(self.nppv_max_ti_ms.into());
         h.write_u64(self.nppv_rise_ms.into());
+        // ATC は入れたときだけ(足す前の状態のハッシュを変えないため)
+        if self.atc_pct != 0 {
+            h.write_u64(self.atc_pct.into());
+        }
     }
 }
 

@@ -605,9 +605,11 @@ fn settings_spec_json() {
         .collect();
     assert_eq!(
         modes,
-        ["VCV", "PCV", "PSV", "SIMV_VC", "SIMV_PC", "APRV", "NPPV"]
+        [
+            "VCV", "PCV", "PRVC", "PSV", "SIMV_VC", "SIMV_PC", "APRV", "NPPV"
+        ]
     );
-    let nppv = &json["modes"][6]["fields"];
+    let nppv = &json["modes"][7]["fields"];
     assert_eq!(
         nppv[0],
         json!({ "kind": "choice", "field": "nppv_type", "options": ["S", "ST", "CPAP"] })

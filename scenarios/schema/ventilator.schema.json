@@ -439,7 +439,8 @@
                 "nppv_rate_bpm",
                 "nppv_ti_ms",
                 "nppv_max_ti_ms",
-                "nppv_rise_ms"
+                "nppv_rise_ms",
+                "atc_pct"
               ]
             },
             "min": { "type": "integer" },
@@ -1048,7 +1049,7 @@
         }
       }
     },
-    "mode": { "enum": ["VCV", "PCV", "PSV", "SIMV_VC", "SIMV_PC", "APRV", "NPPV"] },
+    "mode": { "enum": ["VCV", "PCV", "PRVC", "PSV", "SIMV_VC", "SIMV_PC", "APRV", "NPPV"] },
     "machine": {
       "type": "object",
       "additionalProperties": false,
@@ -1122,7 +1123,8 @@
               "maximum": 2500,
               "multipleOf": 100
             },
-            "nppv_rise_ms": { "type": "integer", "minimum": 50, "maximum": 500, "multipleOf": 50 }
+            "nppv_rise_ms": { "type": "integer", "minimum": 50, "maximum": 500, "multipleOf": 50 },
+            "atc_pct": { "type": "integer", "minimum": 0, "maximum": 100, "multipleOf": 10 }
           }
         },
         "alarm_limits": {

@@ -35,6 +35,7 @@ const _FIELD_LABEL: Record<string, MessageKey> = {
   nppv_ti_ms: '吸気時間',
   nppv_max_ti_ms: '最大吸気時間',
   nppv_rise_ms: '立ち上がり',
+  atc_pct: 'ATC',
   paw_high_ccm: '気道内圧 上限',
   paw_low_ccm: '気道内圧 下限',
   mv_high_mlpm: '分時換気量 上限',
@@ -66,6 +67,7 @@ const _OPTION_LABEL: Record<string, MessageKey> = {
 export const MODE_NAME: Record<VentMode, string> = {
   VCV: 'VCV',
   PCV: 'PCV',
+  PRVC: 'PRVC',
   PSV: 'PSV/CPAP',
   SIMV_VC: 'SIMV-VC',
   SIMV_PC: 'SIMV-PC',

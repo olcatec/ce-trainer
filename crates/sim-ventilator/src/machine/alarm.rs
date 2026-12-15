@@ -26,7 +26,9 @@ use super::settings::AlarmLimits;
 use crate::hash::Fnv;
 
 /// アラームの種類の数
-pub const ALARM_KINDS: usize = 15;
+pub const ALARM_KINDS: usize = 16;
+/// 2026-12-16 より前からある種類の数(状態のハッシュは、後から足した種類を、鳴っているときだけ入れる)
+pub const LEGACY_ALARM_KINDS: usize = 15;
 /// 気道内圧の下限のアラームが鳴るまでの、続けての呼吸の数
 const PAW_LOW_BREATHS: u32 = 2;
 /// 1 回換気量のアラームが鳴るまでの、続けての呼吸の数
@@ -68,6 +70,8 @@ pub enum AlarmKind {
     AbpHigh,
     /// 動脈圧(収縮期)の下限
     AbpLow,
+    /// PRVC の調整圧の上限(調整圧が上限に張り付き、1 回換気量が目標の 9 割に届かない)
+    RegulationLimited,
 }
 
 /// 患者のモニターの値(アラームの判定に使う。無い値は鳴らさない)
@@ -110,6 +114,7 @@ impl AlarmKind {
         AlarmKind::HrLow,
         AlarmKind::AbpHigh,
         AlarmKind::AbpLow,
+        AlarmKind::RegulationLimited,
     ];
 
     /// `ALL` の中の番号
@@ -130,6 +135,7 @@ impl AlarmKind {
             AlarmKind::HrLow => 12,
             AlarmKind::AbpHigh => 13,
             AlarmKind::AbpLow => 14,
+            AlarmKind::RegulationLimited => 15,
         }
     }
 
@@ -149,7 +155,8 @@ impl AlarmKind {
             | AlarmKind::HrHigh
             | AlarmKind::HrLow
             | AlarmKind::AbpHigh
-            | AlarmKind::AbpLow => Priority::Medium,
+            | AlarmKind::AbpLow
+            | AlarmKind::RegulationLimited => Priority::Medium,
         }
     }
 }
@@ -216,6 +223,11 @@ impl Alarms {
     pub fn insp_ended(&mut self, cut: bool, changes: &mut AlarmChanges) {
         self.last_cut = cut;
         self.set(AlarmKind::PawHigh, cut, changes);
+    }
+
+    /// PRVC の調整圧の上限: 鳴る(`true`)・止む(`false`)
+    pub fn regulation(&mut self, limited: bool, changes: &mut AlarmChanges) {
+        self.set(AlarmKind::RegulationLimited, limited, changes);
     }
 
     /// 無呼吸: バックアップ換気に入った(`true`)・戻った(`false`)
@@ -304,6 +316,9 @@ impl Alarms {
 
     pub fn hash_into(&self, h: &mut Fnv) {
         for index in 0..ALARM_KINDS {
+            if index >= LEGACY_ALARM_KINDS && !self.active[index] && self.run[index] == 0 {
+                continue;
+            }
             h.write_bool(self.active[index]);
             h.write_u64(self.run[index].into());
         }

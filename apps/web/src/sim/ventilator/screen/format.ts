@@ -32,7 +32,8 @@ export const ALARM_LABEL: Record<string, MessageKey> = {
   hr_high: 'HR 上限',
   hr_low: 'HR 下限',
   abp_high: 'ART 上限',
-  abp_low: 'ART 下限'
+  abp_low: 'ART 下限',
+  regulation_limited: '調整圧の上限'
 }
 
 /** 秒 → m:ss(ゲームの帯の経過時間) */

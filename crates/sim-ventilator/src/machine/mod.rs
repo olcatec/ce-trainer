@@ -36,6 +36,7 @@ pub mod volume;
 
 use serde::Serialize;
 
+use crate::circuit::tube::Tube;
 use crate::hash::Fnv;
 use crate::plant::Sensed;
 use crate::units::{ccm_to_cmh2o, div_round, mlpm_to_lps};
@@ -239,9 +240,39 @@ pub struct BreathPlan {
     pub support_max_ms: u32,
 }
 
+/// ATC: 補正に使う流量をならす時定数(ms)と、上乗せの圧の上限(cmH2O)【推定】
+const ATC_FLOW_TAU_MS: f64 = 40.0;
+const ATC_MAX_CMH2O: f64 = 10.0;
+
+/// PRVC: 入って最初の呼吸(試しの呼吸)の吸気圧(0.01 cmH2O。PEEP からの高さ)
+pub const PRVC_TEST_CCM: i32 = 1000;
+/// PRVC: 調整圧の下限(PEEP からの高さ)と、上限の余白(気道内圧の上限からこれだけ下)
+const PRVC_FLOOR_CCM: i32 = 500;
+const PRVC_CEILING_MARGIN_CCM: i32 = 500;
+/// PRVC: 1 呼吸で動かす圧の最大(0.01 cmH2O)
+const PRVC_STEP_CCM: i32 = 300;
+
+/// PRVC の次の調整圧(0.01 cmH2O。PEEP からの高さ)と、上限に張り付いて目標に届かないか。
+/// 吸気の 1 回換気量と目標の差を、その呼吸のコンプライアンス(換気量 ÷ 圧)で圧に直し、1 呼吸 ±3 cmH2O まで動かす
+/// (Servo の PRVC・PB980 の VC+ に共通する作法)
+pub fn prvc_next_ccm(above_ccm: i32, vti_ml: i32, target_ml: u32, ceiling_ccm: i32) -> (i32, bool) {
+    let target = i64::from(target_ml);
+    let step = if vti_ml <= 0 {
+        PRVC_STEP_CCM
+    } else {
+        let wanted = (target - i64::from(vti_ml)) * i64::from(above_ccm.max(1)) / i64::from(vti_ml);
+        i32::try_from(wanted.clamp(-i64::from(PRVC_STEP_CCM), i64::from(PRVC_STEP_CCM)))
+            .unwrap_or(0)
+    };
+    let ceiling = ceiling_ccm.max(PRVC_FLOOR_CCM);
+    let next = (above_ccm + step).clamp(PRVC_FLOOR_CCM, ceiling);
+    let limited = next >= ceiling && i64::from(vti_ml) * 10 < target * 9;
+    (next, limited)
+}
+
 impl BreathPlan {
-    /// 呼吸の種類とモードから、吸気の中の制御を決める
-    pub fn latch(settings: &Settings, kind: BreathKind) -> Self {
+    /// 呼吸の種類とモードから、吸気の中の制御を決める。`regulated_ccm` は PRVC の調整圧(PEEP からの高さ)
+    pub fn latch(settings: &Settings, kind: BreathKind, regulated_ccm: i32) -> Self {
         let nppv = settings.mode == Mode::Nppv;
         let support = if nppv {
             // NPPV の患者のトリガーの呼吸: EPAP から IPAP へ(CPAP は高さ 0)
@@ -275,6 +306,12 @@ impl BreathPlan {
                 },
                 Mode::Pcv | Mode::SimvPc => InspControl::Pressure {
                     above_peep_ccm: settings.pinsp_ccm,
+                    ti_ms: settings.ti_ms,
+                    rise_ms: settings.rise_ms,
+                },
+                // PRVC: 調整圧に保ち、吸気時間で終わる(PCV と同じ吸気)
+                Mode::Prvc => InspControl::Pressure {
+                    above_peep_ccm: regulated_ccm,
                     ti_ms: settings.ti_ms,
                     rise_ms: settings.rise_ms,
                 },
@@ -434,6 +471,13 @@ pub struct Machine {
     mask: bool,
     /// NPPV のリークの見積もり
     leak: LeakEstimator,
+    /// PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC に入った直後は無い(試しの呼吸から)
+    regulated_ccm: Option<i32>,
+    /// ATC が補正する気管チューブ(抵抗の式は力学の側と同じ。狭くなっていない内腔)
+    atc_tube: Option<Tube>,
+    /// ATC の補正に使う、ならした患者へ向かう流量(L/s。時定数 `ATC_FLOW_TAU_MS`)。
+    /// 測った流量をそのまま使うと、上乗せの圧 → 流量 → 上乗せの循環で発振するため(実機も流量をならして使う)
+    atc_q_lps: f64,
 }
 
 impl Machine {
@@ -447,7 +491,7 @@ impl Machine {
             (Phase::Insp, BreathKind::Mandatory)
         };
         Machine {
-            plan: BreathPlan::latch(&settings, kind),
+            plan: BreathPlan::latch(&settings, kind, PRVC_TEST_CCM),
             simv: Schedule::starting_at(settings.period_ms().into()),
             settings,
             limits,
@@ -476,6 +520,23 @@ impl Machine {
             gains: pressure::GAINS,
             mask,
             leak: LeakEstimator::default(),
+            regulated_ccm: None,
+            atc_tube: None,
+            atc_q_lps: 0.0,
+        }
+    }
+
+    /// ATC が補正する気管チューブ(内径 mm。症例のチューブ。テスト肺・マスクは無い)。機械を作った後に一度だけ渡す
+    pub fn set_atc_tube(&mut self, id_mm: Option<f64>) {
+        self.atc_tube = id_mm.map(|id| Tube::new(id, id, 0.0));
+    }
+
+    /// PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC でなければ・まだ試しの呼吸なら無い
+    pub fn regulated_ccm(&self) -> Option<i32> {
+        if self.settings.mode.regulated() {
+            self.regulated_ccm
+        } else {
+            None
         }
     }
 
@@ -605,6 +666,10 @@ impl Machine {
             } else {
                 "NPPV は、マスクの症例だけで使えます".to_string()
             });
+        }
+        if next.mode.regulated() && !self.settings.mode.regulated() {
+            // PRVC に入った: 試しの呼吸から調整し直す
+            self.regulated_ccm = None;
         }
         if next.mode.is_simv() && !self.settings.mode.is_simv() {
             // SIMV に入った: 最初の強制換気の予定は、いまの呼吸の吸気の始まりから 1 周期後
@@ -833,6 +898,7 @@ impl Machine {
                     elapsed_ms,
                     sensed,
                     pc_integral_cmh2o,
+                    0.0,
                 );
                 ValveCommand {
                     insp_lps,
@@ -852,6 +918,7 @@ impl Machine {
                     elapsed_ms,
                     sensed,
                     pc_integral_cmh2o,
+                    self.atc_cmh2o(sensed),
                 );
                 ValveCommand {
                     insp_lps,
@@ -916,7 +983,22 @@ impl Machine {
         }
     }
 
-    /// 圧の制御の指令(L/s)と、その刻みの目標の圧(cmH2O)
+    /// ATC の上乗せの圧(cmH2O): 気管チューブの圧の低下(前の刻みの患者へ向かう流量で計算)× 割合。
+    /// 吸気だけ補正する(呼気の補正は無い)。ATC が切・チューブが無いときは 0
+    fn atc_cmh2o(&self, sensed: &Sensed) -> f64 {
+        let Some(tube) = self.atc_tube else {
+            return 0.0;
+        };
+        // PSV だけ(画面の項目も PSV だけ。離脱の自発呼吸トライアルで使う)
+        if self.settings.atc_pct == 0 || self.settings.mode != Mode::Psv {
+            return 0.0;
+        }
+        let dp_cmh2o = tube.dp_cmh2o(self.atc_q_lps) * f64::from(self.settings.atc_pct) / 100.0;
+        let _ = sensed;
+        dp_cmh2o.min(ATC_MAX_CMH2O)
+    }
+
+    /// 圧の制御の指令(L/s)と、その刻みの目標の圧(cmH2O)。`extra_cmh2o` は目標に足す圧(ATC。立ち上がりに乗せない)
     fn pressure_command(
         &self,
         above_peep_ccm: i32,
@@ -924,13 +1006,15 @@ impl Machine {
         elapsed_ms: u32,
         sensed: &Sensed,
         pc_integral_cmh2o: &mut f64,
+        extra_cmh2o: f64,
     ) -> (f64, f64) {
         if elapsed_ms == 0 {
             *pc_integral_cmh2o =
                 pressure::initial_integral_cmh2o(self.gains, mlpm_to_lps(sensed.q_in_mlpm));
         }
         let target_cmh2o =
-            pressure::target_cmh2o(self.base_ccm(), above_peep_ccm, rise_ms, elapsed_ms);
+            pressure::target_cmh2o(self.base_ccm(), above_peep_ccm, rise_ms, elapsed_ms)
+                + extra_cmh2o;
         let insp_lps = pressure::command_lps(
             self.gains,
             pc_integral_cmh2o,
@@ -945,6 +1029,18 @@ impl Machine {
     /// この刻みの測定値を積み上げ、呼吸の区切りを決める(次の刻みから効く)。判定は整数だけ
     pub fn observe(&mut self, tick: u64, sensed: &Sensed) -> Boundary {
         let next_tick = tick + 1;
+        // ATC の補正に使う流量をならす(PS の吸気の間だけ。ほかは 0 に戻す)
+        let atc_on = self.atc_tube.is_some()
+            && self.settings.atc_pct > 0
+            && self.settings.mode == Mode::Psv
+            && self.phase == Phase::Insp
+            && matches!(self.plan.control, InspControl::Support { .. });
+        self.atc_q_lps = if atc_on {
+            let q_lps = mlpm_to_lps(sensed.q_y_mlpm).max(0.0);
+            self.atc_q_lps + (q_lps - self.atc_q_lps) / ATC_FLOW_TAU_MS
+        } else {
+            0.0
+        };
         let mut boundary = Boundary::default();
         // NPPV: 機械は Y ピースの流量を知らない。送気の流量と圧から見積もった患者の流量に置き換える
         let replaced;
@@ -1279,6 +1375,29 @@ impl Machine {
         }
     }
 
+    /// PRVC: 終わった強制換気・補助換気の吸気の 1 回換気量から、次の調整圧を決める(アラームも見直す)
+    fn regulate(&mut self, measure: &BreathMeasure, boundary: &mut Boundary) {
+        if !self.settings.mode.regulated() {
+            if self.alarms.is_active(AlarmKind::RegulationLimited) {
+                self.alarms.regulation(false, &mut boundary.alarms);
+            }
+            return;
+        }
+        let InspControl::Pressure { above_peep_ccm, .. } = self.plan.control else {
+            return;
+        };
+        if !matches!(self.kind, BreathKind::Mandatory | BreathKind::Assisted) {
+            return;
+        }
+        let ceiling = self.limits.paw_high_or_provisional_ccm()
+            - PRVC_CEILING_MARGIN_CCM
+            - self.settings.peep_ccm;
+        let (next, limited) =
+            prvc_next_ccm(above_peep_ccm, measure.vti_ml, self.settings.vt_ml, ceiling);
+        self.regulated_ccm = Some(next);
+        self.alarms.regulation(limited, &mut boundary.alarms);
+    }
+
     /// 前の呼吸を締めて、次の吸気を始める
     fn start_breath(&mut self, next_tick: u64, started: Started, boundary: &mut Boundary) {
         if self.mask {
@@ -1297,6 +1416,7 @@ impl Machine {
             let trend = self.monitor.trend(next_tick, false);
             self.alarms
                 .breath_ended(&measure, trend, &self.limits, &mut boundary.alarms);
+            self.regulate(&measure, boundary);
             boundary.ended = Some((self.cycled_by, measure));
         } else {
             // PSV の開始の直後(まだ吸気が無い)は、呼吸として数えない(記録にも入れない)
@@ -1312,7 +1432,11 @@ impl Machine {
                 .mandatory_started(next_tick, self.settings.period_ms());
         }
         // 次の吸気の始まり: ここで設定を写し取る
-        self.plan = BreathPlan::latch(&self.settings, kind);
+        self.plan = BreathPlan::latch(
+            &self.settings,
+            kind,
+            self.regulated_ccm.unwrap_or(PRVC_TEST_CCM),
+        );
         self.phase = Phase::Insp;
         self.breath_start_tick = next_tick;
         self.cycle_start_tick = next_tick;
@@ -1338,8 +1462,10 @@ impl Machine {
         if elapsed_ms >= u64::from(self.plan.support_max_ms) {
             return Some(CycledBy::MaxTime);
         }
-        // ③ 圧が目標 + 2 cmH2O を 30 ms 続けて越える(最初の 0.2 秒は除く)。呼気の努力で圧が上がったとき
-        let over_ccm = self.base_ccm() + above_peep_ccm + SUPPORT_OVER_CCM;
+        // ③ 圧が目標 + 2 cmH2O を 30 ms 続けて越える(最初の 0.2 秒は除く)。呼気の努力で圧が上がったとき。
+        // 目標には ATC の上乗せも入れる(上乗せした圧を「上がりすぎ」と取らない)
+        let atc_ccm = (self.atc_cmh2o(sensed) * 100.0).round() as i32;
+        let over_ccm = self.base_ccm() + above_peep_ccm + atc_ccm + SUPPORT_OVER_CCM;
         if !self.plan.nppv && elapsed_ms > SUPPORT_OVER_SKIP_MS && sensed.py_ccm > over_ccm {
             self.over_ticks += 1;
             if self.over_ticks >= SUPPORT_OVER_MS {
@@ -1380,7 +1506,7 @@ impl Machine {
             return patient.map(|trigger| (BreathKind::Backup, trigger));
         }
         let next = match self.settings.mode {
-            Mode::Vcv | Mode::Pcv => {
+            Mode::Vcv | Mode::Pcv | Mode::Prvc => {
                 let due_tick = self.cycle_start_tick + u64::from(self.plan.period_ms);
                 if next_tick >= due_tick {
                     Some((BreathKind::Mandatory, Trigger::Time))
@@ -1466,6 +1592,10 @@ impl Machine {
         h.write_u64(i64::from(self.compress_ccm) as u64);
         h.write_u64(i64::from(self.peak_flow_mlpm) as u64);
         h.write_u64(self.over_ticks.into());
+        // PRVC の調整圧は、あるときだけ(足す前の状態のハッシュを変えないため)
+        if let Some(regulated) = self.regulated_ccm {
+            h.write_u64(i64::from(regulated) as u64);
+        }
         self.simv.hash_into(h);
         self.backup.hash_into(h);
         self.alarms.hash_into(h);

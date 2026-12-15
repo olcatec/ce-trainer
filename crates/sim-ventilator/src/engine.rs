@@ -44,7 +44,9 @@ use crate::gas::{self, Gas, GasInput, GasReading, acid_base};
 use crate::hash::Fnv;
 use crate::incident::Incidents;
 use crate::incident::config::{Change, LOW_CUFF_CCM};
-use crate::machine::alarm::{ALARM_KINDS, AlarmChanges, AlarmKind, MonitorValues, Priority};
+use crate::machine::alarm::{
+    ALARM_KINDS, AlarmChanges, AlarmKind, LEGACY_ALARM_KINDS, MonitorValues, Priority,
+};
 use crate::machine::maneuver::{
     ExpHoldResult, InspHoldResult, ManeuverKind, ManeuverResult, Measured,
 };
@@ -519,6 +521,8 @@ pub struct View {
     /// 設定の吸気流量(L/min)。量規定の矩形の流量(VCV・SIMV の量規定の強制換気)だけ。ほかは無い。
     /// 基礎の課題の気道抵抗の問いの正解が使う値と同じ(`Settings::square_flow_lpm`)
     pub settings_flow_lpm: Option<i64>,
+    /// PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC でなければ・試しの呼吸の間は無い
+    pub regulated_ccm: Option<i32>,
     /// この症例で点検できる箇所(`Site::ALL` の並び。`inspect`・`fix` が受け付ける箇所と同じ)
     pub inspect_sites: Vec<Site>,
     /// 3D の見た目に点検の前から描く、目で見える異常(回路の水・外れた接続。`visible.rs`)
@@ -919,11 +923,18 @@ impl Sim {
         let sensed = Sensed::measure(&state, &TickFlows::default())?;
         let records = Records::from_scenario(&scenario);
         let questions = Questions::from_scenario(&scenario);
-        let machine = Machine::new(
+        let mut machine = Machine::new(
             settings,
             scenario.machine.alarm_limits.clone(),
             scenario.circuit.cc_ulpc,
             scenario.circuit.rexv_cres,
+        );
+        // ATC が補正する気管チューブ(症例のチューブの内径。テスト肺・マスクは無い)
+        machine.set_atc_tube(
+            scenario
+                .tube
+                .as_ref()
+                .map(|tube| f64::from(tube.id_dmm) / 10.0),
         );
         let mut sim = Sim {
             scenario,
@@ -2457,6 +2468,7 @@ impl Sim {
             maneuver: self.machine.maneuver(),
             measured: self.machine.measured(),
             settings_flow_lpm: self.machine.settings().square_flow_lpm(),
+            regulated_ccm: self.machine.regulated_ccm(),
             inspect_sites: Site::ALL
                 .into_iter()
                 .filter(|&site| self.check_site(site).is_ok())
@@ -2793,12 +2805,20 @@ impl Sim {
         h.write_u64(tracker.pressure_limit_breaths.into());
         h.write_opt(tracker.max_peak_ccm.map(|peak| i64::from(peak) as u64));
         h.write_u64(tracker.backup_entries.into());
+        // 後から足したアラームの種類は、鳴ったことがあるときだけ入れる(足す前の状態のハッシュを変えないため)
         for index in 0..ALARM_KINDS {
+            let legacy = index < LEGACY_ALARM_KINDS;
+            if !legacy && tracker.alarm_count[index] == 0 && tracker.alarm_ms[index] == 0 {
+                continue;
+            }
             h.write_u64(tracker.alarm_count[index].into());
             h.write_u64(tracker.alarm_ms[index]);
         }
         h.write_u64(tracker.silences.into());
-        for &flag in &tracker.alarm_in_suction {
+        for (index, &flag) in tracker.alarm_in_suction.iter().enumerate() {
+            if index >= LEGACY_ALARM_KINDS && !flag {
+                continue;
+            }
             h.write_bool(flag);
         }
         h.write_u64(tracker.suction_alarm_count.into());

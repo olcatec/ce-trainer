@@ -167,17 +167,22 @@ export function ventReadouts(view: View): { main: Readout[]; hold: Readout[] } {
     peepi: exp,
     peeptot: exp
   }
-  const make = ([key, label, unit]: readonly [ReadoutKey, string, string]): Readout => {
+  // PRVC は「設定流量」の行に、調整圧(PEEP からの高さ。実機の多くが出す)を出す
+  const regulated = typeof view.regulated_ccm === 'number' ? view.regulated_ccm : null
+  const make = ([key, baseLabel, baseUnit]: readonly [ReadoutKey, string, string]): Readout => {
+    const prvcRow = key === 'flow' && regulated !== null
+    const label = prvcRow ? 'Pinsp' : baseLabel
+    const unit = prvcRow ? 'cmH2O' : baseUnit
     const isHidden = hidden.has(key)
     return {
       key,
       label,
       unit,
-      value: isHidden ? _HIDDEN : values[key],
+      value: isHidden ? _HIDDEN : prvcRow ? cmH2O(regulated) : values[key],
       limits: limits[key] ?? '',
       unstable: !isHidden && values[key] !== _NONE && unstable[key] === true,
       hidden: isHidden,
-      absent: key === 'flow' && view.settings_flow_lpm === null
+      absent: key === 'flow' && view.settings_flow_lpm === null && regulated === null
     }
   }
   return { main: MAIN_READOUTS.map(make), hold: HOLD_READOUTS.map(make) }
