@@ -856,7 +856,7 @@
             "type": { "const": "circuit_leak" },
             "k_clpm": { "type": "integer", "minimum": 0, "maximum": 10000 },
             "n_centi": { "type": "integer", "minimum": 30, "maximum": 100 },
-            "site": { "enum": ["insp_limb", "exp_limb", "humidifier", "y_piece"] }
+            "site": { "enum": ["insp_limb", "exp_limb", "humidifier", "y_piece", "water_trap"] }
           }
         },
         {

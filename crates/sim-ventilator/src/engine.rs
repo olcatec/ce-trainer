@@ -2379,7 +2379,9 @@ impl Sim {
                 }
             }
             Site::WaterTrap => {
-                if water_at(site) {
+                if leak_at(site) {
+                    Status::Loose
+                } else if water_at(site) {
                     Status::WaterFull
                 } else {
                     Status::Normal

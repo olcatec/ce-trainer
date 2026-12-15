@@ -496,12 +496,14 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
             site,
         } => {
             check_leak(&name("circuit_leak"), LeakConfig { k_clpm, n_centi })?;
+            // ウォータートラップ(締め忘れ・パッキンの付け忘れ。2026-12-16)は 2 本の回路だけ
             if !matches!(
                 site,
-                Site::InspLimb | Site::ExpLimb | Site::Humidifier | Site::YPiece
-            ) {
+                Site::InspLimb | Site::ExpLimb | Site::Humidifier | Site::YPiece | Site::WaterTrap
+            ) || (masked && site == Site::WaterTrap)
+            {
                 return fail(format!(
-                    "{} は insp_limb・exp_limb・humidifier・y_piece のどれかにしてください",
+                    "{} は insp_limb・exp_limb・humidifier・y_piece・water_trap(マスクの回路は除く)のどれかにしてください",
                     name("site")
                 ));
             }
