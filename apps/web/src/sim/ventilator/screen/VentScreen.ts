@@ -244,7 +244,17 @@ export class VentScreen {
   private _placeMonitor(): void {
     const box = this._spec.monitor
     const inset = 4
+    // スマホで区画を開いている間はモニタを出さない(波形のバッファは残すので、隠すだけ。上下限の窓も閉じる)
+    if (!this._spec.showMonitor) {
+      if (this._monitor) {
+        this._monitor.visible = false
+        this._root.addChild(this._monitor)
+      }
+      this._monitorPanel.close()
+      return
+    }
     if (this._monitor) {
+      this._monitor.visible = true
       this._monitor.setConfig(this._monitorConfig())
       this._monitor.setSize(box.width - inset * 2, box.height - inset * 2)
     } else {

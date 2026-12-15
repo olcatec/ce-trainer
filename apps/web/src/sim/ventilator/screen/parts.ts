@@ -22,7 +22,7 @@ function _frame(g: Graphics, box: Box, fill: number): void {
 /** モニターと呼吸器の画面の枠 */
 export function buildFrames(spec: VentLayout): Graphics {
   const g = new Graphics()
-  _frame(g, spec.monitor, FRAME.monitorFill)
+  if (spec.showMonitor) _frame(g, spec.monitor, FRAME.monitorFill)
   _frame(g, spec.vent, FRAME.fill)
   const h = spec.header
   g.moveTo(h.x, h.y + h.height)

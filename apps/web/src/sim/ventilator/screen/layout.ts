@@ -52,6 +52,8 @@ export interface VentLayout {
   kind: ScreenLayout
   /** 「設定」「アラーム」の区画を開いた配置(波形と測定値を低くし、パネルを広くする) */
   open: boolean
+  /** 生体情報モニタを出すか(スマホで区画を開いている間は出さない。2026-12-15 オーナー指示) */
+  showMonitor: boolean
   width: number
   /** いつも描く部分の高さ(compact はモニターと呼吸器の画面。wide は操作パネルまで含めた全体) */
   topHeight: number
@@ -99,6 +101,7 @@ const _FONT_WIDE = { label: 18, value: 30, small: 16, header: 24 }
 const _WIDE: VentLayout = {
   kind: 'wide',
   open: false,
+  showMonitor: true,
   width: 1200,
   topHeight: 972,
   panelHeight: 0,
@@ -127,8 +130,9 @@ const _WIDE: VentLayout = {
 const _WIDE_OPEN: VentLayout = {
   kind: 'wide',
   open: true,
+  showMonitor: true,
   width: 1200,
-  topHeight: 1284,
+  topHeight: 1458,
   panelHeight: 0,
   monitor: _MONITOR_WIDE,
   vent: { x: 8, y: 424, width: 1184, height: 316 },
@@ -137,15 +141,16 @@ const _WIDE_OPEN: VentLayout = {
   readouts: { x: 856, y: 478, width: 328, height: 256 },
   readoutStyle: 'inline',
   holdPopup: { x: 360, y: 484, width: 480, height: 244 },
-  panel: { x: 8, y: 748, width: 1184, height: 528 },
+  panel: { x: 8, y: 748, width: 1184, height: 702 },
   panelBoxes: {
     tabs: { x: 20, y: 760, width: 380, height: 64 },
     close: { x: 412, y: 760, width: 150, height: 64 },
     message: { x: 20, y: 830, width: 1160, height: 32 },
     adjust: { x: 20, y: 866, width: 1160, height: 130 },
     actions: { x: 620, y: 760, width: 560, height: 64 },
-    tiles: { x: 20, y: 1008, width: 1160, height: 256 },
-    bars: { x: 20, y: 1008, width: 1160, height: 256 },
+    // 設定の絵(圧と流量の模式の曲線+札の 3 段)が入る高さ(2026-12-15)
+    tiles: { x: 20, y: 1008, width: 1160, height: 430 },
+    bars: { x: 20, y: 1008, width: 1160, height: 430 },
     maxColumns: 12
   },
   font: { ..._FONT_WIDE, big: 38 }
@@ -159,6 +164,7 @@ const _FONT_COMPACT = { label: 17, value: 30, small: 15, header: 24 }
 const _COMPACT: VentLayout = {
   kind: 'compact',
   open: false,
+  showMonitor: true,
   width: 720,
   topHeight: 712,
   panelHeight: 220,
@@ -183,10 +189,14 @@ const _COMPACT: VentLayout = {
   font: { ..._FONT_COMPACT, big: 34 }
 }
 
-/** スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(4 本を 1 段)・設定値の列 */
-const _COMPACT_OPEN: VentLayout = {
+/**
+ * スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(4 本を 1 段)・設定値の列。
+ * 生体情報モニタは出さず、その分すべてを上に詰める(_withoutMonitor。2026-12-15 オーナー指示)
+ */
+const _COMPACT_OPEN_WITH_MONITOR: VentLayout = {
   kind: 'compact',
   open: true,
+  showMonitor: true,
   width: 720,
   topHeight: 608,
   panelHeight: 976,
@@ -211,6 +221,40 @@ const _COMPACT_OPEN: VentLayout = {
   },
   font: { ..._FONT_COMPACT, big: 30 }
 }
+
+function _up(box: Box, dy: number): Box {
+  return { ...box, y: box.y - dy }
+}
+
+/** 生体情報モニタを出さず、その下の区画をモニタの高さ(と間)だけ上に詰めた配置 */
+function _withoutMonitor(spec: VentLayout): VentLayout {
+  const dy = spec.vent.y - spec.monitor.y
+  const b = spec.panelBoxes
+  return {
+    ...spec,
+    showMonitor: false,
+    topHeight: spec.topHeight - dy,
+    monitor: { ...spec.monitor, height: 0 },
+    vent: _up(spec.vent, dy),
+    header: _up(spec.header, dy),
+    lanes: spec.lanes.map(lane => ({ ...lane, box: _up(lane.box, dy) })),
+    readouts: _up(spec.readouts, dy),
+    holdPopup: _up(spec.holdPopup, dy),
+    panel: _up(spec.panel, dy),
+    panelBoxes: {
+      tabs: _up(b.tabs, dy),
+      close: b.close && _up(b.close, dy),
+      message: _up(b.message, dy),
+      adjust: _up(b.adjust, dy),
+      actions: _up(b.actions, dy),
+      tiles: _up(b.tiles, dy),
+      bars: _up(b.bars, dy),
+      maxColumns: b.maxColumns
+    }
+  }
+}
+
+const _COMPACT_OPEN = _withoutMonitor(_COMPACT_OPEN_WITH_MONITOR)
 
 /**
  * 指で押す的の最小の大きさ(論理の px)。キャンバスは CSS で縮んで出る(スマホの 390 px で約 0.53 倍、

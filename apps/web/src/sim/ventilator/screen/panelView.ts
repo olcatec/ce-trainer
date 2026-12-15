@@ -15,6 +15,7 @@ import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
 import type { PanelModel, PanelSection } from './panelModel'
 import { PanelTiles } from './panelTiles'
+import { SettingsDiagramView } from './settingsDiagramView'
 import { widenHitArea } from './parts'
 import { VENT_THEME } from './ventTheme'
 
@@ -34,6 +35,10 @@ export class PanelView extends Container {
   private readonly _message: Text
   private readonly _adjust: PanelAdjust
   private readonly _tiles: PanelTiles
+  private readonly _diagram: SettingsDiagramView
+  /** 「設定」の見せ方の切り替え(絵・一覧) */
+  private readonly _viewToggle = new Container()
+  private readonly _viewButtons: Button[] = []
   private readonly _bars: AlarmBarsView
   private readonly _actions = new Container()
   private readonly _holds: Button[]
@@ -77,13 +82,29 @@ export class PanelView extends Container {
     this._message.position.set(boxes.message.x, boxes.message.y + boxes.message.height / 2)
     this._message.anchor.set(0, 0.5)
     this._message.style.wordWrap = true
-    this._message.style.wordWrapWidth = boxes.message.width
+    this._message.style.wordWrapWidth = boxes.message.width - 220
     this._adjust = new PanelAdjust(boxes.adjust, spec.kind, font, _model, _t)
     const tileFont = { label: font.small, value: this._wide ? 26 : 30, header: font.small - 2 }
     const select = (field: string) => _model.select(_model.selected === field ? null : field)
     this._tiles = new PanelTiles(boxes.tiles, boxes.maxColumns, touch, tileFont, _t, select)
+    this._diagram = new SettingsDiagramView(
+      boxes.tiles,
+      spec.kind,
+      { label: font.small, value: this._wide ? 26 : 30 },
+      touch,
+      _t,
+      select
+    )
     this._bars = new AlarmBarsView(boxes.bars, spec.kind, font, _t, select)
-    this.addChild(this._message, this._adjust, this._tiles, this._bars)
+    this._buildViewToggle(boxes.message, font.label, touch)
+    this.addChild(
+      this._message,
+      this._adjust,
+      this._tiles,
+      this._diagram,
+      this._bars,
+      this._viewToggle
+    )
     this._holds = this._buildActions(boxes.actions, font.label, touch)
     this.addChild(this._actions)
     this._off = _model.onChange(() => this.refresh())
@@ -106,6 +127,32 @@ export class PanelView extends Container {
       widenHitArea(button, tw, box.height, Math.min(touch, tw))
       this.addChild(button)
       this._tabs.push(button)
+    })
+  }
+
+  /** 「絵」「一覧」の切り替え(文の欄の右端) */
+  private _buildViewToggle(box: Box, fontSize: number, touch: number): void {
+    const views: Array<['diagram' | 'list', MessageKey]> = [
+      ['diagram', '絵'],
+      ['list', '一覧']
+    ]
+    const w = 100
+    const h = Math.max(box.height + 6, 40)
+    views.forEach(([id, label], i) => {
+      const button = new Button({
+        width: w,
+        height: h,
+        text: this._t(label),
+        fontSize,
+        onPress: () => this._model.setSettingsView(id)
+      })
+      button.position.set(
+        box.x + box.width - (2 - i) * w - (1 - i) * 8,
+        box.y + (box.height - h) / 2
+      )
+      widenHitArea(button, w, h, touch)
+      this._viewToggle.addChild(button)
+      this._viewButtons.push(button)
     })
   }
 
@@ -155,12 +202,19 @@ export class PanelView extends Container {
     )
     // 配置を替える前の 1 フレームは、開いた形の配置でだけ区画の中身を描く
     const open = this._openLayout && m.open
-    this._tiles.visible = open && m.section === 'settings'
+    const settings = open && m.section === 'settings'
+    this._tiles.visible = settings && m.settingsView === 'list'
+    this._diagram.visible = settings && m.settingsView === 'diagram'
+    this._viewToggle.visible = settings
+    this._viewButtons.forEach((button, i) =>
+      button.setActive((i === 0 ? 'diagram' : 'list') === m.settingsView)
+    )
     this._bars.visible = open && m.section === 'alarms'
     this._adjust.visible = open
     this._message.visible = open
     this._actions.visible = this._wide || m.section === 'actions'
     if (this._tiles.visible) this._tiles.update(m.items(), m.selected, nppvType)
+    if (this._diagram.visible) this._diagram.update(m.items(), m.selected, nppvType)
     if (this._bars.visible) this._bars.update(m.items('alarms'), this._view, m.selected)
     this._adjust.update(nppvType)
     this._refreshMessage()

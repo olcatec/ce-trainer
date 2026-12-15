@@ -107,6 +107,18 @@ export class PanelModel extends CommandRunner {
     return this.section !== 'actions'
   }
 
+  /**
+   * 「設定」の見せ方: 絵(模式の波形の各部分に設定を置く)か一覧(グループのタイル)。既定は絵(2026-12-15 オーナー決定。
+   * PC もスマホも切り替えられる)。配置を作り直しても残るように、ここで持つ
+   */
+  settingsView: 'diagram' | 'list' = 'diagram'
+
+  setSettingsView(view: 'diagram' | 'list'): void {
+    if (view === this.settingsView) return
+    this.settingsView = view
+    this._changed()
+  }
+
   setSection(section: PanelSection): void {
     if (section === this.section) return
     this.section = section
