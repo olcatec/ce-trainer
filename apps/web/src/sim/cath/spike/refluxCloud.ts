@@ -195,6 +195,28 @@ export function sinusTongue(state: Pick<InjectionState, 'ejection' | 'sinceEject
   return { lift: _LIFT + _LIFT_AFTER * after, left: 1 - _smooth(after) }
 }
 
+/** 洞の雲の値(density は溜まった量 1 のときの濃さ)。どれも時間に対して連続(拍の切れ目・消え終わりで跳ばない) */
+export function sinusUniforms(
+  state: Pick<InjectionState, 'pool' | 'poolBeforeEjection' | 'ejection' | 'sinceEjectionMs'>,
+  density: number
+): { lift: number; tear: number; fill: number; resident: number; tongue: number } {
+  const tongue = sinusTongue(state)
+  const pool = Math.max(0, state.pool)
+  const washed = Math.max(0, state.poolBeforeEjection - pool) * tongue.left
+  // 広がりは、吸い出される前の量で決める(吸い出されている間に形が縮まないように)。
+  // 吸い出された分が消えるのに合わせて、残っている分の量へ戻す
+  const fill = Math.min(1, Math.sqrt((pool + washed) * 4))
+  const scale = density / occupied(fill)
+  return {
+    lift: tongue.lift,
+    // 残っている分のちぎれ方も、吸い出された分と一緒に戻す(拡張期は 0。正規化の表は 0 で見積もった)
+    tear: Math.min(1, tongue.lift / _LIFT) * tongue.left,
+    fill,
+    resident: pool * scale,
+    tongue: washed * scale
+  }
+}
+
 export interface RefluxCloud {
   mesh: Mesh
   dispose(): void
@@ -250,18 +272,13 @@ export function createSinusCloud(seed = 0): SinusCloud {
       mesh.matrixWorldNeedsUpdate = true
       const uniforms = material.uniforms
       ;(uniforms.uInverse!.value as Matrix4).copy(mesh.matrix).invert()
-      const tongue = sinusTongue(state)
-      const washed = Math.max(0, state.poolBeforeEjection - state.pool) * tongue.left
-      // 広がりは、吸い出される前の量で決める(吸い出されている間に形が縮まないように)
-      const pooled = washed > 0 ? Math.max(state.pool, state.poolBeforeEjection) : state.pool
-      const fill = Math.min(1, Math.sqrt(Math.max(0, pooled) * 4))
-      const scale = density / occupied(fill)
+      const values = sinusUniforms(state, density)
       uniforms.uTime!.value = seconds
-      uniforms.uLift!.value = tongue.lift
-      uniforms.uTear!.value = Math.min(1, tongue.lift / _LIFT)
-      uniforms.uFill!.value = fill
-      uniforms.uResident!.value = Math.max(0, state.pool) * scale
-      uniforms.uTongue!.value = washed * scale
+      uniforms.uLift!.value = values.lift
+      uniforms.uTear!.value = values.tear
+      uniforms.uFill!.value = values.fill
+      uniforms.uResident!.value = values.resident
+      uniforms.uTongue!.value = values.tongue
       uniforms.uChannel!.value = [1, 0, 0, 0]
     },
     dispose() {

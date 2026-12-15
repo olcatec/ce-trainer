@@ -30,7 +30,11 @@ const t = useT()
 
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
-const mode = ref<ReviewMode>(wide.value ? 'split' : '3d')
+// 既定で並べて表示にするのはマウスの PC だけ(タブレットは選べば並べられる。
+// 0.8.1 でスマホの 3D と造影の同時の表示が不安定だったため、タッチの端末では最初から 2 つ作らない)
+const mode = ref<ReviewMode>(
+  wide.value && window.matchMedia('(pointer: fine)').matches ? 'split' : '3d'
+)
 const split = computed(() => mode.value === 'split')
 const visible = ref(true)
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -50,7 +54,17 @@ const _zoomControl = {
   get: () => zoom.value,
   set: (next: number) => (zoom.value = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], next)))
 }
-const gestures = useViewerGestures(angles, () => (mode.value !== 'xray' ? _zoomControl : null))
+const square3d = ref<HTMLElement | null>(null)
+/** 近づける・離すは 3D だけ。並べて表示では、指やマウスが 3D の上にあるときだけ */
+function _zoomAt(x: number, y: number) {
+  if (mode.value === 'xray') return null
+  if (mode.value === '3d') return _zoomControl
+  const rect = square3d.value?.getBoundingClientRect()
+  return rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    ? _zoomControl
+    : null
+}
+const gestures = useViewerGestures(angles, _zoomAt)
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
   numbers: true,
@@ -155,6 +169,7 @@ onBeforeUnmount(() => {
         <div class="absolute inset-0 flex items-center justify-center">
           <div
             v-if="mode !== 'xray'"
+            ref="square3d"
             class="relative aspect-square shrink-0"
             :style="paneStyle"
             data-testid="cath-review-square"
