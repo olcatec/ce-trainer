@@ -31,6 +31,9 @@ import { buildFrames } from './parts'
 import { blockPixiWebgl } from './pixiWebglGuard'
 import { ReadoutView } from './readoutView'
 import { SweepTrace } from './sweep'
+import { Tabs } from '@/sim/pacemaker/screen/tabs'
+import { LoopTrace } from './loopTrace'
+import { LoopView } from './loopView'
 import { allowVerticalPan } from './touchScroll'
 import { BreathRecorder } from './actualBreath'
 import { WaveLanes } from './waveLanes'
@@ -42,6 +45,10 @@ const _SWEEP_GAP = 24
 interface _Parts {
   header: VentHeader
   lanes: WaveLanes
+  /** ループ(PC はいつも・スマホは切り替えたときだけ) */
+  loops: LoopView
+  /** スマホの「波形 / ループ」の切り替え(PC は無い) */
+  waveToggle: Tabs | null
   readouts: ReadoutView
   hold: HoldView
   panel: PanelView
@@ -50,6 +57,10 @@ interface _Parts {
 
 export class VentScreen {
   private readonly _traces = [0, 1, 2].map(() => new SweepTrace(_SWEEP_POINTS, _SWEEP_GAP))
+  /** ループ(P-V・F-V)の点(配置を作り直しても残す) */
+  private readonly _loops = new LoopTrace()
+  /** スマホで波形の場所に出すもの(配置を作り直しても残す) */
+  private _waveView: 'wave' | 'loop' = 'wave'
   /** 掃引の点ごとの、患者がトリガーした呼吸の始まりの印(1 = 印あり。波形と同じ位置で上書きする) */
   private readonly _triggers = new Uint8Array(_SWEEP_POINTS)
   /** 設定の絵に重ねる実際の 1 周期のための波形(配置を作り直しても残す) */
@@ -84,7 +95,12 @@ export class VentScreen {
     // 縦のスワイプはページのスクロールに通す(スマホで操作パネルがキャンバスを伸ばしても、ページを動かせるように)
     this._offTouch = allowVerticalPan(_app.canvas)
     this._build()
-    _app.ticker.add(() => this._parts?.lanes.draw(this._traces, this._triggers))
+    _app.ticker.add(() => {
+      const parts = this._parts
+      if (!parts) return
+      if (parts.lanes.visible) parts.lanes.draw(this._traces, this._triggers)
+      if (parts.loops.visible) parts.loops.draw(this._loops)
+    })
   }
 
   static async create(
@@ -165,11 +181,14 @@ export class VentScreen {
     frameTick?: number
   ): void {
     this._recorder.push(samples, channels)
-    for (let i = 0; i + channels <= samples.length; i += channels) {
+    const points = Math.floor(samples.length / channels)
+    const starts =
+      frameTick === undefined ? new Set<number>() : this._breathStarts(events, frameTick, points)
+    for (let i = 0, k = 0; i + channels <= samples.length; i += channels, k++) {
       this._triggers[this._traces[0]!.head] = 0
       for (let c = 0; c < 3; c++) this._traces[c]!.push(samples[i + c]!)
+      this._loops.push({ p: samples[i]!, f: samples[i + 1]!, v: samples[i + 2]! }, starts.has(k))
     }
-    const points = Math.floor(samples.length / channels)
     if (frameTick !== undefined) {
       this._recorder.markBreaths(events, frameTick, points)
       this._markTriggers(events, frameTick, points)
@@ -180,6 +199,21 @@ export class VentScreen {
     const pes = samples[(points - 1) * channels + 4]!
     monitor.setThoracicMmHg(pes * MMHG_PER_CMH2O)
     monitor.advance(points * this._intervalMs)
+  }
+
+  /** フレームの中で呼吸が始まった点の位置(0 からの番号) */
+  private _breathStarts(
+    events: readonly SimEvent[],
+    frameTick: number,
+    points: number
+  ): Set<number> {
+    const starts = new Set<number>()
+    for (const event of events) {
+      if (event.type !== 'breath_start' || typeof event.tick !== 'number') continue
+      const back = Math.floor((frameTick - event.tick) / this._intervalMs)
+      if (back >= 0 && back < points) starts.add(points - 1 - back)
+    }
+    return starts
   }
 
   /** 患者のトリガー(きっかけが流量か圧)で始まった呼吸の始まりの点に印を付ける */
@@ -256,6 +290,8 @@ export class VentScreen {
         spec.kind === 'wide'
       ),
       lanes: new WaveLanes(spec.lanes, spec.font.label),
+      loops: new LoopView(spec.loops ?? _lanesArea(spec), spec.font.label),
+      waveToggle: spec.loops ? null : this._buildWaveToggle(spec),
       readouts: new ReadoutView(spec, this._t),
       hold: new HoldView(spec, this._t),
       panel: new PanelView(spec, this._panel, this._t),
@@ -270,15 +306,51 @@ export class VentScreen {
     this._root.addChild(
       parts.header,
       parts.lanes,
+      parts.loops,
       parts.readouts,
       parts.hold,
       parts.panel,
       parts.monitorAlarms
     )
+    if (parts.waveToggle) this._root.addChild(parts.waveToggle)
     this._parts = parts
+    this._applyWaveView()
     this._app.stage.addChild(this._root)
     this._resize()
     if (this._view) this.setView(this._view)
+  }
+
+  /** スマホの「波形 / ループ」の切り替え(気道内圧の段の右上。実機にもある表示の切り替えなのでキャンバスの中) */
+  private _buildWaveToggle(spec: VentLayout): Tabs {
+    const first = spec.lanes[0]!.box
+    const w = 84
+    const h = 36
+    const toggle = new Tabs(
+      [this._t('波形'), this._t('ループ')],
+      w,
+      index => {
+        this._waveView = index === 0 ? 'wave' : 'loop'
+        this._applyWaveView()
+      },
+      { height: h, fontSize: spec.font.label - 2 }
+    )
+    toggle.position.set(first.x + first.width - w * 2 - 4, first.y + 4)
+    return toggle
+  }
+
+  /** 波形とループのどちらを出すか(PC はどちらも) */
+  private _applyWaveView(): void {
+    const parts = this._parts
+    if (!parts) return
+    if (!parts.waveToggle) {
+      parts.lanes.visible = true
+      parts.loops.visible = true
+      return
+    }
+    const loop = this._waveView === 'loop'
+    parts.lanes.visible = !loop
+    parts.loops.visible = loop
+    parts.waveToggle.select(loop ? 1 : 0)
   }
 
   /** モニタの上下限の窓の場所: PC は波形の部分(数値の窓は見えたまま)、スマホはモニタ全体 */
@@ -328,4 +400,11 @@ export class VentScreen {
     this._app.renderer.resize(size.width, size.height)
     if (this._cssWidth > 0) fitResolution(this._app, this._cssWidth, size)
   }
+}
+
+/** 波形の段をまとめた区画(スマホでループを出す場所) */
+function _lanesArea(spec: VentLayout): Box {
+  const first = spec.lanes[0]!.box
+  const last = spec.lanes[spec.lanes.length - 1]!.box
+  return { x: first.x, y: first.y, width: first.width, height: last.y + last.height - first.y }
 }

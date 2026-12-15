@@ -64,6 +64,11 @@ export interface VentLayout {
   /** 呼吸器の画面の上の段(モード・アラームの文・右上に消音と酸素 100 % のボタン) */
   header: Box
   lanes: LaneSpec[]
+  /**
+   * ループ(P-V・F-V)の区画。PC は波形の右にいつも出す(2026-12-15 オーナー指示)。
+   * スマホは null(「波形 / ループ」の切り替えで、波形の場所に出す)
+   */
+  loops: Box | null
   /** 測定値の欄(波形の右に縦一列。PC もスマホも。2026-12-14 オーナー指示) */
   readouts: Box
   /**
@@ -114,6 +119,7 @@ function _taller(spec: VentLayout, dy: number): VentLayout {
       box: { ...lane.box, y: lane.box.y + i * laneGrow, height: lane.box.height + laneGrow }
     })),
     readouts: { ...spec.readouts, height: spec.readouts.height + dy },
+    loops: spec.loops && { ...spec.loops, height: spec.loops.height + dy },
     panel: down(spec.panel),
     panelBoxes: {
       tabs: down(b.tabs),
@@ -140,10 +146,12 @@ const _WIDE: VentLayout = _taller(
     monitor: _MONITOR_WIDE,
     vent: { x: 8, y: 424, width: 1184, height: 444 },
     header: _HEADER_WIDE,
-    lanes: _lanes(3, 64, 482, 776, 128),
+    lanes: _lanes(3, 64, 482, 456, 128),
+    loops: { x: 536, y: 482, width: 304, height: 376 },
     readouts: { x: 856, y: 480, width: 328, height: 384 },
     readoutStyle: 'stacked',
-    holdPopup: { x: 360, y: 616, width: 480, height: 240 },
+    // ホールドの結果の窓は波形の上だけ(ループは見えたまま)
+    holdPopup: { x: 64, y: 616, width: 448, height: 240 },
     panel: { x: 8, y: 876, width: 1184, height: 88 },
     panelBoxes: {
       tabs: { x: 20, y: 888, width: 380, height: 64 },
@@ -171,10 +179,11 @@ const _WIDE_OPEN: VentLayout = {
   monitor: _MONITOR_WIDE,
   vent: { x: 8, y: 424, width: 1184, height: 316 },
   header: _HEADER_WIDE,
-  lanes: _lanes(3, 64, 480, 776, 84),
+  lanes: _lanes(3, 64, 480, 400, 84),
+  loops: { x: 480, y: 480, width: 360, height: 244 },
   readouts: { x: 856, y: 478, width: 328, height: 256 },
   readoutStyle: 'inline',
-  holdPopup: { x: 360, y: 484, width: 480, height: 244 },
+  holdPopup: { x: 64, y: 484, width: 400, height: 244 },
   panel: { x: 8, y: 748, width: 1184, height: 702 },
   panelBoxes: {
     tabs: { x: 20, y: 760, width: 380, height: 64 },
@@ -210,6 +219,7 @@ const _COMPACT: VentLayout = _taller(
     vent: { x: 8, y: 336, width: 704, height: 368 },
     header: _HEADER_COMPACT,
     lanes: _lanes(2, 56, 396, 440, 152),
+    loops: null,
     readouts: { x: 508, y: 394, width: 196, height: 304 },
     readoutStyle: 'stacked',
     holdPopup: { x: 56, y: 468, width: 440, height: 228 },
@@ -244,6 +254,7 @@ const _COMPACT_OPEN_WITH_MONITOR: VentLayout = {
   vent: { x: 8, y: 336, width: 704, height: 264 },
   header: _HEADER_COMPACT,
   lanes: _lanes(2, 56, 394, 440, 100),
+  loops: null,
   readouts: { x: 508, y: 392, width: 196, height: 204 },
   readoutStyle: 'inline',
   holdPopup: { x: 56, y: 396, width: 440, height: 196 },
