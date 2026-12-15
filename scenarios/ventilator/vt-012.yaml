@@ -55,7 +55,13 @@ rubric:
   targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 100, spo2_permil: [940, 1000] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: female, height_cm: 165 }
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 68
+  weight_kg: 60
+  course: 肺炎の回復期で PSV に切り替えた。呼吸が速いとの申し送りで、少し前に PS を 20 cmH2O に上げた。
 # 推定: 硬めの肺(呼吸器系のコンプライアンス 約 40 mL/cmH2O)
 lung:
   b_ml: 1700
@@ -112,3 +118,5 @@ history:
   chest_xrays: [{ at_min: -800 }]
 machine:
   settings: { mode: PSV, ps_ccm: 2000, peep_ccm: 500, fio2_pct: 35 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 支えすぎの問題に気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { vt_high_ml: 600 }

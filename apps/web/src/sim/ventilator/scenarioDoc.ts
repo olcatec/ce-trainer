@@ -20,6 +20,41 @@ export interface VentDebrief {
   references: { title: string; url: string }[]
 }
 
+/**
+ * 患者の情報(2026-12-15 オーナー指示: 開始前の画面とプレイ中の患者の札に出す。体重は身長・実体重・予測体重を全部)。
+ * 年齢・実体重・経過は画面に出すだけで、シミュレーションには使わない。テスト肺(基礎の課題の一部)は null
+ */
+export interface VentPatientDoc {
+  sex: 'male' | 'female'
+  heightCm: number
+  ageYears: number | null
+  weightKg: number | null
+  /** 予測体重(kg・小数 1 桁)。コアの pbw_g と同じ式 */
+  pbwKg: number
+  course: string
+}
+
+/** 予測体重(kg): 男 50.0 + 0.91 ×(身長 − 152.4)・女 45.5 + 0.91 ×(身長 − 152.4)。コアの Patient::pbw_g と同じ */
+export function predictedBodyWeightKg(sex: 'male' | 'female', heightCm: number): number {
+  const kg = (sex === 'male' ? 50 : 45.5) + 0.91 * (heightCm - 152.4)
+  return Math.round(Math.max(0, kg) * 10) / 10
+}
+
+function _patient(raw: Record<string, unknown>): VentPatientDoc | null {
+  const sex = raw.sex
+  const height = raw.height_cm
+  if ((sex !== 'male' && sex !== 'female') || typeof height !== 'number') return null
+  const num = (value: unknown) => (typeof value === 'number' ? value : null)
+  return {
+    sex,
+    heightCm: height,
+    ageYears: num(raw.age_years),
+    weightKg: num(raw.weight_kg),
+    pbwKg: predictedBodyWeightKg(sex, height),
+    course: typeof raw.course === 'string' ? raw.course : ''
+  }
+}
+
 export interface VentScenarioDoc {
   id: string
   /** case は症例(所見 3 問)、drill は基礎の課題(問いに答える) */
@@ -35,6 +70,7 @@ export interface VentScenarioDoc {
   rubric: VentRubric
   questions: VentQuestionDoc[]
   debrief: VentDebrief
+  patient: VentPatientDoc | null
 }
 
 function _record(value: unknown): Record<string, unknown> {
@@ -84,6 +120,7 @@ export function parseVentScenarioDoc(json: string): VentScenarioDoc {
     mode: typeof mode === 'string' ? mode : 'VCV',
     rubric,
     questions,
-    debrief: _debrief(debrief)
+    debrief: _debrief(debrief),
+    patient: _patient(_record(doc.patient))
   }
 }

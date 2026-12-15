@@ -42,7 +42,13 @@ rubric:
   targets: { sync_index_max_permil: 100, plateau_max_ccm: 3000, spo2_permil: [880, 1000] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: male, height_cm: 168 }
+patient:
+  sex: male
+  height_cm: 168
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 57
+  weight_kg: 66
+  course: ARDS の回復期で人工呼吸 8 日目。強制換気から PSV に切り替えて、離脱を進めている。
 # 推定: ARDS の回復期の硬い肺(呼吸器系のコンプライアンス 約 30 mL/cmH2O)・胸壁は仕様書の ARDS の例
 lung:
   b_ml: 1300

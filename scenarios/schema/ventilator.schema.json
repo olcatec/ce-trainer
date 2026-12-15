@@ -526,6 +526,24 @@
           "type": "integer",
           "minimum": 100,
           "maximum": 10000
+        },
+        "age_years": {
+          "description": "画面に出す年齢(シミュレーションには使わない)",
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 110
+        },
+        "weight_kg": {
+          "description": "画面に出す実体重(シミュレーションには使わない)",
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 250
+        },
+        "course": {
+          "description": "画面に出す簡単な経過(問題の答えを書かない)",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
         }
       }
     },

@@ -53,7 +53,13 @@ rubric:
     map_min_mmhg: 65
   required_actions: [exp_hold, answer_findings]
   time_limit_ms: 300000
-patient: { sex: male, height_cm: 165 }
+patient:
+  sex: male
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 74
+  weight_kg: 58
+  course: COPD(在宅酸素療法中)の増悪で救急搬送され、高 CO2 の呼吸不全で 3 時間前に挿管された。CO2 を下げるため回数を上げてきた。
 # 推定: 肺の弾性は正常の例の係数(気腫で柔らかめ)
 lung:
   b_ml: 4000
@@ -115,3 +121,5 @@ history:
   chest_xrays: [{ at_min: -200 }]
 machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 16, ti_ms: 1200, peep_ccm: 0, fio2_pct: 35 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 回数が多すぎて呼気が足りない問題に気づけるよう、分時換気量の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { mv_high_mlpm: 7000 }

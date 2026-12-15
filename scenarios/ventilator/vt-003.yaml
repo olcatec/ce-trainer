@@ -47,7 +47,13 @@ rubric:
     spo2_permil: [880, 1000]
   required_actions: [insp_hold, answer_findings]
   time_limit_ms: 300000
-patient: { sex: female, height_cm: 165 }
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 47
+  weight_kg: 64
+  course: 誤嚥性肺炎から ARDS になり、昨日挿管された。1 回換気量は 6 mL/kg にしているが、血液ガスが悪くなってきた。
 # 推定: 重症の ARDS の硬い肺(静的コンプライアンス 6 mL/kg で約 16 mL/cmH2O)。数値は推定(重症の値は調査で
 # 確認できていない)
 lung:
@@ -108,4 +114,5 @@ history:
 machine:
   settings: { mode: VCV, vt_ml: 340, rate_bpm: 26, ti_ms: 800, peep_ccm: 1200, fio2_pct: 80 }
   # 推定: 気道内圧の上限は始めのピーク圧(36)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある
-  alarm_limits: { paw_high_ccm: 5000, etco2_low_dmmhg: 150 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 6 mL/kg でもまだ大きい問題に気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { paw_high_ccm: 5000, etco2_low_dmmhg: 150, vt_high_ml: 320 }

@@ -42,7 +42,13 @@ rubric:
   required_actions: [answer_findings]
   time_limit_ms: 300000
 # 女性 162 cm(予測体重 54.2 kg)
-patient: { sex: female, height_cm: 162 }
+patient:
+  sex: female
+  height_cm: 162
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 53
+  weight_kg: 58
+  course: ARDS の回復期で APRV で管理している。離脱を進めるつもりで、高圧相の時間を 5 秒から段階的に延ばしてきた。
 # 推定: 中等症の ARDS の回復期の肺(仕様書の ARDS の例を体格に合わせた)
 lung:
   b_ml: 1500
@@ -114,4 +120,5 @@ machine:
       fio2_pct: 45
     }
   # 推定: 回数を増やしても鳴りっぱなしにならない上限・開放の量の下限
-  alarm_limits: { vt_low_ml: 250, mv_low_mlpm: 2500, mv_high_mlpm: 12000 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): CO2 がたまる問題に気づけるよう、モニタの EtCO2 の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { vt_low_ml: 250, mv_low_mlpm: 2500, mv_high_mlpm: 12000, etco2_high_dmmhg: 480 }

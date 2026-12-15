@@ -50,7 +50,13 @@ rubric:
   targets: { sync_index_max_permil: 100, spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: female, height_cm: 172 }
+patient:
+  sex: female
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 45
+  weight_kg: 63
+  course: 敗血症で挿管し、量規定換気で管理している。全身状態が良くなってきたので、少し前に鎮静を浅くした。
 # 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 55 mL/cmH2O)
 lung:
   b_ml: 3000
@@ -109,4 +115,5 @@ machine:
   settings: { mode: VCV, vt_ml: 420, rate_bpm: 14, ti_ms: 800, peep_ccm: 500, fio2_pct: 40 }
   # 気道内圧の上限は 40。始めのピーク圧(6〜7)は強い吸気努力で引き下げられた値なので、既定(+ 10 = 17 前後)では
   # 二段の吸気が打ち切られ、上限のアラームが鳴る(解説の「アラームの値はほぼ正常」と合わない)
-  alarm_limits: { paw_high_ccm: 4000 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 吸気の努力で気道内圧が下がる(流量不足)問題に気づけるよう、気道内圧の下限。始めは外れ、模範の後は収まる値
+  alarm_limits: { paw_high_ccm: 4000, paw_low_ccm: 1000 }

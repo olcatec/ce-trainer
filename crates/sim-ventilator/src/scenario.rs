@@ -189,6 +189,14 @@ pub struct Patient {
     /// テスト肺の抵抗(0.01 cmH2O/(L/s))。テスト肺では必ず書く
     #[serde(default)]
     pub resistance_cres: Option<u32>,
+    /// 画面に出す年齢(歳)・実体重(kg)・簡単な経過(2026-12-15 オーナー指示: 患者の情報を開始前の画面とプレイ中の札に出す)。
+    /// **シミュレーションには使わない**(体の大きさは身長からの予測体重と、肺などの係数で決まる)。経過には問題の答えを書かない
+    #[serde(default)]
+    pub age_years: Option<u32>,
+    #[serde(default)]
+    pub weight_kg: Option<u32>,
+    #[serde(default)]
+    pub course: Option<String>,
 }
 
 impl Patient {
@@ -1150,6 +1158,9 @@ mod tests {
             height_cm: Some(height_cm),
             compliance_ulpc: None,
             resistance_cres: None,
+            age_years: None,
+            weight_kg: None,
+            course: None,
         }
     }
 

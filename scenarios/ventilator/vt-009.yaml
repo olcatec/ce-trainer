@@ -36,7 +36,13 @@ rubric:
   targets: { spo2_permil: [940, 1000], sync_index_max_permil: 100, rsbi_max: 105 }
   required_actions: ['inspect:exp_limb', 'fix:exp_limb', answer_findings]
   time_limit_ms: 240000
-patient: { sex: male, height_cm: 172 }
+patient:
+  sex: male
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 63
+  weight_kg: 70
+  course: 肺炎で 5 日間人工呼吸を続け、改善したため今朝から PS 5・PEEP 5 で自発呼吸トライアルをしている。回路は加温加湿器を使っている。
 # 推定: 術後の正常肺(仕様書の正常肺の例の係数)
 lung:
   b_ml: 3000

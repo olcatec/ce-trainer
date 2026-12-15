@@ -24,6 +24,7 @@ import VentExamPanel from './VentExamPanel.vue'
 import VentFindingsForm from './VentFindingsForm.vue'
 import VentGameBar from './VentGameBar.vue'
 import VentIntro from './VentIntro.vue'
+import VentPatientCard from './VentPatientCard.vue'
 import VentQuestionPanel from './VentQuestionPanel.vue'
 import VentResult from './VentResult.vue'
 import type { StageApi, VentTab } from './stage'
@@ -301,6 +302,7 @@ onBeforeUnmount(() => {
         @exit-fullscreen="immersive.exit()"
         @sound="sound.toggle()"
       />
+      <VentPatientCard v-if="doc?.patient" class="mt-1" :patient="doc.patient" />
       <VentQuestionPanel
         v-if="drill && view"
         :questions="view.questions"

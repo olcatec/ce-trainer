@@ -43,7 +43,13 @@ rubric:
   targets: { vt_per_pbw_dmlpkg: [60, 85], sync_index_max_permil: 100 }
   required_actions: ['inspect:cuff_pilot', 'fix:cuff_pilot', answer_findings]
   time_limit_ms: 240000
-patient: { sex: female, height_cm: 155 }
+patient:
+  sex: female
+  height_cm: 155
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 71
+  weight_kg: 50
+  course: 脳出血の術後で、鎮静して量規定換気で管理している。これまでの経過は落ち着いている。
 # 推定: 術後の正常に近い肺
 lung:
   b_ml: 3000

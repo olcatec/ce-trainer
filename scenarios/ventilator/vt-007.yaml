@@ -42,7 +42,13 @@ rubric:
     map_min_mmhg: 65
   required_actions: [exp_hold, answer_findings]
   time_limit_ms: 360000
-patient: { sex: male, height_cm: 175 }
+patient:
+  sex: male
+  height_cm: 175
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 66
+  weight_kg: 72
+  course: 喘息の既往がある。胃切除術の後、挿管のまま ICU に入室し、量規定換気で落ち着いている。
 # 推定: 正常に近い肺(仕様書の正常肺の例の係数)
 lung:
   b_ml: 4000
@@ -100,4 +106,5 @@ machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 14, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
   # 気道内圧の上限は 40(解説の「上限 40 に当たって」のとおり)。既定(始めのピーク圧 16 + 10 = 26)では、
   # 攣縮で上がるピーク圧(30 前後)が 26 で打ち切られ、内因性 PEEP のたまり方が変わる
-  alarm_limits: { paw_high_ccm: 4000 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 呼気が足りない問題に気づけるよう、分時換気量の上限(下限は直した後に鳴らない値)。始めは外れ、模範の後は収まる値
+  alarm_limits: { paw_high_ccm: 4000, mv_high_mlpm: 6000, mv_low_mlpm: 4000 }

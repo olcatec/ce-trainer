@@ -42,7 +42,13 @@ rubric:
     ph_milli: [7350, 7450]
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: female, height_cm: 158 }
+patient:
+  sex: female
+  height_cm: 158
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 62
+  weight_kg: 55
+  course: 腹腔鏡下の大腸切除術の後、挿管のまま ICU に入室した。手術中の人工呼吸器の設定をそのまま引き継いでいる。肺の病気の既往はない。
 # 推定: 麻酔の後の正常肺。呼吸器系のコンプライアンスが PEEP 0 で約 33 mL/cmH2O(AM の平均から逆算した
 # 40〜50 mL/cmH2O(体重 77 kg)を、この患者の体格に縮めた値)。PEEP 0 では下の方がつぶれる(popen = c)
 lung:

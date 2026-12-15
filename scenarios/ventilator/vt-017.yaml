@@ -38,7 +38,13 @@ rubric:
   required_actions: [answer_findings]
   time_limit_ms: 360000
 # 女性 150 cm(予測体重 43.3 kg)
-patient: { sex: female, height_cm: 150 }
+patient:
+  sex: female
+  height_cm: 150
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 81
+  weight_kg: 44
+  course: 肺炎の回復期で PSV で管理している。夜間に呼吸が速くなったため、PS を 10 から 20 cmH2O に上げた。
 # 推定: 肺はやや硬い(PS 20 で 1 回換気量 約 420 mL・駆動圧 15)
 lung:
   b_ml: 900

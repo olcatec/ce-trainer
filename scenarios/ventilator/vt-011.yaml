@@ -59,7 +59,13 @@ rubric:
     }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: male, height_cm: 180 }
+patient:
+  sex: male
+  height_cm: 180
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 55
+  weight_kg: 85
+  course: 肺炎による低酸素で挿管し、量規定換気で管理している。鎮静を減らしてから、自発の呼吸が強く出てきた。
 # 推定: 肺炎から ARDS の手前の硬めの肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
 lung:
   b_ml: 2200

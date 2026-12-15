@@ -48,7 +48,13 @@ rubric:
   targets: { sync_index_max_permil: 100, spo2_permil: [880, 920] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: male, height_cm: 170 }
+patient:
+  sex: male
+  height_cm: 170
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 76
+  weight_kg: 60
+  course: COPD の増悪で挿管し、人工呼吸 5 日目。改善してきたので PSV で離脱を進めている。
 # 推定: 肺気腫のある柔らかめの肺
 lung:
   b_ml: 3500

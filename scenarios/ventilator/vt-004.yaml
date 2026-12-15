@@ -48,7 +48,13 @@ rubric:
     map_min_mmhg: 65
   required_actions: [answer_findings]
   time_limit_ms: 360000
-patient: { sex: male, height_cm: 170 }
+patient:
+  sex: male
+  height_cm: 170
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 52
+  weight_kg: 128
+  course: 高度の肥満(BMI 約 44)。胆嚢摘出術の後、覚醒を待つため挿管のまま ICU に入室した。
 # 推定: 肺は正常に近い(仕様書の正常肺の例に近い係数)。肥満は胸壁を硬くするのではなく、力を抜いたときの経肺圧
 # PL0 を負にして表す(仕様書「胸壁と胸腔内圧」)。機能的残気量は少なめ(AL: BMI が 5 上がるごとに 5〜15 % 減る)
 lung:

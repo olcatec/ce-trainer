@@ -36,7 +36,13 @@ rubric:
     { rsbi_max: 105, spo2_permil: [940, 1000], ph_milli: [7300, 7450], vt_per_pbw_dmlpkg: [50, 75] }
   required_actions: [draw_abg, answer_findings]
   time_limit_ms: 300000
-patient: { sex: male, height_cm: 178 }
+patient:
+  sex: male
+  height_cm: 178
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 64
+  weight_kg: 76
+  course: 冠動脈バイパス術の後 2 日目。PS 10・PEEP 5・FiO2 35 % で落ち着いており、意識ははっきりしている。
 # 推定: 術後の肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
 lung:
   b_ml: 2200
@@ -93,3 +99,5 @@ history:
   chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
 machine:
   settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 500, fio2_pct: 35 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 支えが要らなくなってきたことに気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { vt_high_ml: 550 }

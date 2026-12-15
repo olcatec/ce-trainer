@@ -37,7 +37,13 @@ rubric:
   required_actions: [inspect:mask, fix:mask, answer_findings]
   time_limit_ms: 300000
 # 男性 178 cm(予測体重 73.3 kg)
-patient: { sex: male, height_cm: 178 }
+patient:
+  sex: male
+  height_cm: 178
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 69
+  weight_kg: 68
+  course: COPD の増悪からの回復中で、口鼻マスクの NPPV(S/T)で落ち着いていた。
 # 推定: 肺気腫の多い COPD(柔らかい肺)
 lung:
   b_ml: 4000

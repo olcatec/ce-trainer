@@ -42,7 +42,13 @@ rubric:
   targets: { rsbi_max: 105, ph_milli: [7300, 7500], vt_per_pbw_dmlpkg: [60, 100] }
   required_actions: [answer_findings]
   time_limit_ms: 240000
-patient: { sex: male, height_cm: 165 }
+patient:
+  sex: male
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 79
+  weight_kg: 52
+  course: 重症肺炎で 3 週間人工呼吸を続けた。30 分ほど前に PS を 10 から 5 cmH2O に下げて、自発呼吸トライアルを始めた。
 # 推定: やや硬い肺(呼吸器系のコンプライアンス 約 40 mL/cmH2O)
 lung:
   b_ml: 1800

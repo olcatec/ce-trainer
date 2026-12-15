@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { useT } from '@/i18n'
 import type { VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
+import VentPatientCard from './VentPatientCard.vue'
 
 const props = defineProps<{ doc: VentScenarioDoc }>()
 const emit = defineEmits<{ start: [] }>()
@@ -26,6 +27,7 @@ const minutes = computed(() =>
             )
       }}
     </p>
+    <VentPatientCard v-if="doc.patient" class="mt-4" :patient="doc.patient" full />
     <p v-if="minutes !== null" class="mt-3 text-sm text-slate-600">
       {{
         t('目安の時間は {minutes} 分です(採点だけに使います。終える時刻は自由です)。', { minutes })

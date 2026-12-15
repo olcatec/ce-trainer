@@ -50,7 +50,13 @@ rubric:
     spo2_permil: [880, 1000]
   required_actions: [insp_hold, answer_findings]
   time_limit_ms: 300000
-patient: { sex: male, height_cm: 180 }
+patient:
+  sex: male
+  height_cm: 180
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 58
+  weight_kg: 82
+  course: 重症肺炎で 2 日前に挿管された。胸部 X 線で両側にびまん性の陰影があり、ARDS として管理している。
 # 推定: 中等症の ARDS の圧–量曲線(仕様書の ARDS の例より硬い。b 1.1 前後の目安)。静的コンプライアンスが
 # 6 mL/kg・PEEP 10 で約 31 mL/cmH2O(S の 30〜33 に合わせた)、約 8.7 mL/kg で過膨張の側に入る
 lung:
@@ -112,4 +118,5 @@ history:
 machine:
   settings: { mode: VCV, vt_ml: 650, rate_bpm: 18, ti_ms: 1000, peep_ccm: 1000, fio2_pct: 60 }
   # 推定: 気道内圧の上限は始めのピーク圧(39)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある
-  alarm_limits: { paw_high_ccm: 4500, etco2_low_dmmhg: 150 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 1 回換気量が大きすぎる問題に気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値
+  alarm_limits: { paw_high_ccm: 4500, etco2_low_dmmhg: 150, vt_high_ml: 600 }

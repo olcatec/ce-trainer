@@ -44,7 +44,13 @@ rubric:
     ph_milli: [7200, 7450]
   required_actions: [insp_hold, exp_hold, answer_findings]
   time_limit_ms: 300000
-patient: { sex: female, height_cm: 160 }
+patient:
+  sex: female
+  height_cm: 160
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 34
+  weight_kg: 56
+  course: 喘息の重積発作で救急搬送され、吸入と点滴で改善せず 1 時間前に挿管された。
 # 推定: 肺の弾性はほぼ正常(喘息は気道の病気)
 lung:
   b_ml: 3500
@@ -101,4 +107,5 @@ machine:
   settings:
     { mode: VCV, vt_ml: 420, rate_bpm: 16, ti_ms: 700, pause_ms: 500, peep_ccm: 500, fio2_pct: 40 }
   # 推定: 気道内圧の上限は、抵抗による高いピーク圧を見越して 60 にしてある
-  alarm_limits: { paw_high_ccm: 6000 }
+  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 回数が多すぎて呼気が足りない問題に気づけるよう、分時換気量の上限(下限は直した後に鳴らない値)。始めは外れ、模範の後は収まる値
+  alarm_limits: { paw_high_ccm: 6000, mv_high_mlpm: 6000, mv_low_mlpm: 4000 }

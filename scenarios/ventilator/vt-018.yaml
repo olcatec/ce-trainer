@@ -42,7 +42,13 @@ rubric:
   required_actions: [answer_findings]
   time_limit_ms: 360000
 # 男性 172 cm(予測体重 67.8 kg)
-patient: { sex: male, height_cm: 172 }
+patient:
+  sex: male
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 60
+  weight_kg: 74
+  course: 肺炎による ARDS で APRV に切り替えた。PaCO2 が上がってきたため、少し前に低圧相を 0.5 秒から 1.0 秒に延ばした。
 # 推定: 中等症の ARDS の肺(仕様書の ARDS の例を体格に合わせた)
 lung:
   b_ml: 1800

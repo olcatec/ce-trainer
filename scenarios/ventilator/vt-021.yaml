@@ -41,7 +41,13 @@ rubric:
   required_actions: [answer_findings]
   time_limit_ms: 360000
 # 女性 160 cm(予測体重 52.4 kg)
-patient: { sex: female, height_cm: 160 }
+patient:
+  sex: female
+  height_cm: 160
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 78
+  weight_kg: 54
+  course: 急性心不全(心原性肺水腫)で救急搬送され、口鼻マスクで CPAP 5 cmH2O・FiO2 60 % を始めた。
 # 推定: 肺水腫でやや硬い肺
 lung:
   b_ml: 1600

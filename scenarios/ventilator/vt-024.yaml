@@ -49,7 +49,13 @@ rubric:
   required_actions: [answer_findings]
   time_limit_ms: 360000
 # 女性 165 cm(予測体重 57.0 kg)
-patient: { sex: female, height_cm: 165 }
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 56
+  weight_kg: 60
+  course: 敗血症性ショックで挿管された。4 時間の間に代謝性アシドーシスが進んでいる。
 # 推定: 正常の肺(呼吸器系のコンプライアンス 50 前後)
 lung:
   b_ml: 2500
