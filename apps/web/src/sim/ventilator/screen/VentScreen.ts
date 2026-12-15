@@ -9,7 +9,6 @@
  * HR・ART・SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
  */
 import { Container, Graphics, type Application } from 'pixi.js'
-import { makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { Translate } from '@/i18n'
 import {
   defaultMonitorConfig,
@@ -313,22 +312,15 @@ export class VentScreen {
   private _powerOff: Container | null = null
 
   private _buildPowerOff(spec: VentLayout): Container {
-    const box = spec.vent
+    // 実機と同じく、画面(タッチパネルの操作も)は真っ暗になって字も出さない(2026-12-16 オーナー指示)
     const cover = new Container()
-    cover.addChild(
-      new Graphics()
-        .roundRect(box.x, box.y, box.width, box.height, 10)
-        .fill({ color: 0x000000, alpha: 0.92 })
-    )
-    const text = makeLabel(
-      this._t('電源が切れています(バッテリー切れ)'),
-      spec.font.header,
-      0x94a3b8,
-      true
-    )
-    text.anchor.set(0.5)
-    text.position.set(box.x + box.width / 2, box.y + box.height / 2)
-    cover.addChild(text)
+    const black = new Graphics()
+    for (const box of [spec.vent, spec.panel]) {
+      if (box.width > 0 && box.height > 0) black.rect(box.x, box.y, box.width, box.height)
+    }
+    black.fill({ color: 0x000000 })
+    black.eventMode = 'static'
+    cover.addChild(black)
     cover.visible = this._view?.power === 'off'
     this._powerOff = cover
     return cover
