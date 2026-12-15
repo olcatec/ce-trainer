@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 患者の札(2026-12-15 オーナー指示: 性別・年齢・身長・実体重・予測体重と簡単な経過を、開始前の画面とプレイ中に出す)。
- * 実機の画面に無い情報なのでキャンバスの外(DOM)に置く。full は開始前の画面(経過をはじめから出す)、
- * そうでなければプレイ中の細い 1 行(押すと経過を開く)
+ * 実機の画面に無い情報なのでキャンバスの外(DOM)に置く。full は開始前の画面(PC は経過をはじめから出し、
+ * スマホは初めは閉じる)、そうでなければプレイ中の細い 1 行(PC もスマホも初めは閉じ、押すと経過を開く)
  */
 import { mdiAccount } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
@@ -33,9 +33,14 @@ const t = useT()
         t('予測体重 {kg} kg', { kg: patient.pbwKg.toFixed(1) })
       }}</span>
     </p>
-    <p v-if="patient.course" class="mt-2 text-sm leading-relaxed text-slate-700">
+    <!-- 経過: PC ははじめから出す。スマホは初めは閉じ、押すと開く(2026-12-15 オーナー指示) -->
+    <p v-if="patient.course" class="mt-2 hidden text-sm leading-relaxed text-slate-700 sm:block">
       {{ patient.course }}
     </p>
+    <details v-if="patient.course" class="mt-2 text-sm sm:hidden" data-testid="vent-patient-course">
+      <summary class="cursor-pointer text-teal-800 underline">{{ t('経過') }}</summary>
+      <p class="mt-1 leading-relaxed text-slate-700">{{ patient.course }}</p>
+    </details>
   </div>
   <details
     v-else
