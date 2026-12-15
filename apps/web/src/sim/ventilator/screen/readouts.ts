@@ -131,7 +131,14 @@ function _values(view: View): Record<ReadoutKey, string> {
     mve: litersPerMin(mve),
     ftot: _int(view.trend?.rate_total_bpm),
     // 送っている酸素濃度: 酸素 100 % の間は 100、ほかは設定(コアの effective_fio2 と同じ。回路外れでも呼吸器が送るのは設定の濃度)
-    fio2: _int(view.o2_boost_left_ms !== null ? 100 : view.settings.fio2_pct),
+    // 送っている酸素濃度(コアの値。酸素の配管が外れれば 21・酸素 100 % の間は 100)
+    fio2: _int(
+      typeof view.fio2_delivered_pct === 'number'
+        ? view.fio2_delivered_pct
+        : view.o2_boost_left_ms !== null
+          ? 100
+          : view.settings.fio2_pct
+    ),
     flow: _int(view.settings_flow_lpm),
     pplat: cmH2O(m?.['pplat_ccm']),
     cstat: _int(m?.['cstat_ulpc'], 1000),

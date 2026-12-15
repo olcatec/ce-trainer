@@ -240,6 +240,19 @@ pub struct BreathPlan {
     pub support_max_ms: u32,
 }
 
+/// 電源とガスの供給の状態(engine が出来事から毎刻み渡す。2026-12-16)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Supply {
+    /// 酸素の供給圧が下がっている(配管の外れ)
+    pub o2_low: bool,
+    /// 電源断で、内部のバッテリーで動いている
+    pub on_battery: bool,
+    /// バッテリーの残りが少ない
+    pub battery_low: bool,
+    /// バッテリーが切れて止まっている(送気しない・呼気弁は大気へ開く)
+    pub off: bool,
+}
+
 /// ATC: 補正に使う流量をならす時定数(ms)と、上乗せの圧の上限(cmH2O)【推定】
 const ATC_FLOW_TAU_MS: f64 = 40.0;
 const ATC_MAX_CMH2O: f64 = 10.0;
@@ -475,6 +488,8 @@ pub struct Machine {
     regulated_ccm: Option<i32>,
     /// ATC が補正する気管チューブ(抵抗の式は力学の側と同じ。狭くなっていない内腔)
     atc_tube: Option<Tube>,
+    /// 電源とガスの供給の状態
+    supply: Supply,
     /// ATC の補正に使う、ならした患者へ向かう流量(L/s。時定数 `ATC_FLOW_TAU_MS`)。
     /// 測った流量をそのまま使うと、上乗せの圧 → 流量 → 上乗せの循環で発振するため(実機も流量をならして使う)
     atc_q_lps: f64,
@@ -523,7 +538,18 @@ impl Machine {
             regulated_ccm: None,
             atc_tube: None,
             atc_q_lps: 0.0,
+            supply: Supply::default(),
         }
+    }
+
+    /// 電源とガスの供給の状態を受け取る(毎刻み。アラームは `observe` で合わせる)
+    pub fn set_supply(&mut self, supply: Supply) {
+        self.supply = supply;
+    }
+
+    /// 電源とガスの供給の状態
+    pub fn supply(&self) -> Supply {
+        self.supply
     }
 
     /// ATC が補正する気管チューブ(内径 mm。症例のチューブ。テスト肺・マスクは無い)。機械を作った後に一度だけ渡す
@@ -829,6 +855,15 @@ impl Machine {
 
     /// 弁への指令を作る。`sensed` は前の刻みの測定値、`pc_integral_cmh2o` は圧の制御の積分(連続量の状態)
     pub fn control(&self, tick: u64, sensed: &Sensed, pc_integral_cmh2o: &mut f64) -> ValveCommand {
+        if self.supply.off {
+            // バッテリーが切れて止まっている: 送気しない。呼気弁は大気へ開く(安全弁。患者は大気で呼吸する)
+            return ValveCommand {
+                insp_lps: 0.0,
+                exp_valve: ExpValve::Hold {
+                    threshold_cmh2o: 0.0,
+                },
+            };
+        }
         // PEEP は、確定した刻みから効く(写し取った値ではなく、いまの設定を使う)。APRV は、写し取った低圧
         let peep_ccm = self.base_ccm();
         if self.maneuver.occluding() {
@@ -1042,6 +1077,16 @@ impl Machine {
             0.0
         };
         let mut boundary = Boundary::default();
+        // 電源とガスの供給のアラーム。止まっている間は、呼吸の区切りも測定もしない
+        self.alarms.supply(
+            self.supply.o2_low,
+            self.supply.on_battery,
+            self.supply.battery_low,
+            &mut boundary.alarms,
+        );
+        if self.supply.off {
+            return boundary;
+        }
         // NPPV: 機械は Y ピースの流量を知らない。送気の流量と圧から見積もった患者の流量に置き換える
         let replaced;
         let sensed = if self.mask {
@@ -1592,6 +1637,13 @@ impl Machine {
         h.write_u64(i64::from(self.compress_ccm) as u64);
         h.write_u64(i64::from(self.peak_flow_mlpm) as u64);
         h.write_u64(self.over_ticks.into());
+        // 電源とガスの供給の状態は、ふつうでないときだけ(足す前の状態のハッシュを変えないため)
+        if self.supply != Supply::default() {
+            h.write_bool(self.supply.o2_low);
+            h.write_bool(self.supply.on_battery);
+            h.write_bool(self.supply.battery_low);
+            h.write_bool(self.supply.off);
+        }
         // PRVC の調整圧は、あるときだけ(足す前の状態のハッシュを変えないため)
         if let Some(regulated) = self.regulated_ccm {
             h.write_u64(i64::from(regulated) as u64);

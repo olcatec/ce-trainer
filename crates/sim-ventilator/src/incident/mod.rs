@@ -332,6 +332,25 @@ impl Incidents {
         }
     }
 
+    /// 酸素の配管が外れている(起きていて、まだつなぎ直していない)
+    pub fn o2_supply_lost(&self) -> bool {
+        self.active_changes()
+            .any(|change| matches!(change, Change::GasSupplyLoss {}))
+    }
+
+    /// 停電している(起きていて、まだ非常用のコンセントにつないでいない): (始まった刻み, バッテリーで動ける秒数)
+    pub fn power_failure(&self) -> Option<(u64, u32)> {
+        self.list
+            .iter()
+            .filter(|incident| incident.active())
+            .find_map(|incident| match incident.config.change {
+                Change::PowerFailure { battery_s } => {
+                    incident.started_clock.map(|clock| (clock, battery_s))
+                }
+                _ => None,
+            })
+    }
+
     /// 起きていて、対応していない出来事のうち、条件に合うもの
     pub fn active_changes(&self) -> impl Iterator<Item = &Change> {
         self.list
@@ -419,6 +438,8 @@ impl Incidents {
                     }
                 }
                 _ if resolved => {}
+                // 電源とガスの供給は、力学の係数を変えない(機械と酸素濃度は engine が見る)
+                Change::GasSupplyLoss {} | Change::PowerFailure { .. } => {}
                 Change::Misconnection { deff_dmm } => {
                     m.deff_um =
                         m.deff_um

@@ -26,7 +26,7 @@ use super::settings::AlarmLimits;
 use crate::hash::Fnv;
 
 /// アラームの種類の数
-pub const ALARM_KINDS: usize = 16;
+pub const ALARM_KINDS: usize = 19;
 /// 2026-12-16 より前からある種類の数(状態のハッシュは、後から足した種類を、鳴っているときだけ入れる)
 pub const LEGACY_ALARM_KINDS: usize = 15;
 /// 気道内圧の下限のアラームが鳴るまでの、続けての呼吸の数
@@ -72,6 +72,12 @@ pub enum AlarmKind {
     AbpLow,
     /// PRVC の調整圧の上限(調整圧が上限に張り付き、1 回換気量が目標の 9 割に届かない)
     RegulationLimited,
+    /// 酸素の供給圧の低下(配管の外れ。2026-12-16)
+    O2SupplyLow,
+    /// 電源断(内部のバッテリーで動いている)
+    PowerBattery,
+    /// バッテリーの残りが少ない(2 分を切った)
+    BatteryLow,
 }
 
 /// 患者のモニターの値(アラームの判定に使う。無い値は鳴らさない)
@@ -115,6 +121,9 @@ impl AlarmKind {
         AlarmKind::AbpHigh,
         AlarmKind::AbpLow,
         AlarmKind::RegulationLimited,
+        AlarmKind::O2SupplyLow,
+        AlarmKind::PowerBattery,
+        AlarmKind::BatteryLow,
     ];
 
     /// `ALL` の中の番号
@@ -136,6 +145,9 @@ impl AlarmKind {
             AlarmKind::AbpHigh => 13,
             AlarmKind::AbpLow => 14,
             AlarmKind::RegulationLimited => 15,
+            AlarmKind::O2SupplyLow => 16,
+            AlarmKind::PowerBattery => 17,
+            AlarmKind::BatteryLow => 18,
         }
     }
 
@@ -146,7 +158,9 @@ impl AlarmKind {
             | AlarmKind::MvHigh
             | AlarmKind::MvLow
             | AlarmKind::Apnea
-            | AlarmKind::Spo2Low => Priority::High,
+            | AlarmKind::Spo2Low
+            | AlarmKind::O2SupplyLow
+            | AlarmKind::BatteryLow => Priority::High,
             AlarmKind::VtHigh
             | AlarmKind::VtLow
             | AlarmKind::RateHigh
@@ -156,7 +170,8 @@ impl AlarmKind {
             | AlarmKind::HrLow
             | AlarmKind::AbpHigh
             | AlarmKind::AbpLow
-            | AlarmKind::RegulationLimited => Priority::Medium,
+            | AlarmKind::RegulationLimited
+            | AlarmKind::PowerBattery => Priority::Medium,
         }
     }
 }
@@ -223,6 +238,19 @@ impl Alarms {
     pub fn insp_ended(&mut self, cut: bool, changes: &mut AlarmChanges) {
         self.last_cut = cut;
         self.set(AlarmKind::PawHigh, cut, changes);
+    }
+
+    /// 電源とガスの供給のアラーム(酸素の供給圧・電源断・バッテリーの残り)を、いまの供給の状態に合わせる
+    pub fn supply(
+        &mut self,
+        o2_low: bool,
+        on_battery: bool,
+        battery_low: bool,
+        changes: &mut AlarmChanges,
+    ) {
+        self.set(AlarmKind::O2SupplyLow, o2_low, changes);
+        self.set(AlarmKind::PowerBattery, on_battery, changes);
+        self.set(AlarmKind::BatteryLow, battery_low, changes);
     }
 
     /// PRVC の調整圧の上限: 鳴る(`true`)・止む(`false`)

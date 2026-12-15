@@ -7,7 +7,7 @@ beforeAll(() => {
   loadVentilatorCore()
 })
 
-const _CASES = Array.from({ length: 28 }, (_, i) => `vt-${String(i + 1).padStart(3, '0')}`)
+const _CASES = Array.from({ length: 30 }, (_, i) => `vt-${String(i + 1).padStart(3, '0')}`)
 /**
  * 始めから鳴らすアラームが無い症例。始めのアラームは、現場で妥当な上下限で鳴るものだけ(2026-12-16 オーナー指示)。
  * - 設定そのものが間違っている症例(vt-002・003・005・006・015)は、上下限を今の設定のすぐ外に置くのが作法なので鳴らない

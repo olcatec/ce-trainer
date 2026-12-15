@@ -142,7 +142,9 @@
       "additionalProperties": false,
       "required": ["location", "problems", "asynchrony"],
       "properties": {
-        "location": { "enum": ["lung", "airway", "tube_circuit", "pleura", "settings", "effort"] },
+        "location": {
+          "enum": ["lung", "airway", "tube_circuit", "pleura", "settings", "effort", "supply"]
+        },
         "problems": {
           "type": "array",
           "minItems": 1,
@@ -170,6 +172,8 @@
               "not_ready_to_wean",
               "mask_leak",
               "misconnection",
+              "power_failure",
+              "gas_supply_failure",
               "none"
             ]
           }
@@ -917,6 +921,23 @@
               "minimum": 150,
               "maximum": 5000
             }
+          }
+        },
+        {
+          "description": "酸素の配管の外れ(送る酸素濃度が 21 % になり、酸素の供給圧のアラームが鳴る)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "gas_supply_loss" } }
+        },
+        {
+          "description": "停電(非常用でないコンセント。battery_s 秒でバッテリーが切れて止まる)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "battery_s"],
+          "properties": {
+            "type": { "const": "power_failure" },
+            "battery_s": { "type": "integer", "minimum": 60, "maximum": 3600 }
           }
         },
         {

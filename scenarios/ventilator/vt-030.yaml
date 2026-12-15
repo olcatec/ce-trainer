@@ -1,0 +1,96 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 肺炎で FiO2 60 % を要している。体位変換でベッドを動かしたときに、壁の酸素のアウトレットから呼吸器の酸素の配管が抜け、
+# 開始の約 30 秒後から送る酸素濃度が 21 % になる(2026-12-16 オーナー決定の機器の症例)。
+id: vt-030
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 酸素の配管の外れ(酸素の供給圧の低下で、送る酸素濃度が 21 % になる)
+  explanation: >-
+    体位変換でベッドを動かしたときに、呼吸器の酸素の配管が壁のアウトレットから抜けました。酸素の供給圧が下がると、
+    呼吸器は空気だけで送気を続けるので、換気の値は変わらないまま、送る酸素濃度が 60 % から 21 % に落ちます。画面では
+    「酸素の供給圧 低下」のアラームが鳴り、測定値の FiO2 が 21 % になり、数分で SpO2 が 94 % から 87 % 前後へ下がって
+    SpO2 の下限のアラームも鳴りました。「酸素 100 %」を押しても、酸素が来ていないので濃度は上がらず、酸素濃度の設定を
+    上げても同じです。呼吸器の電源とガスの供給を点検し、酸素の配管をアウトレットに確実に差し込むと、送る酸素濃度が戻り、
+    SpO2 も元に戻ります。戻らないときや配管・アウトレットが使えないときは、酸素ボンベにつないだ用手換気に切り替えます。
+    ベッドを動かす前後に、配管と電源コードに余裕があり、抜けていないことを確かめるのが基本です。
+  exam_note: >-
+    医療ガスの配管(アウトレット・配管の色と口金)と、酸素の供給圧の低下のアラーム、測定値の FiO2 から、ガスの供給の側の
+    異常を見つけて対処できるかが問われます。酸素 100 % や酸素濃度の設定では直らない(供給そのものが止まっている)ことに
+    気づくことが大切です。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006)
+      url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text
+  findings: { location: supply, problems: [gas_supply_failure], asynchrony: [none] }
+exam_topics: [rtce-alarm-response, rtce-maint-inuse, kokushi-safety-inspection]
+rubric:
+  version: 1
+  # 推定: 酸素の供給が戻り、酸素化が元に戻る(配管が外れたままでは 87 % 前後)
+  targets: { spo2_permil: [930, 1000] }
+  required_actions: ['inspect:gas_supply', 'fix:gas_supply', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 155
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 66
+  weight_kg: 52
+  course: 重症肺炎で挿管し、量規定換気・FiO2 60 % で管理している。いま看護師 2 人で体位変換をした。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 肺炎で固定のシャント 28 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 28, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 体位変換のときに酸素の配管が抜けた
+  - id: gs
+    trigger: { type: time, at_ms: 30000, jitter_ms: 5000 }
+    change: { type: gas_supply_loss }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(配管が抜ける前)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 770,
+        hco3_dmmol: 239,
+        sao2_permil: 952,
+        fio2_pct: 70,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 360 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 712,
+        hco3_dmmol: 239,
+        sao2_permil: 941,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 360 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 360, rate_bpm: 16, ti_ms: 1000, peep_ccm: 800, fio2_pct: 60 }

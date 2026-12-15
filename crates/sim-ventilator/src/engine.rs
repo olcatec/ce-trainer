@@ -120,6 +120,21 @@ const EXTRAPOLATE_RATIO: f64 = 0.5;
 /// 約 0.5 d なので、残りは 1 mL・0.03 cmH2O ほど。落ち着いた受け身の症例は差が 0.1 mL 未満で、ここに十分入る
 const SETTLE_BREATHS: usize = 4;
 
+/// バッテリーの残量低下のアラームを出す残り(ms)
+const BATTERY_LOW_MS: u64 = 120_000;
+
+/// 電源の状態(画面の値。2026-12-16)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerState {
+    /// 交流の電源で動いている
+    Ac,
+    /// 電源断で、内部のバッテリーで動いている
+    Battery,
+    /// バッテリーが切れて止まった
+    Off,
+}
+
 /// 千分率の 1(倍率が症例のまま)
 const PERMIL_U32: u32 = 1000;
 const SETTLE_EELV_UL: i64 = 2_000;
@@ -523,6 +538,12 @@ pub struct View {
     pub settings_flow_lpm: Option<i64>,
     /// PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC でなければ・試しの呼吸の間は無い
     pub regulated_ccm: Option<i32>,
+    /// 電源の状態(2026-12-16): ac・battery(電源断・バッテリー駆動)・off(バッテリーが切れて止まった)
+    pub power: PowerState,
+    /// バッテリーの残り(ms)。バッテリーで動いているときだけ
+    pub battery_left_ms: Option<u64>,
+    /// 送っている酸素濃度(%。測定値の欄の FiO2。酸素の配管が外れていれば 21・酸素 100 % の間は 100)
+    pub fio2_delivered_pct: u32,
     /// この症例で点検できる箇所(`Site::ALL` の並び。`inspect`・`fix` が受け付ける箇所と同じ)
     pub inspect_sites: Vec<Site>,
     /// 3D の見た目に点検の前から描く、目で見える異常(回路の水・外れた接続。`visible.rs`)
@@ -1163,7 +1184,9 @@ impl Sim {
         self.asynchrony.tick(clock);
         self.protection.tick(clock);
 
-        // 3. 機械の制御(前の刻みの測定値から)
+        // 3. 電源とガスの供給(出来事から)を機械に渡し、機械の制御(前の刻みの測定値から)
+        let supply = self.supply_state(clock);
+        self.machine.set_supply(supply);
         let valves = self
             .machine
             .control(clock, &self.sensed, &mut self.state.pc_integral_cmh2o);
@@ -1383,12 +1406,45 @@ impl Sim {
 
     /// 吸気の酸素濃度(0〜1)。回路が外れている間は室内気、100 % 酸素の間は 1
     fn effective_fio2(&self, clock: u64) -> f64 {
-        if self.plant.is_disconnected() {
+        if self.plant.is_disconnected()
+            || self.incidents.o2_supply_lost()
+            || self.machine.supply().off
+        {
+            // 回路外れ・酸素の配管の外れ(空気だけになる)・止まった呼吸器(安全弁から大気)
             0.21
         } else if self.bedside.o2_boost_left_ms(clock).is_some() {
             1.0
         } else {
             f64::from(self.machine.settings().fio2_pct) / 100.0
+        }
+    }
+
+    /// バッテリーの残り(ms)。停電していて、まだ残りがあるときだけ
+    fn battery_left_ms(&self, clock: u64) -> Option<u64> {
+        let (start, battery_s) = self.incidents.power_failure()?;
+        let total_ms = u64::from(battery_s) * 1000;
+        let used_ms = clock.saturating_sub(start);
+        (used_ms < total_ms).then(|| total_ms - used_ms)
+    }
+
+    /// 電源の状態(画面の値)
+    fn power_state(&self) -> PowerState {
+        match self.incidents.power_failure() {
+            None => PowerState::Ac,
+            Some(_) if self.battery_left_ms(self.clock).is_some() => PowerState::Battery,
+            Some(_) => PowerState::Off,
+        }
+    }
+
+    /// 電源とガスの供給の状態(機械のアラームと、止まったかどうか)。バッテリーの残りが 2 分を切ると、残量低下も鳴る
+    fn supply_state(&self, clock: u64) -> crate::machine::Supply {
+        let left = self.battery_left_ms(clock);
+        let failed = self.incidents.power_failure().is_some();
+        crate::machine::Supply {
+            o2_low: self.incidents.o2_supply_lost(),
+            on_battery: left.is_some(),
+            battery_low: left.is_some_and(|ms| ms <= BATTERY_LOW_MS),
+            off: failed && left.is_none(),
         }
     }
 
@@ -2453,7 +2509,16 @@ impl Sim {
                     Status::Normal
                 }
             }
-            Site::GasSupply => Status::Normal,
+            // 停電は、非常用でない(白い)コンセントにつながっていることが分かる。配管の外れは「外れている」
+            Site::GasSupply => {
+                if self.incidents.power_failure().is_some() {
+                    Status::NonEmergencyOutlet
+                } else if self.incidents.o2_supply_lost() {
+                    Status::Open
+                } else {
+                    Status::Normal
+                }
+            }
         };
         (status, None, None)
     }
@@ -2483,6 +2548,10 @@ impl Sim {
             measured: self.machine.measured(),
             settings_flow_lpm: self.machine.settings().square_flow_lpm(),
             regulated_ccm: self.machine.regulated_ccm(),
+            power: self.power_state(),
+            battery_left_ms: self.battery_left_ms(self.clock),
+            fio2_delivered_pct: u32::try_from(to_int(self.effective_fio2(self.clock) * 100.0))
+                .unwrap_or(21),
             inspect_sites: Site::ALL
                 .into_iter()
                 .filter(|&site| self.check_site(site).is_ok())

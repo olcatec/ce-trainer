@@ -212,6 +212,12 @@ pub enum Change {
     /// 吸気・呼気の誤接続: 加温加湿器が呼気の枝に付いている(2026-12-16)。乾いた気体で痰が乾き、チューブの内腔が
     /// `deff_dmm`(0.1 mm)まで狭くなる。つなぎ直す(`fix humidifier`)と、加湿が戻って内腔も戻る。加温加湿器の症例だけ
     Misconnection { deff_dmm: u32 },
+    /// 酸素の配管の外れ(供給圧の低下。2026-12-16): 送る酸素濃度が 21 % になり、酸素の供給圧のアラームが鳴る。
+    /// つなぎ直す(`fix gas_supply`)と戻る
+    GasSupplyLoss {},
+    /// 停電(2026-12-16): 非常用でない(白い)コンセントにつないでいて、呼吸器が内部のバッテリーで動く。`battery_s` 秒で
+    /// バッテリーが切れて送気が止まる。非常用(赤)のコンセントにつなぎ直す(`fix gas_supply`)と戻る
+    PowerFailure { battery_s: u32 },
     /// 患者の状態の変化。書いた項目だけが、その値へ変わる
     PatientChange {
         /// 鎮静の深さ `σ`(%)
@@ -251,6 +257,8 @@ impl Change {
             Change::HmeClog { .. } => "hme_clog",
             Change::FilterClog { .. } => "filter_clog",
             Change::Misconnection { .. } => "misconnection",
+            Change::GasSupplyLoss {} => "gas_supply_loss",
+            Change::PowerFailure { .. } => "power_failure",
             Change::PatientChange { .. } => "patient_change",
         }
     }
@@ -266,6 +274,7 @@ impl Change {
             Change::HmeClog { .. } => Some(Site::Humidifier),
             Change::FilterClog { .. } => Some(Site::ExpFilter),
             Change::Misconnection { .. } => Some(Site::Humidifier),
+            Change::GasSupplyLoss {} | Change::PowerFailure { .. } => Some(Site::GasSupply),
             Change::Bronchospasm { .. }
             | Change::Secretions { .. }
             | Change::TensionPneumothorax { .. }
@@ -432,6 +441,10 @@ fn check_change(own: &str, change: &Change, scenario: &Scenario) -> Result<(), S
                 }
                 in_range(&name(field), value.into(), 5, 100)?;
             }
+        }
+        Change::GasSupplyLoss {} => {}
+        Change::PowerFailure { battery_s } => {
+            in_range(&name("battery_s"), battery_s.into(), 60, 3600)?;
         }
         Change::Misconnection { deff_dmm } => {
             let Some(tube) = scenario.tube.as_ref() else {

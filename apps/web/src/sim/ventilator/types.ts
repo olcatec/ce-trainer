@@ -128,6 +128,10 @@ export interface View {
   settings_flow_lpm: number | null
   /** PRVC の調整圧(0.01 cmH2O。PEEP からの高さ)。PRVC でなければ・試しの呼吸の間は null */
   regulated_ccm?: number | null
+  /** 電源の状態(ac・battery・off)とバッテリーの残り(ms)。送っている酸素濃度(%) */
+  power?: 'ac' | 'battery' | 'off'
+  battery_left_ms?: number | null
+  fio2_delivered_pct?: number
   inspect_sites: Site[]
   visible: { water: { site: Site; level: 'low' | 'high' }[]; disconnected: Site[] }
   bedside: BedsideProgress | null

@@ -32,6 +32,7 @@ const _STATUS: Record<Exclude<InspectStatus, 'value'>, MessageKey> = {
   clogged: '目詰まり',
   hme_on_heated: '加温加湿器の回路に人工鼻が付いている(人工鼻が水を吸って重い)',
   misconnected: '加温加湿器が呼気の枝に付いている(吸気・呼気の誤接続)',
+  non_emergency_outlet: '非常用でない(白い)コンセントにつながっている(停電でバッテリー駆動)',
   open: '外れている',
   displaced: 'ずれている'
 }

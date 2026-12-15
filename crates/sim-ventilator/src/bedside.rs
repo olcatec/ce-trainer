@@ -222,6 +222,8 @@ pub enum Status {
     HmeOnHeated,
     /// 加温加湿器が呼気の枝に付いている(吸気・呼気の誤接続)
     Misconnected,
+    /// 非常用でない(白い)コンセントにつながっている(停電で、バッテリーで動いている)
+    NonEmergencyOutlet,
     /// 外れている
     Open,
     /// (マスクが)ずれている

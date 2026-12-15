@@ -27,6 +27,8 @@ pub enum Location {
     Settings,
     /// 患者の吸気努力
     Effort,
+    /// 電源・ガスの供給(2026-12-16。番号がずれないよう後ろに足す)
+    Supply,
 }
 
 impl Location {
@@ -81,6 +83,10 @@ pub enum Problem {
     None,
     /// 回路の誤接続(加温加湿器が呼気の枝。2026-12-16。番号がずれないよう後ろに足す)
     Misconnection,
+    /// 停電(電源断・バッテリー駆動)
+    PowerFailure,
+    /// 酸素の供給の途絶(配管の外れ)
+    GasSupplyFailure,
 }
 
 impl Problem {
@@ -225,6 +231,8 @@ pub fn expected_of(change: &Change) -> Option<(Location, Problem)> {
         }
         Change::MaskLeak { .. } => (Location::TubeCircuit, Problem::MaskLeak),
         Change::Misconnection { .. } => (Location::TubeCircuit, Problem::Misconnection),
+        Change::PowerFailure { .. } => (Location::Supply, Problem::PowerFailure),
+        Change::GasSupplyLoss {} => (Location::Supply, Problem::GasSupplyFailure),
         Change::PatientChange { .. } => return None,
     };
     Some(pair)
@@ -293,7 +301,9 @@ pub fn check(scenario: &Scenario) -> Result<(), SimError> {
             | Problem::MainstemIntubation
             | Problem::CircuitWater
             | Problem::HmeFilterClog
-            | Problem::Misconnection => has(problem),
+            | Problem::Misconnection
+            | Problem::PowerFailure
+            | Problem::GasSupplyFailure => has(problem),
             Problem::CuffLeak => {
                 has(problem)
                     || scenario

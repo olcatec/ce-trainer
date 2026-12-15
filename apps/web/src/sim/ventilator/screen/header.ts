@@ -238,7 +238,13 @@ export class VentHeader extends Container {
     const alarms = ventAlarmsOf(view)
     const top = alarms[0]
     const blinkOff = top?.priority === 'high' && Math.floor(view.tick / 500) % 2 === 1
-    const key = `${top?.alarm}|${top?.priority}|${alarms.length}|${blinkOff}|${this._bannerBox.width}`
+    // 電源断・バッテリー残量のアラームは、バッテリーの残りを秒で出す(2026-12-16)
+    const battery =
+      (top?.alarm === 'power_battery' || top?.alarm === 'battery_low') &&
+      typeof view.battery_left_ms === 'number'
+        ? clock(view.battery_left_ms)
+        : ''
+    const key = `${top?.alarm}|${top?.priority}|${alarms.length}|${blinkOff}|${this._bannerBox.width}|${battery}`
     if (key === this._key) return
     this._key = key
     const g = this._banner.clear()
@@ -253,7 +259,8 @@ export class VentHeader extends Container {
     g.roundRect(b.x, b.y, b.width, b.height, 8).fill({ color: fill, alpha: blinkOff ? 0.45 : 1 })
     _shape(g, top.priority, b.x + this._font * 0.9, b.y + b.height / 2, this._font * 0.45)
     const labelKey = alarmLabelKey(top.alarm)
-    const message = labelKey ? this._t(labelKey) : top.alarm
+    const label = labelKey ? this._t(labelKey) : top.alarm
+    const message = battery ? `${label}  ${this._t('残り {time}', { time: battery })}` : label
     // 優先度は帯の色と印の形で分かるので、「優先度 高」などの文字は出さない(2026-12-15 オーナー指示)
     _set(this._alarm, message)
     this._alarm.style.fill = text

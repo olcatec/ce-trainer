@@ -8,7 +8,8 @@
  * 操作パネルの「設定」「アラーム」を開いている間は、波形と測定値を低くしてパネルを広く使う配置に作り直す(atlas.ts)
  * HR・ART・SpO2・EtCO2 の上下限はモニタの数値の窓を押して開く窓で変える(monitorAlarmPopup.ts。状態は MonitorAlarmModel を呼ぶ側が持つ)
  */
-import { Container, type Application } from 'pixi.js'
+import { Container, Graphics, type Application } from 'pixi.js'
+import { makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { Translate } from '@/i18n'
 import {
   defaultMonitorConfig,
@@ -231,6 +232,7 @@ export class VentScreen {
     parts.hold.update(view)
     parts.panel.setView(view)
     parts.monitorAlarms.setView(view)
+    if (this._powerOff) this._powerOff.visible = view.power === 'off'
     this._updateActual(parts.panel, view)
   }
 
@@ -299,11 +301,37 @@ export class VentScreen {
       parts.monitorAlarms
     )
     if (parts.waveToggle) this._root.addChild(parts.waveToggle)
+    this._root.addChild(this._buildPowerOff(spec))
     this._parts = parts
     this._applyWaveView()
     this._app.stage.addChild(this._root)
     this._resize()
     if (this._view) this.setView(this._view)
+  }
+
+  /** バッテリーが切れて止まった呼吸器の画面の覆い(2026-12-16。停電の症例) */
+  private _powerOff: Container | null = null
+
+  private _buildPowerOff(spec: VentLayout): Container {
+    const box = spec.vent
+    const cover = new Container()
+    cover.addChild(
+      new Graphics()
+        .roundRect(box.x, box.y, box.width, box.height, 10)
+        .fill({ color: 0x000000, alpha: 0.92 })
+    )
+    const text = makeLabel(
+      this._t('電源が切れています(バッテリー切れ)'),
+      spec.font.header,
+      0x94a3b8,
+      true
+    )
+    text.anchor.set(0.5)
+    text.position.set(box.x + box.width / 2, box.y + box.height / 2)
+    cover.addChild(text)
+    cover.visible = this._view?.power === 'off'
+    this._powerOff = cover
+    return cover
   }
 
   /** スマホの「波形 / ループ」の切り替え(気道内圧の段の右上。実機にもある表示の切り替えなのでキャンバスの中) */

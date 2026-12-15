@@ -24,7 +24,8 @@ export const LOCATION_OPTIONS: readonly Option[] = [
   { id: 'tube_circuit', label: 'チューブと回路' },
   { id: 'pleura', label: '胸腔' },
   { id: 'settings', label: '人工呼吸器の設定' },
-  { id: 'effort', label: '患者の吸気努力' }
+  { id: 'effort', label: '患者の吸気努力' },
+  { id: 'supply', label: '電源・ガスの供給' }
 ]
 
 /** 問 2: 何が起きていたか(1〜2 個) */
@@ -49,6 +50,8 @@ export const PROBLEM_OPTIONS: readonly Option[] = [
   { id: 'not_ready_to_wean', label: '離脱できない' },
   { id: 'mask_leak', label: 'マスクのリーク' },
   { id: 'misconnection', label: '回路の誤接続' },
+  { id: 'power_failure', label: '停電(電源断)' },
+  { id: 'gas_supply_failure', label: '酸素の供給の途絶' },
   { id: 'none', label: '異常なし' }
 ]
 

@@ -7,7 +7,7 @@ import type { CaseInfo, CategoryDef } from '@/gamification/profileTypes'
 export const VENT_CATEGORIES = [
   { id: 'protective', label: '肺保護・換気と酸素化の設定' },
   { id: 'obstructive', label: '気道の閉塞・内因性 PEEP' },
-  { id: 'circuit', label: '回路・チューブ・マスクのトラブル' },
+  { id: 'circuit', label: '回路・チューブ・機器のトラブル' },
   { id: 'asynchrony', label: '非同調' },
   { id: 'weaning', label: '離脱・NPPV' },
   { id: 'drill', label: '基礎の課題' }
@@ -18,7 +18,7 @@ export type VentCategory = (typeof VENT_CATEGORIES)[number]['id']
 const _CASES: Record<Exclude<VentCategory, 'drill'>, readonly number[]> = {
   protective: [1, 2, 3, 4, 18, 19],
   obstructive: [5, 6, 7],
-  circuit: [8, 9, 22, 25, 26, 27, 28],
+  circuit: [8, 9, 22, 25, 26, 27, 28, 29, 30],
   asynchrony: [10, 11, 12, 13, 14, 23, 24],
   weaning: [15, 16, 17, 20, 21]
 }
