@@ -8,19 +8,28 @@ export class Tabs extends Container {
   private readonly _bg = new Graphics()
   private readonly _labels: Text[]
   private readonly _tabWidth: number
+  private readonly _height: number
   private _index = 0
   private _enabled = true
 
-  constructor(labels: string[], tabWidth: number, onChange: (index: number) => void) {
+  /** options: 高さ(既定 36)と字の大きさ(既定 14)。人工呼吸器の画面は大きめに使う */
+  constructor(
+    labels: string[],
+    tabWidth: number,
+    onChange: (index: number) => void,
+    options: { height?: number; fontSize?: number } = {}
+  ) {
     super()
     this._tabWidth = tabWidth
+    const height = options.height ?? 36
+    this._height = height
     this.addChild(this._bg)
     this._labels = labels.map((label, index) => {
-      const text = makeLabel(label, 14, THEME.text, true)
+      const text = makeLabel(label, options.fontSize ?? 14, THEME.text, true)
       text.anchor.set(0.5)
-      text.position.set(index * tabWidth + tabWidth / 2, 18)
+      text.position.set(index * tabWidth + tabWidth / 2, height / 2)
       const hit = new Graphics()
-        .rect(index * tabWidth, 0, tabWidth, 36)
+        .rect(index * tabWidth, 0, tabWidth, height)
         .fill({ color: 0, alpha: 0 })
       hit.eventMode = 'static'
       hit.cursor = 'pointer'
@@ -52,10 +61,15 @@ export class Tabs extends Container {
   select(index: number): void {
     this._index = index
     const width = this._tabWidth * this._labels.length
-    this._bg.clear().roundRect(0, 0, width, 36, 18).fill(THEME.cardRaised)
+    const h = this._height
+    this._bg
+      .clear()
+      .roundRect(0, 0, width, h, h / 2)
+      .fill(THEME.cardRaised)
+      .stroke({ width: 1, color: THEME.border })
     if (index >= 0) {
       this._bg
-        .roundRect(index * this._tabWidth + 3, 3, this._tabWidth - 6, 30, 15)
+        .roundRect(index * this._tabWidth + 3, 3, this._tabWidth - 6, h - 6, (h - 6) / 2)
         .fill(THEME.accent)
     }
     this._labels.forEach((label, i) => (label.alpha = i === index || index < 0 ? 1 : 0.6))

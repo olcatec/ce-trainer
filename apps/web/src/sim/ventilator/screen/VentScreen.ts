@@ -255,7 +255,7 @@ export class VentScreen {
         this._panel,
         spec.kind === 'wide'
       ),
-      lanes: new WaveLanes(spec.lanes, spec.font.label, this._t('患者のトリガー')),
+      lanes: new WaveLanes(spec.lanes, spec.font.label),
       readouts: new ReadoutView(spec, this._t),
       hold: new HoldView(spec, this._t),
       panel: new PanelView(spec, this._panel, this._t),

@@ -8,7 +8,7 @@
  * キャンバスはどちらの配置でも同じ要素を使う(作り直して WebGL のコンテキストを増やさない)。
  * 点検は sendAndWait(結果の刻みまで早送り)で送る。渡されなければ send で送り、時間は普通に進む
  */
-import { computed, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import type { RendererLender } from '@/sim/shared/xray/rendererLender'
 import type { BedsideLayout } from '@/sim/ventilator/bedside/BedsideScene'
@@ -68,6 +68,22 @@ const bedsideLayout = computed<BedsideLayout>(() =>
   wide.value ? 'split' : tab.value === 'device' ? 'device' : 'patient'
 )
 const pixi = useVentScreen(pixiCanvas, layout, showPanel, t, command => props.send(command))
+// 呼吸器の画面の上の段の「設定」「アラーム」: スマホで「操作」以外のタブを見ているときに押したら、「操作」のタブへ切り替える
+let _offReveal: (() => void) | null = null
+watch(
+  () => pixi.panel.value,
+  model => {
+    _offReveal?.()
+    _offReveal = null
+    if (!model) return
+    model.panelHidden = () => !showPanel.value
+    _offReveal = model.onReveal(() => {
+      if (!wide.value) tab.value = 'control'
+    })
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => _offReveal?.())
 const render3d = computed(() => props.active && show3d.value)
 const bedside = useBedside3d(threeCanvas, {
   active: render3d,

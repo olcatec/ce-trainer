@@ -8,37 +8,29 @@
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import type { MessageKey, Translate } from '@/i18n'
+import { Tabs } from '@/sim/pacemaker/screen/tabs'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
 import { AlarmBarsView } from './alarmBarsView'
 import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
-import type { PanelModel, PanelSection } from './panelModel'
+import type { PanelModel } from './panelModel'
 import { PanelTiles } from './panelTiles'
 import { SettingsDiagramView, type ActualBreaths } from './settingsDiagramView'
 import { widenHitArea } from './parts'
 import { VENT_THEME } from './ventTheme'
 
-const _SECTIONS: { id: PanelSection; label: MessageKey }[] = [
-  { id: 'settings', label: '設定' },
-  { id: 'alarms', label: 'アラーム' },
-  { id: 'actions', label: '操作' }
-]
-
 export class PanelView extends Container {
   private readonly _wide: boolean
   /** この配置が区画を開いた形か(開いた形でだけ、調整の区画と値の列を描く) */
   private readonly _openLayout: boolean
-  private readonly _sections: { id: PanelSection; label: MessageKey }[]
-  private readonly _tabs: Button[] = []
   private readonly _close: Button | null = null
   private readonly _message: Text
   private readonly _adjust: PanelAdjust
   private readonly _tiles: PanelTiles
   private readonly _diagram: SettingsDiagramView
-  /** 「設定」の見せ方の切り替え(絵・一覧) */
-  private readonly _viewToggle = new Container()
-  private readonly _viewButtons: Button[] = []
+  /** 「設定」「アラーム」の見せ方の切り替え(波形・一覧。つながったボタングループ) */
+  private readonly _viewToggle: Tabs
   private readonly _bars: AlarmBarsView
   private readonly _actions = new Container()
   private readonly _holds: Button[]
@@ -55,7 +47,6 @@ export class PanelView extends Container {
     super()
     this._wide = spec.kind === 'wide'
     this._openLayout = spec.open
-    this._sections = this._wide ? _SECTIONS.filter(s => s.id !== 'actions') : _SECTIONS
     const boxes = spec.panelBoxes
     const font = spec.font
     const p = spec.panel
@@ -66,9 +57,10 @@ export class PanelView extends Container {
         .fill(FRAME.panelFill)
         .stroke({ width: 1, color: FRAME.border })
     )
-    this._buildTabs(boxes.tabs, font.label + 2, touch)
+    // 「設定」「アラーム」は呼吸器の画面の上の段のボタン(header.ts。2026-12-15 オーナー指示)。
+    // パネルの区画のタブは置かない。PC の「閉じる」はタブがあった左端に
     if (boxes.close) {
-      const box = boxes.close
+      const box = { ...boxes.close, x: boxes.tabs.x }
       this._close = new Button({
         width: box.width,
         height: box.height,
@@ -98,7 +90,7 @@ export class PanelView extends Container {
       select
     )
     this._bars = new AlarmBarsView(boxes.bars, spec.kind, font, _t, select)
-    this._buildViewToggle(boxes.message, font.label, touch)
+    this._viewToggle = this._buildViewToggle(boxes.message, font.label)
     this.addChild(
       this._message,
       this._adjust,
@@ -113,49 +105,21 @@ export class PanelView extends Container {
     this.refresh()
   }
 
-  private _buildTabs(box: Box, fontSize: number, touch: number): void {
-    const count = this._sections.length
-    const tw = (box.width - 8 * (count - 1)) / count
-    this._sections.forEach((section, i) => {
-      const button = new Button({
-        width: tw,
-        height: box.height,
-        text: this._t(section.label),
-        fontSize,
-        onPress: () => this._model.setSection(section.id)
-      })
-      button.position.set(box.x + i * (tw + 8), box.y)
-      // キャンバスは CSS で縮むので、当たりの範囲を縦に広げる(上は枠の外・下は文の欄で、押せる物と重ならない)
-      widenHitArea(button, tw, box.height, Math.min(touch, tw))
-      this.addChild(button)
-      this._tabs.push(button)
-    })
-  }
-
-  /** 「絵」「一覧」の切り替え(文の欄の右端。設定とアラームの区画で、それぞれの見せ方を替える) */
-  private _buildViewToggle(box: Box, fontSize: number, touch: number): void {
-    const views: Array<['diagram' | 'list', MessageKey]> = [
-      ['diagram', '絵'],
-      ['list', '一覧']
-    ]
-    const w = 100
-    const h = Math.max(box.height + 6, 40)
-    views.forEach(([id, label], i) => {
-      const button = new Button({
-        width: w,
-        height: h,
-        text: this._t(label),
-        fontSize,
-        onPress: () => this._model.setSectionView(id)
-      })
-      button.position.set(
-        box.x + box.width - (2 - i) * w - (1 - i) * 8,
-        box.y + (box.height - h) / 2
-      )
-      widenHitArea(button, w, h, touch)
-      this._viewToggle.addChild(button)
-      this._viewButtons.push(button)
-    })
+  /**
+   * 「波形」「一覧」の切り替え(文の欄の右端。設定とアラームの区画で、それぞれの見せ方を替える)。
+   * つながったボタングループ(既存の Tabs。2026-12-15 オーナー指示)
+   */
+  private _buildViewToggle(box: Box, fontSize: number): Tabs {
+    const w = 104
+    const h = Math.max(box.height + 6, 44)
+    const toggle = new Tabs(
+      [this._t('波形'), this._t('一覧')],
+      w,
+      index => this._model.setSectionView(index === 0 ? 'diagram' : 'list'),
+      { height: h, fontSize }
+    )
+    toggle.position.set(box.x + box.width - w * 2, box.y + (box.height - h) / 2)
+    return toggle
   }
 
   /** 吸気ホールド・呼気ホールド(押している間だけ)・P0.1。横に 3 つ */
@@ -212,7 +176,6 @@ export class PanelView extends Container {
 
   refresh(): void {
     const m = this._model
-    this._tabs.forEach((tab, i) => tab.setActive(this._sections[i]!.id === m.section))
     this._close?.setEnabled(m.open)
     const nppvType = String(
       m.items('settings').find(i => i.spec.field === 'nppv_type')?.value ?? ''
@@ -227,9 +190,7 @@ export class PanelView extends Container {
     this._diagram.visible = (settings || alarms) && diagram
     if (this._diagram.visible && !wasDiagram) this._actualStale = true
     this._viewToggle.visible = settings || alarms
-    this._viewButtons.forEach((button, i) =>
-      button.setActive((i === 0 ? 'diagram' : 'list') === m.sectionView)
-    )
+    this._viewToggle.select(m.sectionView === 'diagram' ? 0 : 1)
     this._bars.visible = alarms && !diagram
     this._adjust.visible = open
     this._message.visible = open

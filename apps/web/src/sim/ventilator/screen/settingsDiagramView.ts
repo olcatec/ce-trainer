@@ -567,7 +567,10 @@ export class SettingsDiagramView extends Container {
       badge.root.visible = true
       // 札の右の縁から、波形の左端のその高さへ
       const edgeY = Math.min(Math.max(p.y, y + 10), y + h - 10)
-      this._leaders.moveTo(x + w, edgeY).lineTo(x + w + 12, p.y).lineTo(p.x, p.y)
+      this._leaders
+        .moveTo(x + w, edgeY)
+        .lineTo(x + w + 12, p.y)
+        .lineTo(p.x, p.y)
     })
   }
 

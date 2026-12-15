@@ -135,6 +135,30 @@ export class PanelModel extends CommandRunner {
     this._changed()
   }
 
+  /** パネルが見えていない(スマホで「操作」以外のタブ)かを呼ぶ側が教える(上の段のボタンの振る舞いに使う) */
+  panelHidden: (() => boolean) | null = null
+  private readonly _revealListeners = new Set<() => void>()
+
+  /** 上の段のボタンで区画を開いたとき(スマホは「操作」のタブへ切り替える) */
+  onReveal(listener: () => void): () => void {
+    this._revealListeners.add(listener)
+    return () => this._revealListeners.delete(listener)
+  }
+
+  /**
+   * 呼吸器の画面の上の段の「設定」「アラーム」(2026-12-15 オーナー指示で消音の左へ移した)。
+   * 見えている区画をもう一度押すと閉じる。それ以外は開いて、見える所に出すよう知らせる
+   */
+  pressSection(section: FieldSection): void {
+    const hidden = this.panelHidden?.() ?? false
+    if (!hidden && this.section === section) {
+      this.setSection('actions')
+      return
+    }
+    this.setSection(section)
+    this._revealListeners.forEach(listener => listener())
+  }
+
   setSection(section: PanelSection): void {
     if (section === this.section) return
     this.section = section

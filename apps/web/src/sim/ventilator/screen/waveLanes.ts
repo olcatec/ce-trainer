@@ -1,8 +1,8 @@
 /**
  * 呼吸器の波形(気道内圧・流量・換気量を時間の軸で縦に積む。複数社に共通の作法)。
  * 目盛りの値は左の余白に、0 の線は濃く、ほかの目盛りは薄く引く。範囲は 1 周の値から自動で選ぶ(waveScale.ts)。
- * 患者がトリガーした呼吸の始まりに、気道内圧の段の上端の ▼ と、段を通る細い縦線を出す(2026-12-15 オーナー指示)。
- * 右上に「▼ 患者のトリガー」
+ * 患者がトリガーした呼吸の始まりに、気道内圧の段の上端の ▼ と、段を通る細い縦線を出す(2026-12-15 オーナー指示。
+ * 「患者のトリガー」の文字の説明は出さない: 同日オーナー指示で廃止)
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import { makeLabel } from '@/sim/pacemaker/screen/widgets'
@@ -34,8 +34,7 @@ export class WaveLanes extends Container {
 
   constructor(
     lanes: LaneSpec[],
-    private readonly _font: number,
-    triggerLabel = ''
+    private readonly _font: number
   ) {
     super()
     this._lanes = lanes.map(spec => {
@@ -47,13 +46,6 @@ export class WaveLanes extends Container {
       this.addChild(name)
       return { spec, scale: null, grid, numbers }
     })
-    const first = lanes[0]
-    if (first && triggerLabel) {
-      const legend = makeLabel(`▼ ${triggerLabel}`, this._font - 4, VENT_THEME.trigger, true)
-      legend.anchor.set(1, 0)
-      legend.position.set(first.box.x + first.box.width - 6, first.box.y + 3)
-      this.addChild(legend)
-    }
     this.addChild(this._marks, this._lines)
   }
 
