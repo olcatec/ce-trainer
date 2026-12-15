@@ -17,29 +17,31 @@ import {
   type BufferGeometry,
   type Object3D
 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export type Vec3 = [number, number, number]
 
 export interface Look {
   color: number
   roughness?: number
+  metalness?: number
   opacity?: number
   emissive?: number
 }
 
 export class Kit {
-  private readonly _geometries: BufferGeometry[] = []
+  private readonly _geometries = new Set<BufferGeometry>()
   private readonly _materials = new Map<string, MeshStandardMaterial>()
 
   material(look: Look): MeshStandardMaterial {
-    const key = `${look.color}|${look.roughness ?? 0.9}|${look.opacity ?? 1}|${look.emissive ?? 0}`
+    const key = `${look.color}|${look.roughness ?? 0.9}|${look.metalness ?? 0}|${look.opacity ?? 1}|${look.emissive ?? 0}`
     let material = this._materials.get(key)
     if (!material) {
       const opacity = look.opacity ?? 1
       material = new MeshStandardMaterial({
         color: look.color,
         roughness: look.roughness ?? 0.9,
-        metalness: 0,
+        metalness: look.metalness ?? 0,
         transparent: opacity < 1,
         opacity,
         depthWrite: opacity >= 1,
@@ -59,7 +61,7 @@ export class Kit {
   }
 
   mesh(geometry: BufferGeometry, look: Look | MeshStandardMaterial, parent: Object3D): Mesh {
-    this._geometries.push(geometry)
+    this._geometries.add(geometry)
     const material = look instanceof MeshStandardMaterial ? look : this.material(look)
     const mesh = new Mesh(geometry, material)
     parent.add(mesh)
@@ -68,6 +70,12 @@ export class Kit {
 
   box(size: Vec3, at: Vec3, look: Look, parent: Object3D): Mesh {
     const mesh = this.mesh(new BoxGeometry(...size), look, parent)
+    mesh.position.set(...at)
+    return mesh
+  }
+
+  roundedBox(size: Vec3, at: Vec3, radius: number, look: Look, parent: Object3D): Mesh {
+    const mesh = this.mesh(new RoundedBoxGeometry(...size, 2, radius), look, parent)
     mesh.position.set(...at)
     return mesh
   }
@@ -146,10 +154,15 @@ export class Kit {
     return new SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)
   }
 
+  /** 固定部品をまとめたら、元の頂点配列を保持しない。 */
+  release(geometry: BufferGeometry): void {
+    if (this._geometries.delete(geometry)) geometry.dispose()
+  }
+
   dispose(): void {
     for (const geometry of this._geometries) geometry.dispose()
     for (const material of this._materials.values()) material.dispose()
-    this._geometries.length = 0
+    this._geometries.clear()
     this._materials.clear()
   }
 }

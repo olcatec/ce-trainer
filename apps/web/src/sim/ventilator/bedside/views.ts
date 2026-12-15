@@ -1,82 +1,154 @@
-/**
- * ベッドサイドの 3D の視点(患者・機器の 2 つのカメラ)と、キャンバスの分け方。
- * PC(split)は 1 つのキャンバスを上下に分け、上 = 患者・下 = 機器をシザーで描く。スマホは 1 つの視点。
- * 押す判定は、印を画面の上に写した距離で行う(36 css px 以内でいちばん近い印)
- */
-import { PerspectiveCamera, Vector2, type Object3D } from 'three'
-import type { Site } from '../types'
-import type { Vec3 } from './kit'
+import {
+  MathUtils,
+  PerspectiveCamera,
+  Quaternion,
+  Raycaster,
+  type Vector2,
+  Vector3,
+  type Object3D
+} from 'three'
+import type { Site } from '@/sim/ventilator/types'
 
-export type BedsideViewId = 'patient' | 'device'
-export type BedsideLayout = 'split' | BedsideViewId
+export type ScreenView = 'monitor' | 'control' | 'exam'
+export type BedsideView = 'room' | 'patient' | 'device' | ScreenView
+type _Screens = Record<ScreenView, { panel: Object3D }>
 
-export interface Size {
-  width: number
-  height: number
+export type CameraView = BedsideView | 'overview'
+
+export function isScreen(view: CameraView): view is ScreenView {
+  return view === 'monitor' || view === 'control' || view === 'exam'
 }
 
-/** 範囲(WebGL の座標。下から) */
-export interface Viewport extends Size {
-  x: number
-  y: number
+interface _Pose {
+  eye: Vector3
+  at: Vector3
 }
 
-const _CAMERAS: Record<BedsideViewId, { eye: Vec3; at: Vec3; fov: number }> = {
-  patient: { eye: [-0.28, 1.42, 0.3], at: [0.03, 0.86, -0.5], fov: 42 },
-  device: { eye: [0.2, 1.42, 0.8], at: [0.72, 0.64, -0.48], fov: 50 }
-}
-/** 押せる距離(css px) */
-const _PICK_PX = 36
+const _FOV = 39
+const _TAN = Math.tan(MathUtils.degToRad(_FOV / 2))
+const _DURATION = 0.85
 
-export function makeCamera(id: BedsideViewId): PerspectiveCamera {
-  const { eye, at, fov } = _CAMERAS[id]
-  const camera = new PerspectiveCamera(fov, 1, 0.05, 20)
-  camera.position.set(...eye)
-  camera.lookAt(...at)
-  return camera
-}
-
-/** 描く視点と、その範囲 */
-export function viewports(layout: BedsideLayout, size: Size): Array<[BedsideViewId, Viewport]> {
-  const { width, height } = size
-  if (layout !== 'split') return [[layout, { x: 0, y: 0, width, height }]]
-  const half = height / 2
-  return [
-    ['patient', { x: 0, y: half, width, height: half }],
-    ['device', { x: 0, y: 0, width, height: half }]
-  ]
-}
-
-/** キャンバスの上の高さ y(css px。上から)にある視点 */
-export function viewAt(layout: BedsideLayout, size: Size, y: number): BedsideViewId {
-  if (layout !== 'split') return layout
-  return y < size.height / 2 ? 'patient' : 'device'
-}
-
-/** キャンバスの上の点(css px)に近い印。無ければ null */
-export function pickSite(
-  markers: Array<[Site, Object3D]>,
-  cameras: Record<BedsideViewId, PerspectiveCamera>,
-  layout: BedsideLayout,
-  size: Size,
-  x: number,
-  y: number
-): Site | null {
-  const split = layout === 'split'
-  const id = viewAt(layout, size, y)
-  const top = split && id === 'device' ? size.height / 2 : 0
-  const h = split ? size.height / 2 : size.height
-  const point = new Vector2(x, y - top)
-  let best: Site | null = null
-  let bestPx = _PICK_PX
-  for (const [site, mesh] of markers) {
-    const p = mesh.position.clone().project(cameras[id])
-    if (p.z > 1) continue
-    const px = new Vector2(((p.x + 1) / 2) * size.width, ((1 - p.y) / 2) * h).distanceTo(point)
-    if (px < bestPx) {
-      bestPx = px
-      best = site
-    }
+/** 視点の幅と高さを両方収める。画面には液晶の法線に沿って近づく。 */
+function _pose(view: BedsideView, aspect: number, screens: _Screens): _Pose {
+  if (isScreen(view)) {
+    const panel = screens[view].panel
+    const at = panel.getWorldPosition(new Vector3())
+    const forward = new Vector3(0, 0, 1).applyQuaternion(panel.getWorldQuaternion(new Quaternion()))
+    const distance = Math.max(panel.scale.y / 0.9, panel.scale.x / (0.94 * aspect)) / (2 * _TAN)
+    return { eye: at.clone().addScaledVector(forward, distance), at }
   }
-  return best
+  const portrait = aspect < 1.1
+  if (view === 'patient')
+    return _fit(new Vector3(0.026, 1.035, -0.35), new Vector3(-0.24, 1.05, 0.7), 0.82, 0.81, aspect)
+  if (view === 'device')
+    return _fit(new Vector3(0.642, 0.87, -0.211), new Vector3(-0.15, 0.32, 1.3), 1.44, 1.52, aspect)
+  return _fit(
+    new Vector3(-0.03, portrait ? 0.98 : 0.993, -0.19),
+    new Vector3(0.15, 0.91, 2.53),
+    portrait ? 3.08 : 3.28,
+    1.87,
+    aspect
+  )
+}
+
+function _fit(
+  at: Vector3,
+  direction: Vector3,
+  width: number,
+  height: number,
+  aspect: number
+): _Pose {
+  const distance = Math.max(height, width / aspect) / (2 * _TAN)
+  return { at, eye: at.clone().addScaledVector(direction.normalize(), distance) }
+}
+
+/** 出発点は切り替え時の実際の姿勢。別の液晶へはベッドの上を弧を描いて移動する。 */
+export class BedsideCamera {
+  readonly camera = new PerspectiveCamera(_FOV, 1, 0.015, 16)
+  private _view: BedsideView = 'room'
+  private _from: _Pose | null = null
+  private _to: _Pose | null = null
+  private _at = new Vector3()
+  private _started: number | null = null
+  private _arc = 0
+  private readonly _ray = new Raycaster()
+  progress = 1
+
+  constructor(private readonly _displays: _Screens) {}
+
+  get view(): BedsideView {
+    return this._view
+  }
+
+  move(view: BedsideView, animate: boolean): void {
+    const fromScreen = isScreen(this._view)
+    this._from = { eye: this.camera.position.clone(), at: this._at.clone() }
+    this._arc = fromScreen && isScreen(view) ? 0.74 : 0
+    this._view = view
+    this._to = _pose(view, this.camera.aspect, this._displays)
+    this._started = null
+    this.progress = animate ? 0 : 1
+    if (!animate) this.update(0)
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+    this._to = _pose(this._view, this.camera.aspect, this._displays)
+    if (this.progress === 1) this.move(this._view, false)
+  }
+
+  update(timeS: number): void {
+    if (!this._from || !this._to) return
+    this._started ??= timeS
+    this.progress = Math.max(this.progress, Math.min(1, (timeS - this._started) / _DURATION))
+    const t = MathUtils.smootherstep(this.progress, 0, 1)
+    const arc = this._arc * 4 * t * (1 - t)
+    this.camera.position.lerpVectors(this._from.eye, this._to.eye, t)
+    this.camera.position.z += arc
+    this.camera.position.y += arc * 0.48
+    this._at.lerpVectors(this._from.at, this._to.at, t)
+    this.camera.lookAt(this._at)
+    this.camera.updateMatrixWorld()
+    if (this.progress === 1) this._from = null
+  }
+
+  /** NDC で機器の筐体までを対象にする。点検の輪は CSS px で判定。 */
+  target(point: Vector2, objects: Partial<Record<BedsideView, Object3D>>): BedsideView | null {
+    this._ray.setFromCamera(point, this.camera)
+    let nearest = Infinity
+    let choice: BedsideView | null = null
+    for (const view of Object.keys(objects) as BedsideView[]) {
+      const obj = objects[view]
+      if (!obj || !obj.visible) continue
+      // 症例に合う筐体へ交換した直後は、最初の描画より先にタップされることがある。
+      obj.updateWorldMatrix(true, true)
+      const hit = this._ray.intersectObject(obj, true)[0]
+      if (hit && hit.distance < nearest) {
+        nearest = hit.distance
+        choice = view
+      }
+    }
+    return choice
+  }
+
+  pickSite(
+    markers: Array<[Site, Object3D]>,
+    point: Vector2,
+    width: number,
+    height: number
+  ): Site | null {
+    let nearest = 32
+    let choice: Site | null = null
+    for (const [site, mesh] of markers) {
+      const p = mesh.position.clone().project(this.camera)
+      if (Math.abs(p.z) > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue
+      const distance = Math.hypot(((point.x - p.x) * width) / 2, ((point.y - p.y) * height) / 2)
+      if (distance < nearest) {
+        nearest = distance
+        choice = site
+      }
+    }
+    return choice
+  }
 }

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * 人工呼吸器マスターのプレイの画面(docs/specs/ventilator-screen.md)。状態は loading → intro → playing → findings → result。
- * プレイ中は題(症例の番号・診断)を出さない。PC(1024 px 以上)は 2 列、スマホは縦向きで上 2 区画(モニターと呼吸器の波形)を
- * いつも出し、下をタブ(操作・機器・患者・検査)で切り替える。WebGL はページ全体で three.js の 1 つだけ(PixiJS は canvas の描画)。
+ * プレイ中は病室から各機器に近づく。WebGL は three.js の 1 つだけで PixiJS は canvas で描く。
  * レントゲンの画像は、ベッドサイドの 3D のレンダラーを借りて記録ごとに 1 回だけ描く(useChestXrays・RendererLender)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { pickRandomEntry } from '@/components/pacemaker/randomCase'
-import { useImmersive } from '@/components/pacemaker/useImmersive'
+import { useVentFullscreen } from '@/components/ventilator/useVentFullscreen'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { useT } from '@/i18n'
 import { track } from '@/scripts/analytics'
@@ -20,17 +19,17 @@ import { parseVentScenarioDoc, type VentScenarioDoc } from '@/sim/ventilator/sce
 import { SessionClosedError, VentilatorSession } from '@/sim/ventilator/session'
 import type { Command, Metrics, View } from '@/sim/ventilator/types'
 import type { WaitKind } from '@/sim/ventilator/waits'
-import VentExamPanel from './VentExamPanel.vue'
-import VentFindingsForm from './VentFindingsForm.vue'
-import VentGameBar from './VentGameBar.vue'
-import VentIntro from './VentIntro.vue'
-import VentPatientCard from './VentPatientCard.vue'
-import VentQuestionPanel from './VentQuestionPanel.vue'
-import VentResult from './VentResult.vue'
-import type { StageApi, VentTab } from './stage'
-import VentStage from './VentStage.vue'
-import { useChestXrays } from './useChestXrays'
-import { useMonitorSound } from './useMonitorSound'
+import VentExamPanel from '@/components/ventilator/VentExamPanel.vue'
+import VentFindingsForm from '@/components/ventilator/VentFindingsForm.vue'
+import VentGameBar from '@/components/ventilator/VentGameBar.vue'
+import VentIntro from '@/components/ventilator/VentIntro.vue'
+import VentPatientCard from '@/components/ventilator/VentPatientCard.vue'
+import VentQuestionPanel from '@/components/ventilator/VentQuestionPanel.vue'
+import VentResult from '@/components/ventilator/VentResult.vue'
+import type { StageApi, VentTab } from '@/components/ventilator/stage'
+import VentStage from '@/components/ventilator/VentStage.vue'
+import { useChestXrays } from '@/components/ventilator/useChestXrays'
+import { useMonitorSound } from '@/components/ventilator/useMonitorSound'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
 const props = defineProps<{ entry?: ScenarioEntry }>()
@@ -51,12 +50,12 @@ const busy = ref(false)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const speed = ref(1)
 const skipping = ref(false)
-const tab = ref<VentTab>('control')
+const tab = ref<VentTab>('room')
 /** 加湿の方法(加温加湿器か人工鼻か)。3D で描き分ける */
 const humidification = ref<Humidification>('heated')
 const random = props.entry === undefined
 const sound = useMonitorSound(t)
-const immersive = useImmersive(() => stage.value?.fit(), { landscape: false })
+const immersive = useVentFullscreen(() => stage.value?.fit())
 /** three.js のレンダラーの貸し借り(ベッドサイドの 3D が貸し、レントゲンが借りる) */
 const lender = new RendererLender()
 const xrays = useChestXrays(lender)
@@ -78,7 +77,7 @@ watch(view, next => {
 // 遊んでいる間だけ全画面にする(所見・結果・失敗のときは必ず抜ける)
 watch(phase, next => {
   if (next !== 'playing') {
-    void immersive.exit()
+    immersive.leavePlay()
     sound.stop()
   }
   // 所見・結果は画面の上から読む(プレイの区画は v-show で隠すだけなので、スクロールが残る)
@@ -141,10 +140,9 @@ async function start(): Promise<void> {
   chest.value = null
   xrays.reset()
   speed.value = 1
-  tab.value = 'control'
+  tab.value = drill.value ? 'control' : 'room'
   phase.value = 'playing'
-  // スマホは始めると全画面(縦のまま。ペースメーカーマスターと同じく、押した操作の中で入る)
-  if (immersive.shouldAutoEnter()) void immersive.enter()
+  immersive.start()
   _startedAt = performance.now()
   track('sim_start', {
     sim: 'ventilator',
@@ -182,6 +180,7 @@ function toFindings(): void {
 
 function backToPlay(): void {
   phase.value = 'playing'
+  immersive.resume()
   _session?.setSpeed(speed.value)
   void nextTick(() => stage.value?.fit())
 }
@@ -286,7 +285,7 @@ onBeforeUnmount(() => {
     <div
       v-if="phase === 'playing' || phase === 'findings'"
       v-show="phase === 'playing'"
-      :class="immersive.active.value ? 'fixed inset-0 z-50 overflow-y-auto bg-ink-950 p-1' : 'px-1'"
+      :class="immersive.playClass.value"
       data-testid="vent-play"
     >
       <VentGameBar
@@ -316,11 +315,14 @@ onBeforeUnmount(() => {
         v-model:tab="tab"
         class="mt-1"
         :active="phase === 'playing'"
+        :fullscreen="immersive.active.value"
         :send="sendFromPanel"
         :send-and-wait="sendAndWait"
         :skipping="skipping"
         :humidification="humidification"
         :lender="lender"
+        :xray-images="xrays.images.value"
+        :xray-failed="xrays.failed.value"
       >
         <template #exam>
           <VentExamPanel

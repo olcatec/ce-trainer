@@ -7,8 +7,9 @@
  * 参考にした実機の資料は docs/specs/ventilator-screen.md「機器の 3D」
  */
 import { Group, type Mesh, type Object3D } from 'three'
-import type { Kit, Vec3 } from './kit'
-import type { MaskKind } from './look'
+import type { Kit, Vec3 } from '@/sim/ventilator/bedside/kit'
+import { buildMask } from '@/sim/ventilator/bedside/maskModel'
+import type { MaskKind } from '@/sim/ventilator/bedside/look'
 
 /** 回路の端をつなぐ位置(頭の座標)と、点検の印を置く位置 */
 export interface AirwayAnchors {
@@ -82,16 +83,7 @@ export class AirwayModel {
 
   private _mask(kit: Kit, head: Object3D, kind: MaskKind): AirwayAnchors {
     const { at, scale } = _MASKS[kind]
-    const shell = kit.mesh(
-      kit.domeGeometry(),
-      { color: 0xdcecf5, roughness: 0.2, opacity: 0.55 },
-      head
-    )
-    shell.position.set(...at)
-    shell.scale.set(...scale)
-    const cushion = kit.torus(1, 0.12, at, { color: 0xc4d3dc, roughness: 0.6, opacity: 0.9 }, head)
-    cushion.rotation.x = Math.PI / 2
-    cushion.scale.set(scale[0], scale[2], scale[1] * 0.5)
+    buildMask(kit, head, at, scale)
     const top: Vec3 = [at[0], at[1] + scale[1], at[2] + scale[2] * 0.15]
     const elbow: Vec3[] = [
       top,
@@ -106,18 +98,6 @@ export class AirwayModel {
       { color: 0x5b6670 },
       head
     ).rotation.x = Math.PI / 2
-    // ヘッドギア: 頭の後ろを回る 2 本のストラップ
-    for (const z of [scale[2] * 0.4 + at[2], at[2] - scale[2] * 0.7]) {
-      const strap = kit.torus(
-        0.113,
-        0.006,
-        [0, 0, z],
-        { color: 0x4b5563, roughness: 1 },
-        head,
-        Math.PI + 0.9
-      )
-      strap.rotation.z = Math.PI - 0.45
-    }
     // 漏れの空気の筋(鼻根部から目の方へ)
     for (const [dx, tilt] of [
       [-0.012, -0.5],
@@ -139,7 +119,7 @@ export class AirwayModel {
     return {
       port: [0.055, top[1] + 0.06, top[2] + 0.005],
       outward: [1, 0.1, 0],
-      sites: { mask: [at[0] + scale[0] * 0.8, at[1] + scale[1] * 0.6, at[2]] }
+      sites: { mask: [at[0] - scale[0] * 0.8, at[1] + scale[1] * 0.6, at[2]] }
     }
   }
 
