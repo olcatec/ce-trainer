@@ -1,0 +1,42 @@
+# vt-025 のリプレイ(何もしない・模範・よくある誤り)。呼気の側のフィルターは 30 ± 10 秒に詰まり始め、60 秒かけて詰まる
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    expect:
+      view.last_breath.peep_ccm: [1100, null]
+      metrics.alarms.paw_high_count: [1, null]
+      metrics.incidents.incidents.0.resolved_tick: null
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 120000, command: { type: inspect, site: exp_filter } }
+      - { at_ms: 145000, command: { type: fix, site: exp_filter } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [hme_filter_clog],
+            asynchrony: [none]
+          }
+    expect:
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      view.last_breath.peep_ccm: [500, 750]
+      view.alarms: []
+      metrics.incidents.incidents.0.found_tick: [120000, 145000]
+      metrics.incidents.incidents.0.resolved_tick: [145000, 170000]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # 気道内圧の上限を上げてアラームを黙らせる(原因はそのまま)
+      - { at_ms: 120000, command: { type: set_alarm_limits, paw_high_ccm: 3500 } }
+    expect:
+      # 呼吸器のアラームは止まるが、内因性 PEEP で血圧が下がり、モニタの動脈圧の下限が鳴る
+      view.alarms: [abp_low]
+      view.last_breath.peep_ccm: [1100, null]
+      metrics.incidents.incidents.0.resolved_tick: null

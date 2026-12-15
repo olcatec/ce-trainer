@@ -1,0 +1,89 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定で落ち着いていたが、回路にネブライザーで薬を入れ続けたため、開始の約 30 秒後から呼気の側のフィルターが
+# 薬の霧を吸って詰まり始める。呼気の抵抗が上がって吐ききれず、内因性 PEEP がたまる(2026-12-16 オーナー決定の機器・回路の症例)。
+id: vt-025
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: ネブライザーの霧による呼気の側のフィルターの目詰まり(呼気の抵抗が上がり、吐ききれずに内因性 PEEP がたまる)
+  explanation: >-
+    回路にネブライザーで薬を入れ続けたため、呼気の側のフィルターが薬の霧と水分を吸って詰まりました。呼気の通り道の
+    抵抗が上がると吐く速さが落ち、次の吸気までに吐ききれずに肺に空気が残ります(内因性 PEEP)。画面では、設定の
+    PEEP 6 cmH2O に対して測った PEEP が 13 cmH2O 前後まで上がり、ピーク圧とプラトー圧がそろって上がって気道内圧の
+    上限のアラームが鳴りました。呼気の流量の波形はゆっくり減り、0 に戻る前に次の吸気が始まっています。胸の中の圧が
+    上がるので、平均血圧も 80 から 68 mmHg 前後へ下がっていきます。呼気ホールドをすると内因性 PEEP が測れます。
+    回路を患者から機械までたどると、呼気の側のフィルターが湿って重くなっており、交換すると呼気の抵抗が戻って、
+    PEEP・ピーク圧・血圧が元に戻ります。回数を下げるなど設定で吐く時間を増やしても少しは良くなりますが、原因の
+    フィルターは詰まったままで、気道内圧の上限のアラームも続きます。ネブライザーを回路で使う間は、呼気の側の
+    フィルターの目詰まりを見張り、交換の時期は添付文書の指示に従います。
+  exam_note: >-
+    呼気の抵抗の上昇による内因性 PEEP と、その原因として、ネブライザーを使ったときの呼気の側のフィルターの目詰まりを、
+    使用中の点検で見つけることが問われます。測った PEEP が設定より高い・呼気の流量が基線に戻らない・ピーク圧と
+    プラトー圧がともに上がる、という手掛かりから、患者ではなく回路の側を疑えるかが大切です。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+  findings: { location: tube_circuit, problems: [hme_filter_clog], asynchrony: [none] }
+exam_topics: [rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
+rubric:
+  version: 1
+  # 推定: 直した後の換気量と、内因性 PEEP が消えたこと(総 PEEP が設定の 6 cmH2O の近く)
+  targets: { vt_per_pbw_dmlpkg: [60, 85], total_peep_ccm: [500, 800] }
+  required_actions: ['inspect:exp_filter', 'fix:exp_filter', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: male
+  height_cm: 168
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 67
+  weight_kg: 63
+  course: 肺炎で挿管し、量規定換気で管理している。痰が多いので、1 時間前から回路にネブライザーで気管支拡張薬を入れている。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 呼気の枝と呼気弁の抵抗が 50 cmH2O/(L/s) まで上がる。60 秒かけて詰まる
+  - id: fc
+    trigger: { type: time, at_ms: 30000, jitter_ms: 10000 }
+    ramp_ms: 60000
+    change: { type: filter_clog, rexv_cres: 5000 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(目詰まりの前の落ち着いた経過)
+  blood_gases:
+    - {
+        at_min: -120,
+        ph_milli: 7440,
+        paco2_dmmhg: 351,
+        pao2_dmmhg: 2112,
+        hco3_dmmol: 230,
+        sao2_permil: 998,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 420 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7440,
+        paco2_dmmhg: 351,
+        pao2_dmmhg: 1558,
+        hco3_dmmol: 230,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 420 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 420, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }
