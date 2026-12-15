@@ -111,7 +111,7 @@ export function useVentScreen(
       _queued.push(frame)
       return
     }
-    _screen.pushSamples(frame.samples, _channels)
+    _screen.pushSamples(frame.samples, _channels, frame.events, frame.tick)
     setView(frame.view)
   }
 

@@ -1,6 +1,8 @@
 /**
  * 呼吸器の波形(気道内圧・流量・換気量を時間の軸で縦に積む。複数社に共通の作法)。
- * 目盛りの値は左の余白に、0 の線は濃く、ほかの目盛りは薄く引く。範囲は 1 周の値から自動で選ぶ(waveScale.ts)
+ * 目盛りの値は左の余白に、0 の線は濃く、ほかの目盛りは薄く引く。範囲は 1 周の値から自動で選ぶ(waveScale.ts)。
+ * 患者がトリガーした呼吸の始まりに、気道内圧の段の上端の ▼ と、段を通る細い縦線を出す(2026-12-15 オーナー指示)。
+ * 右上に「▼ 患者のトリガー」
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import { makeLabel } from '@/sim/pacemaker/screen/widgets'
@@ -27,11 +29,13 @@ function _fmt(value: number): string {
 export class WaveLanes extends Container {
   private readonly _lanes: _Lane[]
   private readonly _lines = new Graphics()
+  private readonly _marks = new Graphics()
   private _frame = 0
 
   constructor(
     lanes: LaneSpec[],
-    private readonly _font: number
+    private readonly _font: number,
+    triggerLabel = ''
   ) {
     super()
     this._lanes = lanes.map(spec => {
@@ -43,12 +47,45 @@ export class WaveLanes extends Container {
       this.addChild(name)
       return { spec, scale: null, grid, numbers }
     })
-    this.addChild(this._lines)
+    const first = lanes[0]
+    if (first && triggerLabel) {
+      const legend = makeLabel(`▼ ${triggerLabel}`, this._font - 4, VENT_THEME.trigger, true)
+      legend.anchor.set(1, 0)
+      legend.position.set(first.box.x + first.box.width - 6, first.box.y + 3)
+      this.addChild(legend)
+    }
+    this.addChild(this._marks, this._lines)
+  }
+
+  /** 患者がトリガーした呼吸の始まりの印(掃引の点の位置) */
+  private _drawTriggers(trace: SweepTrace, triggers: Uint8Array): void {
+    const g = this._marks.clear()
+    const first = this._lanes[0]
+    const last = this._lanes[this._lanes.length - 1]
+    if (!first || !last) return
+    const top = first.spec.box.y
+    const bottom = last.spec.box.y + last.spec.box.height
+    const { x, width } = first.spec.box
+    let any = false
+    for (let i = 0; i < trace.points; i++) {
+      if (triggers[i] !== 1 || !trace.visible(i)) continue
+      const px = x + (i / (trace.points - 1)) * width
+      g.moveTo(px, top).lineTo(px, bottom)
+      any = true
+    }
+    if (!any) return
+    g.stroke({ width: 1, color: VENT_THEME.trigger, alpha: 0.35 })
+    for (let i = 0; i < trace.points; i++) {
+      if (triggers[i] !== 1 || !trace.visible(i)) continue
+      const px = x + (i / (trace.points - 1)) * width
+      g.poly([px - 7, top + 1, px + 7, top + 1, px, top + 13]).fill(VENT_THEME.trigger)
+    }
   }
 
   /** 波形を描く(毎フレーム)。目盛りはときどき選び直す */
-  draw(traces: SweepTrace[]): void {
+  draw(traces: SweepTrace[], triggers?: Uint8Array): void {
     const rescale = this._frame++ % _RESCALE_FRAMES === 0
+    if (triggers && traces[0]) this._drawTriggers(traces[0], triggers)
     const g = this._lines.clear()
     for (const lane of this._lanes) {
       const trace = traces[lane.spec.channel]!

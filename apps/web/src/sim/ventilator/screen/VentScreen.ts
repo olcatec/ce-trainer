@@ -18,7 +18,7 @@ import {
 } from '@/sim/shared/monitor'
 import { createPixiApp, fitResolution, type ScreenSize } from '@/sim/pacemaker/screen/viewportFit'
 import { channelOf, MMHG_PER_CMH2O, monitorFrameOf, monitorLimitsOf } from '../monitorAdapter'
-import type { View } from '../types'
+import type { SimEvent, View } from '../types'
 import { syncBatchShader } from './batchShader'
 import { VentHeader } from './header'
 import { canvasHeight, ventLayout, type Box, type ScreenLayout, type VentLayout } from './layout'
@@ -50,6 +50,8 @@ interface _Parts {
 
 export class VentScreen {
   private readonly _traces = [0, 1, 2].map(() => new SweepTrace(_SWEEP_POINTS, _SWEEP_GAP))
+  /** 掃引の点ごとの、患者がトリガーした呼吸の始まりの印(1 = 印あり。波形と同じ位置で上書きする) */
+  private readonly _triggers = new Uint8Array(_SWEEP_POINTS)
   /** 設定の絵に重ねる実際の 1 周期のための波形(配置を作り直しても残す) */
   private _recorder = new BreathRecorder()
   /** 最後に実際の 1 周期を取り出したときの、ためた点の数 */
@@ -82,7 +84,7 @@ export class VentScreen {
     // 縦のスワイプはページのスクロールに通す(スマホで操作パネルがキャンバスを伸ばしても、ページを動かせるように)
     this._offTouch = allowVerticalPan(_app.canvas)
     this._build()
-    _app.ticker.add(() => this._parts?.lanes.draw(this._traces))
+    _app.ticker.add(() => this._parts?.lanes.draw(this._traces, this._triggers))
   }
 
   static async create(
@@ -152,19 +154,44 @@ export class VentScreen {
     this._intervalMs = ms
   }
 
-  /** フレームの波形(1 点につき channels 個の値)を足す */
-  pushSamples(samples: Float32Array, channels: number): void {
+  /**
+   * フレームの波形(1 点につき channels 個の値)と出来事を足す。frameTick はフレームの最後の刻み
+   * (出来事の breath_start を波形の点の位置に置き換える。患者がトリガーした呼吸に印を付ける。2026-12-15 オーナー指示)
+   */
+  pushSamples(
+    samples: Float32Array,
+    channels: number,
+    events: readonly SimEvent[] = [],
+    frameTick?: number
+  ): void {
     this._recorder.push(samples, channels)
     for (let i = 0; i + channels <= samples.length; i += channels) {
+      this._triggers[this._traces[0]!.head] = 0
       for (let c = 0; c < 3; c++) this._traces[c]!.push(samples[i + c]!)
     }
     const points = Math.floor(samples.length / channels)
+    if (frameTick !== undefined) {
+      this._recorder.markBreaths(events, frameTick, points)
+      this._markTriggers(events, frameTick, points)
+    }
     const monitor = this._monitor
     if (!monitor || points === 0) return
     monitor.pushSamples('co2', channelOf(samples, channels, 3), this._intervalMs)
     const pes = samples[(points - 1) * channels + 4]!
     monitor.setThoracicMmHg(pes * MMHG_PER_CMH2O)
     monitor.advance(points * this._intervalMs)
+  }
+
+  /** 患者のトリガー(きっかけが流量か圧)で始まった呼吸の始まりの点に印を付ける */
+  private _markTriggers(events: readonly SimEvent[], frameTick: number, points: number): void {
+    const head = this._traces[0]!.head
+    for (const event of events) {
+      if (event.type !== 'breath_start' || typeof event.tick !== 'number') continue
+      if (event['trigger'] === 'time') continue
+      const back = Math.floor((frameTick - event.tick) / this._intervalMs)
+      if (back < 0 || back >= points || back >= _SWEEP_POINTS) continue
+      this._triggers[(head - 1 - back + _SWEEP_POINTS * 2) % _SWEEP_POINTS] = 1
+    }
   }
 
   setView(view: View): void {
@@ -194,7 +221,12 @@ export class VentScreen {
     if (!panel.actualStale && total - this._actualAt < 25) return
     this._actualAt = total
     const settings = view.settings as unknown as Record<string, unknown>
-    panel.setActual(this._recorder.latest(view.settings.mode, settings))
+    const mode = view.settings.mode
+    panel.setActual({
+      all: this._recorder.latest(mode, settings, 'all'),
+      mandatory: this._recorder.latest(mode, settings, 'mandatory'),
+      spontaneous: this._recorder.latest(mode, settings, 'spontaneous')
+    })
   }
 
   /** 片付ける(キャンバスは呼ぶ側が持つ) */
@@ -223,7 +255,7 @@ export class VentScreen {
         this._panel,
         spec.kind === 'wide'
       ),
-      lanes: new WaveLanes(spec.lanes, spec.font.label),
+      lanes: new WaveLanes(spec.lanes, spec.font.label, this._t('患者のトリガー')),
       readouts: new ReadoutView(spec, this._t),
       hold: new HoldView(spec, this._t),
       panel: new PanelView(spec, this._panel, this._t),

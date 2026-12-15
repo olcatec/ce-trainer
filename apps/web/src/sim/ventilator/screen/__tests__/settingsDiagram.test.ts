@@ -3,7 +3,13 @@ import { settingsSpec } from '../../engine'
 import { loadVentilatorCore } from '../../__tests__/coreFixture'
 import type { SettingsSpec, VentMode } from '../../types'
 import { visibleFields } from '../panelFields'
-import { settingsDiagram, type DiagramMark } from '../settingsDiagram'
+import {
+  diagramParts,
+  isAsideField,
+  partFields,
+  settingsDiagram,
+  type DiagramMark
+} from '../settingsDiagram'
 
 let spec: SettingsSpec
 
@@ -35,9 +41,14 @@ describe('設定の絵', () => {
       const d = settingsDiagram({ mode, values: { mode, nppv_type: nppvType }, fields })
       const placed = [...d.anchors.map(a => a.field), ...d.aside]
       expect(placed.sort()).toEqual([...fields].sort())
-      // スマホの 1 段に並ぶ札は 5 つまで
-      for (const rail of ['top', 'middle', 'bottom'] as const) {
-        expect(d.anchors.filter(a => a.rail === rail).length, rail).toBeLessThanOrEqual(5)
+      // 上・間・下の段は左の列の右に 3 つまで、左の列(圧の高さ)は 3 つまで
+      // (SIMV・NPPV の S/T は設定の区画で 2 つに分けるので、分けた絵のテストで見る)
+      const rails =
+        diagramParts(mode, nppvType).length === 1
+          ? (['top', 'middle', 'bottom', 'left'] as const)
+          : []
+      for (const rail of rails) {
+        expect(d.anchors.filter(a => a.rail === rail).length, rail).toBeLessThanOrEqual(3)
       }
       for (const curve of [d.pressure, d.flow]) {
         expect(curve.length).toBeGreaterThan(10)
@@ -152,4 +163,85 @@ describe('アラームの上下限を絵に重ねる', () => {
       }
     })
   }
+})
+
+describe('強制換気と自発呼吸に分けた絵', () => {
+  it('分けるのは SIMV と NPPV の S/T だけ', () => {
+    expect(diagramParts('SIMV_VC', 'ST')).toEqual(['mandatory', 'spontaneous'])
+    expect(diagramParts('SIMV_PC', 'ST')).toEqual(['mandatory', 'spontaneous'])
+    expect(diagramParts('NPPV', 'ST')).toEqual(['mandatory', 'spontaneous'])
+    for (const [mode, type] of [
+      ['VCV', 'ST'],
+      ['PCV', 'ST'],
+      ['PSV', 'ST'],
+      ['APRV', 'ST'],
+      ['NPPV', 'S'],
+      ['NPPV', 'CPAP']
+    ] as const) {
+      expect(diagramParts(mode, type), `${mode} ${type}`).toEqual(['all'])
+    }
+  })
+
+  for (const [mode, nppvType] of [
+    ['SIMV_VC', 'ST'],
+    ['SIMV_PC', 'ST'],
+    ['NPPV', 'ST']
+  ] as const) {
+    it(`${mode}: どの項目も 2 つの区画のどちらかに 1 度だけ・1 区画の 1 段は札 3 つまで`, () => {
+      const fields = _fields(mode, nppvType)
+      const values = { mode, nppv_type: nppvType }
+      const placed: string[] = []
+      diagramParts(mode, nppvType).forEach((part, i) => {
+        const own = partFields(mode, part, fields).filter(f => i === 0 || !isAsideField(f))
+        const d = settingsDiagram({ mode, values, fields: own, part })
+        placed.push(...d.anchors.map(a => a.field), ...d.aside)
+        // 分けた絵の 1 区画は、左の列の右に 1 段 2 つまで
+        for (const rail of ['top', 'middle', 'bottom'] as const) {
+          expect(
+            d.anchors.filter(a => a.rail === rail).length,
+            `${part} ${rail}`
+          ).toBeLessThanOrEqual(2)
+        }
+      })
+      expect(placed.sort()).toEqual([...fields].sort())
+    })
+  }
+
+  it('SIMV-VC: 強制換気の区画は量規定の形(1 回換気量の面)、自発呼吸の区画は PS の形', () => {
+    const fields = _fields('SIMV_VC', 'ST')
+    const values = { mode: 'SIMV_VC', ps_ccm: 800, peep_ccm: 500 }
+    const m = settingsDiagram({
+      mode: 'SIMV_VC',
+      values,
+      fields: partFields('SIMV_VC', 'mandatory', fields),
+      part: 'mandatory'
+    })
+    const s = settingsDiagram({
+      mode: 'SIMV_VC',
+      values,
+      fields: partFields('SIMV_VC', 'spontaneous', fields),
+      part: 'spontaneous'
+    })
+    expect(m.marks.some(x => x.field === 'vt_ml' && x.kind === 'area')).toBe(true)
+    expect(s.marks.some(x => x.field === 'ps_ccm')).toBe(true)
+    expect(Math.max(...s.pressure.map(p => p.v))).toBeCloseTo(13)
+  })
+})
+
+describe('波形の左の列', () => {
+  it('NPPV: IPAP と EPAP は左の列に、高い方(IPAP)が上', () => {
+    const d = settingsDiagram({
+      mode: 'NPPV',
+      values: { nppv_type: 'S', ipap_ccm: 1400, epap_ccm: 600 },
+      fields: _fields('NPPV', 'S')
+    })
+    const ipap = d.anchors.find(a => a.field === 'ipap_ccm')!
+    const epap = d.anchors.find(a => a.field === 'epap_ccm')!
+    expect(ipap.rail).toBe('left')
+    expect(epap.rail).toBe('left')
+    expect(ipap.v).toBeGreaterThan(epap.v)
+    // 高さの破線は左端から
+    const level = d.marks.find(m => m.field === 'ipap_ccm')
+    expect(level?.kind === 'level' && level.t0).toBe(0)
+  })
 })

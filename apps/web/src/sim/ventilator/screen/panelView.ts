@@ -10,13 +10,12 @@ import { Container, Graphics, type Text } from 'pixi.js'
 import type { MessageKey, Translate } from '@/i18n'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
-import type { ActualBreath } from './actualBreath'
 import { AlarmBarsView } from './alarmBarsView'
 import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
 import type { PanelModel, PanelSection } from './panelModel'
 import { PanelTiles } from './panelTiles'
-import { SettingsDiagramView } from './settingsDiagramView'
+import { SettingsDiagramView, type ActualBreaths } from './settingsDiagramView'
 import { widenHitArea } from './parts'
 import { VENT_THEME } from './ventTheme'
 
@@ -206,9 +205,9 @@ export class PanelView extends Container {
     return this._actualStale
   }
 
-  setActual(breath: ActualBreath | null): void {
+  setActual(breaths: ActualBreaths): void {
     this._actualStale = false
-    this._diagram.setActual(breath)
+    this._diagram.setActual(breaths)
   }
 
   refresh(): void {
@@ -243,7 +242,8 @@ export class PanelView extends Container {
         // 上下限はアラームの区画の絵でだけ描く(設定の絵には重ねない。2026-12-15 オーナー指示)
         limits: alarms ? m.items('alarms') : [],
         selected: m.selected,
-        nppvType
+        nppvType,
+        split: settings
       })
     }
     if (this._bars.visible) this._bars.update(m.items('alarms'), this._view, m.selected)

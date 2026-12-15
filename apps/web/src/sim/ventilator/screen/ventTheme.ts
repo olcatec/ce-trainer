@@ -28,6 +28,8 @@ export const VENT_THEME = {
   /** アラームの帯の字(赤の上は白、黄・青緑の上は黒) */
   onAlarmHigh: 0xffffff,
   onAlarmOther: 0x0b0f17,
+  /** 患者がトリガーした呼吸の印(リアルタイムの波形の ▼) */
+  trigger: 0x4ade80,
   /** ホールドの結果の「不安定」の印 */
   unstable: 0xfb923c
 } as const

@@ -8,12 +8,16 @@ beforeAll(() => {
   loadVentilatorCore()
 })
 
-/** 症例を seconds 秒流して、ためた波形と確定した設定を返す */
-function _run(id: string, seconds: number) {
+/** 症例を seconds 秒流して、ためた波形と確定した設定を返す(events なら呼吸の始まりの出来事も渡す) */
+function _run(id: string, seconds: number, events = false) {
   const engine = new VentilatorEngine(scenarioJson(id), '1')
   const recorder = new BreathRecorder(sampleIntervalMs())
   for (let ms = 0; ms < seconds * 1000; ms += 100) {
-    recorder.push(engine.step(100).samples, channelCount())
+    const step = engine.step(100)
+    recorder.push(step.samples, channelCount())
+    if (events) {
+      recorder.markBreaths(step.events, step.tick, step.samples.length / channelCount())
+    }
   }
   const settings = engine.view().settings as unknown as Record<string, unknown>
   engine.free()
@@ -59,6 +63,25 @@ describe('実際の 1 周期の切り出し', () => {
     const cycle = b.flow[b.flow.length - 1]!.t - b.onset - 0.35
     expect(cycle).toBeLessThanOrEqual(60 / Number(settings['rate_bpm']) + 0.05)
     expect(cycle).toBeGreaterThan(1)
+  })
+
+  it('SIMV(vt-023・出来事あり): 強制換気は強制の呼吸から、自発呼吸は自発の呼吸から切り出す', () => {
+    const { recorder, settings, mode } = _run('vt-023', 60, true)
+    const mandatory = recorder.latest(mode, settings, 'mandatory')
+    const spontaneous = recorder.latest(mode, settings, 'spontaneous')
+    expect(mandatory).not.toBeNull()
+    expect(spontaneous).not.toBeNull()
+    // 強制換気の周期は設定の回数の周期くらい、自発呼吸の 1 周期はそれより短い
+    const cycle = (b: NonNullable<typeof mandatory>) =>
+      b.flow[b.flow.length - 1]!.t - b.onset - 0.35
+    expect(cycle(mandatory!)).toBeGreaterThan(60 / Number(settings['rate_bpm']) - 1)
+    expect(cycle(spontaneous!)).toBeLessThan(cycle(mandatory!))
+    // 始まりで吸い始めている
+    for (const b of [mandatory!, spontaneous!]) {
+      const after = b.flow.filter(pt => pt.t >= b.onset && pt.t < b.onset + 0.2)
+      expect(Math.max(...after.map(pt => pt.v))).toBeGreaterThan(2)
+    }
+    expect(recorder.latest(mode, settings, 'all')?.id).toBe(mandatory!.id)
   })
 
   it('SIMV: 圧の高い呼吸(強制換気)から切り出す', () => {

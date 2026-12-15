@@ -10,12 +10,26 @@
  *   呼吸回数の上限は「次の呼吸がこれより早いと鳴る」最短の周期。上下限はアラームの区画の絵でだけ渡す
  *   (設定の絵には重ねない。2026-12-15 オーナー指示)
  */
-import type { ActualBreath } from './actualBreath'
+import type { ActualBreath, DiagramPart } from './actualBreath'
 import type { DraftValue } from './panelModel'
 
 export type DiagramPlot = 'pressure' | 'flow'
-/** 札を置く段: 圧の上・圧と流量の間・流量の下 */
-export type DiagramRail = 'top' | 'middle' | 'bottom'
+/**
+ * 札を置く段: 圧の上・圧と流量の間・流量の下と、波形の左(圧の高さの設定を縦に並べる。2026-12-15 オーナー指示:
+ * IPAP と EPAP のように組の圧が離れて置かれると分かりにくいので、左に縦に、高さの順に並べる)
+ */
+export type DiagramRail = 'top' | 'middle' | 'bottom' | 'left'
+
+/** 波形の左に縦に並べる、圧の高さの設定 */
+const _LEFT_FIELDS = new Set([
+  'ipap_ccm',
+  'epap_ccm',
+  'pinsp_ccm',
+  'ps_ccm',
+  'peep_ccm',
+  'aprv_high_ccm',
+  'aprv_low_ccm'
+])
 
 export interface DiagramPoint {
   t: number
@@ -79,6 +93,11 @@ export interface SettingsDiagram {
 /** 絵の横に並べる項目(波形の部分に対応しない) */
 const _ASIDE = new Set(['mode', 'nppv_type', 'fio2_pct', 'apnea_ms', 'mask_type'])
 
+/** 絵の横に並べる項目か */
+export function isAsideField(field: string): boolean {
+  return _ASIDE.has(field)
+}
+
 const _CCM = 100
 /** 呼吸の前の基線の長さ(トリガーの凹みを見せる) */
 const _LEAD = 0.5
@@ -136,10 +155,61 @@ export interface DiagramInput {
   limits?: Values
   /** 実際の 1 周期(actualBreath.ts) */
   actual?: ActualBreath | null
+  /**
+   * 絵のどの部分か(2026-12-15 オーナー指示: 強制換気と自発呼吸の両方に設定があるモードは、絵を 2 つに分ける)。
+   * mandatory: SIMV の強制換気(VCV・PCV と同じ形)・NPPV S/T の時間で送る呼吸(T)。
+   * spontaneous: SIMV の PS の自発呼吸(PSV と同じ形)・NPPV S/T の患者のトリガーの呼吸(S)
+   */
+  part?: DiagramPart
+}
+
+/** 自発呼吸の絵に置く項目(ほかは強制換気の絵。絵の横の項目も強制換気の絵の側で並べる) */
+const _SPONTANEOUS_FIELDS: Record<string, ReadonlySet<string>> = {
+  SIMV_VC: new Set([
+    'ps_ccm',
+    'rise_ms',
+    'psv_cycle_pct',
+    'trigger_type',
+    'flow_trigger_mlpm',
+    'pressure_trigger_ccm'
+  ]),
+  SIMV_PC: new Set([
+    'ps_ccm',
+    'psv_cycle_pct',
+    'trigger_type',
+    'flow_trigger_mlpm',
+    'pressure_trigger_ccm'
+  ]),
+  NPPV: new Set(['ipap_ccm', 'epap_ccm', 'nppv_rise_ms', 'nppv_max_ti_ms', 'psv_cycle_pct'])
+}
+
+/** 絵を分けるか(SIMV と NPPV の S/T は強制換気と自発呼吸の 2 つ。ほかは 1 つ) */
+export function diagramParts(mode: string, nppvType: string): DiagramPart[] {
+  if (mode === 'SIMV_VC' || mode === 'SIMV_PC') return ['mandatory', 'spontaneous']
+  if (mode === 'NPPV' && nppvType === 'ST') return ['mandatory', 'spontaneous']
+  return ['all']
+}
+
+/** その部分の絵に置く項目 */
+export function partFields(mode: string, part: DiagramPart, fields: string[]): string[] {
+  const spontaneous = _SPONTANEOUS_FIELDS[mode]
+  if (part === 'all' || !spontaneous) return fields
+  return fields.filter(field => spontaneous.has(field) === (part === 'spontaneous'))
+}
+
+/** 部分の絵を描く形(SIMV の強制換気は VCV・PCV、自発呼吸は PSV。NPPV S/T は T と S) */
+function _shapeOf(input: DiagramInput): { mode: string; nppvType: string } {
+  const nppvType = _str(input.values, 'nppv_type', 'ST')
+  const part = input.part ?? 'all'
+  if (part === 'all') return { mode: input.mode, nppvType }
+  if (input.mode === 'NPPV') return { mode: 'NPPV', nppvType: part === 'mandatory' ? 'T' : 'S' }
+  if (part === 'spontaneous') return { mode: 'PSV', nppvType }
+  return { mode: input.mode === 'SIMV_PC' ? 'PCV' : 'VCV', nppvType }
 }
 
 export function settingsDiagram(input: DiagramInput): SettingsDiagram {
-  const { mode, values } = input
+  const { values } = input
+  const { mode, nppvType } = _shapeOf(input)
   const fields = new Set(input.fields)
   const p = new _Curve()
   const f = new _Curve()
@@ -152,7 +222,6 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
     if (fields.has(m.field)) marks.push(m)
   }
 
-  const nppvType = _str(values, 'nppv_type', 'ST')
   const isNppv = mode === 'NPPV'
   const isAprv = mode === 'APRV'
   const peepField = isNppv ? 'epap_ccm' : isAprv ? 'aprv_low_ccm' : 'peep_ccm'
@@ -269,7 +338,8 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
       breath = { start, end: start + length, peakFlow: _SPONT_PEAK, top: base }
     } else {
       // S は患者のトリガーと終了基準(最大吸気時間まで)、T・S/T の強制は吸気時間で終える
-      trigger(start, true)
+      // T(時間で送る呼吸)は患者のトリガーの凹みを描かない
+      trigger(start, nppvType !== 'T')
       const peak = Math.max(30, (ipap - base) * 5)
       const cycled = start + rise - _TAU_INSP * Math.log(Math.max(0.05, cyclePct / 100))
       const end = nppvType === 'S' ? Math.min(cycled, start + tiMax) : start + tiSet
@@ -277,7 +347,7 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
     }
     const next = Math.max(breath.end + 1.0, start + period)
     expire(breath.end, next - 0.12, breath.peakFlow * 0.8, breath.top)
-    trigger(next, nppvType !== 'CPAP')
+    trigger(next, nppvType !== 'CPAP' && nppvType !== 'T')
     p.fill(next, next + _TAIL, dt => base + (breath.top - base) * Math.min(1, dt / rise))
     f.fill(next, next + _TAIL, dt => breath.peakFlow * Math.min(1, dt / rise))
     duration = next + _TAIL
@@ -558,6 +628,16 @@ export function settingsDiagram(input: DiagramInput): SettingsDiagram {
     marks,
     anchors
   })
+
+  // 圧の高さの設定は左の段へ。札の線は左端の高さへ引き、その高さの破線を左端から延ばす(軸の目盛りのように読める)
+  for (const a of anchors) {
+    if (!_LEFT_FIELDS.has(a.field)) continue
+    a.rail = 'left'
+    a.t = 0
+  }
+  for (const m of marks) {
+    if (m.kind === 'level' && m.tone !== 'limit' && _LEFT_FIELDS.has(m.field)) m.t0 = 0
+  }
 
   const aside = input.fields.filter(field => _ASIDE.has(field))
   // 札の場所が決まらなかった項目も、横に並べて押せるようにする
