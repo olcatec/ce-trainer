@@ -9,6 +9,7 @@ import { displayUnit, fieldLabel, formatField, optionLabel } from './fields'
 import type { Box, ScreenLayout } from './layout'
 import type { PanelModel } from './panelModel'
 import { Slider } from './slider'
+import { ValueUnit } from './valueUnit'
 import { VENT_THEME } from './ventTheme'
 
 interface _Regions {
@@ -40,7 +41,7 @@ function _setHint(text: Text, next: string): void {
 export class PanelAdjust extends Container {
   private readonly _regions: _Regions
   private readonly _title: Text
-  private readonly _value: Text
+  private readonly _value: ValueUnit
   private readonly _range: Text
   private readonly _hint: Text
   private readonly _number = new Container()
@@ -62,8 +63,10 @@ export class PanelAdjust extends Container {
     const r = (this._regions = _regions(box, kind))
     this._title = makeLabel('', _font.label, VENT_THEME.selected, true)
     this._title.position.set(r.info.x, r.info.y)
-    this._value = makeLabel('', _font.value, VENT_THEME.text, true)
-    this._value.position.set(r.info.x, r.info.y + _font.label + 6)
+    // 数字は大きく、単位は小さく薄く(valueUnit.ts)
+    this._value = new ValueUnit(_font.value + 4)
+    this._value.position.set(r.info.x, r.info.y + _font.label + 10 + _font.value + 4)
+    this._value.setMaxWidth(r.info.width)
     this._hint = makeLabel(
       _t('設定値の列から項目を選ぶと、ここで調整できます'),
       _font.label,
@@ -152,15 +155,15 @@ export class PanelAdjust extends Container {
     this._options.visible = item?.spec.kind === 'choice'
     if (!item) {
       this._title.text = ''
-      this._value.text = ''
+      this._value.set('', '')
       return
     }
     const spec = item.spec
     this._title.text = fieldLabel(spec.field, this._t, nppvType)
     const unit = displayUnit(spec).unit
     const value = item.value === undefined ? '--' : formatField(spec, item.value, this._t)
-    this._value.text = unit ? `${value} ${unit}` : value
-    this._value.style.fill = item.pending ? VENT_THEME.pending : VENT_THEME.text
+    this._value.set(value, item.value === undefined ? '' : unit)
+    this._value.setColor(item.pending ? VENT_THEME.pending : VENT_THEME.text)
     if (spec.kind === 'number') {
       const current = typeof item.value === 'number' ? item.value : spec.min
       this._slider.setRatio((current - spec.min) / (spec.max - spec.min))

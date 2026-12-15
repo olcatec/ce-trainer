@@ -10,6 +10,7 @@ import { displayUnit, fieldLabel, formatField } from './fields'
 import type { Box } from './layout'
 import type { PanelItem } from './panelModel'
 import { groupSettings, layoutSettings, SETTING_GROUP_LABEL } from './settingsGroups'
+import { ValueUnit } from './valueUnit'
 import { VENT_THEME } from './ventTheme'
 
 interface _Tile {
@@ -17,7 +18,7 @@ interface _Tile {
   root: Container
   bg: Graphics
   label: Text
-  value: Text
+  value: ValueUnit
   width: number
   height: number
 }
@@ -95,13 +96,13 @@ export class PanelTiles extends Container {
       const bg = new Graphics()
       const label = makeLabel('', this._font.label, VENT_THEME.dim, true)
       label.position.set(8, 4)
-      // 主な設定は値の字を大きく(区画が低いときは高さに合わせて縮める)
+      // 主な設定は値の字を大きく(区画が低いときは高さに合わせて縮める)。単位は小さく薄く(valueUnit.ts)
       const valueSize = rect.large
-        ? Math.min(this._font.value + 10, Math.max(this._font.value, Math.round(height * 0.42)))
+        ? Math.min(this._font.value + 14, Math.max(this._font.value, Math.round(height * 0.5)))
         : this._font.value
-      const value = makeLabel('', valueSize, VENT_THEME.text, true)
-      value.position.set(8, height - 6)
-      value.anchor.set(0, 1)
+      const value = new ValueUnit(valueSize)
+      value.position.set(8, height - 4)
+      value.setMaxWidth(width - 16)
       root.addChild(bg, label, value)
       this.addChild(root)
       return { field, root, bg, label, value, width, height }
@@ -128,12 +129,8 @@ export class PanelTiles extends Container {
     }
     const unit = displayUnit(item.spec).unit
     const value = item.value === undefined ? '--' : formatField(item.spec, item.value, this._t)
-    const text = unit && item.value !== undefined ? `${value} ${unit}` : value
-    if (tile.value.text !== text) {
-      tile.value.text = text
-      _fitWidth(tile.value, tile.width - 16)
-    }
-    tile.value.style.fill = item.pending ? VENT_THEME.pending : VENT_THEME.text
+    tile.value.set(value, item.value === undefined ? '' : unit)
+    tile.value.setColor(item.pending ? VENT_THEME.pending : VENT_THEME.text)
     tile.root.alpha = item.inactive ? 0.45 : 1
   }
 }

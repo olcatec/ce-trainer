@@ -79,7 +79,7 @@ export class PanelView extends Container {
     this._message.style.wordWrap = true
     this._message.style.wordWrapWidth = boxes.message.width
     this._adjust = new PanelAdjust(boxes.adjust, spec.kind, font, _model, _t)
-    const tileFont = { label: font.small, value: this._wide ? 22 : 26, header: font.small - 2 }
+    const tileFont = { label: font.small, value: this._wide ? 26 : 30, header: font.small - 2 }
     const select = (field: string) => _model.select(_model.selected === field ? null : field)
     this._tiles = new PanelTiles(boxes.tiles, boxes.maxColumns, touch, tileFont, _t, select)
     this._bars = new AlarmBarsView(boxes.bars, spec.kind, font, _t, select)
