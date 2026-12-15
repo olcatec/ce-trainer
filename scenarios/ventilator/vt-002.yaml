@@ -120,5 +120,4 @@ variability: { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil
 machine:
   settings: { mode: VCV, vt_ml: 650, rate_bpm: 18, ti_ms: 1000, peep_ccm: 1000, fio2_pct: 60 }
   # 推定: 気道内圧の上限は始めのピーク圧(39)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある
-  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 1 回換気量が大きすぎる問題に気づけるよう、1 回換気量の上限。始めは外れ、模範の後は収まる値
-  alarm_limits: { paw_high_ccm: 4500, etco2_low_dmmhg: 150, vt_high_ml: 600 }
+  alarm_limits: { paw_high_ccm: 4500, etco2_low_dmmhg: 150 }

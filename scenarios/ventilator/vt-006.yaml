@@ -109,5 +109,4 @@ machine:
   settings:
     { mode: VCV, vt_ml: 420, rate_bpm: 16, ti_ms: 700, pause_ms: 500, peep_ccm: 500, fio2_pct: 40 }
   # 推定: 気道内圧の上限は、抵抗による高いピーク圧を見越して 60 にしてある
-  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 回数が多すぎて呼気が足りない問題に気づけるよう、分時換気量の上限(下限は直した後に鳴らない値)。始めは外れ、模範の後は収まる値
-  alarm_limits: { paw_high_ccm: 6000, mv_high_mlpm: 6000, mv_low_mlpm: 4000 }
+  alarm_limits: { paw_high_ccm: 6000 }

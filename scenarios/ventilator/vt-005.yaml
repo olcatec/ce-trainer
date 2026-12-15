@@ -123,5 +123,3 @@ history:
 variability: { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: VCV, vt_ml: 500, rate_bpm: 16, ti_ms: 1200, peep_ccm: 0, fio2_pct: 35 }
-  # 始めから鳴るアラーム(2026-12-15 オーナー指示: 症例の問題の手助け): 回数が多すぎて呼気が足りない問題に気づけるよう、分時換気量の上限。始めは外れ、模範の後は収まる値
-  alarm_limits: { mv_high_mlpm: 7000 }
