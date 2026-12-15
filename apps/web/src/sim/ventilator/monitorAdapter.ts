@@ -33,7 +33,9 @@ function _numbers(view: View): MonitorFrame {
     frame.abp = { sys: m.sbp_mmhg, dia: m.dbp_mmhg, mean: m.map_mmhg }
   }
   if (view.etco2_dmmhg !== null) frame.etco2 = Math.round(view.etco2_dmmhg / 10)
-  if (view.trend) frame.rr = view.trend.rate_total_bpm
+  // 呼吸器が止まると(停電でバッテリー切れ)呼吸器の回数は止まった値のままなので、送気の無い 0 を出す
+  if (view.power === 'off') frame.rr = 0
+  else if (view.trend) frame.rr = view.trend.rate_total_bpm
   return frame
 }
 

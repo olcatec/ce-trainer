@@ -33,6 +33,11 @@ describe('モニタの橋渡し', () => {
     expect(monitorFrameOf(view, _t)).toEqual({ alarms: [] })
   })
 
+  it('呼吸器が止まったら、呼吸数は止まった値ではなく 0', () => {
+    expect(monitorFrameOf(_view({ power: 'off' }), _t).rr).toBe(0)
+    expect(monitorFrameOf(_view({ power: 'battery' }), _t).rr).toBe(16)
+  })
+
   it('1 チャンネルを取り出す', () => {
     const samples = new Float32Array([0, 1, 2, 10, 11, 12])
     expect(Array.from(channelOf(samples, 3, 1))).toEqual([1, 11])
