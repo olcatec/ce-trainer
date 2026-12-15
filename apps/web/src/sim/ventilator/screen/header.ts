@@ -1,8 +1,9 @@
 /**
- * 呼吸器の画面の上の段: モード・患者の区分・アラームの文・消音と酸素 100 % の残り・進んでいる測定。
+ * 呼吸器の画面の上の段: モード・患者の区分・アラームの文・消音の残り・進んでいる測定。
  * いちばん上の段にモードとアラームの文を置くのは複数社に共通の作法。アラームは優先度の高が赤・中が黄(複数社に共通)で、
  * 色だけでなく形(高は三角・中はひし形・低は丸)と文(「優先度 高」など)でも分ける。高はシミュレーションの時計で点滅する。
- * 右上に消音(2 分)と酸素 100 %(2 分)のボタンを独立して置く(よく使うので、スマホのどのタブでも押せるように。
+ * 右上に消音(2 分)のボタンを独立して置く(よく使うので、スマホのどのタブでも押せるように。酸素 100 % は
+ * 2026-12-15 オーナー指示で操作パネルのホールド・P0.1 の並びへ移した。
  * 2026-12-14 オーナー指示)。入っている間は残り時間をボタンに出す。
  * 消音の左に「設定」「アラーム」(操作パネルの区画を開く。アイコンつき・設定は特に大事なので青緑の地で目立たせる。
  * 2026-12-15 オーナー指示)。開いている区画のボタンは枠を光らせ、もう一度押すと閉じる
@@ -103,8 +104,8 @@ function _alarmIcon(size: number, color: number): Container {
   return g
 }
 
-/** 酸素 100 % のアイコン: 丸に O₂ */
-function _o2Icon(size: number, color: number): Container {
+/** 酸素 100 % のアイコン: 丸に O₂(ボタンは操作パネルのホールドの並び。panelView.ts) */
+export function o2Icon(size: number, color: number): Container {
   const root = new Container()
   const r = size / 2
   root.addChild(new Graphics().circle(r, r, r - 1).stroke({ width: 2, color }))
@@ -129,11 +130,9 @@ export class VentHeader extends Container {
   private readonly _statusWidth: number
   private _statusKey = ''
   private readonly _silence: Button
-  private readonly _o2: Button
   private readonly _settings: Button
   private readonly _alarms: Button
   private _key = ''
-  private _o2On = false
   private readonly _wide: boolean
 
   constructor(
@@ -150,7 +149,8 @@ export class VentHeader extends Container {
     const sectionWidth = wide ? 124 : 92
     const buttonHeight = _box.height - 10
     const gap = wide ? 8 : 6
-    const buttonsWidth = buttonWidth * 2 + sectionWidth * 2 + gap * 3 + 8
+    // 酸素 100 % は操作パネルのホールド・P0.1 の並びへ移した(2026-12-15 オーナー指示)
+    const buttonsWidth = buttonWidth + sectionWidth * 2 + gap * 2 + 8
     // アイコンを付け、消音は橙の地にする(2026-12-15 オーナー指示)
     const iconSize = Math.round(Math.min(buttonHeight * 0.55, _font - 4))
     this._silence = new Button({
@@ -161,14 +161,6 @@ export class VentHeader extends Container {
       variant: 'warning',
       icon: _silenceIcon(iconSize, 0xffffff),
       onPress: () => void model.silence()
-    })
-    this._o2 = new Button({
-      width: buttonWidth,
-      height: buttonHeight,
-      text: _t('酸素 100 %'),
-      fontSize: _font - 6,
-      icon: _o2Icon(iconSize, VENT_THEME.text),
-      onPress: () => void model.o2Boost(!this._o2On)
     })
     this._settings = new Button({
       width: sectionWidth,
@@ -190,14 +182,12 @@ export class VentHeader extends Container {
     // CSS で縮んで出るので、当たりの範囲を指で押せる大きさに広げる(縦だけ。横は隣のボタンと重ねない)
     const touch = MIN_TOUCH[wide ? 'wide' : 'compact']
     widenHitArea(this._silence, buttonWidth, buttonHeight, Math.min(touch, buttonWidth))
-    widenHitArea(this._o2, buttonWidth, buttonHeight, Math.min(touch, buttonWidth))
     widenHitArea(this._settings, sectionWidth, buttonHeight, Math.min(touch, sectionWidth))
     widenHitArea(this._alarms, sectionWidth, buttonHeight, Math.min(touch, sectionWidth))
     const right = _box.x + _box.width - 8
-    this._o2.position.set(right - buttonWidth, _box.y + 5)
-    this._silence.position.set(right - buttonWidth * 2 - gap, _box.y + 5)
-    this._alarms.position.set(right - buttonWidth * 2 - sectionWidth - gap * 2, _box.y + 5)
-    this._settings.position.set(right - buttonWidth * 2 - sectionWidth * 2 - gap * 3, _box.y + 5)
+    this._silence.position.set(right - buttonWidth, _box.y + 5)
+    this._alarms.position.set(right - buttonWidth - sectionWidth - gap, _box.y + 5)
+    this._settings.position.set(right - buttonWidth - sectionWidth * 2 - gap * 2, _box.y + 5)
     const modeWidth = Math.round(_box.width * (wide ? 0.18 : 0.19))
     this._statusWidth = wide ? 170 : 108
     // PC は印の枠の場所をいつも取っておく(帯の幅が変わらないように)。スマホは帯を縮めて出す
@@ -230,7 +220,7 @@ export class VentHeader extends Container {
     this._status.style.lineHeight = Math.round(statusFont * 1.15)
     this.addChild(this._mode, this._banner, this._alarm, this._more)
     this.addChild(this._statusFrame, this._status)
-    this.addChild(this._settings, this._alarms, this._silence, this._o2)
+    this.addChild(this._settings, this._alarms, this._silence)
   }
 
   update(view: View): void {
@@ -312,11 +302,5 @@ export class VentHeader extends Container {
       silence !== null ? this._t('消音 {time}', { time: clock(silence) }) : this._t('消音 2 分')
     )
     this._silence.setActive(silence !== null)
-    const o2 = view.o2_boost_left_ms
-    this._o2On = o2 !== null
-    this._o2.setText(
-      o2 !== null ? this._t('O2 100 % {time}', { time: clock(o2) }) : this._t('酸素 100 %')
-    )
-    this._o2.setActive(o2 !== null)
   }
 }

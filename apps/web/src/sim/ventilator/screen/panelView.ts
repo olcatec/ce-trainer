@@ -12,6 +12,8 @@ import { Tabs } from '@/sim/pacemaker/screen/tabs'
 import { Button, makeLabel } from '@/sim/pacemaker/screen/widgets'
 import type { View } from '../types'
 import { AlarmBarsView } from './alarmBarsView'
+import { clock } from './format'
+import { o2Icon } from './header'
 import { FRAME, MIN_TOUCH, type Box, type VentLayout } from './layout'
 import { PanelAdjust } from './panelAdjust'
 import type { PanelModel } from './panelModel'
@@ -36,6 +38,8 @@ export class PanelView extends Container {
   private readonly _holds: Button[]
   private readonly _off: () => void
   private _view: View | null = null
+  /** 酸素 100 % が入っている(押すと切る) */
+  private _o2On = false
   /** 絵に実際の 1 周期をまだ渡していない(作り直した・絵を出し直した) */
   private _actualStale = true
 
@@ -122,21 +126,27 @@ export class PanelView extends Container {
     return toggle
   }
 
-  /** 吸気ホールド・呼気ホールド(押している間だけ)・P0.1。横に 3 つ */
+  /**
+   * 吸気ホールド・呼気ホールド(押している間だけ)・P0.1・酸素 100 %(2 分。入っている間は残り時間。
+   * 2026-12-15 オーナー指示で上の段からこの並びへ移した)。横に 4 つ
+   */
   private _buildActions(box: Box, fontSize: number, touch: number): Button[] {
     const m = this._model
     const defs: Array<[MessageKey, () => void, (() => void)?]> = [
       ['吸気ホールド', () => void m.hold('insp_hold', true), () => void m.hold('insp_hold', false)],
       ['呼気ホールド', () => void m.hold('exp_hold', true), () => void m.hold('exp_hold', false)],
-      ['P0.1', () => void m.measureP01()]
+      ['P0.1', () => void m.measureP01()],
+      ['酸素 100 %', () => void m.o2Boost(!this._o2On)]
     ]
-    const w = (box.width - 16) / 3
+    const w = (box.width - 8 * (defs.length - 1)) / defs.length
+    const iconSize = Math.round(Math.min(box.height * 0.5, fontSize + 4))
     return defs.map(([label, onPress, onRelease], i) => {
       const button = new Button({
         width: w,
         height: box.height,
         text: this._t(label),
         fontSize,
+        icon: label === '酸素 100 %' ? o2Icon(iconSize, VENT_THEME.text) : undefined,
         onPress,
         onRelease
       })
@@ -154,6 +164,12 @@ export class PanelView extends Container {
     this._holds[0]!.setActive(view.maneuver === 'insp_hold')
     this._holds[1]!.setActive(view.maneuver === 'exp_hold')
     this._holds[2]!.setActive(view.maneuver === 'p01')
+    const o2 = view.o2_boost_left_ms
+    this._o2On = o2 !== null
+    this._holds[3]!.setText(
+      o2 !== null ? this._t('O2 100 % {time}', { time: clock(o2) }) : this._t('酸素 100 %')
+    )
+    this._holds[3]!.setActive(o2 !== null)
     if (this._bars.visible) {
       this._bars.update(this._model.items('alarms'), view, this._model.selected)
     }

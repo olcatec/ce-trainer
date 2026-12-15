@@ -97,34 +97,68 @@ const _MONITOR_WIDE: Box = { x: 8, y: 8, width: 1184, height: 408 }
 const _HEADER_WIDE: Box = { x: 8, y: 424, width: 1184, height: 48 }
 const _FONT_WIDE = { label: 18, value: 30, small: 16, header: 24 }
 
-/** PC の閉じた配置: 波形は元の大きさ。パネルはタブ・閉じる・ホールドと P0.1 の 1 行だけ */
-const _WIDE: VentLayout = {
-  kind: 'wide',
-  open: false,
-  showMonitor: true,
-  width: 1200,
-  topHeight: 972,
-  panelHeight: 0,
-  monitor: _MONITOR_WIDE,
-  vent: { x: 8, y: 424, width: 1184, height: 444 },
-  header: _HEADER_WIDE,
-  lanes: _lanes(3, 64, 482, 776, 128),
-  readouts: { x: 856, y: 480, width: 328, height: 384 },
-  readoutStyle: 'stacked',
-  holdPopup: { x: 360, y: 616, width: 480, height: 240 },
-  panel: { x: 8, y: 876, width: 1184, height: 88 },
-  panelBoxes: {
-    tabs: { x: 20, y: 888, width: 380, height: 64 },
-    close: { x: 412, y: 888, width: 150, height: 64 },
-    message: { x: 20, y: 888, width: 1160, height: 0 },
-    adjust: { x: 20, y: 888, width: 1160, height: 0 },
-    actions: { x: 620, y: 888, width: 560, height: 64 },
-    tiles: { x: 20, y: 888, width: 1160, height: 0 },
-    bars: { x: 20, y: 888, width: 1160, height: 0 },
-    maxColumns: 12
-  },
-  font: { ..._FONT_WIDE, big: 44 }
+/**
+ * 呼吸器の画面を dy だけ高くする(波形の段に均等に配り、測定値の欄を伸ばし、下のパネルを下げる)。
+ * 閉じた配置で、測定値の大きな値が 6 行(FiO2 を足した。2026-12-15)でも重ならないように使う
+ */
+function _taller(spec: VentLayout, dy: number): VentLayout {
+  const b = spec.panelBoxes
+  const laneGrow = dy / spec.lanes.length
+  const down = (box: Box): Box => ({ ...box, y: box.y + dy })
+  return {
+    ...spec,
+    topHeight: spec.topHeight + dy,
+    vent: { ...spec.vent, height: spec.vent.height + dy },
+    lanes: spec.lanes.map((lane, i) => ({
+      ...lane,
+      box: { ...lane.box, y: lane.box.y + i * laneGrow, height: lane.box.height + laneGrow }
+    })),
+    readouts: { ...spec.readouts, height: spec.readouts.height + dy },
+    panel: down(spec.panel),
+    panelBoxes: {
+      tabs: down(b.tabs),
+      close: b.close && down(b.close),
+      message: down(b.message),
+      adjust: down(b.adjust),
+      actions: down(b.actions),
+      tiles: down(b.tiles),
+      bars: down(b.bars),
+      maxColumns: b.maxColumns
+    }
+  }
 }
+
+/** PC の閉じた配置: 波形は元の大きさ。パネルは閉じる・ホールド・P0.1・酸素 100 % の 1 行だけ */
+const _WIDE: VentLayout = _taller(
+  {
+    kind: 'wide',
+    open: false,
+    showMonitor: true,
+    width: 1200,
+    topHeight: 972,
+    panelHeight: 0,
+    monitor: _MONITOR_WIDE,
+    vent: { x: 8, y: 424, width: 1184, height: 444 },
+    header: _HEADER_WIDE,
+    lanes: _lanes(3, 64, 482, 776, 128),
+    readouts: { x: 856, y: 480, width: 328, height: 384 },
+    readoutStyle: 'stacked',
+    holdPopup: { x: 360, y: 616, width: 480, height: 240 },
+    panel: { x: 8, y: 876, width: 1184, height: 88 },
+    panelBoxes: {
+      tabs: { x: 20, y: 888, width: 380, height: 64 },
+      close: { x: 412, y: 888, width: 150, height: 64 },
+      message: { x: 20, y: 888, width: 1160, height: 0 },
+      adjust: { x: 20, y: 888, width: 1160, height: 0 },
+      actions: { x: 620, y: 888, width: 560, height: 64 },
+      tiles: { x: 20, y: 888, width: 1160, height: 0 },
+      bars: { x: 20, y: 888, width: 1160, height: 0 },
+      maxColumns: 12
+    },
+    font: { ..._FONT_WIDE, big: 44 }
+  },
+  96
+)
 
 /** PC の開いた配置: 波形は 3 段のまま 1 段 84 に・測定値は 1 行ずつ。パネルに調整の区画とバー(2 列)・設定値の列 */
 const _WIDE_OPEN: VentLayout = {
@@ -160,34 +194,40 @@ const _MONITOR_COMPACT: Box = { x: 8, y: 8, width: 704, height: 320 }
 const _HEADER_COMPACT: Box = { x: 8, y: 336, width: 704, height: 52 }
 const _FONT_COMPACT = { label: 17, value: 30, small: 15, header: 24 }
 
-/** スマホの閉じた配置: 波形は元の大きさ。パネル(「操作」のタブのときだけ)は区画のタブとホールド・P0.1 */
-const _COMPACT: VentLayout = {
-  kind: 'compact',
-  open: false,
-  showMonitor: true,
-  width: 720,
-  topHeight: 712,
-  panelHeight: 220,
-  monitor: _MONITOR_COMPACT,
-  vent: { x: 8, y: 336, width: 704, height: 368 },
-  header: _HEADER_COMPACT,
-  lanes: _lanes(2, 56, 396, 440, 152),
-  readouts: { x: 508, y: 394, width: 196, height: 304 },
-  readoutStyle: 'stacked',
-  holdPopup: { x: 56, y: 468, width: 440, height: 228 },
-  panel: { x: 8, y: 720, width: 704, height: 204 },
-  panelBoxes: {
-    tabs: { x: 20, y: 732, width: 680, height: 48 },
-    close: null,
-    message: { x: 20, y: 786, width: 680, height: 0 },
-    adjust: { x: 20, y: 792, width: 680, height: 0 },
-    actions: { x: 20, y: 792, width: 680, height: 120 },
-    tiles: { x: 20, y: 792, width: 680, height: 0 },
-    bars: { x: 20, y: 792, width: 680, height: 0 },
-    maxColumns: 4
+/**
+ * スマホの閉じた配置: 波形は元の大きさ。パネル(「操作」のタブのときだけ)はホールド・P0.1・酸素 100 % の 1 行
+ * (区画のタブは上の段のボタンへ移したので、その行を詰めた。2026-12-15)
+ */
+const _COMPACT: VentLayout = _taller(
+  {
+    kind: 'compact',
+    open: false,
+    showMonitor: true,
+    width: 720,
+    topHeight: 712,
+    panelHeight: 160,
+    monitor: _MONITOR_COMPACT,
+    vent: { x: 8, y: 336, width: 704, height: 368 },
+    header: _HEADER_COMPACT,
+    lanes: _lanes(2, 56, 396, 440, 152),
+    readouts: { x: 508, y: 394, width: 196, height: 304 },
+    readoutStyle: 'stacked',
+    holdPopup: { x: 56, y: 468, width: 440, height: 228 },
+    panel: { x: 8, y: 720, width: 704, height: 144 },
+    panelBoxes: {
+      tabs: { x: 20, y: 732, width: 680, height: 0 },
+      close: null,
+      message: { x: 20, y: 732, width: 680, height: 0 },
+      adjust: { x: 20, y: 732, width: 680, height: 0 },
+      actions: { x: 20, y: 732, width: 680, height: 120 },
+      tiles: { x: 20, y: 732, width: 680, height: 0 },
+      bars: { x: 20, y: 732, width: 680, height: 0 },
+      maxColumns: 4
+    },
+    font: { ..._FONT_COMPACT, big: 34 }
   },
-  font: { ..._FONT_COMPACT, big: 34 }
-}
+  88
+)
 
 /**
  * スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(4 本を 1 段)・設定値の列。
