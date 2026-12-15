@@ -2,8 +2,10 @@
  * 呼吸器の画面の測定値の欄(波形の右に縦一列。PC もスマホも)。値は readouts.ts が作る。
  * 臨床的に重要な値(BIG_READOUTS)は大きく 2 行(名前と上下限 / 値と単位)、補う値は小さく 1 行で下に出す。
  * 上下限は名前の行の右に小さく(複数社に共通の作法)。ホールドの結果は holdView.ts(測った直後だけ出す窓)。
- * 操作パネルの区画を開いて欄が低いとき(layout.ts の readoutStyle が inline)は、重要な値だけを 1 行ずつ
- * (左に名前と上下限・右に値と単位)にして、補う値は出さない(2026-12-14 オーナー指示: 低くしても重要な値は読める大きさで)
+ * 操作パネルの区画を開いて欄が低いとき(layout.ts の readoutStyle が inline)は、重要な値だけを出し、補う値は出さない
+ * (2026-12-14 オーナー指示: 低くしても重要な値は読める大きさで)。
+ * 重要な値は、閉じた形も開いた形も、左に名前と上下限・欄の左右の真ん中あたりから値(左そろえ)を欄の縦の真ん中に、
+ * 欄の高さに収まる範囲で大きく出す(2026-12-15 オーナー指示)
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import type { Translate } from '@/i18n'
@@ -43,8 +45,10 @@ export class ReadoutView extends Container {
     const smallRow = font.label + 10
     const smallTotal = inline ? 0 : smallRow * (MAIN_READOUTS.length - bigCount)
     const bigRow = (box.height - smallTotal) / bigCount
-    /** inline の値の左端(左に名前と上下限) */
+    /** 重要な値の左端(左に名前と上下限。値は左そろえ) */
     const valueX = Math.round(box.width * 0.4)
+    /** 重要な値の字の大きさ: もとの 1.25 倍を、欄の高さに収まるところまで */
+    const bigValue = Math.min(Math.round(font.big * 1.25), Math.floor(bigRow * 0.92))
     let y = box.y
     this._cells = MAIN_READOUTS.map(([key, label]) => {
       const big = BIG_READOUTS.has(key)
@@ -61,9 +65,9 @@ export class ReadoutView extends Container {
       }
       const name = makeLabel(label, big ? font.label : font.small, VENT_THEME.dim, true)
       const limits = makeLabel('', font.small, VENT_THEME.faint)
-      const value = makeLabel('--', big ? font.big : font.label, VENT_THEME.text, true)
-      if (inline) {
-        // 1 行: 名前の下に上下限・値は行の縦の中ほど
+      const value = makeLabel('--', big ? bigValue : font.label, VENT_THEME.text, true)
+      if (big) {
+        // 名前の下に上下限・値は欄の左右の真ん中あたりから(左そろえ)、縦の真ん中
         name.position.set(2, 2)
         limits.position.set(2, font.label + 4)
         value.anchor.set(0, 0.5)
@@ -92,6 +96,13 @@ export class ReadoutView extends Container {
     _set(cell.value, readout.value)
     cell.value.style.fill = readout.hidden ? VENT_THEME.faint : VENT_THEME.text
     _set(cell.unit, readout.unit)
+    const width = this._spec.readouts.width
+    // 重要な値が欄の右にはみ出すときだけ縮める(単位の分を少し残す)
+    if (cell.big) {
+      cell.value.scale.set(1)
+      const room = width - cell.value.x - 28
+      if (cell.value.width > room && room > 0) cell.value.scale.set(room / cell.value.width)
+    }
     const gap = cell.big ? 6 : 4
     const valueBottom = cell.value.y + cell.value.height * (1 - cell.value.anchor.y)
     cell.unit.position.set(
@@ -101,7 +112,6 @@ export class ReadoutView extends Container {
     _set(cell.limits, readout.limits)
     // 計算の問いの間に隠した値は、上下限の場所に印を出す
     if (readout.hidden) _set(cell.limits, this._t('(問いの間)'))
-    const width = this._spec.readouts.width
     const room = width - cell.value.x - cell.value.width - gap
     const natural = cell.unit.width / cell.unit.scale.x
     cell.unit.scale.set(natural > room ? Math.max(0.6, room / natural) : 1)

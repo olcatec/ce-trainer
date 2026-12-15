@@ -1,7 +1,7 @@
 /**
  * 呼吸器の画面の上の段: モード・患者の区分・アラームの文・消音の残り・進んでいる測定。
  * いちばん上の段にモードとアラームの文を置くのは複数社に共通の作法。アラームは優先度の高が赤・中が黄(複数社に共通)で、
- * 色だけでなく形(高は三角・中はひし形・低は丸)と文(「優先度 高」など)でも分ける。高はシミュレーションの時計で点滅する。
+ * 色だけでなく形(高は三角・中はひし形・低は丸)でも分ける(「優先度 高」などの文字は 2026-12-15 オーナー指示で出さない)。高はシミュレーションの時計で点滅する。
  * 右上に消音(2 分)のボタンを独立して置く(よく使うので、スマホのどのタブでも押せるように。酸素 100 % は
  * 2026-12-15 オーナー指示で操作パネルのホールド・P0.1 の並びへ移した。
  * 2026-12-14 オーナー指示)。入っている間は残り時間をボタンに出す。
@@ -20,7 +20,7 @@ import { headerStatus } from './headerStatus'
 import { MIN_TOUCH, type Box } from './layout'
 import { widenHitArea } from './parts'
 import type { PanelModel } from './panelModel'
-import { alarmLabelKey, PRIORITY_LABEL, ventAlarmsOf } from './ventAlarms'
+import { alarmLabelKey, ventAlarmsOf } from './ventAlarms'
 import { alarmColors, VENT_THEME, type AlarmPriority } from './ventTheme'
 
 const _NPPV_TYPE: Record<string, string> = { S: 'S', ST: 'S/T', CPAP: 'CPAP' }
@@ -254,7 +254,8 @@ export class VentHeader extends Container {
     _shape(g, top.priority, b.x + this._font * 0.9, b.y + b.height / 2, this._font * 0.45)
     const labelKey = alarmLabelKey(top.alarm)
     const message = labelKey ? this._t(labelKey) : top.alarm
-    _set(this._alarm, `${this._t(PRIORITY_LABEL[top.priority])}  ${message}`)
+    // 優先度は帯の色と印の形で分かるので、「優先度 高」などの文字は出さない(2026-12-15 オーナー指示)
+    _set(this._alarm, message)
     this._alarm.style.fill = text
     // スマホで印を出して帯が狭いときは「+N」に縮める(アラームの文を縮めすぎないように)
     const narrow = b.width < this._bannerFull.width
