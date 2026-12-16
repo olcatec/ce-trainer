@@ -2,7 +2,7 @@
 /**
  * 「バーチャル冠動脈」の角度の選択肢(2026-12-16 オーナー決定: よく使うので押しやすく。
  * PC は画像の右の縦の列、スマホはジョイパッドの上の「角度」から開く)。
- * 選んだ病変がよく見える角度(★)を先に、よく使う 8 方向を後に並べる
+ * 選んだ病変がよく見える角度(★)を先に、よく使う角度(造影している冠動脈のもの)を後に並べる
  */
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
@@ -61,10 +61,11 @@ const button = (on: boolean, star = false) => [
     <p class="text-[11px] font-bold text-white/70">{{ t('よく使う角度') }}</p>
     <div :class="['grid gap-1', columns === 2 ? 'grid-cols-2' : 'grid-cols-1']">
       <button
-        v-for="item in STANDARD_VIEWS"
+        v-for="item in STANDARD_VIEWS[vessel]"
         :key="item.label"
         type="button"
         :class="button(isAt(item.angles))"
+        :title="t(item.shows)"
         data-testid="cath-explore-standard-view"
         @click="emit('go', item.angles)"
       >
