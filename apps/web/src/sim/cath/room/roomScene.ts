@@ -140,11 +140,13 @@ export class CathRoom {
     }
     const aspect = width / Math.max(1, height)
     this._camera.aspect = aspect
-    // 正方形(バーチャル冠動脈)でも C アームが横で切れないように
+    // 正方形(バーチャル冠動脈)でも C アームが横で切れないように。
+    // 隠れていて幅が 0 のときに画角が 180 度にならないよう、比に下限を置く
+    const fit = Math.max(aspect, 0.5)
     this._camera.fov =
-      aspect >= FOV_ASPECT
+      fit >= FOV_ASPECT
         ? FOV
-        : (2 * Math.atan((Math.tan((FOV * Math.PI) / 360) * FOV_ASPECT) / aspect) * 180) / Math.PI
+        : (2 * Math.atan((Math.tan((FOV * Math.PI) / 360) * FOV_ASPECT) / fit) * 180) / Math.PI
     this._camera.updateProjectionMatrix()
   }
 
