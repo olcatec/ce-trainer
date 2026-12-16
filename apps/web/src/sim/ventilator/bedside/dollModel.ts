@@ -1,5 +1,7 @@
 /** 胸腹部と首・肩の呼吸運動。頭部と腕は GLB 読み込みまで簡易モデルを使う。 */
 import { Group, Vector3, Mesh, MeshStandardMaterial, type Object3D } from 'three'
+import { cvDressing } from '@/sim/ventilator/bedside/cvDressing'
+import { patientLine } from '@/sim/ventilator/bedside/infusionLines'
 import { buildBed } from '@/sim/ventilator/bedside/hospitalBed'
 import { buildBedding, buildLeads, sleeve } from '@/sim/ventilator/bedside/patientDetails'
 import { buildGown } from '@/sim/ventilator/bedside/gownModel'
@@ -28,9 +30,16 @@ export class DollModel {
   private readonly _skin: MeshStandardMaterial
   private readonly _face: FaceModel
   private readonly _portrait: Portrait
+  private readonly _moveLine: () => void
   private _loaded = false
 
-  constructor(kit: Kit, parent: Object3D, sex: 'male' | 'female', invalidate: () => void) {
+  constructor(
+    kit: Kit,
+    parent: Object3D,
+    sex: 'male' | 'female',
+    infusionOutlet: Vec3,
+    invalidate: () => void
+  ) {
     parent.add(this.bed)
     buildBed(kit, this.bed)
     this._skin = kit.ownMaterial({ color: _SKIN, roughness: 0.95 })
@@ -80,6 +89,8 @@ export class DollModel {
     this.head.position.set(..._HEAD)
     this.head.rotation.x = _TILT
     b.add(this.head)
+    patientLine(kit, b, infusionOutlet)
+    this._moveLine = cvDressing(kit, b, this.head, sex)
     this.head.add(simple)
     kit.sphere(0.105, [0, 0, 0], skin, simple)
     kit.sphere(0.024, [0.104, 0, -0.005], skin, simple, [0.5, 1, 1]) // 耳
@@ -127,6 +138,7 @@ export class DollModel {
     // 不穏: 頭を左右に振り、手を動かす。気管チューブの症例は回路が外れて見えないよう小さくする
     const sway = look.interface === 'tube' ? 0.05 : 0.12
     this.head.rotation.z = Math.sin(timeS * 2.3) * sway * agitation
+    this._moveLine()
     this._arms.forEach((arm, i) => {
       arm.position.y = 0.065 - lift * 0.32
       arm.position.z = -0.482 - lift

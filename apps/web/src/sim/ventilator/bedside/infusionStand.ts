@@ -1,5 +1,7 @@
 /** ベッド脇の輸液スタンド。ポンプ、フックとバッグ、点滴筒、ルートをつなぐ。 */
 import type { Object3D } from 'three'
+import { rackCord } from '@/sim/ventilator/bedside/bedsidePower'
+import { infusionManifold } from '@/sim/ventilator/bedside/infusionLines'
 import { mountPumps } from '@/sim/ventilator/bedside/pumps'
 import { buildCaster } from '@/sim/ventilator/bedside/deviceStand'
 import {
@@ -70,5 +72,7 @@ export function infusionStand(kit: Kit, parent: Object3D) {
     kit.cylinder(0.009, 0.028, [0, -0.096, 0], shell, bag)
     kit.cylinder(0.007, 0.052, [0, -0.136, 0], { color: 0xaeccd9, opacity: 0.82 }, bag)
   }
-  mountPumps(kit, g)
+  const { heights, sources } = mountPumps(kit, g)
+  rackCord(kit, parent, g, heights)
+  return infusionManifold(kit, g, sources)
 }

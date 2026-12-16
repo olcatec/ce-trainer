@@ -18,7 +18,7 @@ import type { Kit } from '@/sim/ventilator/bedside/kit'
 import { joinStatic } from '@/sim/ventilator/bedside/staticParts'
 
 /** 陰影の下地と、窓側からの光。固定物の影は回路の交換・コンテキスト復帰時に更新。 */
-export function buildBedsideRoom(kit: Kit, scene: Scene): DirectionalLight {
+export function buildBedsideRoom(kit: Kit, scene: Scene) {
   scene.background = new Color(0xdce6ed)
   scene.add(new HemisphereLight(0xeef6ff, 0x9b8976, 0.68))
   const key = new DirectionalLight(0xfff6e9, 3.6)
@@ -85,7 +85,7 @@ export function buildBedsideRoom(kit: Kit, scene: Scene): DirectionalLight {
   buildWindow(kit, room)
   ceilingRail(kit, room)
   buildHeadwall(kit, room)
-  infusionStand(kit, room)
+  const infusionOutlet = infusionStand(kit, room)
   joinStatic(kit, room)
   // 左の採光を側壁とカーテンの裏で遮らない。
   const walls = kit.material(wall)
@@ -93,7 +93,7 @@ export function buildBedsideRoom(kit: Kit, scene: Scene): DirectionalLight {
     if (part instanceof Mesh && (part.material === walls || part.material.side === DoubleSide))
       part.castShadow = false
   })
-  return key
+  return { key, infusionOutlet }
 }
 
 function _curtain(kit: Kit, parent: Group, side: number) {

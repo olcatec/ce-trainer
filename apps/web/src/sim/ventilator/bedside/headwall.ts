@@ -1,4 +1,10 @@
 /** ベッドヘッドユニット。保護レール、供給口、吸引器、照明。 */
+import {
+  emergencyRed,
+  headwallOrigin,
+  rackOutletX,
+  ventOutletX
+} from '@/sim/ventilator/bedside/bedsidePower'
 import { wallSupplies } from '@/sim/ventilator/bedside/wallSupplies'
 import { contactShadow } from '@/sim/ventilator/bedside/contactShadow'
 import type { Object3D } from 'three'
@@ -15,7 +21,7 @@ import {
 import type { Kit } from '@/sim/ventilator/bedside/kit'
 
 export function buildHeadwall(kit: Kit, parent: Object3D) {
-  const g = station(parent, [0, 1.34, -1.291])
+  const g = station(parent, headwallOrigin)
   kit.roundedBox([2.94, 0.204, 0.121], [0, 0, 0], 0.013, shell, g)
   kit.roundedBox([2.89, 0.143, 0.012], [0, 0, 0.058], 0.005, { color: 0xd3dfe1 }, g)
   for (const y of [-0.08, 0.08]) {
@@ -23,8 +29,19 @@ export function buildHeadwall(kit: Kit, parent: Object3D) {
     kit.box([2.93, 0.018, 0.012], [0, y * 1.17, 0.064], chrome, g)
   }
   kit.box([2.89, 0.008, 0.024], [0, 0.106, 0.027], { color: 0xfff2dc, emissive: 0xffd19d }, g)
-  for (const x of [-1.33, -1.204, -1.078, -0.952, 0.031, 0.157, 0.283, 0.409, 1.298]) {
-    const cover = x === 0.283 || x === 0.409 ? { color: 0xce6960 } : shell
+  for (const x of [
+    -1.33,
+    -1.204,
+    -1.078,
+    -0.952,
+    0.031,
+    0.157,
+    0.283,
+    ventOutletX,
+    1.1,
+    rackOutletX
+  ]) {
+    const cover = x === 0.283 || x === rackOutletX ? emergencyRed : shell
     kit.roundedBox([0.1, 0.112, 0.012], [x, 0, 0.066], 0.005, cover, g)
     for (const y of [-0.025, 0.025]) {
       for (const dx of [-0.009, 0.009])
@@ -32,7 +49,7 @@ export function buildHeadwall(kit: Kit, parent: Object3D) {
       disc(kit, g, [x, y - 0.012, 0.072], 0.0028, 0.003, rubber)
     }
   }
-  for (const x of [0.58, 0.83, 0.965, 1.1]) {
+  for (const x of [0.58, 0.83, 0.965]) {
     kit.roundedBox([0.096, 0.107, 0.011], [x, 0, 0.065], 0.005, shell, g)
     const color = x === 0.83 ? 0x338664 : x === 0.965 ? 0xd8ad39 : 0x506679
     kit.box([0.056, 0.009, 0.003], [x, 0.042, 0.071], { color }, g)

@@ -162,6 +162,13 @@ export class Kit {
     return this.mesh(new TubeGeometry(part, rings, radius, this.lite ? 7 : 12, false), look, parent)
   }
 
+  /** 長い配線は曲がりが角張らないよう、長さに応じて管の継ぎ目を増やす。 */
+  cable(points: Vec3[], radius: number, look: Look, parent: Object3D): Mesh {
+    const curve = new CatmullRomCurve3(points.map(p => new Vector3(...p)))
+    const count = Math.ceil(Math.max(0.4, curve.getLength()) * (this.lite ? 54 : 110))
+    return this.mesh(new TubeGeometry(curve, count, radius, this.lite ? 7 : 10), look, parent)
+  }
+
   /** 固定部品をまとめたら、元の頂点配列を保持しない。 */
   release(geometry: BufferGeometry): void {
     if (this._geometries.delete(geometry)) geometry.dispose()

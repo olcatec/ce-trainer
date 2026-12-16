@@ -47,7 +47,9 @@ const t = useT()
     class="rounded-lg bg-ink-900/90 px-2 py-1 text-xs text-white lg:bg-slate-700/60 lg:px-3 lg:open:bg-slate-800 lg:open:shadow-2xl"
     data-testid="vent-patient"
   >
-    <summary class="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5">
+    <summary
+      class="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-x-2"
+    >
       <SvgIcon :path="mdiAccount" :size="16" class="text-teal-300" />
       <span class="font-bold">{{ patient.sex === 'male' ? t('男性') : t('女性') }}</span>
       <span v-if="patient.ageYears !== null">{{ t('{age} 歳', { age: patient.ageYears }) }}</span>

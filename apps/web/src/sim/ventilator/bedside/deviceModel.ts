@@ -1,6 +1,7 @@
 /** ICU・NPPV の本体。回路の継手と点検用の位置を場面の座標(m)で返す。 */
 import { Vector3, type Object3D } from 'three'
 import type { DeviceDisplay } from '@/sim/ventilator/bedside/deviceDisplay'
+import { ventilatorCord } from '@/sim/ventilator/bedside/bedsidePower'
 import { buildCart, buildHumidifier } from '@/sim/ventilator/bedside/deviceStand'
 import {
   chrome,
@@ -44,6 +45,7 @@ export function buildDevice(
   }
   const gas = world(nppv ? [0, 1, -0.207] : [0, 0.912, -0.17])
   _hoses(kit, parent, gas)
+  ventilatorCord(kit, parent, g, nppv)
   const mount: Vec3 = [-0.283, 0.99, -0.038]
   kit.roundedBox([0.121, 0.065, 0.13], [-0.244, 0.99, -0.038], 0.009, rubber, g)
   kit.roundedBox([0.02, 0.092, 0.154], [-0.202, 0.99, -0.038], 0.007, chrome, g)
@@ -164,7 +166,7 @@ function _nppv(kit: Kit, g: Object3D, display?: DeviceDisplay): _Ports {
 }
 
 function _hoses(kit: Kit, parent: Object3D, from: Vec3): void {
-  const colors = [0x39985e, 0xebbf32, 0x3c4d5e]
+  const colors = [0x39985e, 0xebbf32]
   colors.forEach((color, i) => {
     const x = 0.83 + i * 0.135
     const z = -1.198

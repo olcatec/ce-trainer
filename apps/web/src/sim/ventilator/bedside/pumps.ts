@@ -9,19 +9,19 @@ import {
   station,
   teal
 } from '@/sim/ventilator/bedside/equipment'
-import type { Kit } from '@/sim/ventilator/bedside/kit'
+import type { Kit, Vec3 } from '@/sim/ventilator/bedside/kit'
 
 /** 上から輸液ポンプ 2 台、シリンジポンプ 2 台。バッグと同じポールの座標を使う。 */
 export function mountPumps(kit: Kit, pole: Object3D) {
-  _infusionPump(kit, pole, 1.414, 1)
-  _infusionPump(kit, pole, 1.274, -1)
-  _syringePump(kit, pole, 1.145)
-  _syringePump(kit, pole, 1.037)
-  kit.roundedBox([0.062, 0.024, 0.048], [0, 0.818, 0], 0.007, rubber, pole)
-  kit.roundedBox([0.061, 0.024, 0.048], [0, 0.741, 0], 0.007, rubber, pole)
+  const heights = [1.414, 1.274, 1.145, 1.037] as const
+  const right = _infusionPump(kit, pole, heights[0], 1)
+  const left = _infusionPump(kit, pole, heights[1], -1)
+  const upper = _syringePump(kit, pole, heights[2])
+  const lower = _syringePump(kit, pole, heights[3])
+  return { heights, sources: [upper, lower, left, right] as const }
 }
 
-function _infusionPump(kit: Kit, pole: Object3D, y: number, side: number) {
+function _infusionPump(kit: Kit, pole: Object3D, y: number, side: number): Vec3 {
   const g = station(pole, [0, y, 0])
   g.name = 'infusion-pump'
   kit.roundedBox([0.064, 0.052, 0.063], [0, 0, 0], 0.006, rubber, g)
@@ -40,19 +40,6 @@ function _infusionPump(kit: Kit, pole: Object3D, y: number, side: number) {
     g
   )
   for (const sign of [-1, 1]) kit.cylinder(0.006, 0.013, [x, sign * 0.061, 0.096], seam, g)
-  kit.tube(
-    [
-      [x, -0.059, 0.096],
-      [side * 0.141, -0.085, 0.105],
-      [side * 0.163, -0.282, 0.124],
-      [side * 0.148, 0.681 - y, 0.115],
-      [side * 0.046, 0.623 - y, 0.039],
-      [side * 0.016, 0.741 - y, 0.024]
-    ],
-    0.0027,
-    shell,
-    g
-  )
   kit.roundedBox([0.24, 0.117, 0.12], [0, 0, 0.07], 0.012, shell, g)
   kit.roundedBox([0.233, 0.108, 0.012], [0, 0, 0.126], 0.005, seam, g)
   kit.roundedBox([0.23, 0.105, 0.013], [0, 0, 0.127], 0.006, shell, g)
@@ -82,9 +69,10 @@ function _infusionPump(kit: Kit, pole: Object3D, y: number, side: number) {
     }
     kit.box([0.003, 0.008, 0.001], [0.072, 0.011, 0.151], rubber, g)
   }
+  return [x, y - 0.064, 0.096]
 }
 /** 輸液ポンプと同じポールに固定したシリンジポンプ。 */
-function _syringePump(kit: Kit, parent: Object3D, y: number) {
+function _syringePump(kit: Kit, parent: Object3D, y: number): Vec3 {
   const g = station(parent, [0, y, 0.083])
   g.name = 'syringe-pump'
   kit.roundedBox([0.258, 0.092, 0.133], [0, 0, 0], 0.011, shell, g)
@@ -114,16 +102,5 @@ function _syringePump(kit: Kit, parent: Object3D, y: number) {
     for (let i = 0; i < 8; i++) {
       kit.box([0.001, 0.005, 0.001], [-0.086 + i * 0.004, -0.02, 0.1], rubber, g)
     }
-  kit.tube(
-    [
-      [-0.096, -0.02, 0.087],
-      [-0.153, -0.027, 0.106],
-      [-0.195, -0.241, 0.11],
-      [-0.138, -0.432, 0.012],
-      [-0.015, 0.818 - y, 0.02]
-    ],
-    0.0025,
-    shell,
-    g
-  )
+  return [-0.105, y - 0.02, 0.17]
 }
