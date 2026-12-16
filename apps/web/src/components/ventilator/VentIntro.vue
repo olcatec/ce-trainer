@@ -14,6 +14,8 @@ const props = defineProps<{
   difficulty: Difficulty
   /** ランダムの出題の範囲(ランダムのときだけ。範囲の切替を出す) */
   range?: Difficulty
+  /** 範囲を変えて引き直している間(始めるを押せない) */
+  busy?: boolean
 }>()
 const emit = defineEmits<{ start: []; range: [range: Difficulty] }>()
 const t = useT()
@@ -53,7 +55,8 @@ const minutes = computed(() =>
     <div class="mt-6 flex justify-end">
       <button
         type="button"
-        class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+        class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+        :disabled="busy"
         data-testid="vent-start"
         @click="emit('start')"
       >

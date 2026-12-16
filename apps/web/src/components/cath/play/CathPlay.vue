@@ -34,6 +34,8 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<CathCaseDoc | null>(null)
 /** いま遊んでいるパターンの症例(冠動脈の走行と心臓の形を変えたもの。結果の 3D も同じ形) */
 const played = shallowRef<CathCaseDoc | null>(null)
@@ -108,6 +110,7 @@ function finish(answer: CathAnswer | null): void {
 
 async function load(quiet = false): Promise<void> {
   const generation = ++_loadGeneration
+  picking.value = quiet
   if (!quiet) {
     phase.value = 'loading'
     doc.value = null
@@ -125,13 +128,16 @@ async function load(quiet = false): Promise<void> {
     const next = parseCathCase(await loadScenarioJson(entry))
     // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
     if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
     current.value = entry
     doc.value = next
     _variant = null
     phase.value = 'intro'
   } catch (error) {
     if (generation !== _loadGeneration) return
-    phase.value = 'failed'
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残してトーストだけ
+    if (!quiet) phase.value = 'failed'
     toast.value?.show(error instanceof Error ? error.message : String(error))
   }
 }
@@ -184,7 +190,8 @@ onMounted(() => {
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+          :disabled="picking"
           data-testid="cath-start"
           @click="start"
         >

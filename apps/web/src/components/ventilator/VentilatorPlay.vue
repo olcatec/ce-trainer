@@ -54,6 +54,8 @@ const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 const stage = ref<StageApi | null>(null)
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<VentScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
@@ -348,6 +350,7 @@ let _loadGeneration = 0
 /** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
 async function _load(quiet = false): Promise<void> {
   const generation = ++_loadGeneration
+  picking.value = quiet
   if (!quiet) {
     phase.value = 'loading'
     doc.value = null
@@ -363,13 +366,17 @@ async function _load(quiet = false): Promise<void> {
     const json = await loadScenarioJson(entry)
     // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
     if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
     current.value = entry
     _scenarioJson = json
     doc.value = parseVentScenarioDoc(json)
     humidification.value = humidificationOf(json)
     phase.value = 'intro'
   } catch {
-    if (generation === _loadGeneration) phase.value = 'failed'
+    if (generation !== _loadGeneration) return
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残す
+    if (!quiet) phase.value = 'failed'
   }
 }
 
@@ -407,6 +414,7 @@ onBeforeUnmount(() => {
       :doc="doc"
       :difficulty="difficulty"
       :range="random ? range : undefined"
+      :busy="picking"
       @start="start"
       @range="changeRange"
     />

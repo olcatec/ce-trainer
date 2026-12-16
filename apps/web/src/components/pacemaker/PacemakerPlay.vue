@@ -42,6 +42,8 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 /** findings: チェックを終えて所見を選ぶ(シミュレーションは止めたまま残す。チェックに戻れる) */
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<ScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
@@ -262,6 +264,7 @@ function _fit(): void {
 /** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
 async function _load(quiet = false): Promise<void> {
   const generation = ++_loadGeneration
+  picking.value = quiet
   if (!quiet) {
     phase.value = 'loading'
     doc.value = null
@@ -277,12 +280,16 @@ async function _load(quiet = false): Promise<void> {
     const json = await loadScenarioJson(entry)
     // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
     if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
     current.value = entry
     _scenarioJson = json
     doc.value = parseScenarioDoc(json)
     phase.value = 'intro'
   } catch {
-    if (generation === _loadGeneration) phase.value = 'failed'
+    if (generation !== _loadGeneration) return
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残す
+    if (!quiet) phase.value = 'failed'
   }
 }
 
@@ -336,7 +343,8 @@ onBeforeUnmount(_cleanup)
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+          :disabled="picking"
           data-testid="pm-start"
           @click="start"
         >
