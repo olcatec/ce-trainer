@@ -19,6 +19,9 @@ import { parseVentScenarioDoc, type VentScenarioDoc } from '@/sim/ventilator/sce
 import { SessionClosedError, VentilatorSession } from '@/sim/ventilator/session'
 import type { Command, Metrics, View } from '@/sim/ventilator/types'
 import type { WaitKind } from '@/sim/ventilator/waits'
+import { loadModelWave } from '@/sim/ventilator/modelWave'
+import { changesWaveform, WaveCapture } from '@/sim/ventilator/waveCapture'
+import type { ResultWaves } from '@/components/ventilator/result/resultWaves'
 import VentDrillFinish from '@/components/ventilator/VentDrillFinish.vue'
 import VentExamPanel from '@/components/ventilator/VentExamPanel.vue'
 import VentFindingsForm from '@/components/ventilator/VentFindingsForm.vue'
@@ -63,6 +66,23 @@ const lender = new RendererLender()
 const xrays = useChestXrays(lender)
 let _scenarioJson = ''
 let _session: VentilatorSession | null = null
+/** 結果の画面の波形の図(始めたとき・終えたとき・問いに答えたとき・模範の操作の後) */
+let _capture: WaveCapture | null = null
+/** 模範の操作の後の波形を頼んだ回(古い回の結果を捨てる) */
+let _modelGeneration = 0
+const waves = shallowRef<ResultWaves>(_emptyWaves())
+function _emptyWaves(): ResultWaves {
+  return { start: null, end: null, model: 'none', questions: {} }
+}
+/** 始めたときの写し: 窓がいっぱいになったか、波形を変える操作の前のどちらか早い方 */
+function _takeStart(): void {
+  if (waves.value.start || !_capture) return
+  const snapshot = _capture.snapshot(view.value)
+  if (snapshot) waves.value = { ...waves.value, start: snapshot }
+}
+function _beforeCommand(command: Command): void {
+  if (changesWaveform(command.type)) _takeStart()
+}
 let _startedAt = 0
 
 const elapsedMs = computed(() => view.value?.tick ?? 0)
@@ -89,6 +109,7 @@ watch(phase, next => {
 /** 操作を送る。受け付けられなければ理由を出して false を返す */
 async function _send(command: Command): Promise<boolean> {
   if (!_session) return false
+  _beforeCommand(command)
   try {
     await _session.send(command)
     return true
@@ -102,7 +123,9 @@ async function _send(command: Command): Promise<boolean> {
 
 /** 操作パネルから送る(受け付けられなければ理由で reject し、パネルが理由を出して設定を元に戻す) */
 function sendFromPanel(command: Command): Promise<void> {
-  return _session ? _session.send(command) : Promise.reject(new Error('no session'))
+  if (!_session) return Promise.reject(new Error('no session'))
+  _beforeCommand(command)
+  return _session.send(command)
 }
 
 /** 時間のかかる操作を送り、結果が出る刻みまで早送りする */
@@ -141,6 +164,9 @@ async function start(): Promise<void> {
   metrics.value = null
   chest.value = null
   xrays.reset()
+  _capture = null
+  _modelGeneration++
+  waves.value = _emptyWaves()
   speed.value = 1
   questionsOpen.value = true
   tab.value = drill.value ? 'control' : 'room'
@@ -158,12 +184,17 @@ async function start(): Promise<void> {
   _session = new VentilatorSession(_scenarioJson, seed, {
     onReady: ready => {
       view.value = ready.view
+      _capture = new WaveCapture(ready.channels, ready.sampleIntervalMs)
       stage.value
         ?.start(ready.spec, ready.channels, ready.sampleIntervalMs, ready.view)
         .catch((error: unknown) => _fail(String(error)))
     },
     onFrame: frame => {
       view.value = frame.view
+      if (_capture) {
+        _capture.push(frame.samples)
+        if (_capture.full) _takeStart()
+      }
       stage.value?.pushFrame(frame)
     },
     onView: next => {
@@ -197,6 +228,12 @@ async function askQuestion(index: number): Promise<void> {
 
 async function answerQuestion(index: number, choice: string | string[] | undefined): Promise<void> {
   busy.value = true
+  // 答えたときの波形(結果の画面で、その問いの行に添える。答え直したら新しい方)
+  const snapshot = _capture?.snapshot(view.value) ?? null
+  if (snapshot) {
+    _takeStart()
+    waves.value = { ...waves.value, questions: { ...waves.value.questions, [index]: snapshot } }
+  }
   await _send(
     choice === undefined
       ? { type: 'answer_question', index }
@@ -216,6 +253,8 @@ async function submitFindings(answer: FindingsAnswer): Promise<void> {
 async function finish(): Promise<void> {
   if (!_session || busy.value) return
   busy.value = true
+  _takeStart()
+  const end = _capture?.snapshot(view.value) ?? null
   let result: Awaited<ReturnType<VentilatorSession['finish']>>
   try {
     result = await _session.finish()
@@ -231,6 +270,8 @@ async function finish(): Promise<void> {
   busy.value = false
   metrics.value = result.metrics
   chest.value = result.chestView
+  waves.value = { ...waves.value, end, model: current.value?.model ? 'loading' : 'none' }
+  _loadModel()
   durationS.value = Math.round((performance.now() - _startedAt) / 1000)
   track('sim_finish', {
     sim: 'ventilator',
@@ -240,6 +281,20 @@ async function finish(): Promise<void> {
   })
   _cleanup()
   phase.value = 'result'
+}
+
+/** 模範の操作の後の波形を、別の Worker で作る(結果の画面を出した後。やり直したら捨てる) */
+function _loadModel(): void {
+  const entry = current.value
+  if (!entry?.model) return
+  const generation = ++_modelGeneration
+  void loadModelWave(entry, _scenarioJson)
+    .catch(() => null)
+    .then(snapshot => {
+      // やり直した・次の症例へ進んだ後に届いた結果は捨てる
+      if (generation !== _modelGeneration || waves.value.model !== 'loading') return
+      waves.value = { ...waves.value, model: snapshot ?? 'none' }
+    })
 }
 
 function _entryId(): string {
@@ -373,6 +428,7 @@ onBeforeUnmount(() => {
       :random="random"
       :scenario-id="doc.id"
       :duration-s="durationS"
+      :waves="waves"
       @retry="start"
       @next="_load"
     />

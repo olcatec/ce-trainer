@@ -8,6 +8,8 @@ export interface ScenarioEntry {
   version: number
   sha256: string
   path: string
+  /** 模範の操作の JSON(人工呼吸器だけ。結果の画面の「模範の操作の後の波形」に使う) */
+  model?: string
 }
 
 const _STRING_FIELDS = ['sim', 'id', 'sha256', 'path'] as const
@@ -25,6 +27,9 @@ function _parseEntry(value: unknown): ScenarioEntry {
   }
   if (!Number.isInteger(value.version) || (value.version as number) < 1) {
     throw new Error('シナリオの版が正しくありません')
+  }
+  if (value.model !== undefined && (typeof value.model !== 'string' || value.model === '')) {
+    throw new Error('シナリオの一覧の model の形が違います')
   }
   return value as unknown as ScenarioEntry
 }

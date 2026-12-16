@@ -47,7 +47,9 @@ export const TARGET_SPECS: Record<
 export function formatTargetValue(name: string, value: number): string {
   const spec = TARGET_SPECS[name]
   if (!spec) return String(value)
-  const text = (value / spec.divisor).toFixed(spec.digits)
+  const raw = (value / spec.divisor).toFixed(spec.digits)
+  // 0 をわずかに下回る値(総 PEEP の -0.3 cmH2O など)を「-0」と出さない
+  const text = Number(raw) === 0 ? (0).toFixed(spec.digits) : raw
   return spec.unit ? `${text} ${spec.unit}` : text
 }
 

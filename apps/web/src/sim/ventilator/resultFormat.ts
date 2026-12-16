@@ -66,7 +66,9 @@ export function metricRows(metrics: Metrics, t: Translate): { label: string; val
   return _ROWS.flatMap(row => {
     const value = metricNumber(metrics, row.path)
     if (value === null) return []
-    const text = (value / row.divisor).toFixed(row.digits)
+    const raw = (value / row.divisor).toFixed(row.digits)
+    // 0 をわずかに下回る値を「-0」と出さない
+    const text = Number(raw) === 0 ? (0).toFixed(row.digits) : raw
     return [{ label: t(row.label), value: row.unit ? `${text} ${row.unit}` : text }]
   })
 }

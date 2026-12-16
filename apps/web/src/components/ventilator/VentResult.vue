@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * 人工呼吸器マスターの結果: 点と星・項目ごとの結果(所見/問い・目標・行うべき操作・時間)・終えたときの値と胸部の状態・
- * 解説(debrief。終えた後なのでここでだけ出す)・記録・アンケート。
+ * 人工呼吸器マスターの結果: 点と星・波形の比較(始めたとき・終えたとき・模範の操作の後)・項目ごとの結果
+ * (所見/問い・目標・行うべき操作・時間)・終えたときの値と胸部の状態・解説(debrief。終えた後なのでここでだけ出す。
+ * 長い文は「詳しい解説」に畳む)・記録・アンケート。図を先に、文は後に置く。
  * ペースメーカー・心カテの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
  */
 import { computed } from 'vue'
@@ -24,6 +25,8 @@ import type { VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
 import type { Metrics } from '@/sim/ventilator/types'
 import VentResultFacts from './result/VentResultFacts.vue'
 import VentResultItems from './result/VentResultItems.vue'
+import VentResultWaves from './result/VentResultWaves.vue'
+import type { ResultWaves } from './result/resultWaves'
 
 const props = defineProps<{
   doc: VentScenarioDoc
@@ -35,6 +38,8 @@ const props = defineProps<{
   scenarioId: string
   /** 始めてから終えるまでの秒数(記録に残す) */
   durationS: number
+  /** 波形の図(無ければ出さない) */
+  waves?: ResultWaves
 }>()
 const emit = defineEmits<{ retry: []; next: [] }>()
 const t = useT()
@@ -91,7 +96,8 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
       </div>
       <LoginPrompt v-if="promptLogin" :summary="attemptSummary" class="max-sm:mx-3" />
       <div class="space-y-5 px-3 pt-4 pb-5 sm:px-6">
-        <VentResultItems :judgment="judgment" :doc="doc" />
+        <VentResultWaves v-if="waves" :waves="waves" />
+        <VentResultItems :judgment="judgment" :doc="doc" :question-waves="waves?.questions" />
         <VentResultFacts :metrics="metrics" :chest="chest" :image="chestImage ?? null" />
         <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="vent-result-saved">
           {{
@@ -108,11 +114,25 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           {{ doc.kind === 'drill' ? t('この課題') : t('この症例') }}
         </p>
         <p class="mt-1 text-lg font-bold">{{ doc.diagnosis }}</p>
-        <p class="mt-2 text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
-        <template v-if="doc.debrief.examNote">
-          <p class="mt-4 text-xs font-bold text-slate-500">{{ t('試験との関わり') }}</p>
-          <p class="mt-1 text-sm leading-relaxed">{{ doc.debrief.examNote }}</p>
-        </template>
+        <details
+          class="group mt-2 rounded-xl border border-slate-200"
+          data-testid="vent-result-explanation"
+        >
+          <summary
+            class="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+          >
+            {{ t('詳しい解説') }}
+            <span class="text-xs text-slate-500 group-open:hidden">{{ t('開く') }}</span>
+            <span class="hidden text-xs text-slate-500 group-open:inline">{{ t('閉じる') }}</span>
+          </summary>
+          <div class="border-t border-slate-200 px-3 py-3">
+            <p class="text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
+            <template v-if="doc.debrief.examNote">
+              <p class="mt-4 text-xs font-bold text-slate-500">{{ t('試験との関わり') }}</p>
+              <p class="mt-1 text-sm leading-relaxed">{{ doc.debrief.examNote }}</p>
+            </template>
+          </div>
+        </details>
         <template v-if="doc.debrief.references.length">
           <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * 結果の項目ごとの行(共通の ResultItem)。症例は所見の 3 問・目標・行うべき操作・時間、基礎の課題は問いと時間。
- * 終えた後なので、正しい答えも出す
+ * 終えた後なので、正しい答えも出す。目標は帯の棒(範囲と終えたときの値の印)、基礎の課題の問いには答えたときの波形を添える
  */
 import { computed } from 'vue'
+import GaugeBar from '@/components/pacemaker/result/GaugeBar.vue'
 import ResultItem from '@/components/pacemaker/result/ResultItem.vue'
 import { useT } from '@/i18n'
 import { clock } from '@/sim/ventilator/screen/format'
@@ -18,8 +19,20 @@ import { formatChoiceValue } from '@/sim/ventilator/resultFormat'
 import type { VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
 import { actionLabel, formatTargetValue, TARGET_SPECS } from '@/sim/ventilator/scoreLabels'
 import type { TargetValue } from '@/sim/ventilator/rubric'
+import type { WaveSnapshot } from '@/sim/ventilator/waveCapture'
+import { sharedScales } from './resultWaves'
+import { targetBounds, targetGauge, type TargetGauge } from './targetGauge'
+import VentWaveFigure from './VentWaveFigure.vue'
 
-const props = defineProps<{ judgment: VentJudgment; doc: VentScenarioDoc }>()
+const props = withDefaults(
+  defineProps<{
+    judgment: VentJudgment
+    doc: VentScenarioDoc
+    /** 基礎の課題の問いの番号(0 から)→ 答えたときの波形 */
+    questionWaves?: Record<number, WaveSnapshot>
+  }>(),
+  { questionWaves: () => ({}) }
+)
 const t = useT()
 
 interface Row {
@@ -29,6 +42,8 @@ interface Row {
   title: string
   status: string
   detail: string
+  gauge?: { bar: TargetGauge; label: string } | null
+  wave?: WaveSnapshot | null
 }
 
 const mark = (ok: boolean) => (ok ? t('正解') : t('不正解'))
@@ -91,17 +106,34 @@ function _targetText(name: string, target: TargetValue): string {
 }
 
 const targetRows = computed<Row[]>(() =>
-  props.judgment.targets.map(target => ({
-    id: `target-${target.name}`,
-    ok: target.ok,
-    neutral: false,
-    title: TARGET_SPECS[target.name] ? t(TARGET_SPECS[target.name]!.label) : target.name,
-    status: met(target.ok),
-    detail: t('終えたときの値 {actual}(目標 {target})', {
-      actual: target.actual === null ? '—' : formatTargetValue(target.name, target.actual),
-      target: _targetText(target.name, target.target)
-    })
-  }))
+  props.judgment.targets.map(target => {
+    const bounds = targetBounds(target.name, target.target, target.bound)
+    const actual = target.actual === null ? '—' : formatTargetValue(target.name, target.actual)
+    return {
+      id: `target-${target.name}`,
+      ok: target.ok,
+      neutral: false,
+      title: TARGET_SPECS[target.name] ? t(TARGET_SPECS[target.name]!.label) : target.name,
+      status: met(target.ok),
+      // 棒にできれば値は棒の印に出し、文は目標だけにする
+      detail: bounds
+        ? t('目標 {target}', { target: _targetText(target.name, target.target) })
+        : t('終えたときの値 {actual}(目標 {target})', {
+            actual,
+            target: _targetText(target.name, target.target)
+          }),
+      gauge: bounds
+        ? {
+            bar: targetGauge(bounds, target.actual, {
+              low: t('低い'),
+              ok: t('目標'),
+              high: t('高い')
+            }),
+            label: actual
+          }
+        : null
+    }
+  })
 )
 
 const actionRows = computed<Row[]>(() =>
@@ -138,6 +170,7 @@ const questionRows = computed<Row[]>(() =>
       neutral: !question.answered,
       title: `${t('問 {n}', { n: question.index + 1 })} ${doc?.text ?? ''}`,
       status: question.answered ? mark(question.ok) : t('未回答'),
+      wave: props.questionWaves[question.index] ?? null,
       detail: action
         ? question.ok
           ? t('操作と結果を確かめました。')
@@ -206,7 +239,27 @@ const sections = computed(() =>
         :title="row.title"
         :status="row.status"
       >
-        <p v-if="row.detail" class="text-sm text-slate-700">{{ row.detail }}</p>
+        <GaugeBar
+          v-if="row.gauge"
+          :max="row.gauge.bar.max"
+          :segments="row.gauge.bar.segments"
+          :value="row.gauge.bar.value"
+          :value-label="row.gauge.label"
+          :ok="row.ok"
+        />
+        <p
+          v-if="row.detail"
+          class="text-sm text-slate-700"
+          :class="row.gauge ? 'mt-1 text-xs' : ''"
+        >
+          {{ row.detail }}
+        </p>
+        <figure v-if="row.wave" class="mt-2" :data-testid="`vent-result-qwave-${row.id}`">
+          <figcaption class="mb-1 text-xs text-slate-500">
+            {{ t('答えたときの波形({at})', { at: clock(row.wave.atMs) }) }}
+          </figcaption>
+          <VentWaveFigure :snapshot="row.wave" :scales="sharedScales([row.wave])" compact />
+        </figure>
       </ResultItem>
     </section>
   </div>

@@ -1,5 +1,6 @@
 // シナリオ(YAML)を検査し、画面が読む JSON と一覧を作る。
-// 出力: apps/web/public/scenarios/{sim}/{id}@{version}.{中身のハッシュの先頭 12 字}.json と index.json
+// 出力: apps/web/public/scenarios/{sim}/{id}@{version}.{中身のハッシュの先頭 12 字}.json と index.json。
+// 人工呼吸器は、リプレイの模範の操作も {sim}/model/{id}.{ハッシュ}.json に書き出す(結果の画面の「模範の操作の後の波形」)
 import Ajv from 'ajv'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -22,6 +23,22 @@ export function canonicalJson(value) {
     return `{${entries.join(',')}}`
   }
   return JSON.stringify(value)
+}
+
+/** 模範の操作を書き出す sim(結果の画面で、模範の操作の後の波形を描く) */
+const MODEL_SIMS = ['ventilator']
+/** 結果の画面の波形を変えない操作(答え・問いを出す・終える)。模範の操作からは外す */
+const _NOT_WAVE_COMMANDS = new Set(['answer_findings', 'answer_question', 'ask_question', 'finish'])
+
+/**
+ * リプレイ(scenarios/{sim}/replays/{id}.yaml)の模範の run(症例は model・基礎の課題は correct)から、
+ * 波形に関わる操作だけを残す。模範の run が無ければ null
+ */
+export function modelRun(replay) {
+  const run = replay?.runs?.find(item => item.name === 'model' || item.name === 'correct')
+  if (!run) return null
+  const commands = (run.commands ?? []).filter(item => !_NOT_WAVE_COMMANDS.has(item.command?.type))
+  return { seed: run.seed, end_ms: run.end_ms, commands }
 }
 
 async function _listSims() {
@@ -108,7 +125,19 @@ async function _buildSim(sim, ajv) {
     await writeFile(join(OUT, path), json)
     // 一覧には症例の内容(診断・解説・出題範囲のタグ)を入れない。「症例を選ぶ」の一覧や試験の範囲での絞り込みは、
     // ビルドのときにページが症例の JSON から読む(apps/web/src/scenarios/buildIndex.ts の readCaseSummaries と同じ形)
-    built.push({ sim, id: scenario.id, version: scenario.version, sha256, path })
+    const entry = { sim, id: scenario.id, version: scenario.version, sha256, path }
+    const replayFile = join(SRC, sim, 'replays', file)
+    if (MODEL_SIMS.includes(sim) && existsSync(replayFile)) {
+      const model = modelRun(parse(await readFile(replayFile, 'utf8')))
+      if (model) {
+        const modelJson = canonicalJson(model)
+        const modelHash = createHash('sha256').update(modelJson).digest('hex').slice(0, 12)
+        entry.model = `${sim}/model/${scenario.id}.${modelHash}.json`
+        await mkdir(join(OUT, sim, 'model'), { recursive: true })
+        await writeFile(join(OUT, entry.model), modelJson)
+      }
+    }
+    built.push(entry)
   }
   const uncovered = uncoveredTopics(parsed, topics)
   if (uncovered.length > 0) {
