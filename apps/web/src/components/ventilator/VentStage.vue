@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /** 病室から機器へ寄り、液晶の位置に PixiJS の同じキャンバスを重ねて操作する。 */
+import { mdiCameraRetakeOutline } from '@mdi/js'
 import { computed, ref, shallowRef, watch } from 'vue'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 import type { RendererLender } from '@/sim/shared/xray/rendererLender'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
@@ -147,7 +149,14 @@ function _jump(to: 'inspect' | 'exam'): void {
   toolOpen.value = true
 }
 
+/** 押した位置(ドラッグでカメラを動かした後の click では選ばない) */
+let _downAt: { x: number; y: number } | null = null
+function _down(event: PointerEvent): void {
+  _downAt = { x: event.clientX, y: event.clientY }
+}
+
 function _pick(event: MouseEvent): void {
+  if (_downAt && Math.hypot(event.clientX - _downAt.x, event.clientY - _downAt.y) > 8) return
   const rect = threeCanvas.value?.getBoundingClientRect()
   if (!rect) return
   const hit = bedside.pick(event.clientX - rect.left, event.clientY - rect.top)
@@ -246,8 +255,19 @@ defineExpose<StageApi>({
                 : t('病室の 3D。機器や患者を押して近づきます。')
             "
             data-testid="vent-three"
+            @pointerdown="_down"
             @click="_pick"
           />
+          <button
+            v-if="bedside.moved.value && !overview && bedside.state.value === 'ready'"
+            type="button"
+            data-testid="vent-camera-reset"
+            class="absolute top-3 left-3 z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-ink-950/90 px-3 text-sm font-bold text-white shadow-md hover:bg-ink-900 lg:top-19"
+            @click="bedside.resetView()"
+          >
+            <SvgIcon :path="mdiCameraRetakeOutline" :size="18" class="text-teal-300" />
+            {{ t('視点を戻す') }}
+          </button>
           <!-- カメラの注視領域だけを重ねた操作部に合わせる。描画は常に全面。 -->
           <div
             ref="frame"
@@ -288,9 +308,9 @@ defineExpose<StageApi>({
           </p>
           <p
             v-else-if="!overview && tab === 'room' && arrived"
-            class="pointer-events-none absolute bottom-3 left-1/2 lg:bottom-20 -translate-x-1/2 rounded-full bg-ink-950/75 px-4 py-2 text-center text-xs whitespace-nowrap text-white"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[92%] -translate-x-1/2 rounded-full bg-ink-950/75 px-4 py-2 text-center text-xs text-white lg:bottom-20"
           >
-            {{ t('機器をタップすると画面に近づきます。') }}
+            {{ t('ドラッグで回す・ピンチやホイールで寄る。機器を押すと近づきます。') }}
           </p>
         </div>
         <div

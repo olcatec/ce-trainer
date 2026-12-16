@@ -50,7 +50,6 @@ describe('ベッドサイドのカメラ', () => {
   })
 
   it.each([
-    [382, 676, 'room'],
     [382, 392, 'device'],
     [614, 468, 'device'],
     [1440, 691, 'room']
@@ -67,6 +66,19 @@ describe('ベッドサイドのカメラ', () => {
       expect(Math.abs(point.x)).toBeLessThan(1)
       expect(Math.abs(point.y)).toBeLessThan(1)
     }
+  })
+
+  it('スマホの縦長の病室は寄る(口元とベッドは収め、電子カルテ・呼吸器の端は欠けてよい)', () => {
+    const { rig } = _room()
+    rig.resize(382, 676)
+    rig.move('room', false)
+    for (const point of [new Vector3(0, 1.15, -0.5), new Vector3(0, 0.6, 1.0)]) {
+      point.project(rig.camera)
+      expect(Math.abs(point.x)).toBeLessThan(1)
+      expect(Math.abs(point.y)).toBeLessThan(1)
+    }
+    // 前の画角(幅 3.225 m を収める)は注視点から約 8.3 m
+    expect(rig.camera.position.distanceTo(new Vector3(0.063, 0.98, -0.19))).toBeLessThan(6)
   })
 
   it('全面に描きつつ、パネルを除いた領域の中央と機器のタップ位置をそろえる', () => {

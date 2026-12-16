@@ -30,6 +30,8 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
   const settled = ref<CameraView | null>(null)
   const blur = ref(false)
   const landscape = ref(false)
+  /** 指・マウスでカメラを動かした(「視点を戻す」を出す) */
+  const moved = ref(false)
   let _departing = false
   let _dirty = true
   let _scene: BedsideScene | null = null
@@ -51,6 +53,7 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _lastAt = now
     _dirty = false
     const progress = _scene.render(now / 1000, inputs.source.value)
+    moved.value = _scene.freeMoved
     blur.value =
       (progress < 0.31 && _departing) ||
       (progress > 0.68 && progress < 1 && isScreen(inputs.target.value))
@@ -196,5 +199,12 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
 
   onBeforeUnmount(_release)
 
-  return { state, settled, blur, landscape, pushSamples, pick }
+  /** 今の視点の決まった位置へ戻す */
+  function resetView(): void {
+    _scene?.resetView()
+    _lastAt = -Infinity
+    _dirty = true
+  }
+
+  return { state, settled, blur, landscape, moved, pushSamples, pick, resetView }
 }

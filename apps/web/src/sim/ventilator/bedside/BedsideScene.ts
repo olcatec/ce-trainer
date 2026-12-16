@@ -67,6 +67,7 @@ export class BedsideScene {
     this._patient = new PatientCircuit(this._kit, this._scene, this._displays, sex, () => {
       this._keyLight.shadow.needsUpdate = true
     })
+    this._rig.attach(canvas)
     this.restore()
   }
 
@@ -95,6 +96,7 @@ export class BedsideScene {
 
   move(view: CameraView, animate: boolean): void {
     this._tiled = view === 'overview'
+    this._rig.lock(this._tiled)
     this._rig.move(view === 'overview' ? 'room' : view, animate && !this._tiled)
   }
 
@@ -118,6 +120,16 @@ export class BedsideScene {
 
   pushSamples(samples: Float32Array, channels: number): void {
     this._patient.pushSamples(samples, channels)
+  }
+
+  /** 指・マウスで決まった位置から動かした(「視点を戻す」を出す) */
+  get freeMoved(): boolean {
+    return !this._tiled && this._rig.moved
+  }
+
+  /** 今の視点の決まった位置へ戻す */
+  resetView(): void {
+    this._rig.move(this._rig.view, true)
   }
 
   select(site: Site | null): void {
@@ -170,6 +182,7 @@ export class BedsideScene {
   }
 
   dispose(loseContext: boolean): void {
+    this._rig.dispose()
     this._lighting.dispose()
     this._markers.dispose()
     this._patient.dispose()
