@@ -70,7 +70,7 @@ export default defineConfig({
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
-        !/\/(records|auth\/callback)\/$/.test(page) &&
+        !/\/(mypage|auth\/callback)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
         !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
         !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&

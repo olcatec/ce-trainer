@@ -86,8 +86,8 @@ const levelUp = computed(() => props.outcome.levelAfter > props.outcome.levelBef
         </li>
       </ul>
     </div>
-    <a href="/records/" class="mt-3 inline-block text-sm text-teal-700 hover:underline">{{
-      t('記録とバッジを見る')
+    <a href="/mypage/" class="mt-3 inline-block text-sm text-teal-700 hover:underline">{{
+      t('マイページで記録とバッジを見る')
     }}</a>
   </section>
 </template>

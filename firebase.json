@@ -4,6 +4,10 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "cleanUrls": true,
     "trailingSlash": true,
+    "redirects": [
+      { "source": "/records", "destination": "/mypage/", "type": 301 },
+      { "source": "/records/**", "destination": "/mypage/", "type": 301 }
+    ],
     "headers": [
       {
         "source": "**",

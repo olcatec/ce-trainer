@@ -32,7 +32,7 @@ async function loginForTesting(): Promise<void> {
     ])
     const user = await signInForTesting()
     const saved = await savePendingAttempt(user.uid)
-    location.assign(saved === false ? '/records/?saved=0' : '/records/?saved=1')
+    location.assign(saved === false ? '/mypage/?saved=0' : '/mypage/?saved=1')
   } catch {
     loading.value = false
   }
@@ -44,7 +44,7 @@ async function login(): Promise<void> {
   track('login_prompt_click', { placement: props.compact ? 'result_bottom' : 'result_top' })
   try {
     const { startLogin } = await import('@/auth/oidc')
-    await startLogin('/records/?saved=1')
+    await startLogin('/mypage/?saved=1')
   } catch {
     loading.value = false
   }
@@ -117,7 +117,7 @@ const BENEFITS = [
       {{ t('テスト用ログインで記録する(テスト系だけ)') }}
     </button>
     <p class="mt-2 text-xs text-teal-800/80">
-      {{ t('ログインすると、この結果を記録してから練習の記録のページを開きます。') }}
+      {{ t('ログインすると、この結果を記録してからマイページを開きます。') }}
     </p>
   </div>
 </template>

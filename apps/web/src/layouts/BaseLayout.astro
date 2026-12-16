@@ -180,7 +180,7 @@ const menuItem =
               {t('テスト用ログイン')}
             </button>
             <a
-              href="/records/"
+              href="/mypage/"
               data-when="in"
               class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10"
               data-testid="records-link"
@@ -191,7 +191,7 @@ const menuItem =
                 class="font-num mr-1 rounded-full bg-teal-500/20 px-1.5 py-0.5 text-xs font-bold text-teal-200"
                 data-testid="header-level"
               ></span>
-              {t('記録')}
+              {t('マイページ')}
             </a>
             <!-- ログアウトは、スマホではメニューの中に置く -->
             <button
@@ -283,6 +283,11 @@ const menuItem =
           <li>
             <a href="/about/" class="hover:text-teal-700">
               {t('このサイトについて')}
+            </a>
+          </li>
+          <li>
+            <a href="/privacy/" class="hover:text-teal-700" data-testid="privacy-link">
+              {t('プライバシーポリシー')}
             </a>
           </li>
           <li>
