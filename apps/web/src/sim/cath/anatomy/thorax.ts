@@ -152,8 +152,9 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       move()
     },
     breathe(diaphragmMm) {
-      // 動きが 0.05 mm 未満なら書き直さない(息止めの漂いはごく遅い)
-      if (Math.abs(diaphragmMm - diaphragm) < 0.05) return
+      // 動きが 0.2 mm 未満なら書き直さない(画面で 1 画素に満たない。2026-12-17 に全症例が安静の呼吸になり、
+      // 0.05 mm ではほぼ毎コマ肺を CPU で動かし直していた)
+      if (Math.abs(diaphragmMm - diaphragm) < 0.2) return
       diaphragm = diaphragmMm
       move()
     },

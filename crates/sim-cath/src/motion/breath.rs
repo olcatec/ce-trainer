@@ -1,8 +1,9 @@
 //! 呼吸: 横隔膜の下がり(mm。尾側が正)を時刻から決める。状態を持たない。
 //!
 //! 値は文献からの目安(docs/research/cath-respiration.md)。監修の前。
-//! - 息止め(既定): 今の姿勢のまま(2026-12-12 オーナー決定)。息止めの間に横隔膜がゆっくり頭側へ漂う(0.15 mm/秒: Holland 1998)
-//! - 安静の呼吸: 約 13.5 回/分(1 回 4.4 秒)。横隔膜のドームの動きは 15 mm(あおむけの超音波 23 mm・立った X 線 11〜15 mm の間)。
+//! - 息止め: 今の姿勢のまま(2026-12-12 オーナー決定)。2026-12-17 から症例と「冠動脈を作って学ぶ」は安静の呼吸(オーナー決定)。息止めの間に横隔膜がゆっくり頭側へ漂う(0.15 mm/秒: Holland 1998)
+//! - 安静の呼吸: 12 回/分(1 回 5 秒。文献の目安は約 13.5 回/分だが、造影の 10 秒の繰り返し(LOOP_SECONDS)にちょうど 2 回入れ、
+//!   繰り返しの戻りで横隔膜と心臓が跳ばないようにした。2026-12-17。安静の呼吸の 12〜20 回/分の中)。横隔膜のドームの動きは 15 mm(あおむけの超音波 23 mm・立った X 線 11〜15 mm の間)。
 //!   形は sin⁴(呼気の終わりに静止がある: Lujan 1999・Shechter 2005)。吸気は 1 回の 44 %(Ti/Ttot)
 
 use libm::sin;
@@ -11,8 +12,8 @@ use core::f64::consts::PI;
 
 use crate::case::Breath;
 
-/// 安静の呼吸の 1 回の長さ(ms)。13.5 回/分
-pub const QUIET_PERIOD_MS: f64 = 4_444.0;
+/// 安静の呼吸の 1 回の長さ(ms)。12 回/分。造影の繰り返し(10 秒)を割り切る長さにする
+pub const QUIET_PERIOD_MS: f64 = 5_000.0;
 /// 安静の呼吸の、横隔膜のドームの動き(mm)
 pub const QUIET_DIAPHRAGM_MM: f64 = 15.0;
 /// 吸気の割合(Ti/Ttot)
@@ -103,5 +104,17 @@ mod tests {
         let after = b.diaphragm_mm(10_000.0);
         assert!(after < 0.0 && after > -2.0);
         assert_eq!(b.inspiration(5_000.0), 0.0);
+    }
+
+    #[test]
+    fn loop_restart_does_not_jump() {
+        // 画面は 10 秒(LOOP_SECONDS)ごとに時刻を 0 に戻す。呼吸がその長さで割り切れていること
+        let loop_ms = 10_000.0;
+        assert_eq!((loop_ms / QUIET_PERIOD_MS).fract(), 0.0);
+        let b = Breathing {
+            mode: Some(Breath::Quiet),
+            phase: 0.19,
+        };
+        assert!((b.diaphragm_mm(0.0) - b.diaphragm_mm(loop_ms)).abs() < 1e-9);
     }
 }

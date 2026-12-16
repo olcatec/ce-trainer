@@ -1,9 +1,10 @@
 ---
 /**
- * 心カテマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタン(ペースメーカーと同じ形)。
+ * 心カテマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタン(ペースメーカーと同じ形)と、
+ * 学習用の「冠動脈を作って学ぶ」(2026-12-16 オーナー決定。点数なし)。
  * 症例のレビューが済んだので、検索エンジンに載せる(2026-12-12 オーナー判断)
  */
-import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant } from '@mdi/js'
+import { mdiArrowRight, mdiCubeOutline, mdiFormatListChecks, mdiShuffleVariant } from '@mdi/js'
 import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import DailyCase from '@/components/landing/DailyCase.astro'
@@ -42,6 +43,16 @@ const CHOICES: readonly {
     style: 'bg-white text-ink-900 hover:bg-teal-50 focus-visible:outline-white',
     track: 'choose_list',
     testid: 'choose-list'
+  },
+  {
+    href: '/cath/explore/',
+    icon: mdiCubeOutline,
+    title: '冠動脈を作って学ぶ',
+    body: '造影と 3D を並べ、好きな場所に病変を置いて見比べます',
+    style:
+      'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/15 focus-visible:outline-white',
+    track: 'choose_explore',
+    testid: 'choose-explore'
   }
 ]
 const title = t('心カテマスター')
@@ -118,7 +129,7 @@ const appLd = {
           data-testid="cath-screen"
         />
       </div>
-      <nav class="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t('練習を始める')}>
+      <nav class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={t('練習を始める')}>
         {CHOICES.map(choice => (
           <a
             href={choice.href}

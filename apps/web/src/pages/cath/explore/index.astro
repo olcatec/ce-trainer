@@ -1,0 +1,50 @@
+---
+/**
+ * 心カテマスターの「冠動脈を作って学ぶ」(2026-12-16 オーナー決定)。造影と冠動脈の 3D を並べ、任意の場所に病変を置いて見る。
+ * 点数・記録は無い。状態は URL の # の後ろ(リンクで共有)。検索エンジンに載せる
+ */
+import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
+import CathExplore from '@/components/cath/explore/CathExplore.vue'
+import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { breadcrumbLd, CATH_OG_IMAGE } from '@/seo'
+
+const site = Astro.site!
+const title = t('冠動脈を作って学ぶ')
+const description = t(
+  '冠動脈造影と冠動脈の 3D を並べて、同じ角度で回しながら見比べる学習用の画面。AHA の区域を選んで狭窄・CTO・血栓・解離などの病変を置けます。冠動脈の走行と優位の型も切り替えられます。無料・登録不要。'
+)
+---
+
+<BaseLayout
+  title={`${title}|${t('心カテマスター')}`}
+  description={description}
+  jsonLd={[
+    breadcrumbLd(site, [
+      { name: t('心カテマスター'), path: '/cath/' },
+      { name: title, path: '/cath/explore/' }
+    ])
+  ]}
+  ogImage={CATH_OG_IMAGE}
+  wide
+>
+  <div class="mb-3 max-sm:px-2">
+    <p class="text-xs font-bold text-teal-700">
+      <a href="/cath/" class="hover:underline">
+        {t('心カテマスター')}
+      </a>
+    </p>
+    <h1 class="mt-1 text-xl font-bold text-slate-900">{title}</h1>
+    <p class="mt-1 text-sm text-slate-600 max-sm:hidden">
+      {t(
+        '造影と 3D は同じ角度で回ります。3D の左上の「病変」で区域と種類を選んで病変を置き、造影でどう見えるか確かめましょう。'
+      )}
+    </p>
+  </div>
+  <CathExplore client:only="vue" />
+  <div class="mt-8 max-sm:px-2">
+    <DisclaimerBanner />
+    <AnatomyCredit />
+  </div>
+</BaseLayout>

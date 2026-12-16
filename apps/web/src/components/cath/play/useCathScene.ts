@@ -3,7 +3,9 @@
  * 角度が変わったら明るさを測り直す(自動露出。動かしている間は 0.35 秒に 1 回まで)。
  * どの冠動脈を、どの方向で見たかを ViewLog に残す(採点に使う)。
  * WebGL のコンテキストを失ったら止めて知らせ、戻ったら描き直す。
- * renderer は、ほかの 3D(C アーム)が借りて描くためのもの(コンテキストを増やさない)
+ * renderer は、ほかの 3D(C アーム・冠動脈の 3D)が借りて描くためのもの(コンテキストを増やさない)。
+ * setDoc で冠動脈の木(走行・病変)を替えられる(「冠動脈を作って学ぶ」)。
+ * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・冠動脈・木が変わるたびに出す
  */
 import {
   onBeforeUnmount,
@@ -41,19 +43,33 @@ export const PLAY_CATHETERS: Record<VesselName, CatheterSpec> = {
 
 export type SceneState = 'loading' | 'ready' | 'unsupported' | 'failed' | 'lost'
 
+/** 造影の画面の上の区域の番号(画面の左上を 0、右下を 1) */
+export interface XrayMark {
+  label: string
+  x: number
+  y: number
+}
+
 /** start は、始めの角度と冠動脈(省くと症例の始め) */
 export function useCathScene(
   canvas: Ref<HTMLCanvasElement | null>,
   doc: CathCaseDoc,
   active: Ref<boolean>,
-  start: CathView = doc.start
+  start: CathView = doc.start,
+  options: { marks?: Ref<boolean> } = {}
 ) {
   const angles = reactive<CarmAngles>({ lao: start.lao, cranial: start.cranial })
   const vessel = ref<VesselName>(start.vessel)
   const state = ref<SceneState>('loading')
   const reason = ref('')
   const renderer = shallowRef<WebGLRenderer | null>(null)
+  const marks = shallowRef<XrayMark[]>([])
   const log = new ViewLog()
+  let _doc = doc
+  /** 木を替えた回数(区域の番号を出し直す) */
+  let _docVersion = 0
+  let _marksKey = ''
+  let _dual = false
   let _scene: SpikeScene | null = null
   let _raf = 0
   let _frame = 0
@@ -73,6 +89,16 @@ export function useCathScene(
     const loopFrames = Math.round(scene.loopSeconds * FPS)
     scene.renderAt((_frame % loopFrames) / FPS, view, _frame)
     log.record(vessel.value, view, now)
+    if (options.marks?.value) {
+      const marksKey = `${key}:${_docVersion}`
+      if (marksKey !== _marksKey) {
+        _marksKey = marksKey
+        marks.value = scene.segmentMarks()
+      }
+    } else if (_marksKey) {
+      _marksKey = ''
+      marks.value = []
+    }
   }
 
   function _tick(now: number): void {
@@ -94,6 +120,22 @@ export function useCathScene(
     _frame = 0
     _calibratedView = ''
     _calibratedAt = -Infinity
+  }
+
+  /** 冠動脈の木(走行・病変)を替える(造影は続けたまま。明るさは測り直す) */
+  function setDoc(next: CathCaseDoc): void {
+    _doc = next
+    _docVersion++
+    if (!_scene) return
+    _scene.setAnatomy(caseTree(next), caseAorta(next))
+    _calibratedView = ''
+    _calibratedAt = -Infinity
+  }
+
+  /** 反対側の冠動脈にも同時に造影するか(CTO の側副血行路を見る) */
+  function setDual(on: boolean): void {
+    _dual = on
+    _scene?.setDual(on)
   }
 
   let _started = false
@@ -135,9 +177,10 @@ export function useCathScene(
         scene.xray.dispose()
         return
       }
-      scene.setAnatomy(caseTree(doc), caseAorta(doc))
-      scene.setRhythm(caseRhythm(doc))
+      scene.setAnatomy(caseTree(_doc), caseAorta(_doc))
+      scene.setRhythm(caseRhythm(_doc))
       if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
+      if (_dual) scene.setDual(true)
       _scene = scene
       _canvas = canvas.value
       _canvas.addEventListener('webglcontextlost', _onLost)
@@ -185,7 +228,10 @@ export function useCathScene(
     state,
     reason,
     renderer,
+    marks,
     setVessel,
+    setDoc,
+    setDual,
     summary: () => log.summary()
   }
 }
