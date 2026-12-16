@@ -24,6 +24,24 @@ describe('STANDARD_VIEWS', () => {
     }
   })
 
+  it('一般的な撮影の順に並ぶ(左は RAO から始めてスパイダーで終わる・右は LAO → 頭側 → RAO)', () => {
+    expect(STANDARD_VIEWS.lca.map(view => view.label)).toEqual([
+      'RAO 30',
+      'RAO 30 / CAU 25',
+      'AP / CAU 30',
+      'RAO 30 / CRA 30',
+      'AP / CRA 35',
+      'LAO 50 / CRA 30',
+      'LAO 45 / CAU 30'
+    ])
+    expect(STANDARD_VIEWS.rca.map(view => view.label)).toEqual([
+      'LAO 45',
+      'LAO 30 / CRA 30',
+      'AP / CRA 30',
+      'RAO 30'
+    ])
+  })
+
   it('左右で選択肢が違う(右冠動脈は LAO 単独から)', () => {
     expect(STANDARD_VIEWS.rca[0]?.label).toBe('LAO 45')
     expect(STANDARD_VIEWS.lca.map(view => view.label)).toContain('LAO 45 / CAU 30')
