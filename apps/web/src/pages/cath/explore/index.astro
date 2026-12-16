@@ -1,6 +1,6 @@
 ---
 /**
- * 心カテマスターの「冠動脈を作って学ぶ」(2026-12-16 オーナー決定)。造影と冠動脈の 3D を並べ、任意の場所に病変を置いて見る。
+ * 心カテマスターの「バーチャル冠動脈」(2026-12-16 オーナー決定)。造影と冠動脈の 3D を並べ、任意の場所に病変を置いて見る。
  * 点数・記録は無い。状態は URL の # の後ろ(リンクで共有)。検索エンジンに載せる
  */
 import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
@@ -11,7 +11,7 @@ import { t } from '@/i18n'
 import { breadcrumbLd, CATH_OG_IMAGE } from '@/seo'
 
 const site = Astro.site!
-const title = t('冠動脈を作って学ぶ')
+const title = t('バーチャル冠動脈')
 const description = t(
   '冠動脈造影と冠動脈の 3D を並べて、同じ角度で回しながら見比べる学習用の画面。AHA の区域を選んで狭窄・CTO・血栓・解離などの病変を置けます。冠動脈の走行と優位の型も切り替えられます。無料・登録不要。'
 )

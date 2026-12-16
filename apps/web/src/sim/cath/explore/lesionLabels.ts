@@ -1,5 +1,5 @@
 /**
- * 「冠動脈を作って学ぶ」の病変の選択肢の文言(i18n のキー)。値と組み合わせの規則は調整の画面と同じ(lab/lesionControls.ts)
+ * 「バーチャル冠動脈」の病変の選択肢の文言(i18n のキー)。値と組み合わせの規則は調整の画面と同じ(lab/lesionControls.ts)
  */
 import type { MessageKey } from '@/i18n'
 import type { Calcification, Dissection, LesionSpec, Morphology } from '../lesionSpec'
