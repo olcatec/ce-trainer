@@ -39,8 +39,7 @@ export function organizationLd(site: URL): JsonLd {
     '@id': new URL('/#organization', site).href,
     name: OPERATOR.legalName,
     alternateName: OPERATOR.nameEn,
-    url: 'https://clinicalengineer.jp/',
-    email: OPERATOR.email
+    url: 'https://clinicalengineer.jp/'
   }
 }
 

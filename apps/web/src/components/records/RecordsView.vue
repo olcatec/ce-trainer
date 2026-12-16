@@ -89,7 +89,7 @@ async function load(): Promise<void> {
 
 async function login(): Promise<void> {
   const { startLogin } = await import('@/auth/oidc')
-  await startLogin('/records/')
+  await startLogin('/mypage/')
 }
 
 async function removeAll(): Promise<void> {
@@ -116,7 +116,7 @@ onMounted(load)
       class="rounded-2xl border border-slate-200 p-6"
       data-testid="records-signed-out"
     >
-      <p>{{ t('記録を見るには、MANAMED ID でログインしてください。') }}</p>
+      <p>{{ t('マイページを見るには、MANAMED ID でログインしてください。') }}</p>
       <p v-if="!canLogin" class="mt-2 text-sm text-slate-500">{{ t('ログインは準備中です。') }}</p>
       <button
         v-else
