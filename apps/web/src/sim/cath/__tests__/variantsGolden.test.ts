@@ -22,8 +22,12 @@ const BEFORE = '9e2c51fbff6a8ea087e7e081fffd98e4afee42983b4cf4f218868d619aa0a9e2
 
 describe('症例の走行のパターン', () => {
   it('全症例 × 30 パターンが、取り出す前と同じ', () => {
+    // 呼吸は 2026-12-17 に全症例を安静の呼吸にした(走行のパターンとは関係ないので、取り出す前の値にそろえて比べる)
     const all = cases.flatMap(doc =>
-      Array.from({ length: VARIANT_COUNT }, (_, k) => caseVariant(doc, k))
+      Array.from({ length: VARIANT_COUNT }, (_, k) => {
+        const variant = caseVariant(doc, k)
+        return { ...variant, patient: { ...variant.patient, breath: 'hold' } }
+      })
     )
     const digest = createHash('sha256').update(JSON.stringify(all)).digest('hex')
     expect(digest).toBe(BEFORE)

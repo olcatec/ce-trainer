@@ -161,7 +161,8 @@ export function exploreDoc(
     version: 1,
     sim: 'cath',
     tier: 1,
-    patient: { heart_rate_bpm: 70, breath: 'hold' },
+    // 症例と同じく安静の呼吸(2026-12-17 オーナー決定)
+    patient: { heart_rate_bpm: 70, breath: 'quiet' },
     anatomy: anatomy.anatomy,
     aorta: anatomy.aorta,
     lesions,
