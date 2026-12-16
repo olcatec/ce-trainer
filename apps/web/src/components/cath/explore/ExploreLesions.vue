@@ -118,7 +118,7 @@ const value = (event: Event) => (event.target as HTMLSelectElement).value
         {{
           lesions.length >= MAX_LESIONS
             ? t('病変は {count} つまでです。', { count: MAX_LESIONS })
-            : t('3D の血管を押すと、その場所に病変を置けます。')
+            : t('「病変を置く」で区域を選ぶと、その真ん中に病変を置けます。')
         }}
       </p>
     </div>

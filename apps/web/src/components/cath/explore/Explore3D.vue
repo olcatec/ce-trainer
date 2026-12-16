@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
       class="block h-full w-full"
       role="img"
       :aria-label="
-        t('冠動脈の 3D。透視と同じ向きで、角度に合わせて回ります。血管を押すと病変を置けます')
+        t('冠動脈の 3D。透視と同じ向きで、角度に合わせて回ります。置いた病変を押すと選べます')
       "
     />
     <span

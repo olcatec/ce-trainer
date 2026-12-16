@@ -2,7 +2,9 @@
 /**
  * 心カテマスターの「冠動脈を作って学ぶ」(2026-12-16 オーナー決定)。
  * 造影(透視)と冠動脈の 3D を常に並べ(PC・横向きは左に 3D・右に造影、縦向きは上に造影・下に 3D)、同じ角度で回す。
- * 3D の血管を押すとその場所に病変を置き、一覧と編集で種類・狭窄度などを変える(最大 MAX_LESIONS)。
+ * 「病変を置く」のメニューで区域の番号を選ぶと、その区域の真ん中に病変を置き、一覧と編集で種類・狭窄度・位置などを変える
+ * (最大 MAX_LESIONS。3D の上で置いた病変を押すと選ぶ。押して置くのは操作しにくいのでやめた: 2026-12-16 オーナー決定)。
+ * 角度はよく使うので、PC は画像の右の縦の列、指の端末はジョイパッドの上の「角度」のメニューから選ぶ。
  * 走行は「走行を変える」で種から作り直し(優位の型は固定もできる)、病変は同じ区域・位置に残る。
  * 状態は URL の # の後ろに載せる(リンクで共有。サーバーには保存しない)。点数・記録は無い。
  * WebGL のコンテキストは造影の 1 つだけ(3D は借りて描く)
@@ -11,6 +13,7 @@
  * 走行・角度・病変の操作を下から引き出すパネル(横向きは右の列)に移す(2026-12-16 オーナー指示)
  */
 import {
+  mdiAngleAcute,
   mdiArrowULeftTop,
   mdiCheck,
   mdiChevronDown,
@@ -21,6 +24,7 @@ import {
   mdiLinkVariant,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
+  mdiMapMarkerPlusOutline,
   mdiPound,
   mdiShuffleVariant,
   mdiSourceBranch
@@ -48,7 +52,7 @@ import { SEGMENT_LABELS, type CoronaryTree, type Dominance } from '@/sim/cath/co
 import { loadCathCore } from '@/sim/cath/core'
 import { posedAorta } from '@/sim/cath/heartPose'
 import type { LesionSpec } from '@/sim/cath/lesionSpec'
-import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
+import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import { bestViews, type RankedView } from '@/sim/cath/quiz/bestViews'
 import { caseAorta } from '@/sim/cath/quiz/caseDoc'
 import { injectedSide } from '@/sim/cath/quiz/findings'
@@ -71,6 +75,8 @@ import {
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import Explore3D from './Explore3D.vue'
 import ExploreLesions from './ExploreLesions.vue'
+import ExploreSegmentMenu from './ExploreSegmentMenu.vue'
+import ExploreViewMenu from './ExploreViewMenu.vue'
 import { useTouchGestures } from './useTouchGestures'
 
 const t = useT()
@@ -81,8 +87,10 @@ const REBUILD_DELAY_MS = 120
 const URL_DELAY_MS = 400
 /** 押したとみなす、マウスの動きの上限(画素。指は useTouchGestures) */
 const TAP_SLOP_PX = 6
-/** 既にある病変を押したとみなす、区域の中の位置の差(%) */
-const SAME_LESION_PCT = 8
+/** 置いた病変を押したとみなす、区域の中の位置の差(%) */
+const SAME_LESION_PCT = 25
+/** メニューから置く病変の、区域の中の位置(%) */
+const PLACE_PCT = 50
 
 function _initialState(): ExploreState {
   return (
@@ -154,6 +162,11 @@ const fullscreen = useViewerFullscreen()
 const coarse = ref(false)
 /** 全画面の間の、操作のパネル(下から引き出す。横向きは右の列) */
 const sheetOpen = ref(false)
+/** 開いているメニュー(角度・病変を置く) */
+const menu = ref<'views' | 'lesion' | null>(null)
+function toggleMenu(next: 'views' | 'lesion'): void {
+  menu.value = menu.value === next ? null : next
+}
 const toggles = reactive({ numbers: true, mainOnly: false, heart: true })
 const scene = useCathScene(
   canvas,
@@ -207,6 +220,7 @@ let _tap: { id: number; x: number; y: number } | null = null
 function onDown(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
   gestures.down(event)
+  menu.value = null
   _pointers.add(event.pointerId)
   _tap = _pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
   hover.value = null
@@ -240,44 +254,47 @@ function onLeave(): void {
 }
 const touch = useTouchGestures(angles, {
   zoomAt: (x, y) => (_inside3d(x, y) ? _zoomControl : null),
-  onTap: (x, y) => _onTap(x, y)
+  onTap: (x, y) => _onTap(x, y),
+  onTouch: () => (menu.value = null)
 })
 
-/** 押した血管: 近くに病変があれば選び、無ければ新しく置く */
-const full = ref(false)
+/** 押した血管: 同じ区域の近くに置いた病変があれば、一番近いものを選ぶ(新しくは置かない) */
 function _onTap(x: number, y: number): void {
   const pick = _pickAt(x, y)
   if (!pick) return
-  const existing = state.lesions.findIndex(
-    lesion =>
-      lesion.segment === pick.segment &&
-      Math.abs(lesion.position_pct - pick.positionPct) <= SAME_LESION_PCT
-  )
-  // 全画面では、置いた・選んだ病変を編集できるようパネルを開く
+  let nearest = -1
+  let gap = SAME_LESION_PCT
+  state.lesions.forEach((lesion, index) => {
+    const distance = Math.abs(lesion.position_pct - pick.positionPct)
+    if (lesion.segment === pick.segment && distance <= gap) {
+      nearest = index
+      gap = distance
+    }
+  })
+  if (nearest < 0) return
+  selectLesion(nearest)
+  // 全画面では、選んだ病変を編集できるようパネルを開く
   sheetOpen.value = true
-  if (existing >= 0) {
-    selectLesion(existing)
-    return
-  }
-  if (state.lesions.length >= MAX_LESIONS) {
-    full.value = true
-    return
-  }
-  state.lesions.push(newLesion(pick.segment, pick.positionPct))
+}
+
+/** メニューで選んだ区域の真ん中に病変を置く */
+function placeLesion(segment: string): void {
+  menu.value = null
+  if (state.lesions.length >= MAX_LESIONS) return
+  state.lesions.push(newLesion(segment, PLACE_PCT))
   selectLesion(state.lesions.length - 1)
+  sheetOpen.value = true
 }
 
 /** 病変を選ぶ(その冠動脈の側の造影にする。左右は同時に造影しない) */
 function selectLesion(index: number): void {
   selected.value = index
-  full.value = false
   const lesion = state.lesions[index]
   if (lesion && !fitted.value.suspended.includes(index))
     scene.setVessel(injectedSide(lesion.segment))
 }
 function removeLesion(index: number): void {
   state.lesions.splice(index, 1)
-  full.value = false
   if (selected.value === null) return
   if (selected.value === index) selected.value = state.lesions.length ? 0 : null
   else if (selected.value > index) selected.value--
@@ -329,8 +346,11 @@ function goTo(next: CarmAngles & { vessel?: VesselName }): void {
   Object.assign(angles, { lao: next.lao, cranial: next.cranial })
   if (next.vessel) scene.setVessel(next.vessel)
 }
-const isAt = (next: CarmAngles) =>
-  shown.value.lao === next.lao && shown.value.cranial === next.cranial
+/** メニューから角度を選んだ(メニューを閉じる) */
+function chooseView(next: CarmAngles & { vessel?: VesselName }): void {
+  goTo(next)
+  menu.value = null
+}
 const step = (delta: number) => _zoomControl.set(zoom.value * 1.5 ** delta)
 
 // リンク
@@ -416,13 +436,10 @@ const tool = (on: boolean) => [
     ? 'border-teal-600 bg-teal-600 text-white'
     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
 ]
-const chip = (on: boolean, star = false) => [
-  'font-num shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold whitespace-nowrap transition',
-  on
-    ? 'border-teal-600 bg-teal-600 text-white'
-    : star
-      ? 'border-yellow-400 bg-yellow-50 text-slate-900 hover:bg-yellow-100'
-      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+/** ジョイパッドの上のメニューのボタン(指の端末) */
+const fab = (on: boolean) => [
+  'relative flex h-11 w-24 items-center justify-center gap-1 rounded-full text-xs font-bold text-white ring-1 backdrop-blur-sm transition',
+  on ? 'bg-teal-600 ring-teal-300' : 'bg-slate-900/70 ring-white/30'
 ]
 /**
  * 正方形の 1 辺。縦向きは 2 つを縦に、横向きは横に並べる。
@@ -599,100 +616,175 @@ const squareClass = computed(() =>
         :class="
           fullscreen.active.value
             ? 'flex min-h-0 flex-1 portrait:flex-col landscape:flex-row'
-            : 'contents'
+            : 'flex'
         "
       >
-        <div
-          :class="
-            fullscreen.active.value
-              ? 'relative min-h-0 min-w-0 flex-1 [container-type:size]'
-              : 'relative'
-          "
-        >
+        <div class="flex min-h-0 min-w-0 flex-1">
           <div
-            ref="drag"
-            :class="[
-              'flex cursor-grab items-center justify-center gap-2 p-2 select-none active:cursor-grabbing portrait:flex-col landscape:flex-row',
-              fullscreen.active.value ? 'absolute inset-0 touch-none' : 'touch-pan-x touch-pan-y'
-            ]"
-            data-testid="cath-explore-drag"
-            @pointerdown="onDown"
-            @pointermove="onMove"
-            @pointerup="onUp"
-            @pointercancel="onUp"
-            @pointerleave="onLeave"
-            @wheel="gestures.wheel"
+            :class="
+              fullscreen.active.value
+                ? 'relative min-h-0 min-w-0 flex-1 [container-type:size]'
+                : 'relative min-w-0 flex-1'
+            "
           >
             <div
-              :class="['relative aspect-square shrink-0 landscape:order-2', squareClass]"
-              data-testid="cath-explore-xray"
-            >
-              <canvas
-                ref="canvas"
-                width="512"
-                height="512"
-                class="absolute inset-0 block h-full w-full"
-                role="img"
-                :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
-              />
-              <span
-                v-for="mark in marks"
-                :key="mark.label"
-                class="font-num pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-slate-900/60 px-1 text-[11px] font-bold text-white/90"
-                :style="{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }"
-                data-testid="cath-explore-xray-mark"
-                >#{{ mark.label }}</span
-              >
-              <p
-                v-if="sceneState !== 'ready'"
-                class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
-              >
-                {{
-                  sceneState === 'loading'
-                    ? t('準備しています…')
-                    : sceneState === 'unsupported'
-                      ? t('この端末では造影をその場で描けません。')
-                      : sceneState === 'lost'
-                        ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
-                        : t('造影を始められませんでした。')
-                }}
-              </p>
-            </div>
-            <div
-              ref="square3d"
+              ref="drag"
               :class="[
-                'relative aspect-square shrink-0 cursor-crosshair landscape:order-1',
-                squareClass
+                'flex cursor-grab items-center justify-center gap-2 p-2 select-none active:cursor-grabbing portrait:flex-col landscape:flex-row',
+                fullscreen.active.value ? 'absolute inset-0 touch-none' : 'touch-pan-x touch-pan-y'
               ]"
-              data-testid="cath-explore-3d-pane"
+              data-testid="cath-explore-drag"
+              @pointerdown="onDown"
+              @pointermove="onMove"
+              @pointerup="onUp"
+              @pointercancel="onUp"
+              @pointerleave="onLeave"
+              @wheel="gestures.wheel"
             >
-              <Explore3D
-                ref="model3d"
-                class="absolute inset-0"
-                :doc="view.doc"
-                :marking="view.marking"
-                :angles="shown"
-                :zoom="zoom"
-                :heart="toggles.heart"
-                :numbers="toggles.numbers"
-                :main-only="toggles.mainOnly"
-                :renderer="renderer"
-                :hover="hover"
-                @built="next => (tree = next)"
-              />
-              <ul
-                class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
+              <div
+                :class="['relative aspect-square shrink-0 landscape:order-2', squareClass]"
+                data-testid="cath-explore-xray"
               >
-                <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
-                  <span class="h-2 w-2 rounded-full" :style="{ background: item.color }" />
-                  {{ item.label }}
-                </li>
-              </ul>
+                <canvas
+                  ref="canvas"
+                  width="512"
+                  height="512"
+                  class="absolute inset-0 block h-full w-full"
+                  role="img"
+                  :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
+                />
+                <span
+                  v-for="mark in marks"
+                  :key="mark.label"
+                  class="font-num pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-slate-900/60 px-1 text-[11px] font-bold text-white/90"
+                  :style="{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }"
+                  data-testid="cath-explore-xray-mark"
+                  >#{{ mark.label }}</span
+                >
+                <p
+                  v-if="sceneState !== 'ready'"
+                  class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
+                >
+                  {{
+                    sceneState === 'loading'
+                      ? t('準備しています…')
+                      : sceneState === 'unsupported'
+                        ? t('この端末では造影をその場で描けません。')
+                        : sceneState === 'lost'
+                          ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
+                          : t('造影を始められませんでした。')
+                  }}
+                </p>
+              </div>
+              <div
+                ref="square3d"
+                :class="['relative aspect-square shrink-0 landscape:order-1', squareClass]"
+                data-testid="cath-explore-3d-pane"
+              >
+                <Explore3D
+                  ref="model3d"
+                  class="absolute inset-0"
+                  :doc="view.doc"
+                  :marking="view.marking"
+                  :angles="shown"
+                  :zoom="zoom"
+                  :heart="toggles.heart"
+                  :numbers="toggles.numbers"
+                  :main-only="toggles.mainOnly"
+                  :renderer="renderer"
+                  :hover="hover"
+                  @built="next => (tree = next)"
+                />
+                <ul
+                  class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
+                >
+                  <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
+                    <span class="h-2 w-2 rounded-full" :style="{ background: item.color }" />
+                    {{ item.label }}
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <!-- 角度・病変を置くのメニュー(指の端末はジョイパッドの左、PC は右上に開く) -->
+            <div
+              v-if="menu"
+              :class="[
+                'absolute z-20 max-h-[min(30rem,calc(100cqh-1rem))] w-[min(17rem,calc(100%-1rem))] overflow-y-auto overscroll-contain rounded-xl bg-slate-900/95 p-3 shadow-xl ring-1 ring-white/15 backdrop-blur',
+                coarse ? 'right-[calc(96px+1rem)] bottom-2' : 'top-2 right-2'
+              ]"
+              data-testid="cath-explore-menu"
+            >
+              <ExploreViewMenu
+                v-if="menu === 'views'"
+                :best="best"
+                :shown="shown"
+                :vessel="vessel"
+                :columns="2"
+                @go="chooseView"
+              />
+              <ExploreSegmentMenu
+                v-else
+                :present="present"
+                :lesions="state.lesions"
+                @place="placeLesion"
+              />
+            </div>
+            <!-- 指の端末: ジョイパッドと、その上のメニューのボタン(回す操作とは別の要素にして、押しても回らない) -->
+            <div
+              v-if="coarse"
+              class="absolute right-2 bottom-2 z-10 flex flex-col items-center gap-2"
+            >
+              <button
+                type="button"
+                :class="fab(menu === 'lesion')"
+                :aria-expanded="menu === 'lesion'"
+                data-testid="cath-explore-menu-lesion"
+                @click="toggleMenu('lesion')"
+              >
+                <SvgIcon :path="mdiMapMarkerPlusOutline" :size="16" />
+                {{ t('病変を置く') }}
+              </button>
+              <button
+                type="button"
+                :class="fab(menu === 'views')"
+                :aria-expanded="menu === 'views'"
+                data-testid="cath-explore-menu-views"
+                @click="toggleMenu('views')"
+              >
+                <SvgIcon :path="mdiAngleAcute" :size="16" />
+                {{ t('角度') }}
+                <span
+                  v-if="best.length"
+                  class="absolute -top-0.5 right-1 text-[11px] text-yellow-300"
+                  aria-hidden="true"
+                  >★</span
+                >
+              </button>
+              <JoyPad overlay :size="96" @move="input.padMove" />
             </div>
           </div>
-          <!-- ジョイパッド(指で触る端末。回す操作とは別の要素にして、押しても回す・病変を置くにならない) -->
-          <div v-if="coarse" class="absolute right-2 bottom-2 z-10">
-            <JoyPad overlay :size="96" @move="input.padMove" />
+          <!-- PC: 画像の右の縦の列(病変を置く・角度。よく使うので常に出す) -->
+          <div
+            v-if="!coarse"
+            class="relative w-40 shrink-0 border-l border-white/10"
+            data-testid="cath-explore-side"
+          >
+            <div class="absolute inset-0 space-y-3 overflow-y-auto p-2">
+              <button
+                type="button"
+                :class="[
+                  'flex w-full items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-white transition',
+                  menu === 'lesion' ? 'bg-teal-500' : 'bg-teal-600 hover:bg-teal-500'
+                ]"
+                :aria-expanded="menu === 'lesion'"
+                data-testid="cath-explore-menu-lesion"
+                @click="toggleMenu('lesion')"
+              >
+                <SvgIcon :path="mdiMapMarkerPlusOutline" :size="16" />
+                {{ t('病変を置く') }}
+              </button>
+              <ExploreViewMenu :best="best" :shown="shown" :vessel="vessel" @go="goTo" />
+            </div>
           </div>
         </div>
         <!-- 全画面の間の操作のパネル(縦向きは下、横向きは右の列) -->
@@ -717,16 +809,14 @@ const squareClass = computed(() =>
           @click="sheetOpen = !sheetOpen"
         >
           <SvgIcon :path="sheetOpen ? mdiChevronDown : mdiChevronUp" :size="16" />
-          {{ t('走行・角度・病変') }}
+          {{ t('走行・病変') }}
           <span v-if="state.lesions.length" class="font-num rounded-full bg-teal-500 px-1.5">{{
             state.lesions.length
           }}</span>
         </button>
         <p class="min-w-0 flex-1 truncate text-[11px] text-white/70">
           {{
-            coarse
-              ? t('2 本指で回す・ピンチで近づける・血管を押すと病変')
-              : t('3D の血管を押すと、その場所に病変を置けます。')
+            coarse ? t('2 本指で回す・ピンチで近づける') : t('ドラッグで回す・ホイールで近づける')
           }}
         </p>
       </div>
@@ -735,57 +825,23 @@ const squareClass = computed(() =>
       {{
         coarse
           ? t(
-              '2 本指で回し、ピンチ(3D の上)で近づけます。ジョイパッドでも回せます。1 本指で 3D の血管を押すと病変を置けます。'
+              '2 本指で回し、ピンチ(3D の上)で近づけます。ジョイパッドでも回せます。角度と病変は右下のボタンから選びます。'
             )
           : t(
-              'マウスのドラッグで回し、ホイール(3D の上)で近づけます。矢印キーとスライダーも使えます。'
+              'マウスのドラッグで回し、ホイール(3D の上)で近づけます。矢印キーとスライダーも使えます。角度は右の列、病変は「病変を置く」から選びます。'
             )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
     </p>
 
-    <!-- 角度・病変(全画面の間はパネルへ移す) -->
+    <!-- 角度のスライダー(PC)・病変(全画面の間はパネルへ移す) -->
     <Teleport defer to="#cath-explore-sheet" :disabled="!fullscreen.active.value">
-      <div class="space-y-2 max-sm:px-2" data-testid="cath-explore-views">
-        <div v-if="best.length" class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-bold text-slate-700">{{
-            t('選んだ病変がよく見える角度')
-          }}</span>
-          <button
-            v-for="item in best"
-            :key="`${item.vessel}${item.lao},${item.cranial}`"
-            type="button"
-            :class="chip(isAt(item) && vessel === item.vessel, true)"
-            :title="
-              t('この形で病変がよく見える角度(病変の写る長さ {pct} %)', {
-                pct: Math.round(item.foreshortening * 100)
-              })
-            "
-            data-testid="cath-explore-best-view"
-            @click="goTo(item)"
-          >
-            ★ {{ angleLabel(item) }}
-          </button>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-bold text-slate-700">{{ t('よく使う角度') }}</span>
-          <button
-            v-for="item in STANDARD_VIEWS"
-            :key="item.label"
-            type="button"
-            :class="chip(isAt(item.angles))"
-            data-testid="cath-explore-standard-view"
-            @click="goTo(item.angles)"
-          >
-            {{ item.label }}
-          </button>
-        </div>
-        <AngleSliders
-          class="max-w-md max-lg:hidden"
-          :angles="shown"
-          @change="next => Object.assign(angles, next)"
-        />
-      </div>
+      <AngleSliders
+        v-if="!coarse"
+        class="max-w-md max-lg:hidden"
+        :angles="shown"
+        @change="next => Object.assign(angles, next)"
+      />
 
       <ExploreLesions
         class="max-sm:px-2"
@@ -800,9 +856,6 @@ const squareClass = computed(() =>
         @update="updateLesion"
         @dual="on => (state.dual = on)"
       />
-      <p v-if="full" class="text-xs text-amber-700 max-sm:px-2">
-        {{ t('病変は {count} つまでです。', { count: MAX_LESIONS }) }}
-      </p>
     </Teleport>
   </section>
 </template>

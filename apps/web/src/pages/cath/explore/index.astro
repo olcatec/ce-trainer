@@ -13,7 +13,7 @@ import { breadcrumbLd, CATH_OG_IMAGE } from '@/seo'
 const site = Astro.site!
 const title = t('冠動脈を作って学ぶ')
 const description = t(
-  '冠動脈造影と冠動脈の 3D を並べて、同じ角度で回しながら見比べる学習用の画面。3D の血管を押すと好きな場所に狭窄・CTO・血栓・解離などの病変を置けます。冠動脈の走行と優位の型も切り替えられます。無料・登録不要。'
+  '冠動脈造影と冠動脈の 3D を並べて、同じ角度で回しながら見比べる学習用の画面。AHA の区域を選んで狭窄・CTO・血栓・解離などの病変を置けます。冠動脈の走行と優位の型も切り替えられます。無料・登録不要。'
 )
 ---
 
@@ -38,7 +38,7 @@ const description = t(
     <h1 class="mt-1 text-xl font-bold text-slate-900">{title}</h1>
     <p class="mt-1 text-sm text-slate-600 max-sm:hidden">
       {t(
-        '造影と 3D は同じ角度で回ります。3D の血管を押して病変を置き、造影でどう見えるか確かめましょう。'
+        '造影と 3D は同じ角度で回ります。「病変を置く」で区域を選んで病変を置き、造影でどう見えるか確かめましょう。'
       )}
     </p>
   </div>
