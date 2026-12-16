@@ -7,6 +7,7 @@ import { mdiCheck, mdiClose, mdiMinus, mdiStar } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import DifficultyBadge from './DifficultyBadge.vue'
+import { DIFFICULTY_THEME } from './difficultyTheme'
 import { useT, type MessageKey } from '@/i18n'
 import {
   SCORE_GROUPS,
@@ -63,7 +64,8 @@ onBeforeUnmount(() => cancelAnimationFrame(_frame))
 
 <template>
   <section
-    class="rounded-2xl border border-slate-200 bg-white p-4"
+    class="rounded-2xl border border-t-4 border-slate-200 bg-white p-4"
+    :class="DIFFICULTY_THEME[result.difficulty].accent"
     data-testid="score-card"
     :data-points="result.points"
     :data-stars="result.stars"
@@ -85,7 +87,7 @@ onBeforeUnmount(() => cancelAnimationFrame(_frame))
             t('項目の合計 {points} pt', { points: result.basePoints })
           }}</span>
           <span aria-hidden="true">×</span>
-          <DifficultyBadge :difficulty="result.difficulty" />
+          <DifficultyBadge :difficulty="result.difficulty" pop />
         </p>
       </div>
       <ul class="flex flex-col gap-1" :aria-label="t('星 {stars} / 3', { stars: result.stars })">

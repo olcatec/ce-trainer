@@ -41,6 +41,19 @@ describe('症例の難易度の表', () => {
     }
   )
 
+  it.each<SimulatorId>(['pacemaker', 'cath', 'ventilator'])(
+    '%s: どの級にも 2 つ以上ある(初級だけでも、直前と違う症例を出せる)',
+    sim => {
+      const levels = Object.values(difficultyTable(sim))
+      for (const level of [1, 2, 3]) {
+        expect(
+          levels.filter(value => value === level).length,
+          `級 ${level}`
+        ).toBeGreaterThanOrEqual(2)
+      }
+    }
+  )
+
   it('心カテの表は YAML の tier と同じ', () => {
     for (const id of _ids('cath')) {
       const doc = parse(readFileSync(new URL(`${id}.yaml`, _dir('cath')), 'utf8')) as {

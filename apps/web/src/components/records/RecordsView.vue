@@ -216,7 +216,9 @@ onMounted(load)
               </td>
               <td class="py-2 pr-3">
                 {{ label(attempt.scenarioId) }}
+                <!-- 採点の版 1 の記録は倍率の前の点なので、難易度の札を出さない(点を見比べて誤解しないように) -->
                 <DifficultyBadge
+                  v-if="(attempt.scoringVersion ?? 1) >= 2"
                   class="ml-1 align-middle"
                   :multiplier="false"
                   :difficulty="difficultyOf(attempt.sim, attempt.scenarioId)"

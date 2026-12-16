@@ -241,12 +241,13 @@ function _entryId(): string {
 /** GA4 に送る難易度(ランダムなら範囲も) */
 const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
 
-/** 範囲を変えたら覚え、いまの症例が範囲の外なら引き直す */
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
 function changeRange(next: Difficulty): void {
   range.value = next
   saveRandomRange('pacemaker', next)
-  if (!withinRange(difficulty.value, next)) void _load()
+  if (!withinRange(difficulty.value, next)) void _load(true)
 }
+let _loadGeneration = 0
 
 /** 表示の幅に合わせて描く細かさを変える(全画面の出入り・窓の大きさが変わったとき) */
 function _fit(): void {
@@ -259,21 +260,29 @@ function _fit(): void {
 }
 
 /** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
-async function _load(): Promise<void> {
-  phase.value = 'loading'
-  doc.value = null
-  metrics.value = null
+async function _load(quiet = false): Promise<void> {
+  const generation = ++_loadGeneration
+  if (!quiet) {
+    phase.value = 'loading'
+    doc.value = null
+    metrics.value = null
+  }
   try {
-    if (random)
-      current.value = pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId(), entry =>
-        withinRange(difficultyOf('pacemaker', entry.id), range.value)
-      )
-    if (!current.value) throw new Error('no scenario')
-    _scenarioJson = await loadScenarioJson(current.value)
-    doc.value = parseScenarioDoc(_scenarioJson)
+    const entry = random
+      ? pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId(), entry =>
+          withinRange(difficultyOf('pacemaker', entry.id), range.value)
+        )
+      : current.value
+    if (!entry) throw new Error('no scenario')
+    const json = await loadScenarioJson(entry)
+    // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
+    if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    current.value = entry
+    _scenarioJson = json
+    doc.value = parseScenarioDoc(json)
     phase.value = 'intro'
   } catch {
-    phase.value = 'failed'
+    if (generation === _loadGeneration) phase.value = 'failed'
   }
 }
 
@@ -432,7 +441,7 @@ onBeforeUnmount(_cleanup)
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"
       @retry="start"
-      @next="_load"
+      @next="_load()"
     />
 
     <ErrorToast ref="toast" />

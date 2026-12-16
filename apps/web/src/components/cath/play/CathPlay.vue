@@ -55,12 +55,13 @@ const difficulty = computed(() => difficultyOf('cath', current.value?.id ?? ''))
 /** GA4 に送る難易度(ランダムなら範囲も) */
 const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
 
-/** 範囲を変えたら覚え、いまの症例が範囲の外なら引き直す */
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
 function changeRange(next: Difficulty): void {
   range.value = next
   saveRandomRange('cath', next)
-  if (!withinRange(difficulty.value, next)) void load()
+  if (!withinRange(difficulty.value, next)) void load(true)
 }
+let _loadGeneration = 0
 
 async function start(): Promise<void> {
   judgment.value = null
@@ -105,23 +106,31 @@ function finish(answer: CathAnswer | null): void {
   window.scrollTo({ top: 0 })
 }
 
-async function load(): Promise<void> {
-  phase.value = 'loading'
-  doc.value = null
-  played.value = null
-  _variant = null
-  judgment.value = null
+async function load(quiet = false): Promise<void> {
+  const generation = ++_loadGeneration
+  if (!quiet) {
+    phase.value = 'loading'
+    doc.value = null
+    played.value = null
+    _variant = null
+    judgment.value = null
+  }
   try {
-    if (random)
-      current.value = pickRandomEntry(
-        await loadScenarioIndex('cath'),
-        current.value?.id ?? '',
-        entry => withinRange(difficultyOf('cath', entry.id), range.value)
-      )
-    if (!current.value) throw new Error('no scenario')
-    doc.value = parseCathCase(await loadScenarioJson(current.value))
+    const entry = random
+      ? pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '', entry =>
+          withinRange(difficultyOf('cath', entry.id), range.value)
+        )
+      : current.value
+    if (!entry) throw new Error('no scenario')
+    const next = parseCathCase(await loadScenarioJson(entry))
+    // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
+    if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    current.value = entry
+    doc.value = next
+    _variant = null
     phase.value = 'intro'
   } catch (error) {
+    if (generation !== _loadGeneration) return
     phase.value = 'failed'
     toast.value?.show(error instanceof Error ? error.message : String(error))
   }
@@ -211,7 +220,7 @@ onMounted(() => {
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"
       @retry="start"
-      @next="load"
+      @next="load()"
     />
 
     <ErrorToast ref="toast" />
