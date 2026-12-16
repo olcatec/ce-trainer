@@ -4,10 +4,20 @@
  * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)。
  * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)
  */
-import { nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { pickRandomEntry } from '@/components/pacemaker/randomCase'
+import {
+  levelParams,
+  loadRandomRange,
+  saveRandomRange,
+  withinRange,
+  type Difficulty
+} from '@/gamification/difficulty'
 import { useT } from '@/i18n'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { parseCathCase, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
@@ -38,6 +48,19 @@ const durationS = ref(0)
 let _startedAt = 0
 
 const _mode = () => (random ? 'random' : 'pick')
+/** ランダムの出題の範囲(この難易度まで。端末に覚える) */
+const range = ref<Difficulty>(3)
+/** 症例の難易度(点の倍率。始める前から見せる) */
+const difficulty = computed(() => difficultyOf('cath', current.value?.id ?? ''))
+/** GA4 に送る難易度(ランダムなら範囲も) */
+const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
+
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら引き直す */
+function changeRange(next: Difficulty): void {
+  range.value = next
+  saveRandomRange('cath', next)
+  if (!withinRange(difficulty.value, next)) void load()
+}
 
 async function start(): Promise<void> {
   judgment.value = null
@@ -47,7 +70,12 @@ async function start(): Promise<void> {
   round.value++
   phase.value = 'playing'
   _startedAt = performance.now()
-  track('sim_start', { sim: 'cath', scenario_id: current.value?.id ?? '', mode: _mode() })
+  track('sim_start', {
+    sim: 'cath',
+    scenario_id: current.value?.id ?? '',
+    mode: _mode(),
+    ..._levelParams()
+  })
   await nextTick()
   window.scrollTo({ top: 0 })
 }
@@ -70,6 +98,7 @@ function finish(answer: CathAnswer | null): void {
     sim: 'cath',
     scenario_id: current.value?.id ?? '',
     mode: _mode(),
+    ..._levelParams(),
     duration_s: durationS.value
   })
   phase.value = 'result'
@@ -84,7 +113,11 @@ async function load(): Promise<void> {
   judgment.value = null
   try {
     if (random)
-      current.value = pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '')
+      current.value = pickRandomEntry(
+        await loadScenarioIndex('cath'),
+        current.value?.id ?? '',
+        entry => withinRange(difficultyOf('cath', entry.id), range.value)
+      )
     if (!current.value) throw new Error('no scenario')
     doc.value = parseCathCase(await loadScenarioJson(current.value))
     phase.value = 'intro'
@@ -94,7 +127,10 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  if (random) range.value = loadRandomRange('cath')
+  void load()
+})
 </script>
 
 <template>
@@ -115,6 +151,14 @@ onMounted(() => void load())
       class="mx-auto mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
       data-testid="cath-intro"
     >
+      <RandomRangePicker
+        v-if="random"
+        class="mb-4 border-b border-slate-100 pb-4"
+        :range="range"
+        :difficulty="difficulty"
+        @change="changeRange"
+      />
+      <p v-else class="mb-3"><DifficultyBadge :difficulty="difficulty" /></p>
       <p class="text-sm leading-relaxed">
         {{
           t(
@@ -148,6 +192,7 @@ onMounted(() => void load())
       :key="round"
       :doc="played"
       :active="phase === 'playing'"
+      :difficulty="difficulty"
       @finish="toFindings"
     />
 

@@ -2,6 +2,7 @@
  * 心カテの症例の分類(記録のページの星の地図・制覇のバッジ)。症例を足したら、ここにも足す
  * (単体テストが、すべての YAML が分類にあることを確かめる)
  */
+import type { Difficulty } from '@/gamification/difficulty'
 import type { CaseInfo, CategoryDef } from '@/gamification/profileTypes'
 
 export const CATH_CATEGORIES = [
@@ -21,6 +22,22 @@ const _IDS: Record<CathCategory, readonly number[]> = {
 export const CATH_CATEGORY_BY_CASE: Readonly<Record<string, CathCategory>> = Object.fromEntries(
   Object.entries(_IDS).flatMap(([category, ids]) =>
     ids.map(id => [`ca-${String(id).padStart(3, '0')}`, category as CathCategory])
+  )
+)
+
+/**
+ * 難易度の表。YAML の tier(1: 近位の高度狭窄・2: 遠位や枝・急性の閉塞・3: CTO・左主幹部・まれな病変)をそのまま使う
+ * (2026-12-16 オーナー決定)。ランダムは症例の本体を読む前に絞るので、表にも持つ(単体テストが tier と照らす)
+ */
+const _DIFFICULTY: Record<Difficulty, readonly number[]> = {
+  1: [1, 2],
+  2: [3, 4, 5],
+  3: [6, 7, 8]
+}
+
+export const CATH_DIFFICULTY_BY_CASE: Readonly<Record<string, Difficulty>> = Object.fromEntries(
+  Object.entries(_DIFFICULTY).flatMap(([level, ids]) =>
+    ids.map(id => [`ca-${String(id).padStart(3, '0')}`, Number(level) as Difficulty])
   )
 )
 

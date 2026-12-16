@@ -1,12 +1,21 @@
 <script setup lang="ts">
 /** 始める前の説明。題(症例の番号・診断)は出さない。症例と基礎の課題で文を変える */
 import { computed } from 'vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
+import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
 import VentPatientCard from './VentPatientCard.vue'
 
-const props = defineProps<{ doc: VentScenarioDoc }>()
-const emit = defineEmits<{ start: [] }>()
+const props = defineProps<{
+  doc: VentScenarioDoc
+  /** 症例(課題)の難易度 */
+  difficulty: Difficulty
+  /** ランダムの出題の範囲(ランダムのときだけ。範囲の切替を出す) */
+  range?: Difficulty
+}>()
+const emit = defineEmits<{ start: []; range: [range: Difficulty] }>()
 const t = useT()
 const minutes = computed(() =>
   props.doc.timeLimitMs === null ? null : Math.round(props.doc.timeLimitMs / 60000)
@@ -18,6 +27,14 @@ const minutes = computed(() =>
     class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
     data-testid="vent-intro"
   >
+    <RandomRangePicker
+      v-if="range !== undefined"
+      class="mb-4 border-b border-slate-100 pb-4"
+      :range="range"
+      :difficulty="difficulty"
+      @change="next => emit('range', next)"
+    />
+    <p v-else class="mb-3"><DifficultyBadge :difficulty="difficulty" /></p>
     <p class="text-sm leading-relaxed">
       {{
         doc.kind === 'drill'

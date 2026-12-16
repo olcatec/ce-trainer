@@ -6,6 +6,7 @@
 import { mdiCheck, mdiClose, mdiMinus, mdiStar } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import DifficultyBadge from './DifficultyBadge.vue'
 import { useT, type MessageKey } from '@/i18n'
 import {
   SCORE_GROUPS,
@@ -68,12 +69,24 @@ onBeforeUnmount(() => cancelAnimationFrame(_frame))
     :data-stars="result.stars"
   >
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div class="flex items-baseline gap-1">
-        <span class="font-num text-4xl font-bold text-slate-900 tabular-nums" aria-hidden="true"
-          >+{{ shown }}</span
+      <div>
+        <div class="flex items-baseline gap-1">
+          <span class="font-num text-4xl font-bold text-slate-900 tabular-nums" aria-hidden="true"
+            >+{{ shown }}</span
+          >
+          <span class="text-sm font-bold text-slate-600" aria-hidden="true">pt</span>
+          <span class="sr-only">{{ t('今回の点 {points} pt', { points: result.points }) }}</span>
+        </div>
+        <p
+          class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600"
+          data-testid="score-multiplier"
         >
-        <span class="text-sm font-bold text-slate-600" aria-hidden="true">pt</span>
-        <span class="sr-only">{{ t('今回の点 {points} pt', { points: result.points }) }}</span>
+          <span class="font-num tabular-nums">{{
+            t('項目の合計 {points} pt', { points: result.basePoints })
+          }}</span>
+          <span aria-hidden="true">×</span>
+          <DifficultyBadge :difficulty="result.difficulty" />
+        </p>
       </div>
       <ul class="flex flex-col gap-1" :aria-label="t('星 {stars} / 3', { stars: result.stars })">
         <li

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
+import type { Difficulty } from '@/gamification/difficulty'
 import { MESSAGE_KEYS } from '@/i18n/keys'
 import { dragAngles, joypadAngles, keyAngles } from '../quiz/angleControl'
 import type { CathCaseDoc } from '../quiz/caseDoc'
@@ -40,19 +41,21 @@ const thorough: ViewSummary = {
     rca: []
   }
 }
-const score = (answer: CathAnswer | null, summary = thorough) =>
-  cathGamification.score({ judgment: judgeCath(doc, answer, summary) })
+const score = (answer: CathAnswer | null, summary = thorough, difficulty: Difficulty = 1) =>
+  cathGamification.score({ judgment: judgeCath(doc, answer, summary), difficulty })
 
 describe('答え合わせ', () => {
   it('すべて正しく、左右を 2 方向以上で見れば満点の ★3(ルールの上限と同じ)', () => {
     const result = score(right)
     expect(result.stars).toBe(3)
     expect(result.points).toBe(Object.values(CATH_POINTS).reduce((a, b) => a + b, 0))
+    const hardest = score(right, thorough, 3)
+    expect(hardest.points).toBe(result.points * 2)
     const rules = readFileSync(
       new URL('../../../../../../firestore.rules', import.meta.url),
       'utf8'
     )
-    expect(rules).toContain(`'cath': ${result.points}}`)
+    expect(rules).toContain(`'cath': ${hardest.points}}`)
   })
 
   it('病変の所見は、病変の指定から決まる', () => {

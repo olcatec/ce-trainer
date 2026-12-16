@@ -13,9 +13,10 @@ service cloud.firestore {
       return value == null || (value is int && value >= 1 && value <= 5);
     }
 
-    // シミュレータと、1 回で取れる点の上限(apps/web/src/gamification/registry.ts。シミュレータを足すときはここにも)
+    // シミュレータと、1 回で取れる点の上限(apps/web/src/gamification/registry.ts。シミュレータを足すときはここにも)。
+    // 素点の上限 × 上級の倍率 2(apps/web/src/gamification/difficulty.ts)
     function maxPoints() {
-      return {'pacemaker': 145, 'ventilator': 100, 'cath': 60};
+      return {'pacemaker': 290, 'ventilator': 200, 'cath': 120};
     }
 
     function isOptionalInt(data, key, min, max) {
@@ -26,10 +27,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    // XP は増えるだけで、1 回で 400 まで(apps/web/src/gamification/xp.ts の XP_RULES.maxPerPlay)
+    // XP は増えるだけで、1 回で 600 まで(apps/web/src/gamification/xp.ts の XP_RULES.maxPerPlay)
     function isXpStep(after) {
       return after is int && after >= (resource == null ? 0 : resource.data.xp)
-        && after <= (resource == null ? 0 : resource.data.xp) + 400;
+        && after <= (resource == null ? 0 : resource.data.xp) + 600;
     }
 
     function isDay(value) {
@@ -89,7 +90,7 @@ service cloud.firestore {
         && isOptionalInt(request.resource.data, 'points', 0, maxPoints()[request.resource.data.sim])
         && isOptionalInt(request.resource.data, 'stars', 0, 3)
         && isOptionalInt(request.resource.data, 'scoringVersion', 1, 99)
-        && isOptionalInt(request.resource.data, 'xp', 0, 400)
+        && isOptionalInt(request.resource.data, 'xp', 0, 600)
         && (!('items' in request.resource.data)
             || (request.resource.data.items is map && request.resource.data.items.size() <= 30))
         && isString(request.resource.data.scenarioId, 1, 40)

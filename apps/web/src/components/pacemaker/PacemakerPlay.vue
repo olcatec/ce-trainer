@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import FindingsForm from '@/components/pacemaker/FindingsForm.vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
+import {
+  levelParams,
+  loadRandomRange,
+  saveRandomRange,
+  withinRange,
+  type Difficulty
+} from '@/gamification/difficulty'
 import { useT } from '@/i18n'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
@@ -45,6 +55,10 @@ const durationS = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
+/** ランダムの出題の範囲(この難易度まで。端末に覚える) */
+const range = ref<Difficulty>(3)
+/** 症例の難易度(点の倍率。始める前から見せる) */
+const difficulty = computed(() => difficultyOf('pacemaker', _entryId()))
 const immersive = useImmersive(_fit)
 const canvasStyle = immersive.canvasStyle
 const status = computed(() => statusText(view.value, t))
@@ -161,7 +175,8 @@ async function start(): Promise<void> {
   track('sim_start', {
     sim: 'pacemaker',
     scenario_id: _entryId(),
-    mode: random ? 'random' : 'pick'
+    mode: random ? 'random' : 'pick',
+    ..._levelParams()
   })
   await nextTick()
   _session?.dispose()
@@ -212,6 +227,7 @@ async function _finish(): Promise<void> {
     sim: 'pacemaker',
     scenario_id: _entryId(),
     mode: random ? 'random' : 'pick',
+    ..._levelParams(),
     duration_s: (durationS.value = Math.round((performance.now() - _startedAt) / 1000))
   })
   _cleanup(true)
@@ -220,6 +236,16 @@ async function _finish(): Promise<void> {
 
 function _entryId(): string {
   return current.value?.id ?? ''
+}
+
+/** GA4 に送る難易度(ランダムなら範囲も) */
+const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
+
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら引き直す */
+function changeRange(next: Difficulty): void {
+  range.value = next
+  saveRandomRange('pacemaker', next)
+  if (!withinRange(difficulty.value, next)) void _load()
 }
 
 /** 表示の幅に合わせて描く細かさを変える(全画面の出入り・窓の大きさが変わったとき) */
@@ -238,7 +264,10 @@ async function _load(): Promise<void> {
   doc.value = null
   metrics.value = null
   try {
-    if (random) current.value = pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId())
+    if (random)
+      current.value = pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId(), entry =>
+        withinRange(difficultyOf('pacemaker', entry.id), range.value)
+      )
     if (!current.value) throw new Error('no scenario')
     _scenarioJson = await loadScenarioJson(current.value)
     doc.value = parseScenarioDoc(_scenarioJson)
@@ -248,7 +277,10 @@ async function _load(): Promise<void> {
   }
 }
 
-onMounted(() => void _load())
+onMounted(() => {
+  if (random) range.value = loadRandomRange('pacemaker')
+  void _load()
+})
 
 onBeforeUnmount(_cleanup)
 </script>
@@ -270,6 +302,14 @@ onBeforeUnmount(_cleanup)
       v-if="doc && phase === 'intro'"
       class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
     >
+      <RandomRangePicker
+        v-if="random"
+        class="mb-4 border-b border-slate-100 pb-4"
+        :range="range"
+        :difficulty="difficulty"
+        @change="changeRange"
+      />
+      <p v-else class="mb-3"><DifficultyBadge :difficulty="difficulty" /></p>
       <p class="text-sm leading-relaxed">
         {{
           t(
@@ -306,7 +346,8 @@ onBeforeUnmount(_cleanup)
       "
       data-testid="pm-stage"
     >
-      <div v-if="!immersive.active.value" class="mb-2 flex justify-end gap-2">
+      <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
+        <DifficultyBadge class="mr-auto" :difficulty="difficulty" />
         <!-- 機器の画面の「チェックを終える」と同じ。画面の外からも押せるように -->
         <button
           type="button"

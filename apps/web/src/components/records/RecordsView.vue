@@ -11,6 +11,8 @@ import { registeredSims, simGamification } from '@/gamification/registry'
 import { useT } from '@/i18n'
 import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTypes'
 import type { Attempt } from '@/records/attempts'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import BadgeList from './BadgeList.vue'
 import ProfilePanel from './ProfilePanel.vue'
 import StarMap from './StarMap.vue'
@@ -212,7 +214,14 @@ onMounted(load)
               <td class="py-2 pr-3 whitespace-nowrap text-slate-500">
                 {{ date(attempt.createdAt) }}
               </td>
-              <td class="py-2 pr-3">{{ label(attempt.scenarioId) }}</td>
+              <td class="py-2 pr-3">
+                {{ label(attempt.scenarioId) }}
+                <DifficultyBadge
+                  class="ml-1 align-middle"
+                  :multiplier="false"
+                  :difficulty="difficultyOf(attempt.sim, attempt.scenarioId)"
+                />
+              </td>
               <td class="py-2 pr-3 whitespace-nowrap">
                 {{ attempt.mode === 'random' ? t('ランダム') : t('選んだ') }}
               </td>

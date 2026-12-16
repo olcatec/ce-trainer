@@ -4,10 +4,12 @@
  * ランダムに出題するとき(/pacemaker/random/)は、内容を終わるまで出さない。
  */
 import { mdiPlayCircleOutline, mdiShuffleVariant } from '@mdi/js'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { readCaseSummaries } from '@/scenarios/buildIndex'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { breadcrumbLd, PACEMAKER_OG_IMAGE } from '@/seo'
 import { rhythmLabel } from '@/sim/pacemaker/rhythmOptions'
 import type { Problem } from '@/sim/pacemaker/types'
@@ -62,6 +64,7 @@ const problemLabel = (problem: string) => {
             <span class="flex-1">
               <span class="block font-medium leading-snug">{item.diagnosis}</span>
               <span class="mt-2 flex flex-wrap gap-1.5 text-xs">
+                <DifficultyBadge difficulty={difficultyOf('pacemaker', item.entry.id)} />
                 <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
                   {item.mode}
                 </span>

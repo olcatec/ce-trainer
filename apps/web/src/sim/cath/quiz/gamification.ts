@@ -2,6 +2,7 @@
  * 心カテマスターの、項目ごとの点と星(docs/specs/gamification.md)。
  * ペースメーカーと同じく項目ごと。速さは点に入れない(2026-12-12 オーナー決定。12-11 の速さの加点はやめた)
  */
+import type { Difficulty } from '@/gamification/difficulty'
 import type { MessageKey } from '@/i18n'
 import {
   scoreItem,
@@ -15,6 +16,8 @@ import type { CathJudgment } from './judge'
 
 export interface CathScoreInput {
   judgment: CathJudgment
+  /** 症例の難易度(点の倍率) */
+  difficulty: Difficulty
 }
 
 export const CATH_POINTS = {
@@ -33,7 +36,7 @@ const _LABELS = {
   'view.two_views': '病変を 2 方向以上で見る'
 } as const satisfies Record<string, MessageKey>
 
-function _score({ judgment }: CathScoreInput): ScoreResult {
+function _score({ judgment, difficulty }: CathScoreInput): ScoreResult {
   const findings = [
     scoreItem({
       key: 'finding.segment',
@@ -80,14 +83,16 @@ function _score({ judgment }: CathScoreInput): ScoreResult {
       judgment.segment.ok,
       judgment.severity.ok && judgment.findings.ok,
       viewing.every(item => item.ok === true)
-    ]
+    ],
+    difficulty
   )
 }
 
 export const cathGamification: SimGamification<CathScoreInput> = {
   sim: 'cath',
   label: '心カテマスター',
-  scoringVersion: 1,
+  // 2: 難易度の倍率をかけた(2026-12-16)
+  scoringVersion: 2,
   starLabels: ['責任病変の区域が正解', '狭窄度と病変の所見が正解', '左右を造影し 2 方向以上で見た'],
   hashtag: '心カテマスター',
   casePath: caseId => `/cath/${caseId}/`,

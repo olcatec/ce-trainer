@@ -8,8 +8,8 @@ export const XP_RULES = {
   repeat: 0.5,
   /** 同じ日の何回目から減らすか */
   repeatFrom: 3,
-  /** 1 回で増える上限(Firestore のルールと同じ値) */
-  maxPerPlay: 400
+  /** 1 回で増える上限(Firestore のルールと同じ値)。難易度の倍率で 400 から上げた(2026-12-16 オーナー決定) */
+  maxPerPlay: 600
 } as const
 
 export interface XpInput {

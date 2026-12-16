@@ -149,19 +149,19 @@ describe('users/{uid}/attempts', () => {
     await assertFails(
       setDoc(doc(alice, 'users/alice/attempts/a2'), { ...attempt(), ok: 6, total: 5 })
     )
-    // 1 回で取れる点の上限(ペースメーカーは 145)・星は 3 まで・知らないシミュレータは断る
+    // 1 回で取れる点の上限(ペースメーカーは上級で 290)・星は 3 まで・知らないシミュレータは断る
     const create = (change: object) =>
       setDoc(doc(alice, 'users/alice/attempts/a3'), { ...attempt(), ...change })
-    await assertFails(create({ points: 146 }))
+    await assertFails(create({ points: 291 }))
     await assertFails(create({ points: -1 }))
     await assertFails(create({ points: 10.5 }))
     await assertFails(create({ stars: 4 }))
     await assertFails(create({ scoringVersion: 0 }))
     await assertFails(create({ items: 'all' }))
     await assertFails(create({ sim: 'ecmo' }))
-    await assertSucceeds(create({ points: 145, stars: 3 }))
+    await assertSucceeds(create({ points: 290, stars: 3 }))
   })
-  it('心カテの記録は、ペースメーカーだけの項目なしで作れる(点の上限は 60)', async () => {
+  it('心カテの記録は、ペースメーカーだけの項目なしで作れる(点の上限は上級で 120)', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     const cath = {
       sim: 'cath',
@@ -170,16 +170,16 @@ describe('users/{uid}/attempts', () => {
       ok: 4,
       total: 5,
       durationS: 90,
-      points: 60,
+      points: 120,
       stars: 3,
       items: { 'finding.segment': true, 'view.both_sides': true },
       scoringVersion: 1,
       createdAt: serverTimestamp()
     }
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c1'), cath))
-    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 61 }))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 121 }))
   })
-  it('人工呼吸器の記録は、ペースメーカーだけの項目なしで作れる(点の上限は 100)', async () => {
+  it('人工呼吸器の記録は、ペースメーカーだけの項目なしで作れる(点の上限は上級で 200)', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     const vent = {
       sim: 'ventilator',
@@ -188,14 +188,14 @@ describe('users/{uid}/attempts', () => {
       ok: 12,
       total: 12,
       durationS: 300,
-      points: 100,
+      points: 200,
       stars: 3,
       items: { 'finding.location': true, 'target.ph_milli': true, 'time.in_limit': true },
       scoringVersion: 1,
       createdAt: serverTimestamp()
     }
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/v1'), vent))
-    await assertFails(setDoc(doc(alice, 'users/alice/attempts/v2'), { ...vent, points: 101 }))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/v2'), { ...vent, points: 201 }))
   })
   it('点の無い古い形の記録も作れる(ログインの前に預けた結果)', async () => {
     const alice = env.authenticatedContext('alice').firestore()

@@ -15,7 +15,9 @@ import {
   mdiVolumeOff
 } from '@mdi/js'
 import { useWideLayout } from '@/components/ventilator/useWideLayout'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import type { Difficulty } from '@/gamification/difficulty'
 import { useT, type MessageKey } from '@/i18n'
 import { clock } from '@/sim/ventilator/screen/format'
 
@@ -29,6 +31,8 @@ defineProps<{
   skipping: boolean
   /** 終わりへ進むボタンの文(症例は「所見へ」、基礎の課題は「終える」) */
   finishLabel?: MessageKey
+  /** 症例の難易度(点の倍率。プレイ中も見せる) */
+  difficulty?: Difficulty
 }>()
 const emit = defineEmits<{
   speed: [speed: number]
@@ -55,6 +59,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     <span class="min-w-12 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
       {{ clock(elapsedMs) }}
     </span>
+    <DifficultyBadge v-if="difficulty" dark :multiplier="false" :difficulty="difficulty" />
     <span
       v-if="skipping"
       class="text-xs text-amber-300 lg:absolute lg:top-full lg:mt-1 lg:rounded-md lg:bg-ink-950/90 lg:px-3 lg:py-2"
