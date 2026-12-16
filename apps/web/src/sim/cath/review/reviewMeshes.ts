@@ -1,5 +1,6 @@
 /**
- * 結果の画面の 3D の部品: 症例の冠動脈の木の管・半透明の心臓と大動脈の基部・責任病変の印(黄色の輪)。
+ * 結果の画面の 3D の部品: 症例の冠動脈の木の管・半透明の心臓と大動脈の基部・病変の印(輪)。
+ * 印は、結果の画面では責任病変だけ(黄色)。「冠動脈を作って学ぶ」では置いた病変すべて(選んだものが黄色、ほかは白)。
  * 形は拡張末期で止めたもの(拍動・造影剤は入れない)。コア(loadCathCore)を読み込んでから作る
  */
 import {
@@ -16,6 +17,8 @@ import {
 } from 'three'
 import { AortaModel, type AortaSpec } from '../aortaCore'
 import { posedAorta } from '../heartPose'
+import type { CoronaryTree } from '../coronaryCore'
+import type { LesionSpec } from '../lesionSpec'
 import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
 import { vesselSpheres } from '../spike/coronaryLayer'
 import { createHeartShape } from '../spike/heartShape'
@@ -29,21 +32,58 @@ import {
   type TreePoint
 } from './vesselTubes'
 
+/** 病変の印(見る向きに向ける輪と、その上の文字) */
+export interface LesionMarker {
+  point: TreePoint
+  halo: Mesh
+  /** 輪の外側の半径(mm。文字を輪の上に置く) */
+  radius: number
+  /** 「#7 90%」 */
+  text: string
+  /** 選んでいる病変(黄色。近づけるとこの病変へ寄る) */
+  selected: boolean
+}
+
+/** 印を付ける病変と、選んでいる病変(list の番号。無ければ null) */
+export interface LesionMarking {
+  list: readonly LesionSpec[]
+  selected: number | null
+}
+
 export interface ReviewMeshes {
   vessels: Mesh
   /** 主要な血管だけの管(「主要血管のみ」のとき vessels の代わりに出す) */
   mainVessels: Mesh
   heart: Mesh
   aorta: Mesh
-  /** 責任病変の印(黄色の輪。区域が木に無ければ null) */
-  halo: Mesh | null
-  lesion: TreePoint | null
-  /** 輪の外側の半径(mm。文字を輪の上に置く) */
-  haloRadius: number
-  /** 責任病変の文字(「#7 90%」) */
-  lesionText: string
+  /** 病変の印(区域が木に無い病変は省く) */
+  lesions: LesionMarker[]
   marks: { label: string; position: Vector3 }[]
   bounds: { center: Vector3; radius: number }
+  /** 管にした木(押した位置から血管を選ぶ) */
+  tree: CoronaryTree
+}
+
+const SELECTED_COLOR = 0xfde047
+const OTHER_COLOR = 0xe2e8f0
+
+/** 病変の印の輪。中の狭窄を隠さず、奥にあっても見える(coronaryModel3d が毎回カメラに向ける) */
+function _halo(lesion: TreePoint, selected: boolean): { mesh: Mesh; radius: number } {
+  const r = Math.max(5, lesion.radius * 3 + 3)
+  const mesh = new Mesh(
+    new RingGeometry(r, r * 1.22, 48),
+    new MeshBasicMaterial({
+      color: selected ? SELECTED_COLOR : OTHER_COLOR,
+      transparent: true,
+      opacity: selected ? 0.9 : 0.65,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide
+    })
+  )
+  mesh.position.copy(lesion.position)
+  mesh.renderOrder = selected ? 4 : 3
+  return { mesh, radius: r * 1.22 }
 }
 
 /** 上行大動脈の基部(弁輪から上行大動脈の始まりまで)の管 */
@@ -72,7 +112,11 @@ function _glass(color: number, opacity: number): Material {
   })
 }
 
-export function buildReviewMeshes(doc: CathCaseDoc): ReviewMeshes {
+/** marking を省くと、症例の責任病変だけに印を付ける(結果の画面) */
+export function buildReviewMeshes(
+  doc: CathCaseDoc,
+  marking: LesionMarking = { list: [responsibleLesion(doc)!], selected: 0 }
+): ReviewMeshes {
   const aortaSpec = posedAorta(caseAorta(doc), doc.anatomy.heart)
   const model = new AortaModel(aortaSpec)
   const coronary = model.coronaryTree(caseTree(doc))
@@ -96,38 +140,28 @@ export function buildReviewMeshes(doc: CathCaseDoc): ReviewMeshes {
   heart.renderOrder = 1
   aorta.renderOrder = 1
 
-  const spec = responsibleLesion(doc)!
-  const lesion = lesionPoint(coronary, spec)
-  let halo: Mesh | null = null
-  let haloRadius = 0
-  if (lesion) {
-    // 見る向きに向ける輪(coronaryModel3d が毎回カメラに向ける)。中の狭窄を隠さず、奥にあっても見える
-    const r = Math.max(5, lesion.radius * 3 + 3)
-    haloRadius = r * 1.22
-    halo = new Mesh(
-      new RingGeometry(r, r * 1.22, 48),
-      new MeshBasicMaterial({
-        color: 0xfde047,
-        transparent: true,
-        opacity: 0.9,
-        depthTest: false,
-        depthWrite: false,
-        side: DoubleSide
-      })
-    )
-    halo.position.copy(lesion.position)
-    halo.renderOrder = 3
-  }
+  const lesions: LesionMarker[] = []
+  marking.list.forEach((spec, n) => {
+    const point = lesionPoint(coronary, spec)
+    if (!point) return
+    const selected = n === marking.selected
+    const { mesh, radius } = _halo(point, selected)
+    lesions.push({
+      point,
+      halo: mesh,
+      radius,
+      text: `#${spec.segment} ${spec.severity_pct}%`,
+      selected
+    })
+  })
   return {
     vessels,
     mainVessels,
     heart,
     aorta,
-    halo,
-    lesion,
-    haloRadius,
-    lesionText: `#${spec.segment} ${spec.severity_pct}%`,
+    lesions,
     marks: segmentLabelPoints(coronary),
-    bounds: treeBounds(coronary)
+    bounds: treeBounds(coronary),
+    tree: coronary
   }
 }

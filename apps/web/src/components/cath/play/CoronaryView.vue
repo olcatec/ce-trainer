@@ -98,7 +98,9 @@ onBeforeUnmount(() => {
       :class="[
         'font-num pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded px-1 text-xs font-bold whitespace-nowrap',
         label.lesion
-          ? 'z-10 -mt-0.5 bg-yellow-300 text-slate-900 shadow'
+          ? label.selected
+            ? 'z-10 -mt-0.5 bg-yellow-300 text-slate-900 shadow'
+            : 'z-10 -mt-0.5 bg-slate-200 text-slate-900 shadow'
           : '-mt-1 bg-slate-900/70 text-white/90'
       ]"
       :style="{ left: `${label.x}px`, top: `${label.y}px` }"

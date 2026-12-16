@@ -137,6 +137,32 @@ export function lesionPoint(tree: TreeLike, lesion: LesionSpec): TreePoint | nul
   return { index: best, position: _at(tree, best), radius: _radius(tree, best) }
 }
 
+/** 区域の番号のある点の、区域と区域の中の位置(病変の position_pct と同じ数え方)。押して病変を置くのに使う */
+export interface SegmentPosition {
+  index: number
+  segment: string
+  positionPct: number
+}
+
+/**
+ * 区域の番号のある点(区域ごとに最初に見つかる枝のもの。コアが病変を置く点と同じ)の、区域と区域の中の位置。
+ * 位置は区域の点の並びの割合(コアの anatomy/lesion の center と同じ数え方)
+ */
+export function segmentPositions(tree: Pick<TreeLike, 'branches' | 'segments'>): SegmentPosition[] {
+  const list: SegmentPosition[] = []
+  for (const [code, run] of segmentRuns(tree)) {
+    const span = Math.max(1, run.length - 1)
+    run.forEach((index, i) =>
+      list.push({
+        index,
+        segment: SEGMENT_LABELS[code]!,
+        positionPct: Math.round((i / span) * 100)
+      })
+    )
+  }
+  return list
+}
+
 /** 区域の番号を置く点(区域の中ほど) */
 export function segmentLabelPoints(tree: TreeLike): { label: string; position: Vector3 }[] {
   return [...segmentRuns(tree)].map(([code, run]) => ({
