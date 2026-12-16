@@ -2,18 +2,20 @@
 /**
  * 「症例を選ぶ」の一覧。選ぶときは内容(診断・始めのモード)を出す(2026-12-11 オーナー決定)。
  * 症例と基礎の課題を分けて並べる。ランダムに出題するとき(/ventilator/random/)は、内容を終わるまで出さない。
- * 本番のビルドではトップへ移す(監修の前。src/simulators.ts の VENTILATOR_OPEN)
+ * 2026-12-16 に監修が済んだので、検索エンジンに載せる(0.10.0)。監修の前の一覧に戻すと本番ではトップへ移す(src/simulators.ts の VENTILATOR_OPEN)
  */
 import { mdiPlayCircleOutline, mdiShuffleVariant } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
 import { readVentilatorCaseSummaries } from '@/scenarios/buildIndex'
+import { breadcrumbLd, VENTILATOR_OG_IMAGE } from '@/seo'
 import { VENTILATOR_OPEN } from '@/simulators'
 
 if (!VENTILATOR_OPEN) return Astro.redirect('/')
 
 const all = readVentilatorCaseSummaries()
+const site = Astro.site!
 const title = t('人工呼吸器の症例を選ぶ')
 const GROUPS: { kind: 'case' | 'drill'; heading: MessageKey; testid: string }[] = [
   { kind: 'case', heading: '症例', testid: 'scenario-list' },
@@ -21,7 +23,19 @@ const GROUPS: { kind: 'case' | 'drill'; heading: MessageKey; testid: string }[] 
 ]
 ---
 
-<BaseLayout title={title} noindex>
+<BaseLayout
+  title={title}
+  ogImage={VENTILATOR_OG_IMAGE}
+  description={t(
+    '人工呼吸器マスターの練習用の症例と基礎の課題の一覧。ARDS・COPD・喘息・非同調・回路のリーク・カフ漏れ・停電・ウィーニングなどの症例と、モード・グラフィック・アラームの基礎の課題を選んで練習できます。'
+  )}
+  jsonLd={[
+    breadcrumbLd(site, [
+      { name: t('人工呼吸器マスター'), path: '/ventilator/' },
+      { name: title, path: '/ventilator/cases/' }
+    ])
+  ]}
+>
   <div class="mx-auto max-w-5xl px-4 py-10">
     <a href="/ventilator/" class="text-sm text-teal-700 hover:underline">
       ← {t('人工呼吸器マスター')}

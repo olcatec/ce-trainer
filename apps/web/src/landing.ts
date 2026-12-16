@@ -8,12 +8,12 @@ export const FEATURES: readonly { icon: string; title: MessageKey; body: Message
   {
     icon: mdiEyeOffOutline,
     title: '未知の症例を見分ける',
-    body: '診断を伏せたまま、心内心電図や造影の動画から判断します。'
+    body: '診断を伏せたまま、心内心電図・造影の動画・呼吸器の波形から判断します。'
   },
   {
     icon: mdiStethoscope,
     title: '実機に近い作業の流れ',
-    body: 'プログラマの操作や C アームの角度など、実機と同じ手順で。'
+    body: 'プログラマの操作・C アームの角度・呼吸器の設定など、実機と同じ手順で。'
   },
   {
     icon: mdiChartBoxOutline,

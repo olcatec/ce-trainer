@@ -31,7 +31,7 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 
 ### 監修の前の sim
 
-監修が済んでいない sim(いまは人工呼吸器マスター `ventilator`)は、本番のビルド(`PUBLIC_DEPLOY_ENV=production`)に出しません。
+監修が済んでいない sim(いまは無い。人工呼吸器マスター `ventilator` は 2026-12-16 に監修が済み、0.10.0 で外した)は、本番のビルド(`PUBLIC_DEPLOY_ENV=production`)に出しません。
 一覧は **`scenarios/unreviewed.json` の `sims` の 1 か所**です。ここにある sim は、本番のビルドで次のようになります。
 
 - 症例の JSON を書き出さない(`scripts/build-scenarios.mjs`。`apps/web/public/scenarios/{sim}/` を作らず、`index.json` にも載せない)。
@@ -93,6 +93,8 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 - [x] **臨床の監修**(2026-12-11 レビュー完了): 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
       直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
+- [x] **人工呼吸器マスターの監修**(2026-12-16 完了・オーナー判断): 症例 30 本・基礎の課題 24 本(`scenarios/ventilator/`)。0.10.0 で公開し、`/ventilator/` と症例の一覧を検索に載せた(症例を遊ぶページは載せない)。
+      0.10.0 は `firestore.rules` を変えた(人工呼吸器の 100 点)ので、本番でもルールを Hosting より先に配る。確認表は [docs/review/ventilator.md](../review/ventilator.md)。
 - [x] **心カテマスターの症例のレビュー**(2026-12-12 完了・オーナー判断): 症例 8 本(`scenarios/cath/`)と解説。0.8.0 で公開し、`/cath/` と症例の一覧を検索に載せた。
       0.8.0 は `firestore.rules` を変えた(心カテの 60 点)ので、本番でもルールを Hosting より先に配る。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。

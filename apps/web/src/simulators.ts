@@ -23,7 +23,8 @@ export interface SimulatorInfo {
  * scripts/build-scenarios.mjs)。監修が済んだら、そこから外す
  */
 export const VENTILATOR_OPEN =
-  import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' || !unreviewed.sims.includes('ventilator')
+  import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' ||
+  !(unreviewed.sims as string[]).includes('ventilator')
 
 /** 公開する順に並べる */
 export const SIMULATORS: readonly SimulatorInfo[] = [
@@ -50,8 +51,10 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     id: 'ventilator',
     title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
-    summary: '波形と数値を見て換気設定を変えます。コンプライアンスと気道抵抗から波形を計算します。',
+    summary:
+      '生体情報モニタ・呼吸器の画面・患者の様子・検査から問題を見つけ、設定と回路を直す練習をします。',
     icon: mdiLungs,
-    ...(VENTILATOR_OPEN ? { status: 'dev', route: '/ventilator/' } : { status: 'planned' })
+    // 2026-12-16 に監修が済み、0.10.0 で公開した(オーナー判断)
+    ...(VENTILATOR_OPEN ? { status: 'open', route: '/ventilator/' } : { status: 'planned' })
   }
 ]
