@@ -301,9 +301,10 @@ const chip = (on: boolean, caseView = false) => [
               >
             </button>
             <button
-              v-for="view in STANDARD_VIEWS"
+              v-for="view in STANDARD_VIEWS[vessel]"
               :key="view.label"
               type="button"
+              :title="t(view.shows)"
               :class="chip(isAt(view.angles))"
               @click="emit('goTo', view.angles)"
             >

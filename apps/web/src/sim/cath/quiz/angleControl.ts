@@ -2,6 +2,8 @@
  * C アームの角度の操作(PC: マウスのドラッグ・矢印キー / スマホ: ジョイパッド)。
  * 右へ動かすと LAO、上へ動かすと頭側(CRA)。角度の範囲は床置きの装置のおよその可動域
  */
+import type { MessageKey } from '@/i18n'
+import type { VesselName } from '@/sim/cath/aortaCore'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export const ANGLE_LIMITS = { lao: [-90, 90], cranial: [-45, 45] } as const
@@ -62,14 +64,52 @@ export function roundAngles(angles: CarmAngles): CarmAngles {
   return { lao: Math.round(angles.lao), cranial: Math.round(angles.cranial) }
 }
 
-/** よく使う角度(ボタン) */
-export const STANDARD_VIEWS: { label: string; angles: CarmAngles }[] = [
-  { label: 'RAO 30 / CAU 25', angles: { lao: -30, cranial: -25 } },
-  { label: 'RAO 30 / CRA 30', angles: { lao: -30, cranial: 30 } },
-  { label: 'AP / CRA 35', angles: { lao: 0, cranial: 35 } },
-  { label: 'LAO 50 / CRA 30', angles: { lao: 50, cranial: 30 } },
-  { label: 'LAO 45 / CAU 30', angles: { lao: 45, cranial: -30 } },
-  { label: 'LAO 45', angles: { lao: 45, cranial: 0 } },
-  { label: 'RAO 30', angles: { lao: -30, cranial: 0 } },
-  { label: 'AP / CAU 30', angles: { lao: 0, cranial: -30 } }
-]
+export interface StandardView {
+  label: string
+  angles: CarmAngles
+  /** よく見える所(ボタンの説明) */
+  shows: MessageKey
+}
+
+/**
+ * よく使う角度(ボタン)。造影している冠動脈で替える(2026-12-17 オーナー指示)。
+ * 角度は教科書・施設で幅があり、その幅の中で症例の解説(RAO 30 / CAU 25 など)とそろえた。
+ * 出典と幅は docs/research/cath-standard-views.md
+ */
+export const STANDARD_VIEWS: Record<VesselName, StandardView[]> = {
+  lca: [
+    { label: 'RAO 30', angles: { lao: -30, cranial: 0 }, shows: '左冠動脈の全体' },
+    {
+      label: 'RAO 30 / CAU 25',
+      angles: { lao: -30, cranial: -25 },
+      shows: '左主幹部・回旋枝・鈍縁枝'
+    },
+    {
+      label: 'RAO 30 / CRA 30',
+      angles: { lao: -30, cranial: 30 },
+      shows: '前下行枝の中間部から末梢・対角枝'
+    },
+    { label: 'AP / CRA 35', angles: { lao: 0, cranial: 35 }, shows: '前下行枝の近位部から中間部' },
+    {
+      label: 'LAO 50 / CRA 30',
+      angles: { lao: 50, cranial: 30 },
+      shows: '前下行枝と対角枝の分岐(#9・#10)'
+    },
+    {
+      label: 'LAO 45 / CAU 30',
+      angles: { lao: 45, cranial: -30 },
+      shows: '左主幹部の分岐(#5・#6・#11。スパイダー)'
+    },
+    { label: 'AP / CAU 30', angles: { lao: 0, cranial: -30 }, shows: '左主幹部と回旋枝' }
+  ],
+  rca: [
+    { label: 'LAO 45', angles: { lao: 45, cranial: 0 }, shows: '右冠動脈の全体(#1〜#3)' },
+    { label: 'RAO 30', angles: { lao: -30, cranial: 0 }, shows: '右冠動脈の中間部(#2・#3)' },
+    {
+      label: 'LAO 30 / CRA 30',
+      angles: { lao: 30, cranial: 30 },
+      shows: '右冠動脈の遠位部と #4AV・#4PD の分岐'
+    },
+    { label: 'AP / CRA 30', angles: { lao: 0, cranial: 30 }, shows: '#4AV・#4PD の分岐(crux)' }
+  ]
+}

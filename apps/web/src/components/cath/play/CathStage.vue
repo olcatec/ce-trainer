@@ -163,9 +163,10 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           role="group"
         >
           <button
-            v-for="view in STANDARD_VIEWS"
+            v-for="view in STANDARD_VIEWS[vessel]"
             :key="view.label"
             type="button"
+            :title="t(view.shows)"
             :class="[
               CHIP,
               shown.lao === view.angles.lao && shown.cranial === view.angles.cranial
