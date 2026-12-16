@@ -2,6 +2,7 @@
 /**
  * 心カテの結果: 点と星・項目ごとの答え合わせとコメント(答えに応じた決まった規則)・症例の解説・記録・アンケート。
  * スマホでは左右の余白を詰める(枠を画面の端まで広げ、3D は端から端まで)。
+ * PC(幅 1024 px 以上)では横に広げる: 点と星を左、答え合わせを右に並べ、解説の 3D と透視も並べる(2026-12-14 オーナー依頼)。
  * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
  */
 import { computed } from 'vue'
@@ -115,79 +116,88 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl space-y-4">
+  <div class="mx-auto max-w-3xl space-y-4 lg:max-w-none">
     <section
       class="rounded-2xl border border-slate-200 max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0"
       data-testid="cath-result"
     >
       <h2 class="px-3 sm:px-6 pt-5 text-xl font-bold">{{ t('結果') }}</h2>
-      <div class="px-3 sm:px-6 pt-4">
-        <ScoreCard :result="score" :star-labels="cathGamification.starLabels">
-          <template #actions>
-            <ShareResult :gamification="cathGamification" :case-id="scenarioId" :result="score" />
-          </template>
-        </ScoreCard>
-        <RewardPanel v-if="outcome" :outcome="outcome" class="mt-3" />
-      </div>
-      <LoginPrompt v-if="promptLogin" :summary="attemptSummary" class="max-sm:mx-3" />
-      <div class="space-y-3 px-3 sm:px-6 pt-4 pb-5">
-        <h3 class="text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
-        <p v-if="!judgment.answered" class="text-sm text-slate-500">
-          {{ t('所見を記録しなかったので、点になりません。') }}
-        </p>
-        <ResultItem
-          v-for="row in rows"
-          :id="row.id"
-          :key="row.id"
-          :ok="row.ok"
-          :neutral="false"
-          :title="row.title"
-          :status="mark(row.ok)"
-        >
-          <p class="text-sm text-slate-700">{{ row.detail }}</p>
-          <ul
-            v-if="row.comments.length"
-            class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+      <!-- PC では、点と星(左)と答え合わせ(右)を並べる -->
+      <div class="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+        <div>
+          <div class="px-3 sm:px-6 pt-4">
+            <ScoreCard :result="score" :star-labels="cathGamification.starLabels">
+              <template #actions>
+                <ShareResult
+                  :gamification="cathGamification"
+                  :case-id="scenarioId"
+                  :result="score"
+                />
+              </template>
+            </ScoreCard>
+            <RewardPanel v-if="outcome" :outcome="outcome" class="mt-3" />
+          </div>
+          <LoginPrompt v-if="promptLogin" :summary="attemptSummary" class="max-sm:mx-3" />
+        </div>
+        <div class="space-y-3 px-3 sm:px-6 pt-4 pb-5 lg:pl-0">
+          <h3 class="text-sm font-bold text-slate-700">{{ t('所見の答え合わせ') }}</h3>
+          <p v-if="!judgment.answered" class="text-sm text-slate-500">
+            {{ t('所見を記録しなかったので、点になりません。') }}
+          </p>
+          <ResultItem
+            v-for="row in rows"
+            :id="row.id"
+            :key="row.id"
+            :ok="row.ok"
+            :neutral="false"
+            :title="row.title"
+            :status="mark(row.ok)"
           >
-            <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
-          </ul>
-        </ResultItem>
-        <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
-        <ResultItem
-          id="viewing"
-          :ok="judgment.bothSides && judgment.views >= 2"
-          :neutral="false"
-          :title="t('左右の造影と、病変を見た方向')"
-          :status="t('{count} 方向', { count: judgment.views })"
-        >
-          <p class="text-sm text-slate-700">
+            <p class="text-sm text-slate-700">{{ row.detail }}</p>
+            <ul
+              v-if="row.comments.length"
+              class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+            >
+              <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
+            </ul>
+          </ResultItem>
+          <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
+          <ResultItem
+            id="viewing"
+            :ok="judgment.bothSides && judgment.views >= 2"
+            :neutral="false"
+            :title="t('左右の造影と、病変を見た方向')"
+            :status="t('{count} 方向', { count: judgment.views })"
+          >
+            <p class="text-sm text-slate-700">
+              {{
+                judgment.bothSides ? t('左右の冠動脈を造影しました。') : t('片側だけ造影しました。')
+              }}
+            </p>
+            <ul
+              v-if="judgment.viewingComments.length"
+              class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+            >
+              <li v-for="(comment, index) in judgment.viewingComments" :key="index">
+                {{ say(comment) }}
+              </li>
+            </ul>
+          </ResultItem>
+          <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="cath-result-saved">
             {{
-              judgment.bothSides ? t('左右の冠動脈を造影しました。') : t('片側だけ造影しました。')
+              saved === 'saved'
+                ? t('この結果を記録しました。')
+                : saved === 'failed'
+                  ? t('記録できませんでした。')
+                  : t('記録しています…')
             }}
           </p>
-          <ul
-            v-if="judgment.viewingComments.length"
-            class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
-          >
-            <li v-for="(comment, index) in judgment.viewingComments" :key="index">
-              {{ say(comment) }}
-            </li>
-          </ul>
-        </ResultItem>
-        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="cath-result-saved">
-          {{
-            saved === 'saved'
-              ? t('この結果を記録しました。')
-              : saved === 'failed'
-                ? t('記録できませんでした。')
-                : t('記録しています…')
-          }}
-        </p>
+        </div>
       </div>
       <div class="border-t border-slate-200 px-3 sm:px-6 py-5" data-testid="cath-result-debrief">
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
         <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
-        <p class="mt-2 text-sm leading-relaxed">{{ doc.debrief.explanation }}</p>
+        <p class="mt-2 text-sm leading-relaxed lg:max-w-5xl">{{ doc.debrief.explanation }}</p>
         <CathReview :doc="doc" class="max-sm:-mx-3" />
         <template v-if="doc.debrief.references?.length">
           <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
@@ -236,7 +246,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
     </section>
     <SurveyForm
       :context="surveyContext"
-      class="max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-3"
+      class="max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-3 lg:mx-auto lg:max-w-3xl"
     />
   </div>
 </template>

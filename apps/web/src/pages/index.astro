@@ -3,9 +3,10 @@
  * ホーム兼ランディングページ。JavaScript なしの静的な HTML(検索エンジン・AI のクローラがそのまま読める)。
  * 情報は絞る(2026-12-11 オーナー指示): 見出し・特徴 3 つ・シミュレータ・よくある質問 3 つ。
  * どのシミュレータにも向けた入口(2026-12-12 オーナー指示)。始めるボタンはシミュレータの一覧へ。
+ * 見出しは「臨床に入る前に、実践。」。その下に、オープンソースで誰でも開発に参加できること(2026-12-15 オーナー指示)。
  */
 import { Image } from 'astro:assets'
-import { mdiArrowRight } from '@mdi/js'
+import { mdiArrowRight, mdiOpenInNew } from '@mdi/js'
 import cathImage from '@/assets/cath-screen.jpg'
 import screenImage from '@/assets/pacemaker-screen.png'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
@@ -15,6 +16,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 import { FAQ, FEATURES, HIGHLIGHTS } from '@/landing'
 import { t } from '@/i18n'
 import { organizationLd, websiteLd } from '@/seo'
+import { REPOSITORY_URL } from '@/site'
 
 const site = Astro.site!
 const faqLd = {
@@ -36,12 +38,27 @@ const faqLd = {
           {t('臨床工学技士のための学習シミュレータ')}
         </p>
         <h1 class="mt-4 text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-          {t('実機に触れる前に、')}
+          {t('臨床に入る前に、')}
           <br />
-          {t('判断を鍛える。')}
+          {t('実践。')}
         </h1>
         <p class="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">
           {t('ペースメーカーチェックも、心カテの造影の読影も。未知の症例で何度でも。')}
+        </p>
+        <p class="mt-3 max-w-xl leading-relaxed text-slate-300" data-testid="hero-open-source">
+          {t(
+            'オープンソースのプロジェクトです。誰でも開発に参加できます。コントリビューターを募集しています。'
+          )}
+          <a
+            href={REPOSITORY_URL}
+            class="ml-1 inline-flex items-center gap-1 font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+            target="_blank"
+            rel="noopener"
+            data-track="hero_repository"
+          >
+            {t('GitHub で開発に参加する')}
+            <SvgIcon path={mdiOpenInNew} size={16} />
+          </a>
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-4">
           <a

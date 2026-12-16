@@ -43,6 +43,8 @@ export interface CoronaryLayer {
   center(side: number): [number, number, number]
   /** 左室の AHA 17 区域ごとの収縮の倍率(正常 1) */
   wallSegments: number[]
+  /** 冠動脈(0: 左・1: 右)ごとの、注入を受け入れられる割合(病変が無ければ 1。CoronaryTree.acceptance) */
+  acceptance: readonly [number, number]
   /** AHA の区域ごとの、いまの位置(区域の中ほど。番号を重ねて確かめるため) */
   segmentMarks(): { label: string; position: number[] }[]
   dispose(): void
@@ -123,6 +125,7 @@ export function createCoronaryLayer(
     frame,
     heartVertices: heart.base,
     wallSegments: coronary.wall.segments,
+    acceptance: coronary.acceptance,
     triangles: {
       vessels:
         (vessels.segments + lesions.segments + coronary.veins.points.length / POINT_STRIDE) * 12,

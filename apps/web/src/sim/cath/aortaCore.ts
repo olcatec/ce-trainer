@@ -164,6 +164,14 @@ export interface InjectionState {
   plume: number
   /** その瞬間に洞へあふれている量(µL/秒) */
   refluxUlS: number
+  /** いまの拍の駆出の進んだ割合(0〜1。駆出の前は 0、終わった後は 1) */
+  ejection: number
+  /** 駆出が終わってからの時間(ms) */
+  sinceEjectionMs: number
+  /** 動画の始まりからの、駆出の間の時間の合計(ms。増え続ける) */
+  transportMs: number
+  /** 直近の駆出が始まったときの、洞に溜まっていた濃さ(いまとの差が、その駆出で吸い出された分) */
+  poolBeforeEjection: number
 }
 
 export class InjectionModel {
@@ -175,13 +183,27 @@ export class InjectionModel {
   }
 
   state(ms: number): InjectionState {
-    const [catheter, inlet, pool, plume, refluxUlS] = this._injection.state(ms)
+    const [
+      catheter,
+      inlet,
+      pool,
+      plume,
+      refluxUlS,
+      ejection,
+      sinceEjectionMs,
+      transportMs,
+      poolBeforeEjection
+    ] = this._injection.state(ms)
     return {
       catheter: catheter!,
       inlet: inlet!,
       pool: pool!,
       plume: plume!,
-      refluxUlS: refluxUlS!
+      refluxUlS: refluxUlS!,
+      ejection: ejection!,
+      sinceEjectionMs: sinceEjectionMs!,
+      transportMs: transportMs!,
+      poolBeforeEjection: poolBeforeEjection!
     }
   }
 

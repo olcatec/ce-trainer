@@ -20,7 +20,13 @@ import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import { XrayRenderer } from '@/sim/shared/xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
-import { aortaRootSpheres, DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from './testAorta'
+import {
+  aortaRootSpheres,
+  DEFAULT_CATHETER,
+  defaultInjection,
+  TEST_AORTA,
+  withAcceptance
+} from './testAorta'
 import { LOOP_SECONDS, type ContrastSources } from './testTree'
 import { contrastSource, createSecondInjection, type SecondInjection } from './dualInjection'
 
@@ -37,7 +43,10 @@ export interface SpikeScene {
   setRhythm(rhythm: Rhythm): void
   /** カテーテルを替える(かけられない組み合わせは例外)。注入は、その冠動脈の既定の値に戻る */
   setCatheter(spec: CatheterSpec): void
-  /** 注入と逆流の値を替える */
+  /**
+   * 注入と逆流の値を替える。冠動脈の流れは、病変で注入を受け入れられない分を減らして使う
+   * (強い狭窄・近位の閉塞ほど、カスプへの逆流が増える)
+   */
   setInjection(spec: RefluxSpec): void
   /** いまのカテーテルの、かかっている冠動脈と、腕と対側の壁の角度(度。JR には無い) */
   engagement(): { vessel: VesselName; contactAngleDeg: number | null }
@@ -86,12 +95,15 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   let coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, DEFAULT_TREE, reference, rhythm)
   thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
   let catheterSpec = DEFAULT_CATHETER
-  let engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
+  let engaged = createEngagement(xray.scene, aorta, catheterSpec)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
-  let { model: injection, source } = contrastSource(injectionSpec, rhythm)
+  /** 病変で受け入れられない分を減らした、いまの冠動脈への注入 */
+  const effectiveInjection = () =>
+    withAcceptance(injectionSpec, coronary.acceptance[engaged.shape.vessel === 'rca' ? 1 : 0])
+  let { model: injection, source } = contrastSource(effectiveInjection(), rhythm)
   const refreshInjection = () => {
     injection.dispose()
-    ;({ model: injection, source } = contrastSource(injectionSpec, rhythm))
+    ;({ model: injection, source } = contrastSource(effectiveInjection(), rhythm))
   }
   // 両側同時の造影の、反対側のカテーテルと注入(無ければ null)
   let second: SecondInjection | null = null
@@ -102,8 +114,8 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
           xray.scene,
           aorta,
           { ...catheterSpec, vessel: engaged.shape.vessel },
-          reference,
-          rhythm
+          rhythm,
+          coronary.acceptance
         )
       : null
   }
@@ -119,7 +131,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     thorax.breathe(coronary.breathAt(ms))
     // カテーテルの先とカスプは、入口部の動きについていく
     const shift = coronary.shiftAt(ostia[vessel].position, ms)
-    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift)
+    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
     second?.update(seconds, coronary.shiftAt(ostia[second.vessel].position, ms))
   }
   return {
@@ -149,7 +161,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     },
     setCatheter(spec) {
       // 先に作ってみる(かけられない組み合わせなら、いまの形を残したまま例外になる)
-      const next = createEngagement(xray.scene, aorta, spec, reference)
+      const next = createEngagement(xray.scene, aorta, spec)
       const changedVessel = next.shape.vessel !== engaged.shape.vessel
       engaged.dispose()
       engaged = next
@@ -199,12 +211,14 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
         ostia = { lca: aorta.ostium('lca'), rca: aorta.ostium('rca') }
         aortaRoot = aortaRootSpheres(aortaSpec)
         engaged.dispose()
-        engaged = createEngagement(xray.scene, aorta, catheterSpec, reference)
-        refreshSecond(second !== null)
+        engaged = createEngagement(xray.scene, aorta, catheterSpec)
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)
       thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
+      // 病変で、注入を受け入れられる割合が変わる
+      refreshInjection()
+      refreshSecond(second !== null)
     }
   }
 }

@@ -77,6 +77,20 @@ impl Beat {
         ISOVOLUMIC_CONTRACTION_MS + self.ejection_ms
     }
 
+    /// 時刻 `t_ms`(この拍の R 波から)の駆出の進み: (この拍の駆出の進んだ割合 0〜1, 駆出が終わってからの時間 ms)。
+    /// 駆出の前は (0, 前の拍の駆出の終わりからの時間)。前の拍は、この拍と同じ長さとみなす
+    pub fn ejection_progress(&self, t_ms: f64) -> (f64, f64) {
+        let t = t_ms.rem_euclid(self.length_ms);
+        let progress = ((t - ISOVOLUMIC_CONTRACTION_MS) / self.ejection_ms).clamp(0.0, 1.0);
+        let end = self.end_systole_ms();
+        let since = if t >= end {
+            t - end
+        } else {
+            t + self.length_ms - end
+        };
+        (progress, since)
+    }
+
     /// 時刻 `t_ms`(この拍の R 波から。1 拍で繰り返す)の時相。呼吸は入れない
     pub fn phases(&self, t_ms: f64) -> Phases {
         let t = t_ms.rem_euclid(self.length_ms);
@@ -196,6 +210,22 @@ impl Beat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ejection_progress_runs_through_ejection_and_counts_time_after_it() {
+        let beat = Beat::new(70);
+        let end = beat.end_systole_ms();
+        // 駆出の前は 0 で、前の拍の駆出の終わりから数える
+        let (before, since) = beat.ejection_progress(10.0);
+        assert_eq!(before, 0.0);
+        assert!((since - (10.0 + beat.length_ms - end)).abs() < 1e-9);
+        // 駆出の中ほどで半分、終わりで 1、その後も 1 のまま時間だけ進む
+        let (half, _) = beat.ejection_progress(ISOVOLUMIC_CONTRACTION_MS + beat.ejection_ms / 2.0);
+        assert!((half - 0.5).abs() < 1e-9);
+        let (after, since) = beat.ejection_progress(end + 100.0);
+        assert_eq!(after, 1.0);
+        assert!((since - 100.0).abs() < 1e-9);
+    }
 
     #[test]
     fn ventricle_contracts_then_relaxes_within_one_beat() {

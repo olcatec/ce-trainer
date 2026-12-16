@@ -12,7 +12,7 @@ import {
 } from '../aortaCore'
 import type { Rhythm } from '../core'
 import { createEngagement, type Engagement } from './engagement'
-import { defaultInjection } from './testAorta'
+import { defaultInjection, withAcceptance } from './testAorta'
 import { INLET_STEP_MS, LOOP_SECONDS, type ContrastSource } from './testTree'
 
 /** 注入の指定と心拍から、1 回の造影の長さぶんの入口の濃さと、流れで進む時間を作る */
@@ -40,13 +40,16 @@ export interface SecondInjection {
   dispose(): void
 }
 
-/** main は、いまかけているカテーテル。反対側には、同じ太さ・同じ穿刺部位の Judkins 4 をかける */
+/**
+ * main は、いまかけているカテーテル。反対側には、同じ太さ・同じ穿刺部位の Judkins 4 をかける。
+ * acceptance は冠動脈(0: 左・1: 右)ごとの、注入を受け入れられる割合
+ */
 export function createSecondInjection(
   scene: Scene,
   aorta: AortaModel,
   main: CatheterSpec,
-  reference: number,
-  rhythm: Rhythm
+  rhythm: Rhythm,
+  acceptance: readonly [number, number] = [1, 1]
 ): SecondInjection {
   const vessel: VesselName = main.vessel === 'lca' ? 'rca' : 'lca'
   const spec: CatheterSpec = {
@@ -55,14 +58,17 @@ export function createSecondInjection(
     vessel,
     size: 4
   }
-  const engaged = createEngagement(scene, aorta, spec, reference)
-  const { model, source } = contrastSource(defaultInjection(vessel), rhythm)
+  const engaged = createEngagement(scene, aorta, spec)
+  const { model, source } = contrastSource(
+    withAcceptance(defaultInjection(vessel), acceptance[vessel === 'rca' ? 1 : 0]),
+    rhythm
+  )
   return {
     vessel,
     source,
     engaged,
     update(seconds, shift) {
-      engaged.update(model.state((seconds % LOOP_SECONDS) * 1000), shift)
+      engaged.update(model.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
     },
     dispose() {
       engaged.dispose()

@@ -280,7 +280,8 @@ impl Injection {
         out
     }
 
-    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒]
+    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒,
+    /// 駆出の進み 0〜1, 駆出が終わってからの ms, 駆出の時間の合計 ms, 直近の駆出の始まりの洞の濃さ]
     pub fn state(&self, t_ms: f64) -> Vec<f32> {
         let state = self.spec.at(&self.cycle, t_ms);
         vec![
@@ -289,6 +290,10 @@ impl Injection {
             state.pool as f32,
             state.plume as f32,
             state.reflux_ul_s as f32,
+            state.ejection as f32,
+            state.since_ejection_ms as f32,
+            state.transport_ms as f32,
+            state.pool_before_ejection as f32,
         ]
     }
 }
@@ -418,6 +423,12 @@ impl CoronaryShape {
     pub fn names(&self) -> String {
         let names: Vec<&str> = self.inner.branches.iter().map(|b| b.name).collect();
         names.join(",")
+    }
+
+    /// 冠動脈(左・右)ごとの、注入を受け入れられる割合(病変が無ければ 1。強い狭窄・閉塞が近位にあるほど小さい)。
+    /// 受け入れられない分は、入口部からカスプへあふれる
+    pub fn acceptance(&self) -> Vec<f32> {
+        self.inner.acceptance.iter().map(|&a| a as f32).collect()
     }
 
     /// 点ごとの冠動脈(0: 左・1: 右)
