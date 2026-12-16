@@ -11,18 +11,20 @@ export class Tabs extends Container {
   private readonly _height: number
   private _index = 0
   private _enabled = true
+  private readonly _border: boolean
 
-  /** options: 高さ(既定 36)と字の大きさ(既定 14)。人工呼吸器の画面は大きめに使う */
+  /** options: 高さ(既定 36)・字の大きさ(既定 14)・外枠(既定なし)。人工呼吸器の画面は大きめに枠つきで使う */
   constructor(
     labels: string[],
     tabWidth: number,
     onChange: (index: number) => void,
-    options: { height?: number; fontSize?: number } = {}
+    options: { height?: number; fontSize?: number; border?: boolean } = {}
   ) {
     super()
     this._tabWidth = tabWidth
     const height = options.height ?? 36
     this._height = height
+    this._border = options.border ?? false
     this.addChild(this._bg)
     this._labels = labels.map((label, index) => {
       const text = makeLabel(label, options.fontSize ?? 14, THEME.text, true)
@@ -66,7 +68,8 @@ export class Tabs extends Container {
       .clear()
       .roundRect(0, 0, width, h, h / 2)
       .fill(THEME.cardRaised)
-      .stroke({ width: 1, color: THEME.border })
+    // 外枠は頼まれたときだけ(ペースメーカーの画面は前と同じ枠なし)
+    if (this._border) this._bg.stroke({ width: 1, color: THEME.border })
     if (index >= 0) {
       this._bg
         .roundRect(index * this._tabWidth + 3, 3, this._tabWidth - 6, h - 6, (h - 6) / 2)

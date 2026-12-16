@@ -120,7 +120,7 @@ export class PanelView extends Container {
       [this._t('波形'), this._t('一覧')],
       w,
       index => this._model.setSectionView(index === 0 ? 'diagram' : 'list'),
-      { height: h, fontSize }
+      { height: h, fontSize, border: true }
     )
     toggle.position.set(box.x + box.width - w * 2, box.y + (box.height - h) / 2)
     return toggle
