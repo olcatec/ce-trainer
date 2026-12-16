@@ -1,8 +1,9 @@
 import { Vector2, type Scene, type WebGLRenderer } from 'three'
+import type { RoomLighting } from '@/sim/ventilator/bedside/roomLighting'
 import type { Site } from '@/sim/ventilator/types'
 import type { BedsideDisplays } from '@/sim/ventilator/bedside/deviceDisplay'
 import type { SiteMarkers } from '@/sim/ventilator/bedside/markers'
-import { BedsideCamera } from '@/sim/ventilator/bedside/views'
+import { BedsideCamera, type CameraFrame } from '@/sim/ventilator/bedside/views'
 
 /** まとめて見るときだけ、同じ病室を上下に分けて描く。カメラごとに輪を向け直す。 */
 export class BedsideOverview {
@@ -21,20 +22,25 @@ export class BedsideOverview {
     this._device.move('device', false)
   }
 
-  resize(width: number, height: number): void {
+  resize(width: number, height: number, frame?: CameraFrame): void {
     this._width = width
     this._height = height
-    this._patient.resize(width, Math.ceil(height / 2))
-    this._device.resize(width, Math.floor(height / 2))
+    const top = Math.ceil(height / 2)
+    this._patient.resize(width, top, frame && { ...frame, height: top - frame.y })
+    this._device.resize(
+      width,
+      height - top,
+      frame && { ...frame, y: 0, height: frame.y + frame.height - top }
+    )
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, timeS: number): void {
+  render(renderer: WebGLRenderer, lighting: RoomLighting, scene: Scene, timeS: number): void {
     const bottom = Math.floor(this._height / 2)
     const draw = (rig: BedsideCamera, y: number, h: number) => {
       renderer.setViewport(0, y, this._width, h)
       renderer.setScissor(0, y, this._width, h)
       this._markers.face(rig.camera, timeS)
-      renderer.render(scene, rig.camera)
+      lighting.draw(scene, rig.camera, true)
     }
     this._markers.visible = true
     renderer.setScissorTest(true)

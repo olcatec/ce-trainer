@@ -1,4 +1,6 @@
 /** ベッドヘッドユニット。保護レール、供給口、吸引器、照明。 */
+import { wallSupplies } from '@/sim/ventilator/bedside/wallSupplies'
+import { contactShadow } from '@/sim/ventilator/bedside/contactShadow'
 import type { Object3D } from 'three'
 import {
   chrome,
@@ -32,12 +34,21 @@ export function buildHeadwall(kit: Kit, parent: Object3D) {
   }
   for (const x of [0.58, 0.83, 0.965, 1.1]) {
     kit.roundedBox([0.096, 0.107, 0.011], [x, 0, 0.065], 0.005, shell, g)
-    kit.box([0.056, 0.009, 0.003], [x, 0.042, 0.071], rubber, g)
+    const color = x === 0.83 ? 0x338664 : x === 0.965 ? 0xd8ad39 : 0x506679
+    kit.box([0.056, 0.009, 0.003], [x, 0.042, 0.071], { color }, g)
+    disc(kit, g, [x, 0, 0.072], 0.035, 0.012, seam)
+    disc(kit, g, [x, 0, 0.08], 0.028, 0.011, chrome)
+    disc(kit, g, [x, 0, 0.086], 0.022, 0.01, { color })
+    disc(kit, g, [x, 0, 0.091], 0.014, 0.011, graphite)
   }
   for (const x of [-1.24, -0.66, 0.65, 1.275])
     kit.box([0.048, 0.047, 0.09], [x, -0.24, -0.021], seam, g)
   kit.box([2.76, 0.024, 0.02], [0, -0.24, 0.025], chrome, g)
+  for (const x of [-1, -0.5, 0, 0.5, 1])
+    contactShadow(kit, g, [x, -0.083, -0.033], 1.4, 0.31, 0.45, true)
+  contactShadow(kit, g, [0.58, -0.28, -0.033], 0.33, 0.66, 0.62, true)
   _suction(kit, g)
+  wallSupplies(kit, g)
 }
 
 function _suction(kit: Kit, parent: Object3D) {

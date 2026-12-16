@@ -11,6 +11,8 @@ const _FPS = 30
 export type Bedside3dState = 'idle' | 'ready' | 'lost' | 'failed'
 
 export interface Bedside3dInputs {
+  sex: 'male' | 'female'
+  frame: Ref<HTMLElement | null>
   active: Ref<boolean>
   target: Ref<CameraView>
   source: Ref<HTMLCanvasElement | null>
@@ -81,7 +83,19 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     const { clientWidth, clientHeight } = _element
     // compact の操作面より筐体の液晶のほうが横に広がる場合は wide を使う。
     landscape.value = clientWidth > clientHeight * 1.19
-    _scene.resize(clientWidth, clientHeight)
+    const frame = inputs.frame.value
+    _scene.resize(
+      clientWidth,
+      clientHeight,
+      frame
+        ? {
+            x: frame.offsetLeft,
+            y: frame.offsetTop,
+            width: frame.offsetWidth,
+            height: frame.offsetHeight
+          }
+        : undefined
+    )
   }
 
   function _release(): void {
@@ -101,7 +115,7 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
 
   function _create(element: HTMLCanvasElement): void {
     try {
-      _scene = new BedsideScene(element)
+      _scene = new BedsideScene(element, inputs.sex)
     } catch (error) {
       state.value = 'failed'
       // 貸せないことを借り手(レントゲン)に知らせる(待ち続けないように)
@@ -118,6 +132,7 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _scene.select(inputs.selected.value)
     _observer = new ResizeObserver(_fit)
     _observer.observe(element)
+    if (inputs.frame.value) _observer.observe(inputs.frame.value)
     _fit()
     state.value = 'ready'
     _lastAt = -Infinity

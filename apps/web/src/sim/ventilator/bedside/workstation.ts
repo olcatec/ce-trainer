@@ -1,4 +1,5 @@
 /** 電子カルテ用 PC と移動式の机。天板、キーボード、マウス、引き出し、配線。 */
+import { contactShadow } from '@/sim/ventilator/bedside/contactShadow'
 import type { Object3D } from 'three'
 import type { DeviceDisplay } from '@/sim/ventilator/bedside/deviceDisplay'
 import { buildCaster } from '@/sim/ventilator/bedside/deviceStand'
@@ -17,7 +18,7 @@ import { joinStatic } from '@/sim/ventilator/bedside/staticParts'
 
 export function buildWorkstation(kit: Kit, parent: Object3D, display: DeviceDisplay) {
   const g = station(parent, [-0.975, 0, 0.045], 0.43)
-  const wood = { color: 0xe2c8a5, roughness: 0.58 }
+  const wood = { color: 0xe2c8a5, roughness: 0.58, surface: 'oak' } as const
   for (const x of [-0.225, 0.225]) {
     kit.roundedBox([0.063, 0.045, 0.457], [x, 0.094, 0], 0.018, shell, g)
     for (const z of [-0.18, 0.18]) buildCaster(kit, g, [x, 0, z], x * 4)
@@ -51,10 +52,13 @@ export function buildWorkstation(kit: Kit, parent: Object3D, display: DeviceDisp
   kit.roundedBox([0.422, 0.238, 0.071], [0, 0, -0.033], 0.03, rubber, screen)
   kit.roundedBox([0.579, 0.364, 0.034], [0, -0.006, 0], 0.012, graphite, screen)
   kit.roundedBox([0.564, 0.342, 0.004], [0, 0, 0.016], 0.002, { color: 0x101922 }, screen)
-  display.panel.position.set(0, 0, 0.0185)
+  display.panel.position.set(0, 0, 0.0198)
   display.panel.scale.set(0.555, 0.333, 1)
   screen.add(display.panel)
   kit.box([0.012, 0.002, 0.004], [0.255, -0.177, 0.016], led, screen)
+  contactShadow(kit, g, [0, 0.9445, -0.105], 0.52, 0.29, 0.72)
+  contactShadow(kit, g, [-0.061, 0.9445, 0.103], 0.59, 0.276, 0.77)
+  contactShadow(kit, g, [0.22, 0.948, 0.11], 0.14, 0.163, 0.84)
   _keyboard(kit, g)
   joinStatic(kit, g)
   return g

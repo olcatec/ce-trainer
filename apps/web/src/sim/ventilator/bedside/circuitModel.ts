@@ -7,7 +7,6 @@
  * - 見える異常: 枝の低い所の水(low は短く・high は長く)・ウォータートラップの水の量・Y ピースの外れ(端が離れて落ちる)
  */
 import { CatmullRomCurve3, Group, Vector3, type Object3D } from 'three'
-import { buildSupport } from '@/sim/ventilator/bedside/hoseSupport'
 import { buildHose } from '@/sim/ventilator/bedside/corrugatedHose'
 import type { Site } from '@/sim/ventilator/types'
 import type { DeviceAnchors } from '@/sim/ventilator/bedside/deviceModel'
@@ -20,7 +19,7 @@ export interface PatientEnd {
   outward: Vec3
 }
 
-const _INSP = { color: 0x62b7d9, roughness: 0.28, opacity: 0.76 }
+const _INSP = { color: 0x62b7d9, roughness: 0.28, opacity: 0.72 }
 const _EXP = { color: 0xe3edee, roughness: 0.32, opacity: 0.76 }
 const _PART = { color: 0xcfd8de, roughness: 0.4 }
 const _WATER = { color: 0x1d6fd1, roughness: 0.1, opacity: 0.95, emissive: 0x0b3a7a }
@@ -60,7 +59,7 @@ export function buildCircuit(
   }
   if (spec.interface === 'mask' && !spec.disconnected) kit.tube([socket, y], 0.01, _PART, g)
   kit.sphere(0.016, y, _PART, g)
-  const support = buildSupport(kit, g, spec.interface === 'tube')
+  const support = device.support
   sites.y_piece = y
   if (device.chamberIn) buildHose(kit, g, _feed(device.inspPort, device.chamberIn), _R, _INSP)
   const start = device.chamberOut ?? device.inspPort
@@ -99,9 +98,15 @@ function _limb(from: Vec3, to: Vec3, support: Vec3, dz: number, lowY: number): V
     lowY,
     (from[2] + to[2]) / 2 + 0.12 + dz
   ]
-  const bend: Vec3 = [0.556, 0.79, support[2] + 0.097]
-  const rise: Vec3 = [(to[0] + support[0]) * 0.5, to[1] - 0.002, (to[2] + support[2]) * 0.5]
-  return [from, sag, bend, support, rise, to]
+  // 柵の外で立ち上がり、ホルダーは水平に通る。患者側だけにたるみを持たせる。
+  const bend: Vec3 = [0.582 - dz * 0.29, 0.874 - dz * 0.17, support[2] + 0.132]
+  const lead: Vec3 = [0.47 - dz * 0.09, support[1] - 0.031, support[2] + 0.012]
+  const slack: Vec3 = [
+    (to[0] + support[0]) * 0.5,
+    (support[1] + to[1]) * 0.5 - 0.022,
+    (to[2] + support[2]) * 0.5
+  ]
+  return [from, sag, bend, lead, support, slack, to]
 }
 
 /** 枝の低い所にたまった水(管の中の下側に見える) */
@@ -110,7 +115,7 @@ function _limbWater(kit: Kit, g: Object3D, limb: Vec3[], level: 'low' | 'high' |
   const half = level === 'high' ? 0.12 : 0.05
   const curve = new CatmullRomCurve3(limb.map(p => new Vector3(...p)))
   const lengths = curve.getLengths(100)
-  const center = lengths[100 / (limb.length - 1)]! / lengths[100]!
+  const center = lengths[Math.round(100 / (limb.length - 1))]! / lengths[100]!
   const water = kit.tube(limb, _R * 0.72, _WATER, g, Math.max(0, center - half), center + half)
   water.position.y = -_R * 0.3
 }

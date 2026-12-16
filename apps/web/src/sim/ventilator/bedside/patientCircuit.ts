@@ -24,8 +24,8 @@ export class PatientCircuit {
   readonly hoses = new Group()
   anchors: Partial<Record<Site, Vec3>> = {}
   private readonly _doll: DollModel
-  private readonly _deviceKit = new Kit()
-  private readonly _hoseKit = new Kit()
+  private readonly _deviceKit: Kit
+  private readonly _hoseKit: Kit
   private _device: ReturnType<typeof buildDevice> | null = null
   private _airway: AirwayModel | null = null
   private _deviceKey = ''
@@ -37,10 +37,14 @@ export class PatientCircuit {
   constructor(
     kit: Kit,
     scene: Scene,
-    private readonly _displays: BedsideDisplays
+    private readonly _displays: BedsideDisplays,
+    sex: 'male' | 'female',
+    invalidate: () => void
   ) {
     scene.add(this.patient, this.ventilator, this.hoses)
-    this._doll = new DollModel(kit, this.patient)
+    this._deviceKit = new Kit(kit.lite)
+    this._hoseKit = new Kit(kit.lite)
+    this._doll = new DollModel(kit, this.patient, sex, invalidate)
     joinStatic(kit, this._doll.bed)
   }
 
@@ -104,6 +108,7 @@ export class PatientCircuit {
   }
 
   dispose(): void {
+    this._doll.dispose()
     this._airway?.dispose()
     this._deviceKit.dispose()
     this._hoseKit.dispose()

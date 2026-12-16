@@ -16,13 +16,16 @@ import { BedsideDisplays } from '@/sim/ventilator/bedside/deviceDisplay'
 import { siteStage } from '@/sim/ventilator/bedside/inspection'
 import { Kit } from '@/sim/ventilator/bedside/kit'
 import type { Humidification } from '@/sim/ventilator/bedside/look'
+import { RoomLighting } from '@/sim/ventilator/bedside/roomLighting'
 import { SiteMarkers } from '@/sim/ventilator/bedside/markers'
 import { buildMonitor } from '@/sim/ventilator/bedside/monitorModel'
+import { lightweight, roomRatio } from '@/sim/ventilator/bedside/quality'
 import { PatientCircuit } from '@/sim/ventilator/bedside/patientCircuit'
 import {
   BedsideCamera,
   isScreen,
   type BedsideView,
+  type CameraFrame,
   type CameraView
 } from '@/sim/ventilator/bedside/views'
 import { BedsideOverview } from '@/sim/ventilator/bedside/overview'
@@ -31,7 +34,11 @@ import { buildWorkstation } from '@/sim/ventilator/bedside/workstation'
 export class BedsideScene {
   readonly renderer: WebGLRenderer
   private readonly _scene = new Scene()
-  private readonly _kit = new Kit()
+  private readonly _kit = new Kit(
+    lightweight(screen.width, screen.height, matchMedia('(pointer: coarse)').matches)
+  )
+  private readonly _limit: number
+  private readonly _lighting: RoomLighting
   private readonly _displays = new BedsideDisplays()
   private readonly _rig = new BedsideCamera(this._displays)
   private readonly _markers = new SiteMarkers(this._scene)
@@ -44,15 +51,22 @@ export class BedsideScene {
   private _environment: WebGLRenderTarget | null = null
   private _size = new Vector2(1, 1)
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, sex: 'male' | 'female') {
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    this._lighting = new RoomLighting(this.renderer, this._kit.lite)
+    const gl = this.renderer.getContext()
+    this._limit = Math.min(
+      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+      this.renderer.capabilities.maxTextureSize
+    )
     this.renderer.toneMapping = ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 0.76
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
     this._keyLight = buildBedsideRoom(this._kit, this._scene)
-    this._patient = new PatientCircuit(this._kit, this._scene, this._displays)
+    this._patient = new PatientCircuit(this._kit, this._scene, this._displays, sex, () => {
+      this._keyLight.shadow.needsUpdate = true
+    })
     this.restore()
   }
 
@@ -64,16 +78,19 @@ export class BedsideScene {
     pmrem.dispose()
     room.dispose()
     this._scene.environment = this._environment.texture
-    this._scene.environmentIntensity = 0.31
+    this._scene.environmentIntensity = 0.36
     this._keyLight.shadow.needsUpdate = true
   }
 
-  resize(width: number, height: number): void {
+  resize(width: number, height: number, frame?: CameraFrame): void {
     if (width <= 0 || height <= 0) return
     this._size.set(width, height)
-    this.renderer.setSize(width, height, false)
-    this._rig.resize(width, height)
-    this._overview.resize(width, height)
+    const canvas = this.renderer.domElement
+    const ratio = this.renderer.getPixelRatio()
+    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio))
+      this.renderer.setSize(width, height, false)
+    this._rig.resize(width, height, frame)
+    this._overview.resize(width, height, frame)
   }
 
   move(view: CameraView, animate: boolean): void {
@@ -110,16 +127,21 @@ export class BedsideScene {
     this._patient.update(timeS)
     if (source) this._displays.draw(source, timeS, this._tiled)
     const { camera, view, progress } = this._rig
-    // 移動中は塗る画素を減らし、止まったフレームで元の解像度に戻す。
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * (progress < 1 ? 0.72 : 1)
+    const ratio = roomRatio(
+      this._kit.lite,
+      window.devicePixelRatio || 1,
+      progress < 1,
+      Math.max(this._size.x, this._size.y),
+      this._limit
+    )
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     if (this._tiled) {
-      this._overview.render(this.renderer, this._scene, timeS)
+      this._overview.render(this.renderer, this._lighting, this._scene, timeS)
       return 1
     }
     this._markers.visible = (view === 'patient' || view === 'device') && progress > 0.85
     this._markers.face(camera, timeS)
-    this.renderer.render(this._scene, camera)
+    this._lighting.draw(this._scene, camera)
     return progress
   }
 
@@ -146,6 +168,7 @@ export class BedsideScene {
   }
 
   dispose(loseContext: boolean): void {
+    this._lighting.dispose()
     this._markers.dispose()
     this._patient.dispose()
     this._kit.dispose()

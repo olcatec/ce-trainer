@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, type Mesh } from 'three'
+import { CylinderGeometry, Group, Mesh, TubeGeometry, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { VentilatorEngine } from '../../engine'
 import { loadVentilatorCore, scenarioJson } from '../../__tests__/coreFixture'
@@ -41,6 +41,35 @@ const _BASE: CircuitSpec = {
 }
 
 describe('場面の部品は症例の回路の種類で変わる', () => {
+  it.each([
+    { ..._BASE, water: { exp_limb: 'high' as const } },
+    { ..._BASE, humidification: 'hme' as const, disconnected: true },
+    { ..._BASE, interface: 'mask' as const, water: { insp_limb: 'low' as const } }
+  ])(
+    '呼吸器のホルダーを各回路が通り、状態が変わっても接続位置が保たれる ($interface / $humidification)',
+    spec => {
+      const { device, root } = _build(spec)
+      const paths: TubeGeometry[] = []
+      root.traverse(node => {
+        if (!(node instanceof Mesh) || !(node.geometry instanceof TubeGeometry)) return
+        const tube = node.geometry
+        if (tube.parameters.radius === 0.011) paths.push(tube)
+        expect(tube.getAttribute('position').array.every(Number.isFinite)).toBe(true)
+      })
+      const clips = new Set([device.support.insp, device.support.exp].map(at => at.join(',')))
+      expect(clips.size).toBe(spec.interface === 'mask' ? 1 : 2)
+      for (const at of [device.support.insp, device.support.exp]) {
+        expect(at[0]).toBeLessThan(0.44)
+        expect(at[1]).toBeGreaterThan(1)
+        expect(
+          paths.filter(tube =>
+            tube.parameters.path.getPoints(60).some(p => p.distanceTo(new Vector3(...at)) < 0.001)
+          )
+        ).toHaveLength(1)
+      }
+    }
+  )
+
   it('気管チューブ+加温加湿器: 二重回路・チャンバー・呼気側のフィルター', () => {
     const { device, sites } = _build(_BASE)
     expect(device.chamberIn).not.toBeNull()

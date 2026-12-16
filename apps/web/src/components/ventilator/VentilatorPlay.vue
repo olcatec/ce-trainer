@@ -19,6 +19,7 @@ import { parseVentScenarioDoc, type VentScenarioDoc } from '@/sim/ventilator/sce
 import { SessionClosedError, VentilatorSession } from '@/sim/ventilator/session'
 import type { Command, Metrics, View } from '@/sim/ventilator/types'
 import type { WaitKind } from '@/sim/ventilator/waits'
+import VentDrillFinish from '@/components/ventilator/VentDrillFinish.vue'
 import VentExamPanel from '@/components/ventilator/VentExamPanel.vue'
 import VentFindingsForm from '@/components/ventilator/VentFindingsForm.vue'
 import VentGameBar from '@/components/ventilator/VentGameBar.vue'
@@ -50,6 +51,7 @@ const busy = ref(false)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const speed = ref(1)
 const skipping = ref(false)
+const questionsOpen = ref(true)
 const tab = ref<VentTab>('room')
 /** 加湿の方法(加温加湿器か人工鼻か)。3D で描き分ける */
 const humidification = ref<Humidification>('heated')
@@ -140,6 +142,7 @@ async function start(): Promise<void> {
   chest.value = null
   xrays.reset()
   speed.value = 1
+  questionsOpen.value = true
   tab.value = drill.value ? 'control' : 'room'
   phase.value = 'playing'
   immersive.start()
@@ -268,7 +271,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
+  <div
+    :data-vent-live="phase === 'playing' ? '' : undefined"
+    :class="phase === 'playing' ? 'lg:h-full' : ''"
+  >
     <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
       <div class="h-full w-1/3 animate-pulse bg-teal-600" />
     </div>
@@ -300,10 +306,13 @@ onBeforeUnmount(() => {
         @fullscreen="immersive.enter()"
         @exit-fullscreen="immersive.exit()"
         @sound="sound.toggle()"
-      />
-      <VentPatientCard v-if="doc?.patient" class="mt-1" :patient="doc.patient" />
+      >
+        <VentPatientCard v-if="doc?.patient" :patient="doc.patient" />
+      </VentGameBar>
       <VentQuestionPanel
         v-if="drill && view"
+        v-model:open="questionsOpen"
+        class="lg:absolute lg:top-18 lg:right-3 lg:z-20 lg:max-h-[calc(50%-5.5rem)] lg:w-[min(34vw,28rem)] lg:overflow-auto lg:overscroll-contain lg:shadow-xl"
         :questions="view.questions"
         :busy="busy"
         @ask="askQuestion"
@@ -311,9 +320,11 @@ onBeforeUnmount(() => {
         @finish="toFindings"
       />
       <VentStage
+        :sex="doc?.patient?.sex ?? 'male'"
         ref="stage"
         v-model:tab="tab"
-        class="mt-1"
+        class="mt-1 lg:mt-0"
+        :questions="drill ? (questionsOpen ? 'open' : 'closed') : null"
         :active="phase === 'playing'"
         :fullscreen="immersive.active.value"
         :send="sendFromPanel"
@@ -344,40 +355,13 @@ onBeforeUnmount(() => {
       @skip="finish"
       @back="backToPlay"
     />
-    <section
+    <VentDrillFinish
       v-if="phase === 'findings' && drill"
-      class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
-      data-testid="vent-drill-finish"
-    >
-      <p class="text-sm">
-        {{
-          unanswered > 0
-            ? t('答えていない問いが {count} 個あります。答えていない問いは不正解になります。', {
-                count: unanswered
-              })
-            : t('すべての問いに答えました。正誤は結果の画面で出します。')
-        }}
-      </p>
-      <div class="mt-6 flex justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-          data-testid="vent-back"
-          @click="backToPlay"
-        >
-          {{ t('プレイに戻る') }}
-        </button>
-        <button
-          type="button"
-          class="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
-          :disabled="busy"
-          data-testid="vent-finish"
-          @click="finish"
-        >
-          {{ t('終えて結果へ') }}
-        </button>
-      </div>
-    </section>
+      :busy="busy"
+      :unanswered="unanswered"
+      @back="backToPlay"
+      @finish="finish"
+    />
 
     <VentResult
       v-if="doc && metrics && phase === 'result'"

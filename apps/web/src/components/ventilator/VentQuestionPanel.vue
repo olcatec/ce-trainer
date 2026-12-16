@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const t = useT()
-const open = ref(true)
+const open = defineModel<boolean>('open', { default: true })
 const picked = ref<string[]>([])
 
 const current = computed(() => props.questions.find(q => q.status.state !== 'answered') ?? null)

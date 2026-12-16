@@ -15,10 +15,13 @@ import VentBedsidePanel from '@/components/ventilator/VentBedsidePanel.vue'
 import VentDomControls from '@/components/ventilator/VentDomControls.vue'
 import VentDomMonitorAlarms from '@/components/ventilator/VentDomMonitorAlarms.vue'
 import VentLayoutBar from '@/components/ventilator/VentLayoutBar.vue'
+import VentToolDock from '@/components/ventilator/VentToolDock.vue'
 import VentViewBar from '@/components/ventilator/VentViewBar.vue'
 
 const props = defineProps<{
+  sex: 'male' | 'female'
   active: boolean
+  questions: 'open' | 'closed' | null
   fullscreen: boolean
   send: SendCommand
   sendAndWait: (command: Command, kind: WaitKind) => Promise<void>
@@ -36,8 +39,9 @@ const overlay = ref<HTMLElement | null>(null)
 const desktop = useWideLayout()
 const _modeKey = 'ventilator.desktop.layout'
 const preference = ref(_initialOverview())
-const tools = ref<HTMLElement | null>(null)
-const examPanel = ref<HTMLElement | null>(null)
+const frame = ref<HTMLElement | null>(null)
+const toolOpen = ref(false)
+const tileTool = ref<'inspect' | 'exam'>('inspect')
 const view = shallowRef<View | null>(null)
 const selected = ref<Site | null>(null)
 const bedsideError = ref('')
@@ -46,6 +50,8 @@ let _channels = 7
 const overview = computed(() => desktop.value && preference.value)
 const fill = computed(() => props.fullscreen && !desktop.value)
 const bedside = useBedside3d(threeCanvas, {
+  sex: props.sex,
+  frame,
   active: computed(() => props.active),
   target: computed(() => (overview.value ? 'overview' : tab.value)),
   source: pixiCanvas,
@@ -78,10 +84,26 @@ const layout = computed(() =>
 const pixi = useVentScreen(pixiCanvas, layout, showControls, showMonitor, t, command =>
   props.send(command)
 )
-const inspecting = computed(
-  () => overview.value || tab.value === 'device' || tab.value === 'patient'
+const tool = computed(() =>
+  overview.value
+    ? tileTool.value
+    : tab.value === 'patient' || tab.value === 'device'
+      ? 'inspect'
+      : tab.value === 'exam'
+        ? 'exam'
+        : null
 )
-const sidebar = computed(() => inspecting.value || tab.value === 'exam')
+const inset = computed(() =>
+  desktop.value && !overview.value && props.questions === 'closed'
+    ? 'lg:top-33 lg:bottom-19'
+    : 'lg:inset-y-19'
+)
+const shift = computed(
+  () =>
+    desktop.value &&
+    !overview.value &&
+    (props.questions === 'open' || (tool.value && toolOpen.value))
+)
 
 // 液晶の縦横比は atlas.ts に合わせる。設定パネルは読める幅を優先し、縦にスクロールできる。
 const crop = computed(() => {
@@ -101,9 +123,9 @@ const crop = computed(() => {
 
 function _initialOverview(): boolean {
   try {
-    return localStorage.getItem(_modeKey) !== 'immersive'
+    return localStorage.getItem(_modeKey) === 'overview'
   } catch {
-    return true
+    return false
   }
 }
 
@@ -119,9 +141,8 @@ function _mode(tiled: boolean): void {
 }
 
 function _jump(to: 'inspect' | 'exam'): void {
-  const list = tools.value
-  if (!list) return
-  list.scrollTop = to === 'exam' ? (examPanel.value?.offsetTop ?? 0) : 0
+  tileTool.value = to
+  toolOpen.value = true
 }
 
 function _pick(event: MouseEvent): void {
@@ -130,7 +151,7 @@ function _pick(event: MouseEvent): void {
   const hit = bedside.pick(event.clientX - rect.left, event.clientY - rect.top)
   if (hit?.site) {
     selected.value = hit.site
-    if (overview.value) _jump('inspect')
+    _jump('inspect')
   } else if (hit?.view) tab.value = hit.view
 }
 
@@ -144,7 +165,13 @@ async function _run(type: 'inspect' | 'fix', site: Site): Promise<void> {
 }
 
 watch([surface, pixi.open], () => overlay.value?.scrollTo({ top: 0 }))
-watch(tab, () => tools.value?.scrollTo({ top: 0 }))
+watch(
+  [tab, overview],
+  () => {
+    toolOpen.value = !overview.value && tool.value !== null
+  },
+  { immediate: true }
+)
 
 defineExpose<StageApi>({
   start: (spec, channels, intervalMs, first) => {
@@ -169,10 +196,12 @@ defineExpose<StageApi>({
 <template>
   <div
     data-testid="vent-stage"
-    class="overflow-hidden rounded-xl bg-ink-900"
+    class="relative overflow-hidden rounded-xl bg-ink-900 lg:min-h-0 lg:flex-1 lg:rounded-none"
     :class="fill ? 'flex min-h-64 flex-1 flex-col' : ''"
   >
-    <div class="flex shrink-0 items-center bg-ink-900">
+    <div
+      class="flex shrink-0 items-center bg-ink-900 lg:absolute lg:bottom-3 lg:left-1/2 lg:z-20 lg:w-max lg:max-w-[calc(100%-1.5rem)] lg:-translate-x-1/2 lg:rounded-xl lg:border lg:border-white/15 lg:bg-ink-950/90 lg:shadow-xl lg:backdrop-blur-md"
+    >
       <VentLayoutBar
         v-if="desktop"
         :model-value="preference"
@@ -183,28 +212,24 @@ defineExpose<StageApi>({
     </div>
     <div
       :class="
-        overview
-          ? 'grid grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] grid-rows-[auto_1fr] gap-2 bg-slate-100 p-2'
+        desktop
+          ? 'h-full'
           : fill
             ? 'flex min-h-0 flex-1 flex-col sm:landscape:flex-row'
-            : 'flex flex-col lg:flex-row'
+            : 'flex flex-col'
       "
     >
       <div
+        class="relative min-h-0 min-w-0 overflow-hidden bg-slate-800 [container-type:size]"
         :class="
-          overview
-            ? 'contents'
+          desktop
+            ? 'h-full'
             : fill
-              ? 'relative min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-800 [container-type:size]'
-              : 'relative h-[clamp(320px,58svh,670px)] max-h-[max(240px,calc(100svh-58px))] min-w-0 flex-1 basis-auto overflow-hidden bg-slate-800 [container-type:size] sm:h-[clamp(380px,calc(100svh-258px),760px)] lg:basis-0'
+              ? 'flex-1'
+              : 'h-[clamp(320px,58svh,670px)] max-h-[max(240px,calc(100svh-58px))] sm:h-[clamp(380px,calc(100svh-258px),760px)]'
         "
       >
-        <div
-          class="relative overflow-hidden"
-          :class="
-            overview ? 'col-start-2 row-start-1 aspect-[6/5] w-full rounded-lg' : 'h-full w-full'
-          "
-        >
+        <div class="relative h-full w-full overflow-hidden">
           <canvas
             ref="threeCanvas"
             class="block h-full w-full touch-pan-y transition-[filter] duration-150 motion-reduce:transition-none"
@@ -221,18 +246,33 @@ defineExpose<StageApi>({
             data-testid="vent-three"
             @click="_pick"
           />
-          <template v-if="overview">
-            <span
-              class="pointer-events-none absolute top-1 left-1 rounded bg-ink-950/70 px-2 py-0.5 text-xs font-bold text-white"
-              >{{ t('患者') }}</span
-            >
-            <div class="pointer-events-none absolute inset-x-0 top-1/2 border-t-2 border-white">
+          <!-- カメラの注視領域だけを重ねた操作部に合わせる。描画は常に全面。 -->
+          <div
+            ref="frame"
+            data-testid="vent-camera-frame"
+            class="pointer-events-none absolute inset-y-0 transition-[left,right] duration-500 motion-reduce:transition-none"
+            :class="[
+              inset,
+              overview
+                ? 'right-0 left-[min(57cqw,max(38rem,calc(110cqh-9rem)))]'
+                : shift
+                  ? 'right-[min(calc(34vw+1rem),29rem)] left-0'
+                  : 'inset-x-0'
+            ]"
+          >
+            <template v-if="overview">
               <span
-                class="mt-1 ml-1 inline-block rounded bg-ink-950/70 px-2 py-0.5 text-xs font-bold text-white"
-                >{{ t('回路点検') }}</span
+                class="absolute top-0 left-2 rounded bg-ink-950/75 px-2 py-1 text-xs font-bold text-white"
+                >{{ t('患者') }}</span
               >
-            </div>
-          </template>
+              <div class="absolute inset-x-0 top-1/2 border-t border-white/70">
+                <span
+                  class="mt-1 ml-2 inline-block rounded bg-ink-950/75 px-2 py-1 text-xs font-bold text-white"
+                  >{{ t('回路点検') }}</span
+                >
+              </div>
+            </template>
+          </div>
           <p
             v-if="unavailable && (overview || !focused)"
             role="alert"
@@ -246,7 +286,7 @@ defineExpose<StageApi>({
           </p>
           <p
             v-else-if="!overview && tab === 'room' && arrived"
-            class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-ink-950/75 px-4 py-2 text-center text-xs whitespace-nowrap text-white"
+            class="pointer-events-none absolute bottom-3 left-1/2 lg:bottom-20 -translate-x-1/2 rounded-full bg-ink-950/75 px-4 py-2 text-center text-xs whitespace-nowrap text-white"
           >
             {{ t('機器をタップすると画面に近づきます。') }}
           </p>
@@ -255,13 +295,19 @@ defineExpose<StageApi>({
           ref="overlay"
           :class="
             overview
-              ? 'relative col-start-1 row-span-2 row-start-1 self-start overflow-hidden rounded-lg bg-[#070b14]'
+              ? 'absolute inset-y-19 left-3 flex w-[calc(min(57cqw,max(38rem,110cqh-9rem))-1.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl shadow-xl'
               : [
-                  'absolute inset-0 flex flex-col items-center overflow-auto transition-[opacity,filter,scale] motion-reduce:transition-none',
+                  'absolute inset-0 flex flex-col items-center overflow-auto [container-type:size] transition-[opacity,filter,scale] motion-reduce:transition-none',
+                  inset,
+                  shift ? 'right-[min(calc(34vw+1rem),29rem)]' : '',
                   focused
                     ? 'scale-100 opacity-100 blur-none duration-200 ease-out'
                     : 'pointer-events-none scale-[0.97] opacity-0 blur-md duration-150 ease-in',
-                  pixi.open.value || unavailable ? 'bg-[#080f1c]' : wide ? '' : 'bg-ink-950/25'
+                  unavailable || (pixi.open.value && !desktop)
+                    ? 'bg-[#080f1c]'
+                    : wide
+                      ? ''
+                      : 'bg-ink-950/25'
                 ]
           "
           :aria-hidden="!focused"
@@ -301,44 +347,28 @@ defineExpose<StageApi>({
           </p>
         </div>
       </div>
-      <div
-        class="min-w-0 overflow-hidden"
-        :class="
-          overview
-            ? 'relative col-start-2 row-start-2 min-h-0 rounded-lg'
-            : fill
-              ? sidebar
-                ? 'h-[42%] w-full shrink-0 rounded-lg sm:landscape:h-full sm:landscape:w-[42%]'
-                : 'hidden'
-              : 'transition-[width] duration-500 motion-reduce:transition-none lg:shrink-0 ' +
-                (sidebar ? 'w-full lg:w-[34%]' : 'h-0 lg:h-auto lg:w-0')
-        "
-        :inert="!sidebar"
+      <VentToolDock
+        :questions="questions"
+        :desktop="desktop"
+        :fill="fill"
+        :overview="overview"
+        :tool="tool"
+        v-model="toolOpen"
       >
-        <div
-          ref="tools"
-          :class="
-            overview
-              ? 'absolute inset-0 space-y-2 overflow-y-auto'
-              : fill
-                ? 'h-full overflow-y-auto'
-                : 'overflow-auto lg:h-[clamp(380px,calc(100svh-258px),760px)] lg:min-w-80'
-          "
-        >
-          <VentBedsidePanel
-            v-show="inspecting"
-            v-model:selected="selected"
-            :view="view"
-            :skipping="skipping"
-            @inspect="_run('inspect', $event)"
-            @fix="_run('fix', $event)"
-          />
-          <p v-if="bedsideError" class="text-sm text-red-700" role="alert">{{ bedsideError }}</p>
-          <div v-show="overview || tab === 'exam'" ref="examPanel"><slot name="exam" /></div>
-        </div>
-      </div>
+        <VentBedsidePanel
+          v-show="tool === 'inspect'"
+          v-model:selected="selected"
+          :view="view"
+          :skipping="skipping"
+          @inspect="_run('inspect', $event)"
+          @fix="_run('fix', $event)"
+        />
+        <p v-if="bedsideError" class="text-sm text-red-700" role="alert">{{ bedsideError }}</p>
+        <div v-show="tool === 'exam'"><slot name="exam" /></div>
+      </VentToolDock>
     </div>
     <VentDomControls
+      class="lg:focus-within:absolute lg:focus-within:inset-x-4 lg:focus-within:bottom-20 lg:focus-within:z-30 lg:focus-within:max-h-[55%] lg:focus-within:overflow-y-auto"
       v-show="showControls"
       :panel="pixi.panel.value"
       :version="pixi.panelVersion.value"
@@ -346,6 +376,7 @@ defineExpose<StageApi>({
       :holds-always="wide"
     />
     <VentDomMonitorAlarms
+      class="lg:focus-within:absolute lg:focus-within:inset-x-4 lg:focus-within:top-18 lg:focus-within:z-30 lg:focus-within:max-h-[55%] lg:focus-within:overflow-y-auto"
       v-show="showMonitor"
       :panel="pixi.monitorPanel.value"
       :version="pixi.monitorVersion.value"

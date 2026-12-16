@@ -7,8 +7,8 @@ export function useVentFullscreen(onChange: () => void) {
   let _restore = false
   const playClass = computed(() =>
     immersive.active.value
-      ? 'fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-ink-950 pt-[max(4px,env(safe-area-inset-top))] pr-[max(4px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] pl-[max(4px,env(safe-area-inset-left))] [&>*]:shrink-0'
-      : 'px-1'
+      ? 'fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-ink-950 pt-[max(4px,env(safe-area-inset-top))] pr-[max(4px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] pl-[max(4px,env(safe-area-inset-left))] [&>*]:shrink-0 lg:overflow-hidden lg:p-0'
+      : 'px-1 lg:relative lg:isolate lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden lg:bg-ink-950 lg:px-0'
   )
 
   /** ポインター判定だけではマウスをつないだスマホを取りこぼす。開始の操作中に要求する。 */

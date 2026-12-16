@@ -24,6 +24,13 @@ export class DeviceDisplay {
         toneMapped: false
       })
     )
+    // HDR 合成時に液晶の画素を見分ける。通常の描画先は不透明なキャンバス。
+    this.panel.material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        '#include <opaque_fragment>\ngl_FragColor.a = 0.;'
+      )
+    }
   }
 
   update(): void {

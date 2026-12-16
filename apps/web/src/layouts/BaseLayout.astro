@@ -80,7 +80,7 @@ const menuItem =
     <link rel="sitemap" href="/sitemap-index.xml" />
     {graph && <script type="application/ld+json" set:html={graph} />}
   </head>
-  <body class="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
+  <body class="group/site flex min-h-dvh lg:has-[[data-vent-live]]:h-dvh lg:has-[[data-vent-live]]:overflow-hidden flex-col bg-white font-sans text-slate-900 antialiased">
     <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
       <div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
         <a
@@ -260,11 +260,17 @@ const menuItem =
       </div>
     </header>
 
-    <main class:list={['mx-auto w-full flex-1', wide ? 'max-w-7xl px-2 py-4 sm:px-4' : '']}>
+    <main
+      class:list={[
+        'lg:has-[[data-vent-live]]:min-h-0 lg:has-[[data-vent-live]]:max-w-none lg:has-[[data-vent-live]]:p-0',
+        'mx-auto w-full flex-1',
+        wide ? 'max-w-7xl px-2 py-4 sm:px-4' : ''
+      ]}
+    >
       <slot />
     </main>
 
-    <footer class="border-t border-slate-200 bg-slate-50 text-sm text-slate-600">
+    <footer class="lg:group-has-[[data-vent-live]]/site:hidden border-t border-slate-200 bg-slate-50 text-sm text-slate-600">
       <div class="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:grid-cols-[1fr_auto]">
         <div>
           <p class="font-medium text-slate-800">{SITE_NAME}</p>
