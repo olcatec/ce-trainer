@@ -41,7 +41,6 @@ import { buildFrames } from '@/sim/ventilator/screen/parts'
 import { blockPixiWebgl } from '@/sim/ventilator/screen/pixiWebglGuard'
 import { ReadoutView } from '@/sim/ventilator/screen/readoutView'
 import { SweepTrace } from '@/sim/ventilator/screen/sweep'
-import { Tabs } from '@/sim/pacemaker/screen/tabs'
 import { LoopTrace } from '@/sim/ventilator/screen/loopTrace'
 import { LoopView } from '@/sim/ventilator/screen/loopView'
 import { allowVerticalPan } from '@/sim/ventilator/screen/touchScroll'
@@ -55,10 +54,8 @@ const _SWEEP_GAP = 24
 interface _Parts {
   header: VentHeader
   lanes: WaveLanes
-  /** ループ(PC はいつも・スマホは切り替えたときだけ) */
+  /** ループ(PC はいつも・スマホは閉じた配置で波形の下に) */
   loops: LoopView
-  /** スマホの「波形 / ループ」の切り替え(PC は無い) */
-  waveToggle: Tabs | null
   readouts: ReadoutView
   hold: HoldView
   panel: PanelView
@@ -69,8 +66,6 @@ export class VentScreen {
   private readonly _traces = [0, 1, 2].map(() => new SweepTrace(_SWEEP_POINTS, _SWEEP_GAP))
   /** ループ(P-V・F-V)の点(配置を作り直しても残す) */
   private readonly _loops = new LoopTrace()
-  /** スマホで波形の場所に出すもの(配置を作り直しても残す) */
-  private _waveView: 'wave' | 'loop' = 'wave'
   /** 掃引の点ごとの、患者がトリガーした呼吸の始まりの印(1 = 印あり。波形と同じ位置で上書きする) */
   private readonly _triggers = new Uint8Array(_SWEEP_POINTS)
   /** 設定の絵に重ねる実際の 1 周期のための波形(配置を作り直しても残す) */
@@ -278,7 +273,6 @@ export class VentScreen {
       ),
       lanes: new WaveLanes(spec.lanes, spec.font.label),
       loops: new LoopView(spec.loops ?? _lanesArea(spec), spec.font.label),
-      waveToggle: spec.loops ? null : this._buildWaveToggle(spec),
       readouts: new ReadoutView(spec, this._t),
       hold: new HoldView(spec, this._t),
       panel: new PanelView(spec, this._panel, this._t),
@@ -299,7 +293,6 @@ export class VentScreen {
       parts.panel,
       parts.monitorAlarms
     )
-    if (parts.waveToggle) this._root.addChild(parts.waveToggle)
     this._root.addChild(this._buildPowerOff(spec))
     this._parts = parts
     this._applyWaveView()
@@ -326,37 +319,12 @@ export class VentScreen {
     return cover
   }
 
-  /** スマホの「波形 / ループ」の切り替え(気道内圧の段の右上。実機にもある表示の切り替えなのでキャンバスの中) */
-  private _buildWaveToggle(spec: VentLayout): Tabs {
-    const first = spec.lanes[0]!.box
-    const w = 84
-    const h = 36
-    const toggle = new Tabs(
-      [this._t('波形'), this._t('ループ')],
-      w,
-      index => {
-        this._waveView = index === 0 ? 'wave' : 'loop'
-        this._applyWaveView()
-      },
-      { height: h, fontSize: spec.font.label - 2 }
-    )
-    toggle.position.set(first.x + first.width - w * 2 - 4, first.y + 4)
-    return toggle
-  }
-
-  /** 波形とループのどちらを出すか(PC はどちらも) */
+  /** 波形はいつも出す。ループは区画がある配置だけ(スマホの開いた配置は隠す。2026-12-16 オーナー指示) */
   private _applyWaveView(): void {
     const parts = this._parts
     if (!parts) return
-    if (!parts.waveToggle) {
-      parts.lanes.visible = true
-      parts.loops.visible = true
-      return
-    }
-    const loop = this._waveView === 'loop'
-    parts.lanes.visible = !loop
-    parts.loops.visible = loop
-    parts.waveToggle.select(loop ? 1 : 0)
+    parts.lanes.visible = true
+    parts.loops.visible = this._spec.loops !== null
   }
 
   /** モニタの上下限の窓の場所: PC は波形の部分(数値の窓は見えたまま)、スマホはモニタ全体 */
@@ -397,7 +365,7 @@ export class VentScreen {
   }
 }
 
-/** 波形の段をまとめた区画(スマホでループを出す場所) */
+/** 波形の段をまとめた区画(ループの区画が無い配置の仮の場所。そのときループは隠す) */
 function _lanesArea(spec: VentLayout): Box {
   const first = spec.lanes[0]!.box
   const last = spec.lanes[spec.lanes.length - 1]!.box

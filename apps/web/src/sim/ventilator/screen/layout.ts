@@ -2,7 +2,8 @@
  * 人工呼吸器マスターの PixiJS のキャンバスの配置(論理の px。docs/specs/ventilator-screen.md「配置」)。
  * キャンバスは 1 つで、上から 生体情報モニタ → 呼吸器の画面 → 操作パネル。
  * wide(PC): 呼吸器の波形は 3 段(気道内圧・流量・換気量)で、測定値は右に縦一列。操作パネルはいつも出す。
- * compact(スマホの縦向き): 波形は 2 段(気道内圧・流量)で、測定値は右に縦一列。操作パネルは「操作」のタブのときだけ。
+ * compact(スマホの縦向き): 波形は 3 段で、測定値は右に縦一列、その下にループ。操作パネルは「操作」のタブのときだけ。
+ * 「設定」「アラーム」を開いている間は、波形は 2 段(気道内圧・流量)にしてループは隠す。
  * 「設定」「アラーム」の区画を開いている間(open)は、呼吸器の波形と測定値の区画を低くし、その分パネルを広く使う
  * (2026-12-14 オーナー指示。波形と重要な測定値は読める大きさのまま・右上の消音と酸素 100 % はいつも押せる)。
  * 閉じると(PC は「閉じる」・スマホは「操作」の区画か、ほかの下のタブ)元の大きさに戻す。
@@ -66,7 +67,7 @@ export interface VentLayout {
   lanes: LaneSpec[]
   /**
    * ループ(P-V・F-V)の区画。PC は波形の右にいつも出す(2026-12-15 オーナー指示)。
-   * スマホは null(「波形 / ループ」の切り替えで、波形の場所に出す)
+   * スマホは閉じた配置で波形の下にいつも出し、開いた配置では null(隠す。2026-12-16 オーナー指示)
    */
   loops: Box | null
   /** 測定値の欄(波形の右に縦一列。PC もスマホも。2026-12-14 オーナー指示) */
@@ -204,40 +205,38 @@ const _HEADER_COMPACT: Box = { x: 8, y: 336, width: 704, height: 52 }
 const _FONT_COMPACT = { label: 17, value: 30, small: 15, header: 24 }
 
 /**
- * スマホの閉じた配置: 波形は元の大きさ。パネル(「操作」のタブのときだけ)はホールド・P0.1・酸素 100 % の 1 行
- * (区画のタブは上の段のボタンへ移したので、その行を詰めた。2026-12-15)
+ * スマホの閉じた配置: 波形は 3 段(気道内圧・流量・換気量)で、測定値は右に縦一列。その下にループ(P-V・F-V を横に並べる)を
+ * いつも出す(2026-12-16 オーナー指示。上下の隙間を使う・呼吸器の画面は高くしてよい・ループは切り替えない)。
+ * パネル(「操作」のタブのときだけ)はホールド・P0.1・酸素 100 % の 1 行
  */
-const _COMPACT: VentLayout = _taller(
-  {
-    kind: 'compact',
-    open: false,
-    showMonitor: true,
-    width: 720,
-    topHeight: 712,
-    panelHeight: 160,
-    monitor: _MONITOR_COMPACT,
-    vent: { x: 8, y: 336, width: 704, height: 368 },
-    header: _HEADER_COMPACT,
-    lanes: _lanes(2, 56, 396, 440, 152),
-    loops: null,
-    readouts: { x: 508, y: 394, width: 196, height: 304 },
-    readoutStyle: 'stacked',
-    holdPopup: { x: 56, y: 468, width: 440, height: 228 },
-    panel: { x: 8, y: 720, width: 704, height: 144 },
-    panelBoxes: {
-      tabs: { x: 20, y: 732, width: 680, height: 0 },
-      close: null,
-      message: { x: 20, y: 732, width: 680, height: 0 },
-      adjust: { x: 20, y: 732, width: 680, height: 0 },
-      actions: { x: 20, y: 732, width: 680, height: 120 },
-      tiles: { x: 20, y: 732, width: 680, height: 0 },
-      bars: { x: 20, y: 732, width: 680, height: 0 },
-      maxColumns: 4
-    },
-    font: { ..._FONT_COMPACT, big: 34 }
+const _COMPACT: VentLayout = {
+  kind: 'compact',
+  open: false,
+  showMonitor: true,
+  width: 720,
+  topHeight: 1116,
+  panelHeight: 160,
+  monitor: _MONITOR_COMPACT,
+  vent: { x: 8, y: 336, width: 704, height: 780 },
+  header: _HEADER_COMPACT,
+  lanes: _lanes(3, 56, 396, 440, 156),
+  loops: { x: 16, y: 868, width: 688, height: 240 },
+  readouts: { x: 508, y: 394, width: 196, height: 462 },
+  readoutStyle: 'stacked',
+  holdPopup: { x: 56, y: 560, width: 440, height: 290 },
+  panel: { x: 8, y: 1124, width: 704, height: 144 },
+  panelBoxes: {
+    tabs: { x: 20, y: 1136, width: 680, height: 0 },
+    close: null,
+    message: { x: 20, y: 1136, width: 680, height: 0 },
+    adjust: { x: 20, y: 1136, width: 680, height: 0 },
+    actions: { x: 20, y: 1136, width: 680, height: 120 },
+    tiles: { x: 20, y: 1136, width: 680, height: 0 },
+    bars: { x: 20, y: 1136, width: 680, height: 0 },
+    maxColumns: 4
   },
-  88
-)
+  font: { ..._FONT_COMPACT, big: 34 }
+}
 
 /**
  * スマホの開いた配置: 波形は 2 段のまま 1 段 100 に・測定値は 1 行ずつ。パネルに調整の区画と縦のバー(4 本を 1 段)・設定値の列。

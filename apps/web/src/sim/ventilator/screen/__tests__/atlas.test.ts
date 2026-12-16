@@ -7,7 +7,7 @@ describe('液晶の切り出しと操作範囲', () => {
     ['overview', true, 1200, 424, 1034],
     ['wide', false, 1200, 672, 652],
     ['wide', true, 1200, 672, 1042],
-    ['compact', false, 720, 432, 632],
+    ['compact', false, 720, 432, 948],
     ['compact', true, 720, 432, 1304]
   ] as const)(
     '%s 開閉 %s の波形・ボタンをそれぞれの液晶に収める',

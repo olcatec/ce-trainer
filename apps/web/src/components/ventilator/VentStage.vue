@@ -125,7 +125,7 @@ const crop = computed(() => {
       : 'aspect-[720/1304] w-[min(100cqw,max(400px,55cqh))]'
   return wide.value
     ? 'aspect-[1200/652] w-[min(94cqw,165.644cqh)]'
-    : 'aspect-[720/632] w-[min(99cqw,113cqh)]'
+    : 'aspect-[720/948] w-[min(99cqw,75.2cqh)]'
 })
 
 function _initialOverview(): boolean {
