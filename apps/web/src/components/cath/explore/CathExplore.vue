@@ -6,10 +6,15 @@
  * 走行は「走行を変える」で種から作り直し(優位の型は固定もできる)、病変は同じ区域・位置に残る。
  * 状態は URL の # の後ろに載せる(リンクで共有。サーバーには保存しない)。点数・記録は無い。
  * WebGL のコンテキストは造影の 1 つだけ(3D は借りて描く)
+ * スマホ・タブレット(指で触る端末)は、開いたら全画面(重ねた層。最初の操作でブラウザの全画面にも入る)。
+ * 指では 2 本指で回し(1 本指はページのスクロールと、押して病変を置く)、ジョイパッドも置く。全画面の間は、
+ * 走行・角度・病変の操作を下から引き出すパネル(横向きは右の列)に移す(2026-12-16 オーナー指示)
  */
 import {
   mdiArrowULeftTop,
   mdiCheck,
+  mdiChevronDown,
+  mdiChevronUp,
   mdiFullscreen,
   mdiFullscreenExit,
   mdiHeartOutline,
@@ -32,6 +37,7 @@ import {
 } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
+import JoyPad from '@/components/cath/play/JoyPad.vue'
 import { useAngleInput } from '@/components/cath/play/useAngleInput'
 import { useCathScene } from '@/components/cath/play/useCathScene'
 import { useViewerFullscreen } from '@/components/cath/play/useViewerFullscreen'
@@ -65,6 +71,7 @@ import {
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import Explore3D from './Explore3D.vue'
 import ExploreLesions from './ExploreLesions.vue'
+import { useTouchGestures } from './useTouchGestures'
 
 const t = useT()
 
@@ -72,7 +79,7 @@ const t = useT()
 const REBUILD_DELAY_MS = 120
 /** URL を書き換えるまでの待ち */
 const URL_DELAY_MS = 400
-/** 押したとみなす、指・マウスの動きの上限(画素) */
+/** 押したとみなす、マウスの動きの上限(画素。指は useTouchGestures) */
 const TAP_SLOP_PX = 6
 /** 既にある病変を押したとみなす、区域の中の位置の差(%) */
 const SAME_LESION_PCT = 8
@@ -140,8 +147,13 @@ watch([anatomy, fitted, selected], () => {
 // 造影
 const canvas = ref<HTMLCanvasElement | null>(null)
 const viewer = ref<HTMLElement | null>(null)
+const drag = ref<HTMLElement | null>(null)
 const visible = ref(true)
 const fullscreen = useViewerFullscreen()
+/** 指で触る端末(スマホ・タブレット)。全画面を既定にし、ジョイパッドを置く */
+const coarse = ref(false)
+/** 全画面の間の、操作のパネル(下から引き出す。横向きは右の列) */
+const sheetOpen = ref(false)
 const toggles = reactive({ numbers: true, mainOnly: false, heart: true })
 const scene = useCathScene(
   canvas,
@@ -189,10 +201,11 @@ function _pickAt(x: number, y: number): VesselPick | null {
   return rect ? (model3d.value?.pick(x - rect.left, y - rect.top) ?? null) : null
 }
 
-// 押す(ドラッグで回すのと、動いた距離で見分ける)
+// 押す(マウス・ペン。ドラッグで回すのと、動いた距離で見分ける。指は下の useTouchGestures)
 const _pointers = new Set<number>()
 let _tap: { id: number; x: number; y: number } | null = null
 function onDown(event: PointerEvent): void {
+  if (event.pointerType === 'touch') return
   gestures.down(event)
   _pointers.add(event.pointerId)
   _tap = _pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
@@ -200,6 +213,7 @@ function onDown(event: PointerEvent): void {
 }
 let _hoverFrame = 0
 function onMove(event: PointerEvent): void {
+  if (event.pointerType === 'touch') return
   gestures.move(event)
   if (_tap?.id === event.pointerId) {
     if (Math.hypot(event.clientX - _tap.x, event.clientY - _tap.y) > TAP_SLOP_PX) _tap = null
@@ -214,6 +228,7 @@ function onMove(event: PointerEvent): void {
   })
 }
 function onUp(event: PointerEvent): void {
+  if (event.pointerType === 'touch') return
   gestures.up(event)
   _pointers.delete(event.pointerId)
   const tap = _tap?.id === event.pointerId ? _tap : null
@@ -223,6 +238,10 @@ function onUp(event: PointerEvent): void {
 function onLeave(): void {
   hover.value = null
 }
+const touch = useTouchGestures(angles, {
+  zoomAt: (x, y) => (_inside3d(x, y) ? _zoomControl : null),
+  onTap: (x, y) => _onTap(x, y)
+})
 
 /** 押した血管: 近くに病変があれば選び、無ければ新しく置く */
 const full = ref(false)
@@ -234,6 +253,8 @@ function _onTap(x: number, y: number): void {
       lesion.segment === pick.segment &&
       Math.abs(lesion.position_pct - pick.positionPct) <= SAME_LESION_PCT
   )
+  // 全画面では、置いた・選んだ病変を編集できるようパネルを開く
+  sheetOpen.value = true
   if (existing >= 0) {
     selectLesion(existing)
     return
@@ -352,13 +373,23 @@ function toggleFullscreen(): void {
   viewer.value?.focus({ preventScroll: true })
 }
 
+/** 層だけの全画面のとき、最初の操作でブラウザの全画面にも入る(操作の中でしか入れない) */
+function upgradeFullscreen(): void {
+  fullscreen.upgrade()
+}
+
 let _observer: IntersectionObserver | null = null
+let _detachTouch: (() => void) | null = null
 onMounted(() => {
   window.addEventListener('hashchange', _onHashChange)
   _observer = new IntersectionObserver(([entry]) => (visible.value = !!entry?.isIntersecting))
   if (viewer.value) _observer.observe(viewer.value)
+  if (drag.value) _detachTouch = touch.attach(drag.value)
+  coarse.value = matchMedia('(pointer: coarse)').matches
+  if (coarse.value) void fullscreen.enter({ native: false })
 })
 onBeforeUnmount(() => {
+  _detachTouch?.()
   _disposed = true
   clearTimeout(_rebuildTimer)
   clearTimeout(_urlTimer)
@@ -393,83 +424,91 @@ const chip = (on: boolean, star = false) => [
       ? 'border-yellow-400 bg-yellow-50 text-slate-900 hover:bg-yellow-100'
       : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
 ]
-/** 正方形の 1 辺。縦向きは 2 つを縦に、横向きは横に並べる(全画面では画面いっぱいに) */
+/**
+ * 正方形の 1 辺。縦向きは 2 つを縦に、横向きは横に並べる。
+ * 全画面では、画像の欄(パネルを開くと狭まる)いっぱいに(コンテナの単位。p-2 と gap-2 を引く)
+ */
 const squareClass = computed(() =>
   fullscreen.active.value
-    ? 'portrait:w-[min(100%,calc((100dvh-1rem)/2))] landscape:w-[min(calc(50%-0.25rem),calc(100dvh-1rem))]'
+    ? 'portrait:w-[min(calc(100cqw-1rem),calc((100cqh-1.5rem)/2))] landscape:w-[min(calc((100cqw-1.5rem)/2),calc(100cqh-1rem))]'
     : 'portrait:w-[min(100%,calc((100dvh-7.5rem)/2))] landscape:w-[min(calc(50%-0.25rem),calc(100dvh-12rem))]'
 )
 </script>
 
 <template>
   <section class="space-y-3" data-testid="cath-explore">
-    <!-- 走行 -->
-    <div class="flex flex-wrap items-center gap-2 max-sm:px-2">
-      <button
-        type="button"
-        :class="tool(true)"
-        data-track="cath_explore_course"
-        data-testid="cath-explore-new-course"
-        @click="newCourse"
-      >
-        <SvgIcon :path="mdiShuffleVariant" :size="16" />
-        {{ t('走行を変える') }}
-      </button>
-      <button
-        type="button"
-        :class="tool(false)"
-        :disabled="!previous.length"
-        :aria-label="t('前の走行に戻る')"
-        :title="t('前の走行に戻る')"
-        data-testid="cath-explore-back-course"
-        @click="backCourse"
-      >
-        <SvgIcon :path="mdiArrowULeftTop" :size="16" />
-      </button>
+    <!-- 走行(全画面の間はパネルへ移す) -->
+    <Teleport defer to="#cath-explore-sheet" :disabled="!fullscreen.active.value">
       <div
-        class="flex rounded-lg border border-slate-300 bg-white p-0.5"
-        role="radiogroup"
-        :aria-label="t('優位の型')"
+        class="flex flex-wrap items-center gap-2 max-sm:px-2"
+        data-testid="cath-explore-course-bar"
       >
         <button
-          v-for="item in DOMINANCE_CHOICES"
-          :key="item.value"
           type="button"
-          role="radio"
-          :aria-checked="state.dominance === item.value"
-          :class="[
-            'rounded-md px-2 py-0.5 text-xs font-bold transition',
-            state.dominance === item.value
-              ? 'bg-teal-600 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          ]"
-          :data-testid="`cath-explore-dominance-${item.value}`"
-          @click="setDominance(item.value)"
+          :class="tool(true)"
+          data-track="cath_explore_course"
+          data-testid="cath-explore-new-course"
+          @click="newCourse"
         >
-          {{ t(item.label) }}
+          <SvgIcon :path="mdiShuffleVariant" :size="16" />
+          {{ t('走行を変える') }}
+        </button>
+        <button
+          type="button"
+          :class="tool(false)"
+          :disabled="!previous.length"
+          :aria-label="t('前の走行に戻る')"
+          :title="t('前の走行に戻る')"
+          data-testid="cath-explore-back-course"
+          @click="backCourse"
+        >
+          <SvgIcon :path="mdiArrowULeftTop" :size="16" />
+        </button>
+        <div
+          class="flex rounded-lg border border-slate-300 bg-white p-0.5"
+          role="radiogroup"
+          :aria-label="t('優位の型')"
+        >
+          <button
+            v-for="item in DOMINANCE_CHOICES"
+            :key="item.value"
+            type="button"
+            role="radio"
+            :aria-checked="state.dominance === item.value"
+            :class="[
+              'rounded-md px-2 py-0.5 text-xs font-bold transition',
+              state.dominance === item.value
+                ? 'bg-teal-600 text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            ]"
+            :data-testid="`cath-explore-dominance-${item.value}`"
+            @click="setDominance(item.value)"
+          >
+            {{ t(item.label) }}
+          </button>
+        </div>
+        <p class="font-num text-xs text-slate-600" data-testid="cath-explore-course">
+          {{ t('走行 {seed}', { seed: state.seed }) }} · {{ t(DOMINANCE_NAMES[dominance]) }}
+        </p>
+        <span class="flex-1" />
+        <button
+          type="button"
+          :class="tool(copied === 'done')"
+          data-track="cath_explore_share"
+          data-testid="cath-explore-copy"
+          @click="copyLink"
+        >
+          <SvgIcon :path="copied === 'done' ? mdiCheck : mdiLinkVariant" :size="16" />
+          {{
+            copied === 'done'
+              ? t('コピーしました')
+              : copied === 'failed'
+                ? t('コピーできませんでした。アドレス欄の URL を共有してください')
+                : t('リンクをコピー')
+          }}
         </button>
       </div>
-      <p class="font-num text-xs text-slate-600" data-testid="cath-explore-course">
-        {{ t('走行 {seed}', { seed: state.seed }) }} · {{ t(DOMINANCE_NAMES[dominance]) }}
-      </p>
-      <span class="flex-1" />
-      <button
-        type="button"
-        :class="tool(copied === 'done')"
-        data-track="cath_explore_share"
-        data-testid="cath-explore-copy"
-        @click="copyLink"
-      >
-        <SvgIcon :path="copied === 'done' ? mdiCheck : mdiLinkVariant" :size="16" />
-        {{
-          copied === 'done'
-            ? t('コピーしました')
-            : copied === 'failed'
-              ? t('コピーできませんでした。アドレス欄の URL を共有してください')
-              : t('リンクをコピー')
-        }}
-      </button>
-    </div>
+    </Teleport>
 
     <!-- 造影と 3D(同じ角度) -->
     <div
@@ -484,7 +523,9 @@ const squareClass = computed(() =>
       role="region"
       :aria-label="t('造影と冠動脈の 3D')"
       data-testid="cath-explore-viewer"
+      :data-fullscreen="fullscreen.active.value"
       @keydown="input.onKey"
+      @pointerup.capture="upgradeFullscreen"
     >
       <div class="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs">
         <p
@@ -555,150 +596,213 @@ const squareClass = computed(() =>
         </button>
       </div>
       <div
-        class="flex flex-1 cursor-grab touch-none items-center justify-center gap-2 p-2 select-none active:cursor-grabbing portrait:flex-col landscape:flex-row"
-        data-testid="cath-explore-drag"
-        @pointerdown="onDown"
-        @pointermove="onMove"
-        @pointerup="onUp"
-        @pointercancel="onUp"
-        @pointerleave="onLeave"
-        @wheel="gestures.wheel"
+        :class="
+          fullscreen.active.value
+            ? 'flex min-h-0 flex-1 portrait:flex-col landscape:flex-row'
+            : 'contents'
+        "
       >
         <div
-          :class="['relative aspect-square shrink-0 landscape:order-2', squareClass]"
-          data-testid="cath-explore-xray"
+          :class="
+            fullscreen.active.value
+              ? 'relative min-h-0 min-w-0 flex-1 [container-type:size]'
+              : 'relative'
+          "
         >
-          <canvas
-            ref="canvas"
-            width="512"
-            height="512"
-            class="absolute inset-0 block h-full w-full"
-            role="img"
-            :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
-          />
-          <span
-            v-for="mark in marks"
-            :key="mark.label"
-            class="font-num pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-slate-900/60 px-1 text-[11px] font-bold text-white/90"
-            :style="{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }"
-            data-testid="cath-explore-xray-mark"
-            >#{{ mark.label }}</span
+          <div
+            ref="drag"
+            :class="[
+              'flex cursor-grab items-center justify-center gap-2 p-2 select-none active:cursor-grabbing portrait:flex-col landscape:flex-row',
+              fullscreen.active.value ? 'absolute inset-0 touch-none' : 'touch-pan-x touch-pan-y'
+            ]"
+            data-testid="cath-explore-drag"
+            @pointerdown="onDown"
+            @pointermove="onMove"
+            @pointerup="onUp"
+            @pointercancel="onUp"
+            @pointerleave="onLeave"
+            @wheel="gestures.wheel"
           >
-          <p
-            v-if="sceneState !== 'ready'"
-            class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
-          >
-            {{
-              sceneState === 'loading'
-                ? t('準備しています…')
-                : sceneState === 'unsupported'
-                  ? t('この端末では造影をその場で描けません。')
-                  : sceneState === 'lost'
-                    ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
-                    : t('造影を始められませんでした。')
-            }}
-          </p>
+            <div
+              :class="['relative aspect-square shrink-0 landscape:order-2', squareClass]"
+              data-testid="cath-explore-xray"
+            >
+              <canvas
+                ref="canvas"
+                width="512"
+                height="512"
+                class="absolute inset-0 block h-full w-full"
+                role="img"
+                :aria-label="t('冠動脈造影の透視。ドラッグか矢印キーで C アームの角度を変えます')"
+              />
+              <span
+                v-for="mark in marks"
+                :key="mark.label"
+                class="font-num pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-slate-900/60 px-1 text-[11px] font-bold text-white/90"
+                :style="{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }"
+                data-testid="cath-explore-xray-mark"
+                >#{{ mark.label }}</span
+              >
+              <p
+                v-if="sceneState !== 'ready'"
+                class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
+              >
+                {{
+                  sceneState === 'loading'
+                    ? t('準備しています…')
+                    : sceneState === 'unsupported'
+                      ? t('この端末では造影をその場で描けません。')
+                      : sceneState === 'lost'
+                        ? t('表示が止まりました。戻らないときはページを読み込み直してください。')
+                        : t('造影を始められませんでした。')
+                }}
+              </p>
+            </div>
+            <div
+              ref="square3d"
+              :class="[
+                'relative aspect-square shrink-0 cursor-crosshair landscape:order-1',
+                squareClass
+              ]"
+              data-testid="cath-explore-3d-pane"
+            >
+              <Explore3D
+                ref="model3d"
+                class="absolute inset-0"
+                :doc="view.doc"
+                :marking="view.marking"
+                :angles="shown"
+                :zoom="zoom"
+                :heart="toggles.heart"
+                :numbers="toggles.numbers"
+                :main-only="toggles.mainOnly"
+                :renderer="renderer"
+                :hover="hover"
+                @built="next => (tree = next)"
+              />
+              <ul
+                class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
+              >
+                <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
+                  <span class="h-2 w-2 rounded-full" :style="{ background: item.color }" />
+                  {{ item.label }}
+                </li>
+              </ul>
+            </div>
+          </div>
+          <!-- ジョイパッド(指で触る端末。回す操作とは別の要素にして、押しても回す・病変を置くにならない) -->
+          <div v-if="coarse" class="absolute right-2 bottom-2 z-10">
+            <JoyPad overlay :size="96" @move="input.padMove" />
+          </div>
         </div>
+        <!-- 全画面の間の操作のパネル(縦向きは下、横向きは右の列) -->
         <div
-          ref="square3d"
-          :class="[
-            'relative aspect-square shrink-0 cursor-crosshair landscape:order-1',
-            squareClass
-          ]"
-          data-testid="cath-explore-3d-pane"
+          v-show="fullscreen.active.value && sheetOpen"
+          class="min-h-0 overflow-y-auto overscroll-contain bg-white text-slate-900 portrait:h-[45%] portrait:rounded-t-xl landscape:w-[min(22rem,42%)]"
+          data-testid="cath-explore-sheet"
         >
-          <Explore3D
-            ref="model3d"
-            class="absolute inset-0"
-            :doc="view.doc"
-            :marking="view.marking"
-            :angles="shown"
-            :zoom="zoom"
-            :heart="toggles.heart"
-            :numbers="toggles.numbers"
-            :main-only="toggles.mainOnly"
-            :renderer="renderer"
-            :hover="hover"
-            @built="next => (tree = next)"
-          />
-          <ul
-            class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
-          >
-            <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full" :style="{ background: item.color }" />
-              {{ item.label }}
-            </li>
-          </ul>
+          <div id="cath-explore-sheet" class="space-y-3 p-3" />
         </div>
       </div>
-      <p v-if="fullscreen.active.value" class="px-2 pb-2 text-center text-[11px] text-white/70">
-        {{ t('3D の血管を押すと、その場所に病変を置けます。') }}
-      </p>
+      <div
+        v-if="fullscreen.active.value"
+        class="flex items-center gap-2 border-t border-white/10 px-2 py-1.5"
+      >
+        <button
+          type="button"
+          class="flex shrink-0 items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-white"
+          :aria-expanded="sheetOpen"
+          aria-controls="cath-explore-sheet"
+          data-testid="cath-explore-sheet-toggle"
+          @click="sheetOpen = !sheetOpen"
+        >
+          <SvgIcon :path="sheetOpen ? mdiChevronDown : mdiChevronUp" :size="16" />
+          {{ t('走行・角度・病変') }}
+          <span v-if="state.lesions.length" class="font-num rounded-full bg-teal-500 px-1.5">{{
+            state.lesions.length
+          }}</span>
+        </button>
+        <p class="min-w-0 flex-1 truncate text-[11px] text-white/70">
+          {{
+            coarse
+              ? t('2 本指で回す・ピンチで近づける・血管を押すと病変')
+              : t('3D の血管を押すと、その場所に病変を置けます。')
+          }}
+        </p>
+      </div>
     </div>
     <p class="text-center text-xs text-slate-500 max-sm:px-3">
       {{
-        t(
-          '1 本指かマウスのドラッグで回し、ピンチかホイール(3D の上)で近づけます。PC は矢印キーとスライダーも使えます。'
-        )
+        coarse
+          ? t(
+              '2 本指で回し、ピンチ(3D の上)で近づけます。ジョイパッドでも回せます。1 本指で 3D の血管を押すと病変を置けます。'
+            )
+          : t(
+              'マウスのドラッグで回し、ホイール(3D の上)で近づけます。矢印キーとスライダーも使えます。'
+            )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
     </p>
 
-    <!-- 角度 -->
-    <div class="space-y-2 max-sm:px-2" data-testid="cath-explore-views">
-      <div v-if="best.length" class="flex flex-wrap items-center gap-1.5">
-        <span class="text-xs font-bold text-slate-700">{{ t('選んだ病変がよく見える角度') }}</span>
-        <button
-          v-for="item in best"
-          :key="`${item.vessel}${item.lao},${item.cranial}`"
-          type="button"
-          :class="chip(isAt(item) && vessel === item.vessel, true)"
-          :title="
-            t('この形で病変がよく見える角度(病変の写る長さ {pct} %)', {
-              pct: Math.round(item.foreshortening * 100)
-            })
-          "
-          data-testid="cath-explore-best-view"
-          @click="goTo(item)"
-        >
-          ★ {{ angleLabel(item) }}
-        </button>
+    <!-- 角度・病変(全画面の間はパネルへ移す) -->
+    <Teleport defer to="#cath-explore-sheet" :disabled="!fullscreen.active.value">
+      <div class="space-y-2 max-sm:px-2" data-testid="cath-explore-views">
+        <div v-if="best.length" class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-bold text-slate-700">{{
+            t('選んだ病変がよく見える角度')
+          }}</span>
+          <button
+            v-for="item in best"
+            :key="`${item.vessel}${item.lao},${item.cranial}`"
+            type="button"
+            :class="chip(isAt(item) && vessel === item.vessel, true)"
+            :title="
+              t('この形で病変がよく見える角度(病変の写る長さ {pct} %)', {
+                pct: Math.round(item.foreshortening * 100)
+              })
+            "
+            data-testid="cath-explore-best-view"
+            @click="goTo(item)"
+          >
+            ★ {{ angleLabel(item) }}
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-bold text-slate-700">{{ t('よく使う角度') }}</span>
+          <button
+            v-for="item in STANDARD_VIEWS"
+            :key="item.label"
+            type="button"
+            :class="chip(isAt(item.angles))"
+            data-testid="cath-explore-standard-view"
+            @click="goTo(item.angles)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+        <AngleSliders
+          class="max-w-md max-lg:hidden"
+          :angles="shown"
+          @change="next => Object.assign(angles, next)"
+        />
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-xs font-bold text-slate-700">{{ t('よく使う角度') }}</span>
-        <button
-          v-for="item in STANDARD_VIEWS"
-          :key="item.label"
-          type="button"
-          :class="chip(isAt(item.angles))"
-          data-testid="cath-explore-standard-view"
-          @click="goTo(item.angles)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-      <AngleSliders
-        class="max-w-md max-lg:hidden"
-        :angles="shown"
-        @change="next => Object.assign(angles, next)"
-      />
-    </div>
 
-    <ExploreLesions
-      class="max-sm:px-2"
-      :lesions="state.lesions"
-      :selected="selected"
-      :suspended="fitted.suspended"
-      :present="present"
-      :dominance="dominance"
-      :dual="state.dual"
-      @select="selectLesion"
-      @remove="removeLesion"
-      @update="updateLesion"
-      @dual="on => (state.dual = on)"
-    />
-    <p v-if="full" class="text-xs text-amber-700 max-sm:px-2">
-      {{ t('病変は {count} つまでです。', { count: MAX_LESIONS }) }}
-    </p>
+      <ExploreLesions
+        class="max-sm:px-2"
+        :lesions="state.lesions"
+        :selected="selected"
+        :suspended="fitted.suspended"
+        :present="present"
+        :dominance="dominance"
+        :dual="state.dual"
+        @select="selectLesion"
+        @remove="removeLesion"
+        @update="updateLesion"
+        @dual="on => (state.dual = on)"
+      />
+      <p v-if="full" class="text-xs text-amber-700 max-sm:px-2">
+        {{ t('病変は {count} つまでです。', { count: MAX_LESIONS }) }}
+      </p>
+    </Teleport>
   </section>
 </template>
