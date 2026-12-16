@@ -28,7 +28,7 @@ export const CATEGORY_BY_CASE: Readonly<Record<string, PacemakerCategory>> = Obj
 )
 
 /**
- * 難易度の表(2026-12-16 の案)。初級: 伝導障害の基本と VVI の単純な異常。中級: リード・センシングの異常と、
+ * 難易度の表(2026-12-16 にオーナーが確定)。初級: 伝導障害の基本と VVI の単純な異常。中級: リード・センシングの異常と、
  * 分かりにくい房室ブロック。上級: DDD のタイミングと特殊な機能(モードスイッチ・PMT・クロストークなど)の解釈
  */
 const _DIFFICULTY: Record<Difficulty, readonly number[]> = {
