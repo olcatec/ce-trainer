@@ -14,7 +14,12 @@ export interface SimulatorInfo {
   icon: string
   /** 開けるようになったシミュレータだけが持つ */
   route?: string
+  /** ホームのカードに大きく出す画面の画像(入口のページの上の画像と同じ。1232×725。2026-12-16 オーナー指示) */
+  screen: { src: string; alt: MessageKey }
 }
+
+/** 画面の画像の大きさ(どのシミュレータも同じ) */
+export const SCREEN_SIZE = { width: 1232, height: 725 } as const
 
 /**
  * 人工呼吸器マスターを開くか。監修が済むまでは本番(PUBLIC_DEPLOY_ENV=production のビルド)に出さず、
@@ -35,7 +40,11 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     summary: '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。',
     status: 'open',
     icon: mdiHeartPulse,
-    route: '/pacemaker/'
+    route: '/pacemaker/',
+    screen: {
+      src: '/images/pacemaker/programmer.jpg',
+      alt: 'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+    }
   },
   {
     id: 'cath',
@@ -45,7 +54,11 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
       '冠動脈造影の動画を、C アームの角度を変えながら見て、責任病変の区域・狭窄度・病変の所見を答えます。',
     status: 'open',
     icon: mdiRadiologyBox,
-    route: '/cath/'
+    route: '/cath/',
+    screen: {
+      src: '/images/cath/angio.jpg',
+      alt: '心カテマスターの画面。冠動脈造影の透視と、患者と C アームの 3D、C アームの角度と左右のカテーテルの操作'
+    }
   },
   {
     id: 'ventilator',
@@ -54,6 +67,10 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     summary:
       '生体情報モニタ・呼吸器の画面・患者の様子・検査から問題を見つけ、設定と回路を直す練習をします。',
     icon: mdiLungs,
+    screen: {
+      src: '/images/ventilator/room.jpg',
+      alt: '人工呼吸器マスターの画面。病室の 3D に、患者と生体情報モニタ・人工呼吸器・電子カルテ・輸液ポンプ'
+    },
     // 2026-12-16 に監修が済み、0.10.0 で公開した(オーナー判断)
     ...(VENTILATOR_OPEN ? { status: 'open', route: '/ventilator/' } : { status: 'planned' })
   }
