@@ -192,8 +192,9 @@ describe('リンク', () => {
     expect(read.dominance).toBe('auto')
     expect(read.angles).toEqual({ lao: 90, cranial: -45 })
     expect(read.vessel).toBe('lca')
-    expect(read.lesions).toHaveLength(MAX_LESIONS)
-    // 区域・狭窄度の読めない 2 つは捨てる
+    // 区域・狭窄度の読めない 2 つは捨て、同じ区域(#6 を 10 個)は最初の 1 つだけ
+    expect(read.lesions.map(lesion => lesion.segment)).toEqual(['7', '6'])
+    expect(read.lesions.length).toBeLessThanOrEqual(MAX_LESIONS)
     expect(read.lesions[0]).toMatchObject({ segment: '7', position_pct: 100, length_dmm: 400 })
     // 閉塞の血栓(5)は、調整の画面と同じく 100 % の急性の閉塞にする
     expect(read.lesions[0]).toMatchObject({

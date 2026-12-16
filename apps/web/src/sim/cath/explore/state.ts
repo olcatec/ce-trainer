@@ -16,8 +16,8 @@ import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 /** 優位の型の選び方(auto は走行と一緒に引く) */
 export type DominanceChoice = 'auto' | Dominance
 
-/** 置ける病変の数 */
-export const MAX_LESIONS = 6
+/** 置ける病変の数(1 つの区域に 1 つ。2026-12-16 オーナー決定) */
+export const MAX_LESIONS = SEGMENT_LABELS.length - 1
 /** 種の範囲(1〜) */
 export const SEED_MAX = 999_999
 
@@ -120,7 +120,18 @@ export function fitLesions(
   return fitted
 }
 
-/** 押した区域・位置に置く、新しい病変(75 % の短い狭窄) */
+/** 区域に病変を置く(その区域の病変があれば置き換える。1 つの区域に 1 つ)。置いた病変の番号を返す */
+export function setLesion(lesions: LesionSpec[], lesion: LesionSpec): number {
+  const at = lesions.findIndex(item => item.segment === lesion.segment)
+  if (at >= 0) {
+    lesions[at] = lesion
+    return at
+  }
+  lesions.push(lesion)
+  return lesions.length - 1
+}
+
+/** 区域・位置に置く、75 % の短い狭窄(テストと古い形の既定) */
 export function newLesion(segment: string, positionPct: number): LesionSpec {
   return normalizeLesion(
     {

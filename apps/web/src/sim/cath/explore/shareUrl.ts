@@ -157,6 +157,8 @@ export function decodeState(hash: string, fallbackSeed: number): ExploreState | 
   const lesions = (Array.isArray(body.l) ? body.l : [])
     .map(sanitizeLesion)
     .filter((lesion): lesion is LesionSpec => lesion !== null)
+    // 1 つの区域に 1 つ(同じ区域は最初のもの)
+    .filter((lesion, i, all) => all.findIndex(item => item.segment === lesion.segment) === i)
     .slice(0, MAX_LESIONS)
   const angles = Array.isArray(body.a) ? body.a : []
   const lao = _int(angles[0], -180, 180)
