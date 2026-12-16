@@ -156,12 +156,19 @@ export class SimLoop {
   private _skipFrame(start: number): void {
     const target = this._skip!.untilTick
     const results: StepResult[] = []
+    let stuck = false
     while (this._engine.tick() < target) {
-      results.push(this._engine.step(Math.min(_SKIP_CHUNK_TICKS, target - this._engine.tick())))
+      const before = this._engine.tick()
+      results.push(this._engine.step(Math.min(_SKIP_CHUNK_TICKS, target - before)))
+      // 早送りの途中で終わった(気胸・片肺挿管を正しく報告した)ときは、刻みが進まないので待つのをやめる
+      if (this._engine.tick() === before) {
+        stuck = true
+        break
+      }
       if (this._now() - start >= _SKIP_BUDGET_MS) break
     }
     if (results.length > 0) this._send(results)
-    if (this._engine.tick() >= target) this._endSkip()
+    if (stuck || this._engine.tick() >= target) this._endSkip()
   }
 
   private _endSkip(): void {

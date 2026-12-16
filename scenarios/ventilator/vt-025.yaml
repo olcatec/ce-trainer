@@ -22,6 +22,10 @@ debrief:
     使用中の点検で見つけることが問われます。測った PEEP が設定より高い・呼気の流量が基線に戻らない・ピーク圧と
     プラトー圧がともに上がる、という手掛かりから、患者ではなく回路の側を疑えるかが大切です。
   references:
+    - title: PMDA 医療安全情報 臨時号 No.1「再周知特集 その 1(人工呼吸器等の取扱い時の注意について)」(2020 年 4 月。電源プラグ抜けとバッテリ切れ・ウォータートラップ・人工鼻と加温加湿器やネブライザの併用禁忌)
+      url: https://www.pmda.go.jp/files/000234785.pdf
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
     - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
   findings: { location: tube_circuit, problems: [hme_filter_clog], asynchrony: [none] }

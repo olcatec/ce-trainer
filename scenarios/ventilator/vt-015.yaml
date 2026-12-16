@@ -25,7 +25,7 @@ debrief:
     - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
       url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
     - title: Zhou Y ほか. Early application of airway pressure release ventilation may reduce the duration of mechanical ventilation in ARDS(Intensive Care Med, 2017。SBT の方法の記述)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5633625/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5633625/
   findings: { location: settings, problems: [ready_to_wean], asynchrony: [none] }
 exam_topics: [rt3-vent-weaning, kokushi-tech-weaning, rt3-monitor-vent, rtce-acute-vent]
 rubric:

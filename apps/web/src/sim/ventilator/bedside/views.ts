@@ -103,6 +103,9 @@ export class BedsideCamera {
   private _locked = false
   /** 決まった位置から指・マウスで動かした */
   private _moved = false
+  /** 自由に動かせるようにしたときの決まった位置(動かしたかの判定に使う) */
+  private readonly _enabledEye = new Vector3()
+  private readonly _enabledAt = new Vector3()
   progress = 1
 
   constructor(private readonly _displays: _Screens) {}
@@ -121,10 +124,15 @@ export class BedsideCamera {
     controls.minDistance = 0.22
     // 水平より少し下まで(ベッドの下をのぞき込みすぎない)
     controls.maxPolarAngle = Math.PI * 0.6
-    controls.addEventListener('start', () => {
-      this._moved = true
+    // 押しただけ(OrbitControls は pointerdown で start を送る)では動かしたことにしない。決まった位置から実際に離れたときだけ
+    controls.addEventListener('change', () => {
+      this._clamp()
+      if (
+        this.camera.position.distanceTo(this._enabledEye) > 0.02 ||
+        controls.target.distanceTo(this._enabledAt) > 0.02
+      )
+        this._moved = true
     })
-    controls.addEventListener('change', () => this._clamp())
     this._controls = controls
     element.style.touchAction = ''
   }
@@ -147,6 +155,8 @@ export class BedsideCamera {
     if (!on) return
     // 決まった位置から始める。部屋の外に決まった位置がある視点(縦長の画面の病室)は、そこまでを範囲に入れる
     controls.target.copy(this._at)
+    this._enabledEye.copy(this.camera.position)
+    this._enabledAt.copy(this._at)
     this._eyeBounds = _EYE_BOUNDS.clone().expandByPoint(this.camera.position)
     controls.maxDistance = Math.max(4.5, this.camera.position.distanceTo(this._at) * 1.15)
     controls.update()

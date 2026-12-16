@@ -78,12 +78,16 @@ function _emptyWaves(): ResultWaves {
 }
 /** 始めたときの写し: 窓がいっぱいになったか、波形を変える操作の前のどちらか早い方 */
 function _takeStart(): void {
-  if (waves.value.start || !_capture) return
+  if (waves.value.start || _startMissed || !_capture) return
   const snapshot = _capture.snapshot(view.value)
   if (snapshot) waves.value = { ...waves.value, start: snapshot }
 }
+/** 操作の前に撮れなかった(波形がまだ短い)ときは、操作の後の波形を「始めたとき」として撮らない */
+let _startMissed = false
 function _beforeCommand(command: Command): void {
-  if (changesWaveform(command.type)) _takeStart()
+  if (!changesWaveform(command.type)) return
+  _takeStart()
+  if (!waves.value.start) _startMissed = true
 }
 let _startedAt = 0
 
@@ -179,6 +183,7 @@ async function start(): Promise<void> {
   chest.value = null
   xrays.reset()
   _capture = null
+  _startMissed = false
   _modelGeneration++
   waves.value = _emptyWaves()
   speed.value = 1
@@ -354,6 +359,9 @@ onBeforeUnmount(() => {
       data-testid="vent-failed"
     >
       {{ t('シミュレータを始められませんでした。') }}
+      <a href="/ventilator/" class="ml-2 font-medium underline">{{
+        t('人工呼吸器マスターのトップへ')
+      }}</a>
     </p>
 
     <VentIntro v-if="doc && phase === 'intro'" :doc="doc" @start="start" />

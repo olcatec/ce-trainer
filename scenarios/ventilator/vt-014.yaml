@@ -25,17 +25,17 @@ debrief:
     - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
       url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
     - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
     - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4613406/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4613406/
     - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
       url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
     - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
       url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
     - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
-      url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
     - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
     - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
     - title: BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)

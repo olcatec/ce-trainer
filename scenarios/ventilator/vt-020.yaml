@@ -23,7 +23,7 @@ debrief:
     - title: 'BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)'
       url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170'
     - title: 'British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)'
-      url: 'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/'
   findings: { location: airway, problems: [under_support, hypoventilation], asynchrony: [none] }
 exam_topics: [rt3-nppv-setting, rtce-nppv-hfnc, rt3-abg-acidbase, rt3-failure-disease]
 rubric:

@@ -23,9 +23,9 @@ debrief:
     - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
       url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
     - title: Takekawa D ほか. Delayed tracheal extubation after cardiac surgery due to cardiogenic ventilator auto-triggering(JA Clin Rep, 2021)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8274255/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8274255/
     - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
     - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
       url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
   findings: { location: tube_circuit, problems: [circuit_water], asynchrony: [auto_trigger] }

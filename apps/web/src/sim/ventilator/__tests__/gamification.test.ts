@@ -45,7 +45,7 @@ function _perfect(doc: VentScenarioDoc, change: Partial<VentJudgment> = {}): Ven
       correctChoices: [],
       blockedAsks: 0
     })),
-    time: { limitMs: doc.timeLimitMs, finishedMs: 1000, ok: true },
+    time: { limitMs: doc.timeLimitMs, finishedMs: 1000, waitMs: 0, countedMs: 1000, ok: true },
     targetsMet: true,
     actionsMet: true,
     ...change
@@ -101,7 +101,9 @@ describe('ventilatorGamification.score', () => {
   })
 
   it('時間を過ぎても終えられ、時間の項目と ★3 だけ失う', () => {
-    const late = _perfect(_case, { time: { limitMs: 1000, finishedMs: 2000, ok: false } })
+    const late = _perfect(_case, {
+      time: { limitMs: 1000, finishedMs: 2000, waitMs: 0, countedMs: 2000, ok: false }
+    })
     const result = _score(late)
     expect(result.starsMet).toEqual([true, true, false])
     expect(result.items.find(item => item.key === 'time.in_limit')?.ok).toBe(false)

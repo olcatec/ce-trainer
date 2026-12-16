@@ -27,15 +27,15 @@ debrief:
     コンプライアンス)の 3 倍の呼気時間が要る、という計算と結びつけて問われることもあります。
   references:
     - title: 'Keller M ほか. How I Teach Auto-PEEP: Applying the Physiology of Expiration(ATS Scholar, 2022)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9886194/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC9886194/
     - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4613406/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4613406/
     - title: BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)
       url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170
     - title: Natalini G ほか. Effect of external PEEP in patients under controlled mechanical ventilation with an auto-PEEP of 5 cmH2O or higher(Ann Intensive Care, 2016)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4909663/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4909663/
     - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
     - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
   findings: { location: airway, problems: [auto_peep], asynchrony: [none] }

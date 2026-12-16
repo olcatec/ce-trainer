@@ -23,11 +23,11 @@ debrief:
     圧の分を考えて解釈できるかも問われます。
   references:
     - title: De Jong A ほか. How to ventilate obese patients in the ICU(Intensive Care Med, 2020)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7582031/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7582031/
     - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
       url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
     - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
     - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
   findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }

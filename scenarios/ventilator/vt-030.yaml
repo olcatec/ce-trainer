@@ -20,18 +20,12 @@ debrief:
     異常を見つけて対処できるかが問われます。酸素 100 % や酸素濃度の設定では直らない(供給そのものが止まっている)ことに
     気づくことが大切です。
   references:
-    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
-      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
-    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
-      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
-    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
-      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
-    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
-      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
-    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
-    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006)
-      url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text
+    - title: 日本医療機能評価機構. 医療安全情報 No.92「人工呼吸器の配管の接続忘れ」(2014 年 7 月)
+      url: https://www.med-safe.jp/pdf/med-safe_92.pdf
+    - title: 日本医用機器工業会 人工呼吸委員会. 人工呼吸の安全セミナーテキスト 第 6 版(2007。使用前の点検)
+      url: https://www.pmda.go.jp/files/000144877.pdf
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
   findings: { location: supply, problems: [gas_supply_failure], asynchrony: [none] }
 exam_topics: [rtce-alarm-response, rtce-maint-inuse, kokushi-safety-inspection]
 rubric:

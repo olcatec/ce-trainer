@@ -38,6 +38,10 @@ export interface TimeResult {
   /** 制限時間が無い症例は null */
   limitMs: number | null
   finishedMs: number | null
+  /** 検査・機器の外の操作の結果待ちの合計(コアの wait_ms)。制限時間の判定では引く(2026-12-16 オーナー決定) */
+  waitMs: number
+  /** 制限時間と比べる時間(終えた時刻から結果待ちを引いたもの) */
+  countedMs: number | null
   /** 制限時間が無ければ null(対象外) */
   ok: boolean | null
 }
@@ -70,9 +74,17 @@ export function judgeTargets(metrics: Metrics, rubric: VentRubric): TargetResult
 
 function _time(metrics: Metrics, rubric: VentRubric): TimeResult {
   const finishedMs = metricNumber(metrics, 'finished_tick')
+  const waitMs = metricNumber(metrics, 'wait_ms') ?? 0
+  const countedMs = finishedMs === null ? null : Math.max(0, finishedMs - waitMs)
   const limitMs = rubric.time_limit_ms
-  if (limitMs === null) return { limitMs, finishedMs, ok: null }
-  return { limitMs, finishedMs, ok: finishedMs !== null && finishedMs <= limitMs }
+  if (limitMs === null) return { limitMs, finishedMs, waitMs, countedMs, ok: null }
+  return {
+    limitMs,
+    finishedMs,
+    waitMs,
+    countedMs,
+    ok: countedMs !== null && countedMs <= limitMs
+  }
 }
 
 export function judge(

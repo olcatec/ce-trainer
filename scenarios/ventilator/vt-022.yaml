@@ -22,7 +22,7 @@ debrief:
     - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
       url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
     - title: 'Al Otair HA, BaHammam AS. Ventilator- and interface-related factors influencing patient-ventilator asynchrony during noninvasive ventilation(Ann Thorac Med, 2020)'
-      url: 'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6967144/fullTextXML'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6967144/'
     - title: '中山龍一ほか. Cycling による非同調(呼吸療法 42(1):34-36, 2025)'
       url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja'
   findings: { location: tube_circuit, problems: [mask_leak], asynchrony: [auto_trigger] }

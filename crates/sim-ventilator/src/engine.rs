@@ -504,6 +504,9 @@ pub struct Metrics {
     pub questions: Vec<QuestionMetrics>,
     /// 終えた刻み。終えていなければ無い
     pub finished_tick: Option<u64>,
+    /// 検査(血液ガス・レントゲン)と機器の外の操作(点検・直すなど)の結果待ちの合計(ms。重なった待ちは 1 回に数え、
+    /// 終えた刻みまで)。制限時間の判定ではこの分を引く(2026-12-16 オーナー決定: 検査の待ちは数えない)
+    pub wait_ms: u64,
 }
 
 /// 画面に出す状態
@@ -758,6 +761,8 @@ pub struct Sim {
     /// 最後に進めた刻みの流量(テストの量の保存の確かめ用。次の刻みには使わない・ハッシュに入れない)
     last_flows: TickFlows,
     finished_tick: Option<u64>,
+    /// 結果待ちの区間(始めた刻み・結果の刻み)。指標の wait_ms だけに使う(動きには関わらないのでハッシュに入れない)
+    waits: Vec<(u64, u64)>,
     /// 数値の異常で止まった理由
     failure: Option<String>,
     events: Vec<Event>,
@@ -986,6 +991,7 @@ impl Sim {
             protection: protection::Tracker::default(),
             last_flows: TickFlows::default(),
             finished_tick: None,
+            waits: Vec::new(),
             failure: None,
             events: Vec::new(),
             wave: Wave::default(),
@@ -1598,12 +1604,50 @@ impl Sim {
         if self.finished_tick.is_some() {
             return reject("終えた後は操作できません");
         }
+        let idle = self.bedside.running.is_none();
         self.execute(&command)?;
+        self.record_wait(&command, idle);
         self.log.push(LoggedCommand {
             tick: self.tick(),
             cmd: command,
         });
         Ok(())
+    }
+
+    /// 結果待ちが始まった操作なら、その区間を覚える(機器の外の操作は、この操作で始まったときだけ)
+    fn record_wait(&mut self, command: &Command, idle: bool) {
+        let done_clock = match command {
+            Command::DrawAbg {} => self.records.abg_done_clock(),
+            Command::Xray {} => self.records.xray_done_clock(),
+            _ if idle => self.bedside.running.map(|running| running.done_clock),
+            _ => None,
+        };
+        if let Some(done) = done_clock {
+            self.waits
+                .push((self.tick(), done.saturating_sub(self.start_clock)));
+        }
+    }
+
+    /// 結果待ちの合計(重なりは 1 回。終えた刻みか今の刻みまで)
+    fn wait_ms(&self) -> u64 {
+        let end = self.finished_tick.unwrap_or_else(|| self.tick());
+        let mut spans: Vec<(u64, u64)> = self
+            .waits
+            .iter()
+            .map(|&(from, to)| (from.min(end), to.min(end)))
+            .filter(|&(from, to)| to > from)
+            .collect();
+        spans.sort_unstable();
+        let mut total = 0;
+        let mut cursor = 0;
+        for (from, to) in spans {
+            let from = from.max(cursor);
+            if to > from {
+                total += to - from;
+                cursor = to;
+            }
+        }
+        total
     }
 
     fn execute(&mut self, command: &Command) -> Result<(), SimError> {
@@ -2682,6 +2726,7 @@ impl Sim {
                 .questions
                 .metrics(&self.scenario.questions, self.finished_tick.is_some()),
             finished_tick: self.finished_tick,
+            wait_ms: self.wait_ms(),
         }
     }
 

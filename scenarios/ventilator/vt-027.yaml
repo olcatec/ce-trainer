@@ -21,10 +21,12 @@ debrief:
     使用中の点検で確かめられるかが問われます。回数の急な増加・分時換気量の上限のアラーム・吸気と呼気の 1 回換気量の差
     から、患者の呼吸の変化ではなく回路の側を疑えるかが大切です。
   references:
-    - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
-      url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
-    - title: Zhou Y ほか. Early application of airway pressure release ventilation may reduce the duration of mechanical ventilation in ARDS(Intensive Care Med, 2017。SBT の方法の記述)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5633625/fullTextXML
+    - title: PMDA 医療安全情報 No.7「人工呼吸器の取扱い時の注意について(その 1)」(2009 年 1 月。ウォータートラップからのガスリーク・不確実な接続と誤接続・人工鼻と加温加湿器の併用禁忌)
+      url: https://www.pmda.go.jp/files/000143605.pdf
+    - title: 厚生労働省 薬食安発第 0305001 号「人工呼吸器回路内のウォータートラップの取扱いに関する医療事故防止対策について(依頼)」(2009 年 3 月 5 日)
+      url: https://www.pmda.go.jp/files/000145485.pdf
+    - title: PMDA 医療安全情報 臨時号 No.1「再周知特集 その 1(人工呼吸器等の取扱い時の注意について)」(2020 年 4 月。電源プラグ抜けとバッテリ切れ・ウォータートラップ・人工鼻と加温加湿器やネブライザの併用禁忌)
+      url: https://www.pmda.go.jp/files/000234785.pdf
   findings: { location: tube_circuit, problems: [circuit_leak], asynchrony: [auto_trigger] }
 exam_topics: [rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
 rubric:
@@ -39,7 +41,7 @@ patient:
   # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
   age_years: 61
   weight_kg: 74
-  course: 弁置換術の後 2 日目。PS 10・PEEP 5 で落ち着いている。30 分前に、看護師が回路のウォータートラップの水を捨てた。
+  course: 弁置換術の後 2 日目。PS 10・PEEP 5 で落ち着いている。少し前に、看護師が回路のウォータートラップの水を捨てた。
 # 推定: 術後の肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
 lung:
   b_ml: 2200

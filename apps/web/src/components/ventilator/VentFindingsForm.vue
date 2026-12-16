@@ -51,7 +51,8 @@ function submit(): void {
 }
 
 const chip = (on: boolean, disabled = false) => [
-  'cursor-pointer rounded-xl border px-3 py-2 text-sm',
+  // 選択肢の input は見えないので、キーボードで移ったときはラベルに枠を出す
+  'cursor-pointer rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-600',
   on
     ? 'border-teal-600 bg-teal-50 font-medium text-teal-900'
     : disabled

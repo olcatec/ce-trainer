@@ -25,11 +25,11 @@ debrief:
     範囲に当たります。
   references:
     - title: 'Sutherasan Y ほか. Protective mechanical ventilation in the non-injured lung: review and meta-analysis(Crit Care, 2014)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4056601/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4056601/
     - title: 小谷透. 呼吸管理の実際(日本内科学会雑誌 100(6), 2011)
       url: https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja
     - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5543756/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5543756/
   findings: { location: settings, problems: [excessive_vt, hyperventilation], asynchrony: [none] }
 exam_topics: [rt3-vent-setting, rt3-postop-complication, rt3-abg-acidbase, rt3-monitor-vent]
 rubric:

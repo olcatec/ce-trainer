@@ -32,9 +32,9 @@ debrief:
     - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
       url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
     - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
     - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006)
-      url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=16896854&rettype=abstract&retmode=text
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
   findings: { location: tube_circuit, problems: [cuff_leak], asynchrony: [auto_trigger] }
 exam_topics: [rt3-airway-cuff, rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
 rubric:

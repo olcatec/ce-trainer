@@ -295,3 +295,22 @@ fn records_are_deterministic() {
         sim.metrics().gas
     );
 }
+
+/// 結果待ちの合計(wait_ms): 重なった待ち(血液ガスとレントゲン)は 1 回に数え、離れた待ちは足す。終えた刻みで切る
+#[test]
+fn wait_ms_counts_overlapping_waits_once() {
+    let mut sim = sim(&fixture("normal"));
+    step_ms(&mut sim, 10_000);
+    assert_eq!(sim.metrics().wait_ms, 0);
+    sim.apply(Command::DrawAbg {}).expect("採れない");
+    step_ms(&mut sim, 60_000);
+    sim.apply(Command::Xray {}).expect("撮れない");
+    // 血液ガス 10〜130 秒とレントゲン 70〜370 秒の重なり → 10〜370 秒の 360 秒
+    step_ms(&mut sim, XRAY_MS + 10_000);
+    assert_eq!(sim.metrics().wait_ms, 360_000);
+    // 離れた 2 回目の血液ガスは足す。終えた刻みで切る(結果(ABG_MS 後)の前に終えたら、そこまで)
+    sim.apply(Command::DrawAbg {}).expect("2 回目");
+    step_ms(&mut sim, 30_000);
+    sim.apply(Command::Finish {}).expect("終えられない");
+    assert_eq!(sim.metrics().wait_ms, 360_000 + 30_000);
+}

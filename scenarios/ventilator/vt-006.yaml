@@ -26,11 +26,11 @@ debrief:
     呼吸不全の病態と人工呼吸の設定の範囲に当たります。
   references:
     - title: 'Stather DR, Stewart TE. Clinical review: Mechanical ventilation in severe asthma(Crit Care, 2005)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1414026/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC1414026/
     - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4613406/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4613406/
     - title: 'Keller M ほか. How I Teach Mechanical Ventilator Waveform Analysis: A Focus on Normal Ventilator Waveforms(ATS Scholar, 2026)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13519319/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13519319/
   findings: { location: airway, problems: [bronchospasm, auto_peep], asynchrony: [none] }
 exam_topics: [rt3-vent-setting, rt3-failure-mechanics, rt3-failure-disease, rt3-monitor-vent]
 rubric:
