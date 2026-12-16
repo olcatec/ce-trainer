@@ -9,3 +9,5 @@ apps/web/public/scenarios
 apps/web/src/wasm
 # tools/cath-anatomy が書く素材の記録
 apps/web/src/sim/cath/assets
+# tools/ventilator-patient/bedspread.py が生成する毛布の格子
+apps/web/src/sim/ventilator/bedside/assets/drape.json
