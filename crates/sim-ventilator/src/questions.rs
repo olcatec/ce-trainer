@@ -142,6 +142,7 @@ pub enum SettingField {
     NppvTiMs,
     NppvMaxTiMs,
     NppvRiseMs,
+    AtcPct,
 }
 
 impl SettingField {
@@ -170,6 +171,7 @@ impl SettingField {
             SettingField::NppvTiMs => s.nppv_ti_ms.into(),
             SettingField::NppvMaxTiMs => s.nppv_max_ti_ms.into(),
             SettingField::NppvRiseMs => s.nppv_rise_ms.into(),
+            SettingField::AtcPct => s.atc_pct.into(),
         }
     }
 }
