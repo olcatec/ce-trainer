@@ -39,13 +39,16 @@ const FIELD = DETECTOR_ACTIVE / 2
 const BACKGROUND = new Color(0xdde3e8)
 /** 借りて描くときの画素の倍率の上限(読み出しの量を抑える) */
 const SHARED_PIXEL_RATIO = 1.5
+/** 縦の画角(度)と、それで横まで収まる縦横の比。これより縦長(正方形など)では、横の画角を保つよう縦を広げる */
+const FOV = 32
+const FOV_ASPECT = 4 / 3
 
 export class CathRoom {
   private readonly _renderer: WebGLRenderer
   /** 借りて描くときだけ */
   private readonly _output: SharedCanvasOutput | null
   private readonly _scene = new Scene()
-  private readonly _camera = new PerspectiveCamera(32, 4 / 3, 0.1, 30)
+  private readonly _camera = new PerspectiveCamera(FOV, FOV_ASPECT, 0.1, 30)
   private readonly _carm = createCarmModel()
   private readonly _patient = createPatientModel()
   private readonly _beam: Mesh
@@ -135,7 +138,13 @@ export class CathRoom {
     } else {
       this._renderer.setSize(width, height, false)
     }
-    this._camera.aspect = width / Math.max(1, height)
+    const aspect = width / Math.max(1, height)
+    this._camera.aspect = aspect
+    // 正方形(バーチャル冠動脈)でも C アームが横で切れないように
+    this._camera.fov =
+      aspect >= FOV_ASPECT
+        ? FOV
+        : (2 * Math.atan((Math.tan((FOV * Math.PI) / 360) * FOV_ASPECT) / aspect) * 180) / Math.PI
     this._camera.updateProjectionMatrix()
   }
 

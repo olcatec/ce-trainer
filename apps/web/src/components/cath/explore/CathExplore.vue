@@ -10,7 +10,9 @@
  * 状態は URL の # の後ろに載せる(リンクで共有。サーバーには保存しない)。点数・記録は無い。
  * WebGL のコンテキストは造影の 1 つだけ(3D は借りて描く)。
  * スマホ・タブレット(指で触る端末)は、開いたら全画面(重ねた層。最初の操作でブラウザの全画面にも入る)。
- * 指では 2 本指で回し(1 本指はページのスクロールと、置いた病変を押して選ぶ)、ジョイパッドも置く
+ * 指では 2 本指で回し(1 本指はページのスクロールと、置いた病変を押して選ぶ)、ジョイパッドも置く。
+ * C アーム(患者と C アームの 3D)も同じ 3D の欄に出す(2026-12-17 オーナー指示)。PC は 3D の右下に重ね、
+ * 指の端末は 3D の右上で冠動脈と切り替える(同時に描くとスマホで不安定なため。CathStage の ROOM_ON_PHONE)
  */
 import {
   mdiAngleAcute,
@@ -23,6 +25,7 @@ import {
   mdiMagnifyPlusOutline,
   mdiMapMarkerPlusOutline,
   mdiPound,
+  mdiRotate3dVariant,
   mdiShuffleVariant,
   mdiSourceBranch,
   mdiSwapHorizontal
@@ -39,6 +42,7 @@ import {
 } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
+import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
 import { useAngleInput } from '@/components/cath/play/useAngleInput'
 import { useCathScene } from '@/components/cath/play/useCathScene'
@@ -166,7 +170,15 @@ const menu = ref<Menu | null>(null)
 function toggleMenu(next: Menu): void {
   menu.value = menu.value === next ? null : next
 }
-const toggles = reactive({ numbers: true, mainOnly: false, heart: true })
+const toggles = reactive({ numbers: true, mainOnly: false, heart: true, carm: true })
+/** 指の端末で 3D の欄に出すもの(冠動脈か C アームか) */
+const pane = ref<'coronary' | 'carm'>('coronary')
+const showingCarm = computed(() => coarse.value && pane.value === 'carm')
+function setPane(next: 'coronary' | 'carm'): void {
+  pane.value = next
+  menu.value = null
+  hover.value = null
+}
 const scene = useCathScene(
   canvas,
   view.value.doc,
@@ -196,6 +208,8 @@ const model3d = ref<ComponentPublicInstance<{
   pick(x: number, y: number): VesselPick | null
 }> | null>(null)
 const hover = shallowRef<VesselPick | null>(null)
+/** PC の 3D の右下に重ねた C アーム(その上では血管を選ばない) */
+const carmInset = ref<HTMLElement | null>(null)
 const _zoomControl = {
   get: () => zoom.value,
   set: (next: number) => (zoom.value = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], next)))
@@ -211,6 +225,10 @@ const input = useAngleInput(angles, () => true)
 
 /** 3D の上の位置(clientX・clientY)の血管 */
 function _pickAt(x: number, y: number): VesselPick | null {
+  if (showingCarm.value) return null
+  const inset = carmInset.value?.getBoundingClientRect()
+  if (inset && x >= inset.left && x <= inset.right && y >= inset.top && y <= inset.bottom)
+    return null
   const rect = _inside3d(x, y)
   return rect ? (model3d.value?.pick(x - rect.left, y - rect.top) ?? null) : null
 }
@@ -421,8 +439,11 @@ const LEGEND: { color: string; label: string }[] = [
 const TOGGLES: { key: keyof typeof toggles; icon: string; label: MessageKey }[] = [
   { key: 'numbers', icon: mdiPound, label: '番号' },
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管' },
-  { key: 'heart', icon: mdiHeartOutline, label: '心臓' }
+  { key: 'heart', icon: mdiHeartOutline, label: '心臓' },
+  { key: 'carm', icon: mdiRotate3dVariant, label: 'C アーム' }
 ]
+/** 上の帯の表示の切り替え(C アームの重ね表示は PC だけ。指の端末は 3D の右上で切り替える) */
+const toggleItems = computed(() => TOGGLES.filter(item => item.key !== 'carm' || !coarse.value))
 /** 上の帯のボタン */
 const bar = (on: boolean) => [
   'flex items-center gap-1 rounded-md px-2 py-1 font-bold disabled:opacity-40',
@@ -502,7 +523,7 @@ const squareClass = computed(() =>
           <span class="max-sm:sr-only">{{ t('両側同時') }}</span>
         </button>
         <button
-          v-for="item in TOGGLES"
+          v-for="item in toggleItems"
           :key="item.key"
           type="button"
           :aria-pressed="toggles[item.key]"
@@ -628,6 +649,7 @@ const squareClass = computed(() =>
               data-testid="cath-explore-3d-pane"
             >
               <Explore3D
+                v-show="!showingCarm"
                 ref="model3d"
                 class="absolute inset-0"
                 :doc="view.doc"
@@ -640,9 +662,27 @@ const squareClass = computed(() =>
                 :main-only="toggles.mainOnly"
                 :renderer="renderer"
                 :hover="hover"
+                :paused="showingCarm"
                 @built="next => (tree = next)"
               />
+              <!-- C アーム: PC は右下に重ねる(押す・回すは下の 3D に通す)。指の端末は切り替えて欄いっぱいに -->
+              <div
+                v-if="showingCarm"
+                class="pointer-events-none absolute inset-0"
+                data-testid="cath-explore-carm"
+              >
+                <CarmView fill :angles="shown" :renderer="renderer" :standalone="false" />
+              </div>
+              <div
+                v-else-if="!coarse && toggles.carm"
+                ref="carmInset"
+                class="pointer-events-none absolute right-1 bottom-1 aspect-[4/3] w-[36%] overflow-hidden rounded-md shadow-lg ring-1 ring-white/30"
+                data-testid="cath-explore-carm"
+              >
+                <CarmView fill :angles="shown" :renderer="renderer" :standalone="false" />
+              </div>
               <ul
+                v-if="!showingCarm"
                 class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
               >
                 <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
@@ -652,6 +692,7 @@ const squareClass = computed(() =>
               </ul>
               <!-- 病変・走行の操作(3D の中で完結させる。回す・押すの操作に渡さない) -->
               <div
+                v-if="!showingCarm"
                 class="absolute top-1 left-1 z-20 flex gap-1 cursor-default"
                 @pointerdown.stop
                 @pointermove.stop
@@ -684,6 +725,35 @@ const squareClass = computed(() =>
                 >
                   <SvgIcon :path="mdiShuffleVariant" :size="14" />
                   {{ t('走行') }}
+                </button>
+              </div>
+              <!-- 指の端末: 冠動脈と C アームの切り替え -->
+              <div
+                v-if="coarse"
+                class="absolute top-1 right-1 z-20 flex cursor-default rounded-full bg-slate-900/70 p-0.5 ring-1 ring-white/30 backdrop-blur-sm"
+                role="radiogroup"
+                :aria-label="t('3D に出すもの')"
+                @pointerdown.stop
+                @pointermove.stop
+                @pointerup.stop
+                @touchstart.stop
+                @touchmove.stop
+                @touchend.stop
+              >
+                <button
+                  v-for="item in ['coronary', 'carm'] as const"
+                  :key="item"
+                  type="button"
+                  role="radio"
+                  :aria-checked="pane === item"
+                  :class="[
+                    'rounded-full px-2.5 py-1 text-xs font-bold transition',
+                    pane === item ? 'bg-teal-600 text-white' : 'text-white/80'
+                  ]"
+                  :data-testid="`cath-explore-pane-${item}`"
+                  @click="setPane(item)"
+                >
+                  {{ item === 'coronary' ? t('冠動脈') : t('C アーム') }}
                 </button>
               </div>
               <ExploreLesionMenu
@@ -789,6 +859,11 @@ const squareClass = computed(() =>
         )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
+      {{
+        coarse
+          ? t('3D の右上で、冠動脈と C アームを切り替えます。')
+          : t('3D の右下は患者と C アームです(上の帯の「C アーム」で隠せます)。')
+      }}
     </p>
     <AngleSliders
       v-if="!coarse"

@@ -30,6 +30,8 @@ const props = defineProps<{
   hover: VesselPick | null
   /** 造影を描けない端末(借りるレンダラーが来ない。「準備しています…」のままにしない) */
   unavailable?: boolean
+  /** 描かない(スマホで C アームに切り替えて隠している間。戻したら描き直す) */
+  paused?: boolean
 }>()
 const emit = defineEmits<{ built: [tree: CoronaryTree] }>()
 const t = useT()
@@ -45,7 +47,7 @@ function _draw(): void {
   _frame = requestAnimationFrame(() => {
     _frame = 0
     const model = _model
-    if (!model) return
+    if (!model || props.paused) return
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
     model.setHeartVisible(props.heart)
@@ -57,7 +59,8 @@ function _draw(): void {
 
 function _fit(): void {
   const element = canvas.value
-  if (!element || !_model) return
+  // 隠している間(大きさ 0)は合わせない。見せたときに ResizeObserver がもう一度呼ぶ
+  if (!element || !_model || !element.clientWidth || !element.clientHeight) return
   _model.resize(element.clientWidth, element.clientHeight)
   _draw()
 }
@@ -118,7 +121,8 @@ watch(
     props.zoom,
     props.heart,
     props.numbers,
-    props.mainOnly
+    props.mainOnly,
+    props.paused
   ],
   () => _draw()
 )
