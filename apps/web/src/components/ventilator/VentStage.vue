@@ -24,6 +24,8 @@ const props = defineProps<{
   sex: 'male' | 'female'
   active: boolean
   questions: 'open' | 'closed' | null
+  /** 症例でしばらく経ったときに印(!)を出す画面 */
+  alerts?: VentTab[]
   fullscreen: boolean
   send: SendCommand
   sendAndWait: (command: Command, kind: WaitKind) => Promise<void>
@@ -219,7 +221,7 @@ defineExpose<StageApi>({
         @update:model-value="_mode"
         @jump="_jump"
       />
-      <VentViewBar v-if="!overview" v-model="tab" class="min-w-0 flex-1" />
+      <VentViewBar v-if="!overview" v-model="tab" :alerts="alerts ?? []" class="min-w-0 flex-1" />
     </div>
     <div
       :class="

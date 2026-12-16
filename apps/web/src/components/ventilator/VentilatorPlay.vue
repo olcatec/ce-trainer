@@ -30,6 +30,8 @@ import VentIntro from '@/components/ventilator/VentIntro.vue'
 import VentPatientCard from '@/components/ventilator/VentPatientCard.vue'
 import VentQuestionPanel from '@/components/ventilator/VentQuestionPanel.vue'
 import VentResult from '@/components/ventilator/VentResult.vue'
+import VentCaseGuide from '@/components/ventilator/VentCaseGuide.vue'
+import { HINT_AFTER_MS, hintTabs } from '@/sim/ventilator/caseHint'
 import type { StageApi, VentTab } from '@/components/ventilator/stage'
 import VentStage from '@/components/ventilator/VentStage.vue'
 import { useChestXrays } from '@/components/ventilator/useChestXrays'
@@ -87,6 +89,18 @@ let _startedAt = 0
 
 const elapsedMs = computed(() => view.value?.tick ?? 0)
 const drill = computed(() => doc.value?.kind === 'drill')
+/** 症例の案内の印: しばらく経ったら、問題のある画面に出す。開いた画面の印は消す */
+const hintShown = computed(() => !drill.value && elapsedMs.value >= HINT_AFTER_MS)
+const hintSeen = ref<VentTab[]>([])
+const alertTabs = computed(() =>
+  hintShown.value
+    ? hintTabs(doc.value?.problemLocation ?? null).filter(item => !hintSeen.value.includes(item))
+    : []
+)
+// 印が出た後に開いた画面の印は消す(印が出たときに開いていた画面には、その画面だと分かるように残す)
+watch(tab, next => {
+  if (hintShown.value && !hintSeen.value.includes(next)) hintSeen.value = [...hintSeen.value, next]
+})
 const unanswered = computed(
   () => view.value?.questions.filter(question => question.status.state !== 'answered').length ?? 0
 )
@@ -169,6 +183,7 @@ async function start(): Promise<void> {
   waves.value = _emptyWaves()
   speed.value = 1
   questionsOpen.value = true
+  hintSeen.value = []
   tab.value = drill.value ? 'control' : 'room'
   phase.value = 'playing'
   immersive.start()
@@ -374,12 +389,20 @@ onBeforeUnmount(() => {
         @answer="answerQuestion"
         @finish="toFindings"
       />
+      <VentCaseGuide
+        v-if="!drill && view"
+        v-model:open="questionsOpen"
+        class="lg:absolute lg:top-18 lg:right-3 lg:z-20 lg:max-h-[calc(50%-5.5rem)] lg:w-[min(34vw,28rem)] lg:overflow-auto lg:overscroll-contain lg:shadow-xl"
+        :hint="hintShown"
+        @findings="toFindings"
+      />
       <VentStage
         :sex="doc?.patient?.sex ?? 'male'"
         ref="stage"
         v-model:tab="tab"
         class="mt-1 lg:mt-0"
-        :questions="drill ? (questionsOpen ? 'open' : 'closed') : null"
+        :questions="questionsOpen ? 'open' : 'closed'"
+        :alerts="alertTabs"
         :active="phase === 'playing'"
         :fullscreen="immersive.active.value"
         :send="sendFromPanel"

@@ -71,6 +71,8 @@ export interface VentScenarioDoc {
   questions: VentQuestionDoc[]
   debrief: VentDebrief
   patient: VentPatientDoc | null
+  /** 症例の正解の病態の場所(所見の問 1。プレイ中は時間が経ったときの画面のヒントにだけ使う。基礎の課題は null) */
+  problemLocation: string | null
 }
 
 function _record(value: unknown): Record<string, unknown> {
@@ -121,6 +123,10 @@ export function parseVentScenarioDoc(json: string): VentScenarioDoc {
     rubric,
     questions,
     debrief: _debrief(debrief),
-    patient: _patient(_record(doc.patient))
+    patient: _patient(_record(doc.patient)),
+    problemLocation:
+      typeof _record(debrief.findings).location === 'string'
+        ? (_record(debrief.findings).location as string)
+        : null
   }
 }
