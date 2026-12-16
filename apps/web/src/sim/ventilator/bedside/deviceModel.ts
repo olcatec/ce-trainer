@@ -15,9 +15,11 @@ import {
   teal
 } from '@/sim/ventilator/bedside/equipment'
 import type { Kit, Vec3 } from '@/sim/ventilator/bedside/kit'
+import { buildSupport } from '@/sim/ventilator/bedside/hoseSupport'
 import { joinStatic } from '@/sim/ventilator/bedside/staticParts'
 
 export interface DeviceAnchors {
+  support: ReturnType<typeof buildSupport>
   inspPort: Vec3
   expPort: Vec3 | null
   chamberIn: Vec3 | null
@@ -42,8 +44,14 @@ export function buildDevice(
   }
   const gas = world(nppv ? [0, 1, -0.207] : [0, 0.912, -0.17])
   _hoses(kit, parent, gas)
+  const mount: Vec3 = [-0.283, 0.99, -0.038]
+  kit.roundedBox([0.121, 0.065, 0.13], [-0.244, 0.99, -0.038], 0.009, rubber, g)
+  kit.roundedBox([0.02, 0.092, 0.154], [-0.202, 0.99, -0.038], 0.007, chrome, g)
+  disc(kit, g, [-0.283, 0.99, 0.036], 0.022, 0.033, teal)
+  const support = buildSupport(kit, parent, world(mount), !nppv)
   joinStatic(kit, g)
   return {
+    support,
     inspPort: world(local.insp),
     expPort: local.exp && world(local.exp),
     chamberIn: chamber && world(chamber.inlet),
@@ -68,6 +76,17 @@ function _socket(kit: Kit, g: Object3D, x: number, y: number, z: number, blue: b
   disc(kit, g, [x, y, z + 0.02], 0.038, 0.014, blue ? teal : seam)
   disc(kit, g, [x, y, z + 0.032], 0.028, 0.024, shell)
   disc(kit, g, [x, y, z + 0.049], 0.017, 0.026, chrome)
+  if (!kit.lite)
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12
+      const grip = kit.box(
+        [0.002, 0.004, 0.018],
+        [x + Math.sin(a) * 0.028, y + Math.cos(a) * 0.028, z + 0.032],
+        seam,
+        g
+      )
+      grip.rotation.z = -a
+    }
   kit.torus(0.014, 0.0026, [x, y, z + 0.062], blue ? teal : rubber, g)
 }
 
@@ -103,6 +122,18 @@ function _icu(kit: Kit, g: Object3D, display?: DeviceDisplay): _Ports {
   kit.roundedBox([0.341, 0.028, 0.009], [0, 0.982, 0.171], 0.004, graphite, g)
   for (let i = 0; i < 4; i++)
     disc(kit, g, [-0.15 + i * 0.019, 0.982, 0.177], 0.004, 0.005, i === 0 ? led : seam)
+  for (let i = 0; i < 6; i++) {
+    const x = 0.026 + 0.019 * i
+    kit.box([0.014, 0.002, 0.002], [x, 0.984, 0.177], seam, g)
+    kit.box([0.008, 0.002, 0.002], [x, 0.978, 0.177], rubber, g)
+  }
+  for (const side of [-1, 1]) {
+    for (const top of [-1, 1]) {
+      disc(kit, g, [side * 0.17, 0.896 + top * 0.057, 0.17], 0.0045, 0.003, chrome)
+      kit.box([0.005, 0.001, 0.001], [side * 0.17, 0.896 + top * 0.057, 0.172], rubber, g)
+    }
+    kit.box([0.073, 0.008, 0.003], [side * 0.118, 0.96, 0.17], side < 0 ? teal : seam, g)
+  }
   _vents(kit, g, 0.9, 0.17)
   _socket(kit, g, -0.116, 0.9, 0.174, true)
   _socket(kit, g, 0.116, 0.9, 0.174, false)

@@ -1,21 +1,14 @@
 import type { Object3D } from 'three'
+import { pillow } from '@/sim/ventilator/bedside/pillow'
 import { contactShadow } from '@/sim/ventilator/bedside/contactShadow'
 import { rubber, seam, shell, teal } from '@/sim/ventilator/bedside/equipment'
-import type { Kit, Vec3 } from '@/sim/ventilator/bedside/kit'
+import type { Kit } from '@/sim/ventilator/bedside/kit'
 
 export function buildBedding(kit: Kit, b: Object3D): void {
-  const linen = { color: 0xe7f0f4, roughness: 1 }
+  const linen = { color: 0xe7f0f4, roughness: 1, surface: 'linen' } as const
   kit.roundedBox([0.88, 0.12, 0.95], [0, -0.06, -0.47], 0.045, linen, b)
-  kit.roundedBox([0.489, 0.093, 0.343], [0, 0.001, -0.758], 0.046, linen, b)
-  const corners: Vec3[] = []
-  for (let i = 0; i <= 40; i++) {
-    const a = (i * Math.PI) / 20
-    const power = (x: number) => Math.sign(x) * Math.abs(x) ** 0.25
-    corners.push([0.244 * power(Math.cos(a)), 0.014, -0.758 + 0.17 * power(Math.sin(a))])
-  }
-  kit.tube(corners, 0.0028, { color: 0xb6cdd8 }, b)
+  pillow(kit, b)
   contactShadow(kit, b, [0, 0.001, -0.727], 0.903, 0.696, 0.42)
-  contactShadow(kit, b, [0, 0.049, -0.737], 0.432, 0.377, 0.55)
   contactShadow(kit, b, [0, 0.001, -0.278], 1.007, 1.18, 0.6)
   for (const x of [-0.201, 0.201]) contactShadow(kit, b, [x, 0.002, -0.25], 0.27, 0.95, 0.44)
 }
@@ -60,7 +53,7 @@ export function buildLeads(kit: Kit, b: Object3D): void {
   )
 }
 
-export function sleeve(kit: Kit, arm: Object3D, side: number): void {
+export function sleeve(kit: Kit, arm: Object3D, side: number, forearm: Object3D): void {
   const cuff = kit.cylinder(
     0.048,
     side < 0 ? 0.1 : 0.019,
@@ -69,10 +62,20 @@ export function sleeve(kit: Kit, arm: Object3D, side: number): void {
     arm
   )
   cuff.rotation.set(Math.PI / 2, 0, -side * 0.32)
+  const hem = kit.cylinder(
+    0.048,
+    0.026,
+    [side * 0.069, -0.004, 0.22],
+    { color: 0x9dbcc7, surface: 'gown' },
+    arm,
+    0.05
+  )
+  hem.rotation.x = Math.PI / 2
+  kit.torus(0.047, 0.002, [side * 0.069, -0.004, 0.232], { color: 0x789ba9 }, arm)
   if (side < 0) {
     kit.roundedBox([0.036, 0.008, 0.054], [-0.056, 0.046, 0.167], 0.003, seam, arm).rotation.y =
       -0.32
-    kit.cylinder(0.035, 0.022, [-0.057, 0, 0.398], shell, arm).rotation.x = Math.PI / 2
-    kit.roundedBox([0.026, 0.008, 0.016], [-0.057, 0.033, 0.399], 0.002, teal, arm)
+    kit.cylinder(0.031, 0.022, [-0.058, 0.002, 0.398], shell, forearm).rotation.x = Math.PI / 2
+    kit.roundedBox([0.026, 0.008, 0.016], [-0.058, 0.032, 0.399], 0.002, teal, forearm)
   }
 }

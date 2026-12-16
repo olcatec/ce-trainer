@@ -8,7 +8,8 @@ export function contactShadow(
   at: Vec3,
   width: number,
   length: number,
-  opacity: number
+  opacity: number,
+  vertical = false
 ): void {
   const geo = new PlaneGeometry(width, length, 14, 14)
   const uv = geo.getAttribute('uv')
@@ -22,6 +23,6 @@ export function contactShadow(
   mat.vertexColors = true
   const mesh = kit.mesh(geo, mat, parent)
   mesh.position.set(...at)
-  mesh.rotation.x = -Math.PI / 2
+  if (!vertical) mesh.rotation.x = -Math.PI / 2
   mesh.raycast = () => {}
 }

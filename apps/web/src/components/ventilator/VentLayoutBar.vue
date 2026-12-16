@@ -20,7 +20,7 @@ const _modes = [
 <template>
   <div
     class="flex shrink-0 items-center gap-1 px-2 py-1.5"
-    :class="overview ? 'w-full justify-between' : 'border-r border-slate-600'"
+    :class="overview ? 'gap-4' : 'border-r border-slate-600'"
   >
     <div
       class="flex rounded-lg bg-slate-700 p-0.5 text-sm font-bold"
@@ -31,7 +31,7 @@ const _modes = [
         v-for="mode in _modes"
         :key="mode.id"
         type="button"
-        class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 focus-visible:outline-2 focus-visible:outline-white"
+        class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 focus-visible:outline-2 focus-visible:outline-white"
         :class="
           overview === mode.value
             ? 'bg-white text-teal-800 shadow-sm'

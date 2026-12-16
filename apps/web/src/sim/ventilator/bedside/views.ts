@@ -19,6 +19,14 @@ export function isScreen(view: CameraView): view is ScreenView {
   return view === 'monitor' || view === 'control' || view === 'exam'
 }
 
+/** 重ねて表示する操作パネルを除いた注視領域(CSS px)。 */
+export interface CameraFrame {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 interface _Pose {
   eye: Vector3
   at: Vector3
@@ -41,11 +49,17 @@ function _pose(view: BedsideView, aspect: number, screens: _Screens): _Pose {
   if (view === 'patient')
     return _fit(new Vector3(0.026, 1.035, -0.35), new Vector3(-0.24, 1.05, 0.7), 0.82, 0.81, aspect)
   if (view === 'device')
-    return _fit(new Vector3(0.642, 0.87, -0.211), new Vector3(-0.15, 0.32, 1.3), 1.44, 1.52, aspect)
+    return _fit(
+      new Vector3(0.679, 0.87, -0.211),
+      new Vector3(-0.15, 0.32, 1.3),
+      1.795,
+      1.52,
+      aspect
+    )
   return _fit(
-    new Vector3(-0.03, portrait ? 0.98 : 0.993, -0.19),
-    new Vector3(0.15, 0.91, 2.53),
-    portrait ? 3.08 : 3.28,
+    new Vector3(portrait ? 0.063 : 0.018, portrait ? 0.98 : 0.993, -0.19),
+    new Vector3(0.15, portrait ? 1.26 : 0.98, 2.53),
+    3.225,
     1.87,
     aspect
   )
@@ -64,7 +78,7 @@ function _fit(
 
 /** 出発点は切り替え時の実際の姿勢。別の液晶へはベッドの上を弧を描いて移動する。 */
 export class BedsideCamera {
-  readonly camera = new PerspectiveCamera(_FOV, 1, 0.015, 16)
+  readonly camera = new PerspectiveCamera(_FOV, 1, 0.045, 16)
   private _view: BedsideView = 'room'
   private _from: _Pose | null = null
   private _to: _Pose | null = null
@@ -91,9 +105,13 @@ export class BedsideCamera {
     if (!animate) this.update(0)
   }
 
-  resize(width: number, height: number): void {
-    this.camera.aspect = width / height
-    this.camera.updateProjectionMatrix()
+  resize(width: number, height: number, frame?: CameraFrame): void {
+    if (frame && frame.width > 0 && frame.height > 0) {
+      this.camera.setViewOffset(frame.width, frame.height, -frame.x, -frame.y, width, height)
+    } else {
+      this.camera.aspect = width / height
+      this.camera.clearViewOffset()
+    }
     this._to = _pose(this._view, this.camera.aspect, this._displays)
     if (this.progress === 1) this.move(this._view, false)
   }

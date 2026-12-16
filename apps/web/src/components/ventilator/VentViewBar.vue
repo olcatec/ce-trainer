@@ -25,7 +25,7 @@ const _views: { id: VentTab; label: MessageKey; compact?: MessageKey; icon: stri
 
 <template>
   <div
-    class="grid grid-cols-6 gap-0.5 bg-ink-900 p-1 sm:gap-1"
+    class="grid grid-cols-6 gap-0.5 bg-ink-900 p-1 sm:gap-1 lg:flex lg:bg-transparent"
     role="group"
     :aria-label="t('視点を選ぶ')"
     data-testid="vent-tabs"
@@ -37,7 +37,7 @@ const _views: { id: VentTab; label: MessageKey; compact?: MessageKey; icon: stri
       :aria-label="t(item.label)"
       :aria-pressed="tab === item.id"
       :data-testid="`vent-tab-${item.id}`"
-      class="inline-flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[10px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-white sm:min-h-11 sm:flex-row sm:gap-1.5 sm:text-xs lg:text-sm"
+      class="inline-flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[10px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-white sm:min-h-11 sm:flex-row sm:gap-1.5 sm:text-xs lg:px-3 lg:text-sm lg:whitespace-nowrap"
       :class="
         tab === item.id ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-200 hover:bg-white/10'
       "

@@ -49,6 +49,48 @@ describe('ベッドサイドのカメラ', () => {
     }
   })
 
+  it.each([
+    [382, 676, 'room'],
+    [382, 392, 'device'],
+    [614, 468, 'device'],
+    [1440, 691, 'room']
+  ] as const)('画角にポンプの右端と口元を収める %d x %d %s', (width, height, view) => {
+    const { rig } = _room()
+    rig.resize(width, height)
+    rig.move(view, false)
+    for (const point of [
+      new Vector3(1.537, 1.47, -0.28),
+      new Vector3(1.537, 0.99, -0.28),
+      new Vector3(0, 1.15, -0.5)
+    ]) {
+      point.project(rig.camera)
+      expect(Math.abs(point.x)).toBeLessThan(1)
+      expect(Math.abs(point.y)).toBeLessThan(1)
+    }
+  })
+
+  it('全面に描きつつ、パネルを除いた領域の中央と機器のタップ位置をそろえる', () => {
+    const { rig, exam } = _room()
+    rig.move('exam', true)
+    rig.update(10)
+    const frame = { x: 12, y: 76, width: 800, height: 560 }
+    rig.resize(1280, 750, frame)
+    rig.update(11)
+    const center = new Vector2(
+      (frame.x + frame.width / 2) / 640 - 1,
+      1 - (frame.y + frame.height / 2) / 375
+    )
+    const p = exam.panel.position.clone().project(rig.camera)
+    expect(p.x).toBeCloseTo(center.x)
+    expect(p.y).toBeCloseTo(center.y)
+    expect(rig.target(center, { exam: exam.panel })).toBe('exam')
+    expect(rig.pickSite([['y_piece', exam.panel]], center, 1280, 750)).toBe('y_piece')
+    rig.resize(390, 610)
+    const restored = exam.panel.position.clone().project(rig.camera)
+    expect(restored.x).toBeCloseTo(0)
+    expect(restored.y).toBeCloseTo(0)
+  })
+
   it('機器間の移動中に行き先を選び直しても位置は飛ばず、幅変更後の電子カルテを中央に置く', () => {
     const { rig, exam } = _room()
     rig.move('monitor', false)

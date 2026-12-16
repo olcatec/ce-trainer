@@ -44,7 +44,7 @@ const t = useT()
   </div>
   <details
     v-else
-    class="rounded-lg bg-ink-900/90 px-2 py-1 text-xs text-white"
+    class="rounded-lg bg-ink-900/90 px-2 py-1 text-xs text-white lg:bg-slate-700/60 lg:px-3 lg:open:bg-slate-800 lg:open:shadow-2xl"
     data-testid="vent-patient"
   >
     <summary class="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5">

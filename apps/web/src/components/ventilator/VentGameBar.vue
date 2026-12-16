@@ -14,6 +14,7 @@ import {
   mdiVolumeHigh,
   mdiVolumeOff
 } from '@mdi/js'
+import { useWideLayout } from '@/components/ventilator/useWideLayout'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { clock } from '@/sim/ventilator/screen/format'
@@ -38,6 +39,7 @@ const emit = defineEmits<{
 }>()
 
 const t = useT()
+const desktop = useWideLayout()
 const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
   { speed: 0, icon: mdiPause, label: '一時停止' },
   { speed: 1, icon: mdiPlay, label: '1 倍' },
@@ -47,13 +49,17 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white sm:gap-1.5 sm:px-2"
+    class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white sm:gap-1.5 sm:px-2 lg:absolute lg:inset-x-3 lg:top-3 lg:z-30 lg:flex-nowrap lg:rounded-xl lg:border lg:border-white/15 lg:bg-ink-950/90 lg:shadow-lg lg:backdrop-blur-md"
     data-testid="vent-bar"
   >
     <span class="min-w-12 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
       {{ clock(elapsedMs) }}
     </span>
-    <span v-if="skipping" class="text-xs text-amber-300" data-testid="vent-skipping">
+    <span
+      v-if="skipping"
+      class="text-xs text-amber-300 lg:absolute lg:top-full lg:mt-1 lg:rounded-md lg:bg-ink-950/90 lg:px-3 lg:py-2"
+      data-testid="vent-skipping"
+    >
       {{ t('結果を待っています(早送り)') }}
     </span>
     <div class="flex gap-1" role="group" :aria-label="t('速さ')">
@@ -72,7 +78,10 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
         <span class="sr-only sm:hidden">{{ t(item.label) }}</span>
       </button>
     </div>
-    <span class="flex-1" />
+    <span class="flex-1 lg:hidden" />
+    <div v-if="desktop" class="relative h-11 flex-1">
+      <div class="absolute inset-x-0 top-0 mx-auto max-w-xl"><slot /></div>
+    </div>
     <button
       type="button"
       class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-white/10 px-2 text-xs hover:bg-white/20"
@@ -108,4 +117,5 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
       {{ t(finishLabel ?? '所見へ') }}
     </button>
   </div>
+  <div v-if="!desktop" class="mt-1 empty:hidden"><slot /></div>
 </template>

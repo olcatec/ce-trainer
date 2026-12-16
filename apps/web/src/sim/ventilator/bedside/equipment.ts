@@ -7,7 +7,7 @@ export const shell = { color: 0xe7eef1, roughness: 0.39 }
 export const seam = { color: 0x8396a3, roughness: 0.48 }
 export const graphite = { color: 0x213448, roughness: 0.37 }
 export const rubber = { color: 0x475e74, roughness: 0.57 }
-export const chrome = { color: 0xc0cbd0, metalness: 0.72, roughness: 0.26 }
+export const chrome = { color: 0xe1e6e9, metalness: 0.88, roughness: 0.195 }
 export const teal = { color: 0x299d9d, roughness: 0.38 }
 export const led = { color: 0x42ffce, emissive: 0x52ffd0 }
 
@@ -54,7 +54,7 @@ export function consoleHead(
   )
   if (display) {
     const panel = display.panel
-    panel.position.set(0, 0, 0.0353)
+    panel.position.set(0, 0, 0.0362)
     panel.scale.set(width, height, 1)
     g.add(panel)
   }
@@ -75,6 +75,16 @@ export function consoleHead(
   }
   disc(kit, keys, [0.221, 0, 0.003], 0.021, 0.012, rubber)
   disc(kit, keys, [0.221, 0, 0.009], 0.018, 0.014, teal)
+  if (!kit.lite)
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12
+      kit.box(
+        [0.0012, 0.002, 0.01],
+        [0.221 + 0.018 * Math.sin(a), 0.018 * Math.cos(a), 0.01],
+        rubber,
+        keys
+      ).rotation.z = -a
+    }
   disc(kit, keys, [0.221, 0, 0.017], 0.015, 0.006, chrome)
   kit.box([0.002, 0.008, 0.001], [0.221, 0.008, 0.0205], graphite, keys)
   disc(kit, keys, [-0.23, 0, 0.002], 0.014, 0.006, teal)

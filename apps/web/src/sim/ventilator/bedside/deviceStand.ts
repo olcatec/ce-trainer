@@ -44,6 +44,23 @@ export function buildCart(kit: Kit, parent: Object3D, top: number): void {
     }
   }
   kit.roundedBox([0.16, 0.046, 0.428], [0, 0.097, 0], 0.02, _METAL, parent)
+  // 支柱からバスケットへ伸びる固定金具と個包装の物品。
+  for (const z of [-0.062, 0.027]) {
+    kit.roundedBox([0.038, 0.126, 0.018], [0.077, 0.514, z], 0.003, _METAL, parent)
+  }
+  for (let i = 0; i < 3; i++) {
+    const z = -0.082 + i * 0.061
+    const h = 0.135 + i * 0.014
+    kit.roundedBox(
+      [0.096, h, 0.035],
+      [0.143, 0.459 + h / 2, z],
+      0.012,
+      i % 2 ? _SHELL : { color: 0xc5e3ec },
+      parent
+    )
+    kit.box([0.103, 0.013, 0.009], [0.144, 0.46 + h, z], { color: 0x789eaf }, parent)
+    kit.box([0.071, 0.022, 0.002], [0.143, 0.42 + h, z + 0.018], _SHELL, parent)
+  }
   // 支柱の横のワイヤーバスケット
   for (let i = 0; i < 5; i++) {
     const y = 0.455 + i * 0.029
@@ -86,6 +103,17 @@ export function buildHumidifier(kit: Kit, parent: Object3D) {
     0.047
   )
   kit.cylinder(0.048, 0.009, [0, 0.44, 0.28], _SHELL, parent)
+  for (const y of [0.361, 0.432]) {
+    kit.torus(0.049, 0.0024, [0, y, 0.28], _METAL, parent).rotation.x = Math.PI / 2
+  }
+  for (let i = 0; i < 6; i++) {
+    kit.box(
+      [i % 2 === 0 ? 0.015 : 0.008, 0.0013, 0.002],
+      [0.009, 0.376 + i * 0.009, 0.329 - i * 0.00035],
+      _DARK,
+      parent
+    )
+  }
   for (const x of [-0.025, 0.025]) {
     kit.cylinder(0.012, 0.025, [x, 0.452, 0.28], _SHELL, parent, 0.01)
     kit.torus(0.011, 0.0018, [x, 0.462, 0.28], _METAL, parent).rotation.x = Math.PI / 2
