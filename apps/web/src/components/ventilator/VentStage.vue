@@ -13,6 +13,7 @@ import type { StageApi, VentTab } from '@/components/ventilator/stage'
 import { useBedside3d } from '@/components/ventilator/useBedside3d'
 import { useVentScreen } from '@/components/ventilator/useVentScreen'
 import { useWideLayout } from '@/components/ventilator/useWideLayout'
+import VentAlarmBadges from '@/components/ventilator/VentAlarmBadges.vue'
 import VentBedsidePanel from '@/components/ventilator/VentBedsidePanel.vue'
 import VentDomControls from '@/components/ventilator/VentDomControls.vue'
 import VentDomMonitorAlarms from '@/components/ventilator/VentDomMonitorAlarms.vue'
@@ -239,7 +240,9 @@ defineExpose<StageApi>({
             ? 'h-full'
             : fill
               ? 'flex-1'
-              : 'h-[clamp(320px,58svh,670px)] max-h-[max(240px,calc(100svh-58px))] sm:h-[clamp(380px,calc(100svh-258px),760px)]'
+              : tab === 'exam'
+                ? 'h-[clamp(200px,30svh,340px)]'
+                : 'h-[clamp(320px,58svh,670px)] max-h-[max(240px,calc(100svh-58px))] sm:h-[clamp(380px,calc(100svh-258px),760px)]'
         "
       >
         <div class="relative h-full w-full overflow-hidden">
@@ -260,11 +263,16 @@ defineExpose<StageApi>({
             @pointerdown="_down"
             @click="_pick"
           />
+          <VentAlarmBadges
+            v-if="!overview && (tab === 'room' || tab === 'patient' || tab === 'device')"
+            :view="view"
+            @open="next => (tab = next)"
+          />
           <button
             v-if="bedside.moved.value && !overview && bedside.state.value === 'ready'"
             type="button"
             data-testid="vent-camera-reset"
-            class="absolute top-3 left-3 z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-ink-950/90 px-3 text-sm font-bold text-white shadow-md hover:bg-ink-900 lg:top-19"
+            class="absolute bottom-16 left-3 z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-ink-950/90 px-3 text-sm font-bold text-white shadow-md hover:bg-ink-900 lg:top-19 lg:bottom-auto"
             @click="bedside.resetView()"
           >
             <SvgIcon :path="mdiCameraRetakeOutline" :size="18" class="text-teal-300" />

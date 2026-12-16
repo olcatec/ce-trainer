@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** PC の検査と点検は 3D に重ねる。閉じても選択や履歴は保持する。 */
+/**
+ * PC の検査と点検は 3D に重ねる。閉じても選択や履歴は保持する。
+ * スマホの電子カルテは、3D の電子カルテを低くして、検査の結果(血液ガス・レントゲン)を大きく見せる(2026-12-16 オーナー指示)
+ */
 import { mdiChevronRight, mdiClipboardPulseOutline, mdiStethoscope } from '@mdi/js'
 import { ref, watch } from 'vue'
 import { useT } from '@/i18n'
@@ -31,7 +34,9 @@ watch(
             questions === 'open' ? 'top-1/2' : questions === 'closed' ? 'top-33' : 'top-19'
           ]
         : fill
-          ? 'h-[42%] w-full shrink-0 sm:landscape:h-full sm:landscape:w-[42%]'
+          ? tool === 'exam'
+            ? 'h-[66%] w-full shrink-0 sm:landscape:h-full sm:landscape:w-[55%]'
+            : 'h-[42%] w-full shrink-0 sm:landscape:h-full sm:landscape:w-[42%]'
           : 'w-full'
     "
     data-testid="vent-tool-dock"
