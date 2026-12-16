@@ -104,6 +104,8 @@ export class BedsideScene {
     images: Record<number, string>,
     failed: boolean
   ): void {
+    // 設定を開いていて波形の転写を保留しているときも、電源断を即座に反映する。
+    this._displays.control.panel.material.color.setScalar(view?.power === 'off' ? 0 : 1)
     if (this._patient.sync(view, humidification)) {
       this._keyLight.shadow.needsUpdate = true
       if (this._rig.view === 'control' && this._rig.progress === 1) this._rig.move('control', false)

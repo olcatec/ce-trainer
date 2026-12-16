@@ -181,7 +181,10 @@ export function useBedside3d(canvas: Ref<HTMLCanvasElement | null>, inputs: Beds
     _lastAt = -Infinity
     _dirty = true
   })
-  watch([inputs.view, inputs.humidification, inputs.images, inputs.failed], _sync)
+  watch([inputs.view, inputs.humidification, inputs.images, inputs.failed], ([view], [prev]) => {
+    if (view?.power !== prev?.power) _dirty = true
+    _sync()
+  })
   watch(inputs.selected, site => _scene?.select(site))
 
   // 見えるようになったら、大きさを測り直してすぐ描く

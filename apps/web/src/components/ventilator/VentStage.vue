@@ -68,6 +68,8 @@ const unavailable = computed(
 const arrived = computed(() => unavailable.value || bedside.settled.value === tab.value)
 const surface = computed(() => (unavailable.value ? tab.value : bedside.settled.value))
 const showControls = computed(() => overview.value || surface.value === 'control')
+// 消灯中も画面の位置は保つ。操作パネルとキーボードの入口だけを閉じる。
+const canOperate = computed(() => showControls.value && view.value?.power !== 'off')
 const showMonitor = computed(() => overview.value || surface.value === 'monitor')
 const focused = computed(
   () => overview.value || (arrived.value && (showControls.value || showMonitor.value))
@@ -81,7 +83,7 @@ const layout = computed(() =>
       ? 'compact'
       : 'wide'
 )
-const pixi = useVentScreen(pixiCanvas, layout, showControls, showMonitor, t, command =>
+const pixi = useVentScreen(pixiCanvas, layout, canOperate, showMonitor, t, command =>
   props.send(command)
 )
 const tool = computed(() =>
@@ -369,7 +371,7 @@ defineExpose<StageApi>({
     </div>
     <VentDomControls
       class="lg:focus-within:absolute lg:focus-within:inset-x-4 lg:focus-within:bottom-20 lg:focus-within:z-30 lg:focus-within:max-h-[55%] lg:focus-within:overflow-y-auto"
-      v-show="showControls"
+      v-if="canOperate"
       :panel="pixi.panel.value"
       :version="pixi.panelVersion.value"
       :view="pixi.view.value"
