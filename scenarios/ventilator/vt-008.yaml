@@ -1,0 +1,110 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定で落ち着いていたところ、開始の約 30 秒後からカフ圧が抜けて気管から漏れ始める。呼気の 1 回換気量が下がり、
+# 漏れが流量トリガーを踏んで回数が増える。型は docs/research/ventilator-cases.md「カフ漏れ・回路のリーク」(L・K)。
+id: vt-008
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: カフ圧の低下によるカフ漏れ(リークによるオートトリガーを伴う)
+  explanation: >-
+    設定の 1 回換気量は 360 mL で吸気の量はほぼそのままなのに、呼気の 1 回換気量が 170 mL 前後まで下がり、
+    1 回換気量と分時換気量の下限のアラームが鳴りました。換気量の波形は呼気の側が 0 まで戻らず途中で平らになり
+    (戻らない分が漏れた量)、リークは 5 割を超えています。漏れた分は呼気の間も吸気弁から補われるので、流量
+    トリガーが「患者が吸った」と取り違え、患者の努力が無いのに回数が 16 から 22 前後に増えていました(オートトリガー)。
+    量規定でピーク圧が少し下がったのも、送った気体の一部が肺に入らず逃げているためです。呼吸器と回路を点検すると、
+    カフのパイロットバルーンの圧が 8 cmH2O しかありません。カフ圧を 20〜30 cmH2O に直すと漏れが止まり、呼気の
+    1 回換気量・回数・アラームは元に戻ります。ここでは漏れが流量トリガーを踏む形のオートトリガーなので、所見の
+    非同調は「オートトリガー」になります。原因を探さずに 1 回換気量を増やすと、この症例では呼気の量が
+    下限を超えてアラームは止まりますが、漏れとオートトリガーは続いたままです。
+  exam_note: >-
+    吸気と呼気の 1 回換気量の差・換気量の波形が基線に戻らない・リーク % から、カフ漏れや回路のリークを見つけ、
+    1 回換気量・分時換気量の下限のアラームの原因として切り分けることが問われます。カフ圧の適正値(20〜30 cmH2O
+    程度)と、リークが流量トリガーのオートトリガーの原因になることは、気道の管理と使用中の点検の範囲に当たります。アラームが鳴ったら、設定を変える前に患者から機械まで
+    をたどって原因を探すのが基本です。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006)
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
+  findings: { location: tube_circuit, problems: [cuff_leak], asynchrony: [auto_trigger] }
+exam_topics: [rt3-airway-cuff, rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
+rubric:
+  version: 1
+  # 推定: 直した後の換気量と同調の目安(非同調指数 10 % 以下は Z・H・Y の「多い」の境)
+  targets: { vt_per_pbw_dmlpkg: [60, 85], sync_index_max_permil: 200 }
+  required_actions: ['inspect:cuff_pilot', 'fix:cuff_pilot', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 155
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 71
+  weight_kg: 50
+  course: 脳出血の術後で、鎮静して量規定換気で管理している。これまでの経過は落ち着いている。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 漏れの係数 1.5 L/分(1 cmH2O で)・漏れている間のカフ圧 8 cmH2O。20 秒かけて漏れが増える
+  - id: cl
+    trigger: { type: time, at_ms: 30000, jitter_ms: 10000 }
+    ramp_ms: 20000
+    change: { type: cuff_leak, k_clpm: 150, cuff_ccm: 800 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(漏れの前の落ち着いた経過)
+  blood_gases:
+    - {
+        at_min: -300,
+        ph_milli: 7358,
+        paco2_dmmhg: 452,
+        pao2_dmmhg: 2524,
+        hco3_dmmol: 245,
+        sao2_permil: 999,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 360 }
+      }
+    - {
+        at_min: -120,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 1962,
+        hco3_dmmol: 239,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 360 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 1520,
+        hco3_dmmol: 239,
+        sao2_permil: 993,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 360 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 360, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }

@@ -15,7 +15,7 @@ import {
   OneFactor,
   ShaderMaterial
 } from 'three'
-import { CHANNEL, type ChannelName } from './params'
+import { CHANNEL, type ChannelName } from '@/sim/shared/xray/params'
 import { VESSEL_FRAGMENT, VESSEL_VERTEX } from './shaders/vessel.glsl'
 
 /** 1 本の枝: 点の並びの中の最初の番号と点の数 */

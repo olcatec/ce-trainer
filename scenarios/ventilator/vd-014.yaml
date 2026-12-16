@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定で落ち着いている。アラームの上下限は、前に使っていたままの広い値(上限 60・下限は鳴らない)になっている。
+# いまの測定値(ピーク圧・分時換気量)を読んで、気道内圧の上限・下限と分時換気量の下限を決める。
+id: vd-014
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: アラームの上下限を、いまの患者の測定値に合わせて決める
+  explanation: >-
+    この患者のピーク圧は 19 cmH2O 前後、分時換気量は 5.9 L/min 前後です。始めのアラームの上下限は、気道内圧の上限 60 cmH2O・
+    下限と分時換気量の下限は 0(鳴らない)で、チューブが折れても回路が外れても、すぐには知らせてくれない状態でした。
+    ここでは安全対策マニュアルの警報装置のガイドラインの目安を使い、気道内圧の上限は「いつものピーク圧 + 10 cmH2O」で
+    29 cmH2O 前後、気道内圧の下限は「いつものピーク圧の約 70 %」で 13 cmH2O 前後、分時換気量の下限は「いつもの値の
+    70〜80 %」で 4.1〜4.7 L/min 前後にします。読むのは設定の値ではなく、測定値(ピーク圧と分時換気量)です。上限が
+    高すぎると圧の上がりに気づくのが遅れ、低すぎると吸気が打ち切られて換気量が減ります。下限が低すぎると、外れや
+    リークがあっても鳴りません。設定を変えた後(1 回換気量や PEEP を変えたとき)は、測定値が変わるので、上下限も
+    合わせ直します。
+  exam_note: >-
+    アラームの設定値の目安(気道内圧の上限はいつもの気道内圧 + 10 cmH2O、下限は約 70 %、分時換気量の下限は 70〜80 % 前後、
+    無呼吸は 15〜20 秒)と、救命的なアラーム(分時換気量の下限・気道内圧の下限・無呼吸)と合併症を防ぐアラーム(気道内圧の
+    上限・分時換気量の上限・頻呼吸)の分け方が、アラームの設定の範囲に当たる。目安の数値は資料の版で違うことがあり、
+    施設の取り決めにも従う。
+  references:
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10(警報装置(アラーム)ガイドライン)
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
+    - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
+      url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
+    - title: 日本医用機器工業会 人工呼吸委員会. 人工呼吸の安全セミナーテキスト 第 6 版(2007)
+      url: https://www.pmda.go.jp/files/000144877.pdf
+exam_topics:
+  [
+    rtce-alarm-guide,
+    rtce-alarm-lifesaving,
+    rtce-alarm-complication,
+    rtce-start-setting,
+    kokushi-safety-measures
+  ]
+# 合格の幅は推定: 目安の値(上限 29・下限 13.3・分時換気量の下限 4.1〜4.7 L/min)の前後を、1 段の刻みで丸めて許す幅
+questions:
+  - type: action
+    text: 気道内圧の上限のアラームを、いまのピーク圧に合わせて設定してください
+    condition: { type: alarm_limit_in_range, field: paw_high_ccm, min: 2700, max: 3200 }
+  - type: action
+    text: 気道内圧の下限のアラームを、いまのピーク圧に合わせて設定してください
+    condition: { type: alarm_limit_in_range, field: paw_low_ccm, min: 1200, max: 1500 }
+  - type: action
+    text: 分時換気量の下限のアラームを、いまの分時換気量に合わせて設定してください
+    condition: { type: alarm_limit_in_range, field: mv_low_mlpm, min: 4000, max: 5000 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 180 }
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 2800
+  c_ccm: 700
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7407,
+        paco2_dmmhg: 392,
+        pao2_dmmhg: 2940,
+        hco3_dmmol: 238,
+        sao2_permil: 999,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 12, vt_ml: 500 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7407,
+        paco2_dmmhg: 392,
+        pao2_dmmhg: 1543,
+        hco3_dmmol: 238,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 12, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -400 }]
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 12, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }
+  # 前に使っていたままの広い値(0 は鳴らない)
+  alarm_limits: { paw_high_ccm: 6000, paw_low_ccm: 0, mv_low_mlpm: 0 }

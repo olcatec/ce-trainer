@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import { ANGLE_LIMITS, clampAngles } from '@/sim/cath/quiz/angleControl'
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 /** overlay は画像の上に重ねる、1 行ずつの小さな見た目 */
 const props = defineProps<{ angles: CarmAngles; overlay?: boolean }>()

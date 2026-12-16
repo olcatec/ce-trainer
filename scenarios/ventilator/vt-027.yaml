@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# PSV で落ち着いていたところ、水を捨てたウォータートラップのカップの締めが甘く、開始の約 30 秒後から回路が漏れ始める。
+# 漏れを吸気弁が補うので、流量が終了基準まで下がらず吸気が延び、漏れがトリガーも踏む(2026-12-16 オーナー決定の機器・回路の症例)。
+id: vt-027
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: ウォータートラップのカップの締め忘れによる回路のリーク(リークによるオートトリガーを伴う)
+  explanation: >-
+    回路の水を捨てた後、ウォータートラップのカップの締めが甘く、そこから回路が漏れていました。漏れた分は呼気の間も
+    吸気弁から補われるので、流量トリガーが「患者が吸った」と取り違え、患者の努力が無いのに送気が始まります
+    (オートトリガー)。画面では、PSV なのに呼吸回数が 11 から 30 前後に増え、分時換気量の上限のアラームが鳴りました。
+    1 回の呼気の 1 回換気量は少し減り、時々ほとんど換気にならない呼吸も混じります。カフの圧や患者の呼吸を疑う前に、
+    回路を患者から機械までたどると、ウォータートラップのカップがゆるんでいます。締め直すと漏れが止まり、回数・
+    分時換気量・アラームが元に戻ります。流量トリガーを鈍くするとオートトリガーは減りますが、漏れは続き、患者が
+    吸おうとしてもトリガーしにくくなります。ウォータートラップの水を捨てた後は、カップが確実に閉まっていること
+    (パッキンの付け忘れ・斜めの締め込みが無いこと)を確かめ、リークテストのできる機種なら行います。
+  exam_note: >-
+    回路のリークがオートトリガーの原因になること、リークの箇所として水を捨てた後のウォータートラップが定番であることを、
+    使用中の点検で確かめられるかが問われます。回数の急な増加・分時換気量の上限のアラーム・吸気と呼気の 1 回換気量の差
+    から、患者の呼吸の変化ではなく回路の側を疑えるかが大切です。
+  references:
+    - title: PMDA 医療安全情報 No.7「人工呼吸器の取扱い時の注意について(その 1)」(2009 年 1 月。ウォータートラップからのガスリーク・不確実な接続と誤接続・人工鼻と加温加湿器の併用禁忌)
+      url: https://www.pmda.go.jp/files/000143605.pdf
+    - title: 厚生労働省 薬食安発第 0305001 号「人工呼吸器回路内のウォータートラップの取扱いに関する医療事故防止対策について(依頼)」(2009 年 3 月 5 日)
+      url: https://www.pmda.go.jp/files/000145485.pdf
+    - title: PMDA 医療安全情報 臨時号 No.1「再周知特集 その 1(人工呼吸器等の取扱い時の注意について)」(2020 年 4 月。電源プラグ抜けとバッテリ切れ・ウォータートラップ・人工鼻と加温加湿器やネブライザの併用禁忌)
+      url: https://www.pmda.go.jp/files/000234785.pdf
+  findings: { location: tube_circuit, problems: [circuit_leak], asynchrony: [auto_trigger] }
+exam_topics: [rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
+rubric:
+  version: 1
+  # 推定: 直した後の同調(オートトリガーが止まる)
+  targets: { sync_index_max_permil: 200 }
+  required_actions: ['inspect:water_trap', 'fix:water_trap', answer_findings]
+  time_limit_ms: 300000
+patient:
+  sex: male
+  height_cm: 178
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 61
+  weight_kg: 74
+  course: 弁置換術の後 2 日目。PS 10・PEEP 5 で落ち着いている。少し前に、看護師が回路のウォータートラップの水を捨てた。
+# 推定: 術後の肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2200
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 落ち着いた自発呼吸(回数 11・弱めの努力)
+effort: { f0_bpm: 11, ti_ms: 1000, pmus1_ccm: 250 }
+drive: { sigma_pct: 100 }
+# 推定: 術後の CO2 の産生(既定 200 の 1.2 倍)
+gas: { vco2_mlpm: 240 }
+events:
+  # 推定: ウォータートラップのカップの締め忘れ。漏れの係数 1 L/分(1 cmH2O で)。15 秒かけて漏れが増える
+  - id: wt
+    trigger: { type: time, at_ms: 30000, jitter_ms: 10000 }
+    ramp_ms: 15000
+    change: { type: circuit_leak, k_clpm: 100, site: water_trap }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(術後の鎮静中の量規定 → PS 12 → PS 10 の開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":500,"rate_bpm":14,"fio2_pct":50,"peep_ccm":800}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7401,
+        paco2_dmmhg: 400,
+        pao2_dmmhg: 2680,
+        hco3_dmmol: 240,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 14, vt_ml: 500 }
+      }
+    # --override '{"machine":{"settings":{"ps_ccm":1200,"fio2_pct":40}}}'
+    - {
+        at_min: -360,
+        ph_milli: 7436,
+        paco2_dmmhg: 355,
+        pao2_dmmhg: 2058,
+        hco3_dmmol: 231,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1200 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -30,
+        ph_milli: 7390,
+        paco2_dmmhg: 412,
+        pao2_dmmhg: 1681,
+        hco3_dmmol: 241,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1000 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 500, fio2_pct: 35 }

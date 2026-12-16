@@ -2,8 +2,8 @@
  * X 線レンダラーの実機の測定(計画の手順 1)。最初の 20 秒は制限なしで描いて余裕を測り、
  * その後は本番と同じ 15 fps で最長 5 分描いて、コマ落ちと発熱での落ち込みを見る
  */
-import { angleLabel, type CarmAngles } from '../xray/carmCamera'
-import type { XrayRenderer } from '../xray/XrayRenderer'
+import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { XrayRenderer } from '@/sim/shared/xray/XrayRenderer'
 import { FrameStats, type StatsSummary } from './frameStats'
 import { createSpikeScene, type SpikeScene } from './spikeScene'
 

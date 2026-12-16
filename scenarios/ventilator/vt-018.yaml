@@ -1,0 +1,124 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-018
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: ARDS の肺で、APRV の低圧相(圧開放)が長すぎて、開放のたびに肺がつぶれていた
+  explanation: >-
+    APRV に替えた後に PaCO2 が 45 mmHg 台に上がったため、換気を増やそうとして低圧相を 0.5 秒から 1.0 秒に延ばした後でした。
+    低圧相が長いと、開放のたびに肺の中の空気が出きってしまい、呼気の流量が小さくなるまで待ってから高圧相に戻ります。
+    画面の流量の波形では、低圧相の終わりの呼気流量がピークの 4 割を切っていました。肺がつぶれる(虚脱)ので、
+    FiO2 60 % が要るほど酸素化が悪く(PaO2 60 mmHg 台・SpO2 91 % 前後)、1 回の開放の量は予測体重あたり 15 mL/kg を超えて PaCO2 は下がりすぎていました。
+    呼気流量がピークの約 75 % まで下がったところで打ち切るように低圧相を短くすると(この症例では 0.45 秒ほど)、
+    肺がつぶれる前に高圧相に戻り、この症例では数分で SpO2 が上がります。SpO2 が ARDS の目標(88〜95 %)を超えたら、
+    その後は FiO2 を下げられます(この症例では FiO2 30 % で SpO2 94 % 前後)。設定を変えたらアラームの上下限(EtCO2 の下限など)も合わせ直します。CO2 がたまるときは高圧相を短くして回数を増やし、低圧相は延ばしません。
+    酸素濃度を上げるだけでは、開放のたびにつぶれることは変わりません。
+  exam_note: >-
+    APRV は高い圧(高圧相)を長く保って肺を開いたままにし、短い圧開放(低圧相)で換気するモードです。低圧相の長さは、
+    呼気の流量波形で、呼気流量がピークの 75 % ほどに下がったところで打ち切る長さに合わせます。低圧相を延ばすと肺胞が虚脱し、
+    酸素化が悪くなることと、CO2 が上がったときは高圧相を短くして開放の回数を増やすことが問われます。
+  references:
+    - title: 'Nieman GF ほか. Expert recommendations for setting and adjusting airway pressure release ventilation(Front Med, 2026)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12909506/'
+    - title: '今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)'
+      url: 'https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja'
+    - title: '小谷透. 呼吸管理の実際(日本内科学会雑誌 100(6):1568-1574, 2011)'
+      url: 'https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja'
+    - title: 'NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)'
+      url: 'https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf'
+  findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
+exam_topics: [rt3-vent-mode, rt3-vent-setting, rtce-acute-vent, rt3-abg-hypoxemia]
+rubric:
+  version: 1
+  # 低圧相の終わりの流量 ÷ ピーク: 75 % で打ち切る(症例「APRV」の T)。幅は推定(vt-019 と同じ 60〜85 %)
+  # pH は ARDS の 7.30〜7.45(症例「目標の数値」の A)を少し広げた。SpO2 は ARDS の目標 88〜95 %(A)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets:
+    aprv_release_end_pct: [60, 85]
+    ph_milli: [7280, 7450]
+    spo2_permil: [880, 1000]
+    fio2_max_pct: 60
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 男性 172 cm(予測体重 67.8 kg)
+patient:
+  sex: male
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 60
+  weight_kg: 74
+  course: 肺炎による ARDS で APRV に切り替えた。PaCO2 が上がってきたため、少し前に低圧相を 0.5 秒から 1.0 秒に延ばした。
+# 推定: 中等症の ARDS の肺(仕様書の ARDS の例を体格に合わせた)
+lung:
+  b_ml: 1800
+  c_ccm: 1400
+  d_ccm: 600
+  pl0_ccm: 200
+  frc_ml: 1300
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: 気管チューブの分を除いた気道抵抗
+airway: { rin_cres: 300, rex_cres: 400 }
+tube: { id_dmm: 80, humidifier: { type: heated } }
+# 推定: 固定のシャント 15 %・開けば減る分 30 %(仕様書の ARDS の例)・肺胞死腔 0.25・CO2 の産生 220 mL/min
+gas:
+  {
+    shunt_fixed_pct: 15,
+    shunt_recruitable_pct: 30,
+    popen_ccm: 1400,
+    ad0_permil: 250,
+    vco2_mlpm: 220
+  }
+history:
+  blood_gases:
+    # その時点の設定で vent_probe --override … --abg-at-start を流した値
+    - {
+        at_min: -480,
+        ph_milli: 7450,
+        paco2_dmmhg: 339,
+        pao2_dmmhg: 743,
+        hco3_dmmol: 228,
+        sao2_permil: 947,
+        fio2_pct: 60,
+        settings: { mode: PCV, pinsp_ccm: 1100, peep_ccm: 1000, rate_bpm: 18 }
+      }
+    # APRV(高圧相 5.0 秒・低圧相 0.5 秒)に替えた後
+    - {
+        at_min: -180,
+        ph_milli: 7355,
+        paco2_dmmhg: 455,
+        pao2_dmmhg: 968,
+        hco3_dmmol: 245,
+        sao2_permil: 975,
+        fio2_pct: 60,
+        settings: { mode: APRV, aprv_high_ccm: 2800, aprv_low_ccm: 0 }
+      }
+    # 低圧相を 1.0 秒に延ばした後(開始の状態)
+    - {
+        at_min: -20,
+        ph_milli: 7516,
+        paco2_dmmhg: 275,
+        pao2_dmmhg: 625,
+        hco3_dmmol: 215,
+        sao2_permil: 916,
+        fio2_pct: 60,
+        settings: { mode: APRV, aprv_high_ccm: 2800, aprv_low_ccm: 0 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240, opacity: diffuse_bilateral }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings:
+    {
+      mode: APRV,
+      aprv_high_ccm: 2800,
+      aprv_low_ccm: 0,
+      aprv_high_ms: 5000,
+      aprv_low_ms: 1000,
+      fio2_pct: 60
+    }
+  # 推定: 開放の量が変わっても鳴りっぱなしにならない下限
+  alarm_limits: { vt_low_ml: 300, mv_low_mlpm: 3000 }

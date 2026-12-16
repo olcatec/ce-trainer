@@ -10,7 +10,7 @@ import type { VesselName } from '../aortaCore'
 import type { CoronaryTree } from '../coronaryCore'
 import type { LesionSpec } from '../lesionSpec'
 import { lesionPoint } from '../review/vesselTubes'
-import { beamDirection, type CarmAngles } from '../xray/carmCamera'
+import { beamDirection, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { CathView } from './caseDoc'
 import { injectedSide } from './findings'
 

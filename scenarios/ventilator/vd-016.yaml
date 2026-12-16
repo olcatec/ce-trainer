@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 術後で鎮静中(自発呼吸なし)の量規定。6 時間前は回数 14 で血液ガスは正常だったが、その後に回数が 10 に下げられ、
+# 最新の血液ガスで PaCO2 60 mmHg 前後・pH 7.26 前後になっている。酸素化は保たれている。
+id: vd-016
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 急性の呼吸性アシドーシス(分時換気量の不足)。回数を上げて換気を増やす
+  explanation: >-
+    最新の血液ガスは pH 7.26 前後・PaCO2 60 mmHg 前後・HCO3 26 mmol/L 前後で、PaO2 は FiO2 40 % で 130 mmHg 前後です。
+    pH が下がり PaCO2 が上がっているので呼吸性のアシドーシスで、HCO3 はわずかにしか上がっておらず、腎臓による代償が
+    まだ進んでいない急性のものです。6 時間前(回数 14)は PaCO2 43 前後で、回数を 10 に下げた後に CO2 がたまりました。
+    PaCO2 は肺胞換気量に反比例するので、動かすのは換気の設定(回数か 1 回換気量)です。この課題では 1 回換気量が
+    6 mL/kg 前後と肺保護の範囲にあるので、回数を 14〜17 に戻します。酸素化は足りているので、FiO2 や PEEP を上げても
+    PaCO2 は下がりません。CO2 は体の中にたまる量が多く、設定を変えてから血液ガスに出そろうまで 30 分ほどかかるので、
+    確かめの採血は時間をおいて行います。
+  exam_note: >-
+    pH・PaCO2・HCO3 から酸塩基の異常(呼吸性か代謝性か、急性か代償されたか)を読み、PaCO2 は換気(回数・1 回換気量)で、
+    PaO2 は FiO2 と PEEP で動かす、という設定の選び方が、血液ガスの解釈と人工呼吸の設定の範囲に当たる。
+  references:
+    - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
+      url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
+    - title: 小谷透. 呼吸管理の実際(日本内科学会雑誌 100(6), 2011)
+      url: https://www.jstage.jst.go.jp/article/naika/100/6/100_1568/_pdf/-char/ja
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+exam_topics:
+  [rt3-failure, rt3-abg, rt3-abg-acidbase, rtce-abg, rt3-vent-setting, kokushi-tech-setting]
+questions:
+  - type: read
+    text: 最新の血液ガスの解釈として正しいものはどれですか
+    choices:
+      - { id: acute_resp_acid, text: 急性の呼吸性アシドーシス }
+      - { id: chronic_resp_acid, text: 腎臓で代償された慢性の呼吸性アシドーシス }
+      - { id: metab_acid, text: 代謝性アシドーシス }
+      - { id: resp_alk, text: 呼吸性アルカローシス }
+      - { id: metab_alk, text: 代謝性アルカローシス }
+    answer: acute_resp_acid
+  - type: read
+    text: この血液ガスを正常に戻すために、まず動かす設定はどれですか
+    choices:
+      - { id: rate, text: 呼吸回数を上げて分時換気量を増やす }
+      - { id: fio2, text: 酸素濃度を上げる }
+      - { id: peep, text: PEEP を上げる }
+      - { id: vt_down, text: 1 回換気量を下げる }
+    answer: rate
+  - type: action
+    text: 1 回換気量は 400 mL のまま、PaCO2 が 35〜45 mmHg に戻るように呼吸回数を設定してください
+    # 回数 14〜17 で落ち着いた後の PaCO2 は 43〜36 mmHg 前後(vent_probe --override で確かめた。13 では 46)
+    condition:
+      type: all_of
+      conditions:
+        - { type: setting_in_range, field: rate_bpm, min: 14, max: 17 }
+        - { type: setting_in_range, field: vt_ml, min: 400, max: 400 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 170 }
+# 推定: 術後の肺(やや硬い)
+lung:
+  b_ml: 2800
+  c_ccm: 700
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 225 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7374,
+        paco2_dmmhg: 431,
+        pao2_dmmhg: 1446,
+        hco3_dmmol: 243,
+        sao2_permil: 992,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 400 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7258,
+        paco2_dmmhg: 604,
+        pao2_dmmhg: 1322,
+        hco3_dmmol: 260,
+        sao2_permil: 990,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 10, vt_ml: 400 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -420 }]
+machine:
+  settings: { mode: VCV, vt_ml: 400, rate_bpm: 10, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }

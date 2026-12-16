@@ -1,0 +1,89 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 術後で鎮静中(自発呼吸なし)の量規定。画面の 1 回換気量と回数から分時換気量・肺胞換気量を計算し、
+# 回数の違う 2 件の血液ガスの記録から、肺胞換気量と PaCO2 の関係を読む。死腔は問いの文で 150 mL と与える(モデルの死腔とは別の、計算用の値)。
+id: vd-017
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 分時換気量・肺胞換気量と PaCO2
+  explanation: >-
+    画面の呼気の 1 回換気量は 444 mL 前後、回数は 12 回/分です。分時換気量は 1 回換気量 × 回数で 5.3 L/min 前後です。
+    1 回の呼吸のうち死腔(気管・気管支など、ガス交換をしない部分)にとどまる分は肺胞に届かないので、肺胞換気量は
+    (1 回換気量 − 死腔)× 回数で、(444 − 150)× 12 = 3.5 L/min 前後になります。死腔を引き忘れる、または 1 分間の量から
+    死腔を 1 回だけ引く誤りに注意します。PaCO2 は肺胞換気量に反比例する(PaCO2 = 0.863 × CO2 の産生量 ÷ 肺胞換気量)
+    ので、記録では回数を 8 回/分から 12 回/分(約 1.5 倍)に増やした後、PaCO2 が 66 前後から 44 前後(約 3 分の 2)に
+    下がっています。FiO2 は主に酸素化に効き、PaCO2 はほとんど変えません。死腔の 150 mL は計算のための値で、
+    モデルの死腔とは別です(3.5 L/min を肺胞換気式に入れても 44 にはなりません)。
+    同じ分時換気量でも、1 回換気量を小さくして回数を増やすと、死腔の分の割合が増えて肺胞換気量は減ります。
+  exam_note: >-
+    分時換気量(1 回換気量 × 回数)と肺胞換気量((1 回換気量 − 死腔)× 回数)の計算と、PaCO2 が肺胞換気量に反比例する
+    関係(肺胞換気式)が、呼吸のメカニクスとガス交換の範囲に当たる。浅く速い呼吸で分時換気量が保たれていても
+    肺胞換気量が減ることも問われる。
+  references:
+    - title: 日本呼吸療法医学会. 用語集 第 3 版(2025)
+      url: https://square.umin.ac.jp/jrcm/pdf/yougo3_ry.pdf
+    - title: 今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)
+      url: https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja
+exam_topics:
+  [rt3-failure-gasexchange, rt3-failure-mechanics, rt3-monitor-vent, rt3-abg, kokushi-tech-setting]
+questions:
+  - type: calc
+    text: 画面の呼気の 1 回換気量と呼吸回数から、分時換気量を計算してください
+    quantity: minute_ventilation
+  - type: calc
+    text: 死腔を 150 mL として、肺胞換気量を計算してください
+    quantity: alveolar_ventilation
+    dead_space_ml: 150
+  - type: read
+    text: >-
+      血液ガスの記録の 2 件(4 時間前と 20 分前)を比べてください。1 回換気量は同じ 450 mL です。
+      回数と PaCO2 の関係で正しいのはどれですか
+    choices:
+      - { id: inverse, text: 回数を 8 → 12 回/分(約 1.5 倍)にして、PaCO2 は約 3 分の 2 に下がった }
+      - { id: same, text: 回数を増やしても PaCO2 はほとんど変わっていない }
+      - { id: up, text: 回数を増やしたので PaCO2 は上がった }
+      - { id: fio2, text: PaCO2 が下がったのは FiO2 を 50 → 40 % に下げたため }
+    answer: inverse
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 175 }
+# 推定: 術後の肺(やや硬い)
+lung:
+  b_ml: 2800
+  c_ccm: 700
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 225 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7227,
+        paco2_dmmhg: 662,
+        pao2_dmmhg: 1814,
+        hco3_dmmol: 266,
+        sao2_permil: 996,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 8, vt_ml: 450 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7367,
+        paco2_dmmhg: 440,
+        pao2_dmmhg: 1437,
+        hco3_dmmol: 244,
+        sao2_permil: 992,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: VCV, vt_ml: 450, rate_bpm: 12, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }

@@ -1,0 +1,167 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: PRVC(圧で送り、1 回換気量を目標に合わせて吸気圧を呼吸ごとに自動で加減する)の動きと、見張る値・調整圧の上限を見る
+# (操作+読み取り)。患者は vd-007 と同じ、鎮静中で自発呼吸の無い ARDS の男性(身長 175 cm・予測体重 70.6 kg)。この患者の肺は、
+# PEEP を 10 から 18 に上げると膨らみすぎの側に入り、硬くなる。vent_probe で一度流した値(モデルに乱数は無い):
+#   VCV 420 mL → PRVC(目標 420): 入った最初の呼吸は試しの低い圧で 337 mL、数呼吸で吸気圧が上がり 420 mL(ピーク圧 約 23)
+#   PEEP 18: 最初は 326 mL に減り、30 秒ほどで吸気圧が上がって 420 mL に戻る(ピーク圧 約 41)
+#   気道内圧の上限を 38 に下げる: ピーク圧が 33(上限 − 5)で頭打ちになり、1 回換気量 363 mL・「調整圧の上限」が鳴り続ける
+#   (下げた直後の 1 呼吸は、上限で吸気が打ち切られて 78 mL)
+id: vd-023
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: PRVC(圧規定の量の調節)の動きと、肺が硬くなったときに見張る値・調整圧の上限
+  explanation: >-
+    PRVC は、圧規定換気と同じく圧を保って送りながら、呼吸ごとに測った 1 回換気量と目標の差から、次の呼吸の吸気圧(調整圧)を
+    自動で加減するモードです。この呼吸器は、入った最初の呼吸を PEEP の上 10 cmH2O の試しの呼吸にし、その後は 1 呼吸に
+    3 cmH2O まで動かして目標に近づけます。この課題の患者では、PEEP を 18 cmH2O に上げて肺が硬くなると、1 回換気量はいったん
+    約 326 mL に減りましたが、30 秒ほどで吸気圧が上がって目標の 420 mL に戻り、ピーク圧は 約 23 → 41 cmH2O に上がりました。
+    量が保たれるので、1 回換気量や分時換気量の下限のアラームは鳴らず、肺の悪化は「調整圧(Pinsp)とピーク圧が上がっていく」
+    ことでしか分かりません。調整圧は気道内圧の上限の 5 cmH2O 下で頭打ちになり、上限を 38 cmH2O にすると、ピーク圧は 33 で
+    止まって 1 回換気量が 約 363 mL に減り、「調整圧の上限」のアラームが鳴りました。PRVC では気道内圧の上限が、圧を上げすぎない
+    ための大事な設定になります。なお、この課題のプラトー圧 40 cmH2O を超える設定は変化を見せるための操作で、実際には
+    プラトー圧が 30 cmH2O を超えない設定にします。上限の 5 cmH2O の幅や試しの呼吸の圧は機種によって違い、名前も機種ごとに
+    違います(PRVC・VC+・AutoFlow など)。
+  exam_note: >-
+    量と圧を組み合わせた換気モード(圧規定で送り、1 回換気量を目標に合わせて吸気圧を自動で変える)の仕組みと、
+    結果として変わる値(吸気圧)を見張ること、上限の圧のアラームとの関係が問われる。換気モードと、人工呼吸器から
+    得られる指標の範囲に当たる。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: Samantaray A, Hemanth N. Comparison of two ventilation modes in post-cardiac surgical patients(Saudi Journal of Anaesthesia, 2011)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC3139311/
+exam_topics: [rt3-vent-mode, rt3-machine-alarm, rt3-monitor-vent, rt3-failure-mechanics]
+questions:
+  - type: action
+    text: >-
+      いまの VCV(1 回換気量 420 mL・PEEP 10 cmH2O)から、PRVC(目標の 1 回換気量 420 mL のまま)に切り替えてください。
+      切り替えたら、測定値の欄の「Pinsp」(調整圧)と 1 回換気量を何呼吸か見てから「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PRVC }
+        - { type: setting_in_range, field: vt_ml, min: 420, max: 420 }
+        - { type: setting_in_range, field: peep_ccm, min: 1000, max: 1000 }
+  - type: read
+    text: PRVC の呼吸器は、呼吸ごとに何を変えていますか
+    choices:
+      - { id: pressure, text: 測った 1 回換気量が目標に近づくように、次の呼吸の吸気圧を変えている }
+      - { id: flow, text: 吸気の流量を一定にして、吸気時間を変えている }
+      - { id: rate, text: 1 回換気量が目標に届かないとき、呼吸回数を増やしている }
+      - { id: none, text: 何も変えず、設定した吸気圧で送り続けている }
+    answer: pressure
+  - type: action
+    text: >-
+      この患者の肺は、PEEP を上げると膨らみすぎて硬くなります(変化を見るための操作で、実際の患者でプラトー圧が 30 cmH2O を
+      超える設定にはしません)。PRVC のまま PEEP を 18 cmH2O に上げ、30 秒ほど Pinsp と 1 回換気量を見てから「できた」を
+      押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PRVC }
+        - { type: setting_in_range, field: peep_ccm, min: 1800, max: 1800 }
+  - type: read
+    text: 肺が硬くなったとき、PRVC では何が起きましたか
+    choices:
+      - {
+          id: pressure_up,
+          text: 1 回換気量はいったん減ったが目標の近くに戻り、Pinsp とピーク圧が上がった
+        }
+      - { id: volume_down, text: Pinsp は変わらず、1 回換気量が減ったままになった }
+      - { id: rate_up, text: 呼吸回数が増えて、分時換気量を保った }
+      - { id: no_change, text: 1 回換気量もピーク圧もほとんど変わらなかった }
+    answer: pressure_up
+  - type: read
+    text: PRVC の患者で、肺の状態が悪くなったことに早く気づくには、何を見張るのがよいですか
+    choices:
+      - { id: pinsp, text: Pinsp(調整圧)とピーク圧の上がり、気道内圧の上限・調整圧の上限のアラーム }
+      - { id: vt_alarm, text: 1 回換気量の下限のアラーム(肺が硬くなればすぐ鳴る) }
+      - { id: mv_alarm, text: 分時換気量の下限のアラーム(肺が硬くなればすぐ鳴る) }
+      - { id: rate, text: 呼吸回数(肺が硬くなると機械が回数を増やす) }
+    answer: pinsp
+  - type: action
+    text: >-
+      PRVC のまま、気道内圧の上限のアラームを 38 cmH2O に下げてください。30 秒ほど、ピーク圧・1 回換気量・アラームを見てから
+      「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PRVC }
+        - { type: setting_in_range, field: peep_ccm, min: 1800, max: 1800 }
+        - { type: alarm_limit_in_range, field: paw_high_ccm, min: 3800, max: 3800 }
+  - type: read
+    text: 気道内圧の上限を 38 cmH2O に下げたとき、何が起きましたか
+    choices:
+      - {
+          id: capped,
+          text: ピーク圧が上限の 5 cmH2O 下(約 33)で頭打ちになり、1 回換気量が目標より減って「調整圧の上限」が鳴った
+        }
+      - { id: keeps, text: 呼吸器が吸気時間を延ばして、1 回換気量は目標のまま保たれた }
+      - { id: switch_vcv, text: 呼吸器が量規定(VCV)に切り替わり、ピーク圧が上限まで上がった }
+      - { id: nothing, text: 上限はアラームだけの値なので、換気は何も変わらなかった }
+    answer: capped
+rubric: { version: 1, time_limit_ms: 240000 }
+patient: { sex: male, height_cm: 175 }
+# 推定: 中等症の ARDS の圧–量曲線(vt-002 と同じ形・b 1150)。1 回換気量 420 mL・PEEP 10 でプラトー圧 約 22、
+# PEEP 18 では膨らみすぎの側に入り、同じ量でプラトー圧 約 42 になる
+lung:
+  b_ml: 1150
+  c_ccm: 1400
+  d_ccm: 600
+  pl0_ccm: 200
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 600, rex_cres: 700 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 固定のシャント 13 %・PEEP で開く分 30 %・肺胞死腔の基準 35 %・CO2 の産生 270 mL/分(炎症で多め)。
+# P/F 比が 120 前後(S の 122〜138 の下側)になるように合わせた
+gas:
+  {
+    shunt_fixed_pct: 13,
+    shunt_recruitable_pct: 30,
+    popen_ccm: 1400,
+    ad0_permil: 350,
+    vco2_mlpm: 270
+  }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PEEP 8・FiO2 60 %・回数 20 → PEEP 10・FiO2 50 %・回数 22)
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7277,
+        paco2_dmmhg: 570,
+        pao2_dmmhg: 638,
+        hco3_dmmol: 257,
+        sao2_permil: 920,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 20, vt_ml: 420 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7309,
+        paco2_dmmhg: 519,
+        pao2_dmmhg: 679,
+        hco3_dmmol: 252,
+        sao2_permil: 933,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 1000, rate_bpm: 22, vt_ml: 420 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }, { at_min: -60 }]
+machine:
+  settings:
+    {
+      mode: VCV,
+      vt_ml: 420,
+      rate_bpm: 22,
+      ti_ms: 1000,
+      peep_ccm: 1000,
+      pinsp_ccm: 1200,
+      fio2_pct: 50
+    }
+  # 推定: 気道内圧の上限は PEEP 18 のときのピーク圧(41)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある
+  alarm_limits: { paw_high_ccm: 5000, etco2_low_dmmhg: 100 }

@@ -1,0 +1,1211 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://apps.clinicalengineer.jp/schema/ventilator.schema.json",
+  "title": "人工呼吸器のシナリオ(症例と基礎の課題)",
+  "description": "手書き。項目・単位・範囲・必須は crates/sim-ventilator/src/scenario.rs ほかのコアの型と同じにする(食い違いは crates/sim-ventilator/tests/schema.rs で確かめる)。単位は名前の末尾(_ml・_ccm = 0.01 cmH2O・_cres = 0.01 cmH2O/(L/s)・_ulpc = µL/cmH2O・_dmm = 0.1 mm・_pct・_permil・_dmmhg・_milli など)。範囲の一部(チューブの内径より細い Deff など、ほかの値で決まるもの)はコアが検査する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "sim", "kind", "debrief", "exam_topics", "patient", "machine"],
+  "properties": {
+    "id": {
+      "description": "症例の内容が分からない番号。症例は vt-NNN、基礎の課題は vd-NNN",
+      "type": "string",
+      "pattern": "^v[td]-[0-9]{3}$"
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "sim": { "const": "ventilator" },
+    "kind": {
+      "description": "症例(case)か基礎の課題(drill)か",
+      "enum": ["case", "drill"]
+    },
+    "debrief": { "$ref": "#/definitions/debrief" },
+    "exam_topics": {
+      "description": "出題範囲の項目の id(scenarios/ventilator/exam-topics.json。一覧にあるかは build-scenarios が検査する)",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "rubric": { "$ref": "#/definitions/rubric" },
+    "questions": {
+      "description": "基礎の課題の問い(kind: drill だけ)",
+      "type": "array",
+      "items": { "$ref": "#/definitions/question" }
+    },
+    "patient": { "$ref": "#/definitions/patient" },
+    "lung": { "$ref": "#/definitions/lung" },
+    "chest_wall": { "$ref": "#/definitions/chestWall" },
+    "airway": { "$ref": "#/definitions/airway" },
+    "tube": { "$ref": "#/definitions/tube" },
+    "mask": { "$ref": "#/definitions/mask" },
+    "circuit": { "$ref": "#/definitions/circuit" },
+    "effort": { "$ref": "#/definitions/effort" },
+    "drive": { "$ref": "#/definitions/drive" },
+    "variability": { "$ref": "#/definitions/variability" },
+    "events": {
+      "description": "途中の出来事(docs/models/ventilator.md「途中の出来事」)",
+      "type": "array",
+      "items": { "$ref": "#/definitions/event" }
+    },
+    "gas": { "$ref": "#/definitions/gas" },
+    "circulation": { "$ref": "#/definitions/circulation" },
+    "history": { "$ref": "#/definitions/history" },
+    "machine": { "$ref": "#/definitions/machine" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "case" } } },
+      "then": {
+        "required": ["rubric"],
+        "properties": {
+          "id": { "pattern": "^vt-[0-9]{3}$" },
+          "debrief": { "required": ["findings"] },
+          "questions": { "maxItems": 0 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "drill" } } },
+      "then": {
+        "properties": {
+          "id": { "pattern": "^vd-[0-9]{3}$" },
+          "debrief": { "not": { "required": ["findings"] } }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["patient"],
+        "properties": {
+          "patient": { "required": ["kind"], "properties": { "kind": { "const": "test_lung" } } }
+        }
+      },
+      "then": {
+        "description": "テスト肺: 患者の節は書かない",
+        "properties": { "patient": { "required": ["compliance_ulpc", "resistance_cres"] } },
+        "not": {
+          "anyOf": [
+            { "required": ["lung"] },
+            { "required": ["chest_wall"] },
+            { "required": ["airway"] },
+            { "required": ["tube"] },
+            { "required": ["mask"] },
+            { "required": ["effort"] },
+            { "required": ["drive"] },
+            { "required": ["gas"] },
+            { "required": ["circulation"] },
+            { "required": ["history"] }
+          ]
+        }
+      },
+      "else": {
+        "description": "患者: 肺・胸壁・気道・検査の記録が要り、気管チューブとマスクはどちらか一方",
+        "required": ["lung", "chest_wall", "airway", "history"],
+        "properties": { "patient": { "required": ["sex", "height_cm"] } },
+        "oneOf": [{ "required": ["tube"] }, { "required": ["mask"] }]
+      }
+    }
+  ],
+  "definitions": {
+    "debrief": {
+      "description": "終了した後に画面が見せる解説。コアが使うのは所見の正解(findings)だけ",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["diagnosis", "explanation", "exam_note"],
+      "properties": {
+        "diagnosis": { "type": "string", "minLength": 1 },
+        "explanation": { "type": "string", "minLength": 1 },
+        "exam_note": {
+          "description": "試験でどう問われるか(1 段落)",
+          "type": "string",
+          "minLength": 1
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "url"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "pattern": "^https://" }
+            }
+          }
+        },
+        "figures": { "description": "解説の図の指定(画面だけが使う。コアは読まない)" },
+        "findings": { "$ref": "#/definitions/findings" }
+      }
+    },
+    "findings": {
+      "description": "所見の正解(症例だけ)。出来事と食い違わないかはコアが検査する",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["location", "problems", "asynchrony"],
+      "properties": {
+        "location": {
+          "enum": ["lung", "airway", "tube_circuit", "pleura", "settings", "effort", "supply"]
+        },
+        "problems": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "excessive_vt",
+              "derecruitment",
+              "auto_peep",
+              "bronchospasm",
+              "secretions",
+              "mainstem_intubation",
+              "tension_pneumothorax",
+              "cuff_leak",
+              "circuit_leak",
+              "circuit_water",
+              "hme_filter_clog",
+              "hypoventilation",
+              "hyperventilation",
+              "hypoxemia",
+              "over_support",
+              "under_support",
+              "ready_to_wean",
+              "not_ready_to_wean",
+              "mask_leak",
+              "misconnection",
+              "power_failure",
+              "gas_supply_failure",
+              "none"
+            ]
+          }
+        },
+        "asynchrony": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "none",
+              "ineffective_effort",
+              "double_trigger",
+              "auto_trigger",
+              "early_cycle",
+              "late_cycle",
+              "flow_starvation"
+            ]
+          }
+        }
+      }
+    },
+    "range": {
+      "description": "[下限, 上限](両端を含む。単位は名前のとおり)",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer" }
+    },
+    "rubric": {
+      "description": "採点の基準(版つき)。画面の採点が使い、コアは読まない。targets の名前と単位は指標(metrics)と同じ",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "targets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vt_per_pbw_dmlpkg": { "$ref": "#/definitions/range" },
+            "plateau_max_ccm": { "type": "integer", "minimum": 0 },
+            "driving_max_ccm": { "type": "integer", "minimum": 0 },
+            "total_peep_ccm": { "$ref": "#/definitions/range" },
+            "intrinsic_peep_max_ccm": { "type": "integer", "minimum": 0 },
+            "peak_max_ccm": { "type": "integer", "minimum": 0 },
+            "ph_milli": { "$ref": "#/definitions/range" },
+            "paco2_dmmhg": { "$ref": "#/definitions/range" },
+            "pao2_dmmhg": { "$ref": "#/definitions/range" },
+            "spo2_permil": { "$ref": "#/definitions/range" },
+            "fio2_max_pct": { "type": "integer", "minimum": 21, "maximum": 100 },
+            "map_min_mmhg": { "type": "integer", "minimum": 0 },
+            "sync_index_max_permil": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "aprv_release_end_pct": { "$ref": "#/definitions/range" },
+            "nppv_patient_leak_max_mlpm": { "type": "integer", "minimum": 0 },
+            "rsbi_max": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "required_actions": {
+          "description": "行うべき操作。suction・insp_hold・exp_hold・measure_p01・draw_abg・xray・o2_boost・answer_findings・examine:{auscultation|chest_motion}・inspect:{箇所}・fix:{箇所}・report:{報告}[:{left|right}]",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(suction|insp_hold|exp_hold|measure_p01|draw_abg|xray|o2_boost|answer_findings|examine:(auscultation|chest_motion)|inspect:[a-z_]+|fix:[a-z_]+|report:[a-z_]+(:(left|right))?)$"
+          }
+        },
+        "time_limit_ms": { "type": "integer", "minimum": 10000, "maximum": 7200000 }
+      }
+    },
+    "question": {
+      "oneOf": [
+        { "$ref": "#/definitions/calcQuestion" },
+        { "$ref": "#/definitions/readQuestion" },
+        { "$ref": "#/definitions/actionQuestion" }
+      ]
+    },
+    "calcQuestion": {
+      "description": "計算の問い(5 択)。正解はコアが、問いを出した刻みの表示の値から出す(症例に正解を書かない)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text", "quantity"],
+      "properties": {
+        "type": { "const": "calc" },
+        "text": { "type": "string", "minLength": 1 },
+        "quantity": {
+          "enum": [
+            "static_compliance",
+            "airway_resistance",
+            "time_constant",
+            "driving_pressure",
+            "vt_per_pbw",
+            "pf_ratio",
+            "intrinsic_peep",
+            "minute_ventilation",
+            "alveolar_ventilation",
+            "aado2",
+            "rsbi",
+            "circuit_compliance",
+            "o2_cylinder_time"
+          ]
+        },
+        "dead_space_ml": {
+          "description": "死腔(alveolar_ventilation で必須)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "actual_weight_dkg": {
+          "description": "実体重(0.1 kg。vt_per_pbw だけ。誤答に使う)",
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 3000
+        },
+        "cylinder_volume_dl": {
+          "description": "ボンベの容積(0.1 L。o2_cylinder_time で必須)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "cylinder_pressure_dmpa": {
+          "description": "圧力計の表示(0.1 MPa。o2_cylinder_time で必須)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "o2_flow_dlpm": {
+          "description": "酸素の流量(0.1 L/min。o2_cylinder_time で必須)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "quantity": { "const": "alveolar_ventilation" } } },
+          "then": { "required": ["dead_space_ml"] },
+          "else": { "not": { "required": ["dead_space_ml"] } }
+        },
+        {
+          "if": { "properties": { "quantity": { "const": "o2_cylinder_time" } } },
+          "then": { "required": ["cylinder_volume_dl", "cylinder_pressure_dmpa", "o2_flow_dlpm"] },
+          "else": {
+            "not": {
+              "anyOf": [
+                { "required": ["cylinder_volume_dl"] },
+                { "required": ["cylinder_pressure_dmpa"] },
+                { "required": ["o2_flow_dlpm"] }
+              ]
+            }
+          }
+        },
+        {
+          "if": { "properties": { "quantity": { "const": "vt_per_pbw" } } },
+          "else": { "not": { "required": ["actual_weight_dkg"] } }
+        }
+      ]
+    },
+    "readQuestion": {
+      "description": "読み取りの問い。並びは seed つきの乱数で変わる",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text", "choices", "answer"],
+      "properties": {
+        "type": { "const": "read" },
+        "text": { "type": "string", "minLength": 1 },
+        "choices": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "text": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "answer": {
+          "description": "正解の id(1 つか、全部選ぶ複数)",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          ]
+        }
+      }
+    },
+    "actionQuestion": {
+      "description": "操作の問い。問いを出してから答えるまでの操作と、答えた時点の設定で確かめる",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text", "condition"],
+      "properties": {
+        "type": { "const": "action" },
+        "text": { "type": "string", "minLength": 1 },
+        "condition": { "$ref": "#/definitions/condition" }
+      }
+    },
+    "site": {
+      "enum": [
+        "insp_limb",
+        "exp_limb",
+        "water_trap",
+        "humidifier",
+        "exp_filter",
+        "y_piece",
+        "cuff_pilot",
+        "tube_depth",
+        "mask",
+        "gas_supply"
+      ]
+    },
+    "condition": {
+      "oneOf": [
+        { "$ref": "#/definitions/conditionEmpty" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "site"],
+          "properties": {
+            "type": { "enum": ["inspected", "found", "fixed"] },
+            "site": { "$ref": "#/definitions/site" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "exam"],
+          "properties": {
+            "type": { "const": "examined" },
+            "exam": { "enum": ["auscultation", "chest_motion"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "field", "min", "max"],
+          "properties": {
+            "type": { "const": "setting_in_range" },
+            "field": {
+              "enum": [
+                "vt_ml",
+                "rate_bpm",
+                "ti_ms",
+                "pause_ms",
+                "peep_ccm",
+                "pinsp_ccm",
+                "fio2_pct",
+                "rise_ms",
+                "ps_ccm",
+                "flow_trigger_mlpm",
+                "pressure_trigger_ccm",
+                "psv_cycle_pct",
+                "apnea_ms",
+                "aprv_high_ccm",
+                "aprv_low_ccm",
+                "aprv_high_ms",
+                "aprv_low_ms",
+                "ipap_ccm",
+                "epap_ccm",
+                "nppv_rate_bpm",
+                "nppv_ti_ms",
+                "nppv_max_ti_ms",
+                "nppv_rise_ms",
+                "atc_pct"
+              ]
+            },
+            "min": { "type": "integer" },
+            "max": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "field", "min", "max"],
+          "properties": {
+            "type": { "const": "alarm_limit_in_range" },
+            "field": {
+              "enum": [
+                "paw_high_ccm",
+                "paw_low_ccm",
+                "mv_high_mlpm",
+                "mv_low_mlpm",
+                "vt_high_ml",
+                "vt_low_ml",
+                "rate_high_bpm",
+                "etco2_high_dmmhg",
+                "etco2_low_dmmhg",
+                "spo2_low_permil"
+              ]
+            },
+            "min": { "type": "integer" },
+            "max": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "mode"],
+          "properties": { "type": { "const": "mode_is" }, "mode": { "$ref": "#/definitions/mode" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "conditions"],
+          "properties": {
+            "type": { "const": "all_of" },
+            "conditions": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/definitions/condition" }
+            }
+          }
+        }
+      ]
+    },
+    "conditionEmpty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "insp_hold_done",
+            "exp_hold_done",
+            "p01_done",
+            "leak_test_done",
+            "suctioned",
+            "abg_drawn",
+            "xray_taken"
+          ]
+        }
+      }
+    },
+    "patient": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "description": "書かなければ human", "enum": ["human", "test_lung"] },
+        "sex": { "enum": ["male", "female"] },
+        "height_cm": { "type": "integer", "minimum": 130, "maximum": 210 },
+        "compliance_ulpc": {
+          "description": "テスト肺だけ",
+          "type": "integer",
+          "minimum": 5000,
+          "maximum": 200000
+        },
+        "resistance_cres": {
+          "description": "テスト肺だけ",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        },
+        "age_years": {
+          "description": "画面に出す年齢(シミュレーションには使わない)",
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 110
+        },
+        "weight_kg": {
+          "description": "画面に出す実体重(シミュレーションには使わない)",
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 250
+        },
+        "course": {
+          "description": "画面に出す簡単な経過(問題の答えを書かない)",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "shunt": {
+      "properties": {
+        "shunt_fixed_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "shunt_recruitable_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "popen_ccm": { "type": "integer", "minimum": -3000, "maximum": 6000 },
+        "pclosed_ccm": { "type": "integer", "minimum": -6000, "maximum": 6000 }
+      }
+    },
+    "lung": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["b_ml", "c_ccm", "d_ccm", "pl0_ccm", "compartments"],
+      "properties": {
+        "b_ml": { "type": "integer", "minimum": 300, "maximum": 1000000 },
+        "c_ccm": { "type": "integer", "minimum": -2000, "maximum": 10000 },
+        "d_ccm": { "type": "integer", "minimum": 100, "maximum": 100000 },
+        "pl0_ccm": { "type": "integer", "minimum": -3000, "maximum": 3000 },
+        "frc_ml": { "type": "integer", "minimum": 300, "maximum": 6000 },
+        "opacity": { "enum": ["none", "diffuse_bilateral", "perihilar"] },
+        "compartments": {
+          "description": "1 つか、右・左の 2 つ。w_pct の合計は 100",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["w_pct"],
+            "allOf": [{ "$ref": "#/definitions/shunt" }],
+            "properties": {
+              "w_pct": { "type": "integer", "minimum": 5, "maximum": 100 },
+              "resistance_pct": { "type": "integer", "minimum": 10, "maximum": 100000 },
+              "b_ml": { "type": "integer", "minimum": 300, "maximum": 1000000 },
+              "c_ccm": { "type": "integer", "minimum": -2000, "maximum": 10000 },
+              "d_ccm": { "type": "integer", "minimum": 100, "maximum": 100000 },
+              "pl0_ccm": { "type": "integer", "minimum": -3000, "maximum": 3000 },
+              "shunt_fixed_pct": { "type": "integer" },
+              "shunt_recruitable_pct": { "type": "integer" },
+              "popen_ccm": { "type": "integer" },
+              "pclosed_ccm": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "chestWall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compliance_ulpc"],
+      "properties": {
+        "compliance_ulpc": { "type": "integer", "minimum": 20000, "maximum": 1000000 },
+        "cap_ml": { "type": "integer", "minimum": 300, "maximum": 10000 },
+        "cap_stiff_ml": { "type": "integer", "minimum": 20, "maximum": 3000 },
+        "mediastinal_push_permil": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      }
+    },
+    "airway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rin_cres", "rex_cres"],
+      "properties": {
+        "rin_cres": { "type": "integer", "minimum": 10, "maximum": 20000 },
+        "rex_cres": { "type": "integer", "minimum": 10, "maximum": 20000 },
+        "flow_limit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["q0_mlps", "g_mlps_per_l"],
+          "properties": {
+            "q0_mlps": { "type": "integer", "minimum": 0, "maximum": 2000 },
+            "g_mlps_per_l": { "type": "integer", "minimum": 0, "maximum": 5000 },
+            "qs_mlps": { "type": "integer", "minimum": 0, "maximum": 2000 }
+          }
+        }
+      }
+    },
+    "leak": {
+      "description": "リーク q = k · |P|^n(k は 1 cmH2O での流量)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["k_clpm"],
+      "properties": {
+        "k_clpm": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "n_centi": { "type": "integer", "minimum": 30, "maximum": 100 }
+      }
+    },
+    "tube": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id_dmm", "humidifier"],
+      "properties": {
+        "id_dmm": { "type": "integer", "minimum": 50, "maximum": 120 },
+        "deff_dmm": {
+          "description": "id_dmm 以下(コアが検査する)",
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 120
+        },
+        "humidifier": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "rhme_cres"],
+              "properties": {
+                "type": { "const": "hme" },
+                "rhme_cres": { "type": "integer", "minimum": 70, "maximum": 380 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": { "type": { "const": "heated" } }
+            }
+          ]
+        },
+        "cuff_leak": { "$ref": "#/definitions/leak" },
+        "cuff_ccm": { "type": "integer", "minimum": 500, "maximum": 6000 },
+        "depth_mm": { "type": "integer", "minimum": 150, "maximum": 300 },
+        "tip_to_carina_mm": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "mask": {
+      "description": "NPPV のマスク。書いた症例は machine.settings.mode が NPPV",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": { "$ref": "#/definitions/leak" },
+        "leak": { "$ref": "#/definitions/leak" },
+        "upper_airway_cres": { "type": "integer", "minimum": 50, "maximum": 2000 },
+        "dead_space_ml": { "type": "integer", "minimum": 0, "maximum": 300 }
+      }
+    },
+    "circuit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cc_ulpc": { "type": "integer", "minimum": 500, "maximum": 2900 },
+        "rexv_cres": { "type": "integer", "minimum": 150, "maximum": 300 },
+        "leak": { "$ref": "#/definitions/leak" },
+        "leak_site": { "enum": ["insp_limb", "exp_limb", "humidifier", "y_piece"] }
+      }
+    },
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["f0_bpm", "ti_ms", "pmus1_ccm"],
+      "properties": {
+        "f0_bpm": { "type": "integer", "minimum": 4, "maximum": 40 },
+        "ti_ms": { "type": "integer", "minimum": 300, "maximum": 3000 },
+        "pmus1_ccm": { "type": "integer", "minimum": 0, "maximum": 4000 },
+        "pcap_ccm": { "type": "integer", "minimum": 100, "maximum": 6000 },
+        "tau_c_ms": { "type": "integer", "minimum": 20, "maximum": 1000 },
+        "tau_r_ms": { "type": "integer", "minimum": 20, "maximum": 500 },
+        "pexp_ccm": { "type": "integer", "minimum": 0, "maximum": 800 },
+        "variability_pct": { "type": "integer", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "variability": {
+      "description": "呼吸ごとのゆらぎ(書かなければ努力の一様なゆらぎだけ)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effort_cv_pct": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "period_cv_pct": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "ti_cv_pct": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "lung_cv_permil": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "cardiac_ccm": { "type": "integer", "minimum": 0, "maximum": 50 }
+      }
+    },
+    "drive": {
+      "description": "書くときは effort も要る(コアが検査する)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sigma_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "d0_pct": { "type": "integer", "minimum": -100, "maximum": 200 },
+        "pset_dmmhg": { "type": "integer", "minimum": 300, "maximum": 800 },
+        "paco2_dmmhg": { "type": "integer", "minimum": 100, "maximum": 1500 },
+        "spo2_permil": { "type": "integer", "minimum": 500, "maximum": 1000 },
+        "collapse_pct": {
+          "description": "つぶれた肺による呼吸回数の駆動の上乗せ(%。肺が全部つぶれたときの D の上乗せ。既定 0)。CPAP・PEEP で肺が開くと呼吸回数が下がる",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "trigger", "change"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "trigger": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": { "type": { "const": "initial" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "at_ms"],
+              "properties": {
+                "type": { "const": "time" },
+                "at_ms": { "type": "integer", "minimum": 0, "maximum": 7200000 },
+                "jitter_ms": { "type": "integer", "minimum": 0, "maximum": 600000 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "event", "delay_ms"],
+              "properties": {
+                "type": { "enum": ["after_event", "after_resolved"] },
+                "event": { "type": "string", "minLength": 1 },
+                "delay_ms": { "type": "integer", "minimum": 0, "maximum": 7200000 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "peak_ccm"],
+              "properties": {
+                "type": { "const": "peak_at_least" },
+                "peak_ccm": { "type": "integer", "minimum": 500, "maximum": 8000 }
+              }
+            }
+          ]
+        },
+        "ramp_ms": { "type": "integer", "minimum": 0, "maximum": 3600000 },
+        "change": { "$ref": "#/definitions/change" }
+      }
+    },
+    "change": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "resistance_pct"],
+          "properties": {
+            "type": { "const": "bronchospasm" },
+            "resistance_pct": { "type": "integer", "minimum": 100, "maximum": 2000 },
+            "q0_pct": { "type": "integer", "minimum": 5, "maximum": 100 },
+            "g_pct": { "type": "integer", "minimum": 5, "maximum": 100 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "deff_dmm"],
+          "properties": {
+            "type": { "const": "secretions" },
+            "deff_dmm": { "type": "integer", "minimum": 20, "maximum": 120 },
+            "resistance_pct": { "type": "integer", "minimum": 100, "maximum": 1000 },
+            "wobble_mlpm": { "type": "integer", "minimum": 0, "maximum": 6000 },
+            "after_suction": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "deff_dmm": { "type": "integer", "minimum": 20, "maximum": 120 },
+                "resistance_pct": { "type": "integer", "minimum": 100, "maximum": 1000 }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "mainstem_intubation" },
+            "advance_mm": { "type": "integer", "minimum": 10, "maximum": 100 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "side", "gpx_ul_per_s_cmh2o"],
+          "properties": {
+            "type": { "const": "tension_pneumothorax" },
+            "side": { "enum": ["right", "left"] },
+            "gpx_ul_per_s_cmh2o": { "type": "integer", "minimum": 1, "maximum": 50000 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "k_clpm"],
+          "properties": {
+            "type": { "const": "cuff_leak" },
+            "k_clpm": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "n_centi": { "type": "integer", "minimum": 30, "maximum": 100 },
+            "cuff_ccm": { "type": "integer", "minimum": 0, "maximum": 6000 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "k_clpm"],
+          "properties": {
+            "type": { "const": "circuit_leak" },
+            "k_clpm": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "n_centi": { "type": "integer", "minimum": 30, "maximum": 100 },
+            "site": { "enum": ["insp_limb", "exp_limb", "humidifier", "y_piece", "water_trap"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "disconnection" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "k_clpm"],
+          "properties": {
+            "type": { "const": "mask_leak" },
+            "k_clpm": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "n_centi": { "type": "integer", "minimum": 30, "maximum": 100 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "amplitude_mlpm", "freq_dhz"],
+          "properties": {
+            "type": { "const": "circuit_water" },
+            "amplitude_mlpm": { "type": "integer", "minimum": 3000, "maximum": 4000 },
+            "freq_dhz": { "type": "integer", "minimum": 40, "maximum": 80 },
+            "site": { "enum": ["insp_limb", "exp_limb", "water_trap"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "rhme_cres"],
+          "properties": {
+            "type": { "const": "hme_clog" },
+            "rhme_cres": {
+              "description": "症例の人工鼻の抵抗以上(コアが検査する)",
+              "type": "integer",
+              "minimum": 70,
+              "maximum": 5000
+            },
+            "with_heated": {
+              "description": "加温加湿器の回路に人工鼻を付けてしまった(併用)。加温加湿器の症例だけ",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "rexv_cres"],
+          "properties": {
+            "type": { "const": "filter_clog" },
+            "rexv_cres": {
+              "description": "症例の回路の rexv_cres 以上(コアが検査する)",
+              "type": "integer",
+              "minimum": 150,
+              "maximum": 5000
+            }
+          }
+        },
+        {
+          "description": "酸素の配管の外れ(送る酸素濃度が 21 % になり、酸素の供給圧のアラームが鳴る)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "gas_supply_loss" } }
+        },
+        {
+          "description": "停電(非常用でないコンセント。battery_s 秒でバッテリーが切れて止まる)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "battery_s"],
+          "properties": {
+            "type": { "const": "power_failure" },
+            "battery_s": { "type": "integer", "minimum": 60, "maximum": 3600 }
+          }
+        },
+        {
+          "description": "吸気・呼気の誤接続(加温加湿器が呼気の枝)。乾いた気体で痰が乾き、内腔が狭くなる",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "deff_dmm"],
+          "properties": {
+            "type": { "const": "misconnection" },
+            "deff_dmm": { "type": "integer", "minimum": 20, "maximum": 100 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "patient_change" },
+            "sigma_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "d0_pct": { "type": "integer", "minimum": -100, "maximum": 200 },
+            "pmus1_ccm": { "type": "integer", "minimum": 0, "maximum": 4000 },
+            "lung_b_pct": { "type": "integer", "minimum": 20, "maximum": 300 },
+            "chest_compliance_pct": { "type": "integer", "minimum": 20, "maximum": 300 },
+            "vco2_pct": { "type": "integer", "minimum": 50, "maximum": 250 }
+          }
+        }
+      ]
+    },
+    "gas": {
+      "type": "object",
+      "additionalProperties": false,
+      "allOf": [{ "$ref": "#/definitions/shunt" }],
+      "properties": {
+        "vco2_mlpm": { "type": "integer", "minimum": 50, "maximum": 800 },
+        "vd_anat_ml": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "vmix_ml": { "type": "integer", "minimum": 10, "maximum": 500 },
+        "ad0_permil": { "type": "integer", "minimum": 0, "maximum": 800 },
+        "hb_dgdl": { "type": "integer", "minimum": 30, "maximum": 250 },
+        "hco3_40_dmmol": { "type": "integer", "minimum": 50, "maximum": 600 },
+        "shunt_fixed_pct": { "type": "integer" },
+        "shunt_recruitable_pct": { "type": "integer" },
+        "popen_ccm": { "type": "integer" },
+        "pclosed_ccm": { "type": "integer" },
+        "low_vq_pct": { "type": "integer", "minimum": 0, "maximum": 80 },
+        "low_vq_m_x10": { "type": "integer", "minimum": 10, "maximum": 60 }
+      }
+    },
+    "circulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cardiac_output_mlpm": { "type": "integer", "minimum": 1000, "maximum": 15000 },
+        "map_mmhg": { "type": "integer", "minimum": 30, "maximum": 200 },
+        "hr_bpm": { "type": "integer", "minimum": 30, "maximum": 160 },
+        "volume_pct": { "type": "integer", "minimum": 25, "maximum": 400 },
+        "pulse_pressure_mmhg": {
+          "description": "開始時の脈圧(mmHg。既定 50)。動脈圧の表示だけに使う",
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 120
+        }
+      }
+    },
+    "recordSettings": {
+      "description": "前の結果の、その時の設定(人工呼吸器につながっていなければ mode を書かない)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "$ref": "#/definitions/mode" },
+        "vt_ml": { "type": "integer", "minimum": 0 },
+        "pinsp_ccm": { "type": "integer" },
+        "ps_ccm": { "type": "integer" },
+        "rate_bpm": { "type": "integer", "minimum": 0 },
+        "peep_ccm": { "type": "integer" },
+        "aprv_high_ccm": { "type": "integer" },
+        "aprv_low_ccm": { "type": "integer" },
+        "ipap_ccm": { "type": "integer" },
+        "epap_ccm": { "type": "integer" }
+      }
+    },
+    "history": {
+      "description": "検査の記録の、症例に書く前の結果。時刻(at_min)の順に書く",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blood_gases", "chest_xrays"],
+      "properties": {
+        "blood_gases": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at_min",
+              "ph_milli",
+              "paco2_dmmhg",
+              "pao2_dmmhg",
+              "hco3_dmmol",
+              "fio2_pct"
+            ],
+            "properties": {
+              "at_min": { "type": "integer", "minimum": -10080, "maximum": -1 },
+              "ph_milli": { "type": "integer", "minimum": 6500, "maximum": 7900 },
+              "paco2_dmmhg": { "type": "integer", "minimum": 100, "maximum": 1500 },
+              "pao2_dmmhg": { "type": "integer", "minimum": 100, "maximum": 7000 },
+              "hco3_dmmol": { "type": "integer", "minimum": 30, "maximum": 600 },
+              "sao2_permil": { "type": "integer", "minimum": 0, "maximum": 1000 },
+              "fio2_pct": { "type": "integer", "minimum": 21, "maximum": 100 },
+              "settings": { "$ref": "#/definitions/recordSettings" },
+              "reflects_start": { "type": "boolean" }
+            }
+          }
+        },
+        "chest_xrays": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at_min"],
+            "properties": {
+              "at_min": { "type": "integer", "minimum": -10080, "maximum": -1 },
+              "tube_tip_to_carina_mm": { "type": "integer" },
+              "tube_depth_mm": { "type": "integer" },
+              "opacity": { "enum": ["none", "diffuse_bilateral", "perihilar"] },
+              "shunt_permil": { "type": "integer" },
+              "zones": {
+                "description": "区画の数と同じ長さ",
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "aeration_permil": { "type": "integer" },
+                    "aerated_permil": { "type": "integer" },
+                    "pneumothorax_ml": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mode": { "enum": ["VCV", "PCV", "PRVC", "PSV", "SIMV_VC", "SIMV_PC", "APRV", "NPPV"] },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["settings"],
+      "properties": {
+        "settings": {
+          "description": "最初の設定。mode は必ず書く。ほかは書かなければ仕様書の既定(設定どうしの制約はコアが検査する)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": { "$ref": "#/definitions/mode" },
+            "vt_ml": { "type": "integer", "minimum": 100, "maximum": 2000, "multipleOf": 10 },
+            "rate_bpm": {
+              "description": "SIMV は 2 から、ほかは 4 から",
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 60
+            },
+            "ti_ms": { "type": "integer", "minimum": 300, "maximum": 5000, "multipleOf": 100 },
+            "pause_ms": { "type": "integer", "minimum": 0, "maximum": 1000, "multipleOf": 100 },
+            "flow_shape": { "enum": ["square", "decelerating"] },
+            "peep_ccm": { "type": "integer", "minimum": 0, "maximum": 4000, "multipleOf": 100 },
+            "pinsp_ccm": { "type": "integer", "minimum": 500, "maximum": 6000, "multipleOf": 100 },
+            "fio2_pct": { "type": "integer", "minimum": 21, "maximum": 100 },
+            "rise_ms": { "type": "integer", "minimum": 50, "maximum": 400, "multipleOf": 50 },
+            "ps_ccm": { "type": "integer", "minimum": 0, "maximum": 4000, "multipleOf": 100 },
+            "trigger_type": { "enum": ["flow", "pressure"] },
+            "flow_trigger_mlpm": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 15000,
+              "multipleOf": 500
+            },
+            "pressure_trigger_ccm": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 1000,
+              "multipleOf": 50
+            },
+            "psv_cycle_pct": { "type": "integer", "minimum": 10, "maximum": 70, "multipleOf": 5 },
+            "apnea_ms": {
+              "type": "integer",
+              "minimum": 10000,
+              "maximum": 60000,
+              "multipleOf": 5000
+            },
+            "aprv_high_ccm": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 4500,
+              "multipleOf": 100
+            },
+            "aprv_low_ccm": { "type": "integer", "minimum": 0, "maximum": 2000, "multipleOf": 100 },
+            "aprv_high_ms": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 15000,
+              "multipleOf": 100
+            },
+            "aprv_low_ms": { "type": "integer", "minimum": 200, "maximum": 2000, "multipleOf": 50 },
+            "nppv_type": { "enum": ["S", "ST", "CPAP"] },
+            "mask_type": { "enum": ["oronasal", "nasal", "full_face"] },
+            "ipap_ccm": { "type": "integer", "minimum": 500, "maximum": 4000, "multipleOf": 100 },
+            "epap_ccm": { "type": "integer", "minimum": 400, "maximum": 2000, "multipleOf": 100 },
+            "nppv_rate_bpm": { "type": "integer", "minimum": 4, "maximum": 40 },
+            "nppv_ti_ms": { "type": "integer", "minimum": 400, "maximum": 2500, "multipleOf": 100 },
+            "nppv_max_ti_ms": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 2500,
+              "multipleOf": 100
+            },
+            "nppv_rise_ms": { "type": "integer", "minimum": 50, "maximum": 500, "multipleOf": 50 },
+            "atc_pct": { "type": "integer", "minimum": 0, "maximum": 100, "multipleOf": 10 }
+          }
+        },
+        "alarm_limits": {
+          "description": "アラームの始めの上下限。書かなかった項目は、準備の時間の終わりに既定に決まる",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "paw_high_ccm": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 8000,
+              "multipleOf": 100
+            },
+            "paw_low_ccm": { "type": "integer", "minimum": 0, "maximum": 6000, "multipleOf": 100 },
+            "mv_high_mlpm": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000,
+              "multipleOf": 100
+            },
+            "mv_low_mlpm": { "type": "integer", "minimum": 0, "maximum": 40000, "multipleOf": 100 },
+            "vt_high_ml": { "type": "integer", "minimum": 50, "maximum": 3000, "multipleOf": 10 },
+            "vt_low_ml": { "type": "integer", "minimum": 0, "maximum": 2000, "multipleOf": 10 },
+            "rate_high_bpm": { "type": "integer", "minimum": 10, "maximum": 80 },
+            "etco2_high_dmmhg": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 1000,
+              "multipleOf": 10
+            },
+            "etco2_low_dmmhg": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600,
+              "multipleOf": 10
+            },
+            "spo2_low_permil": {
+              "type": "integer",
+              "minimum": 700,
+              "maximum": 1000,
+              "multipleOf": 10
+            }
+          }
+        }
+      }
+    }
+  }
+}

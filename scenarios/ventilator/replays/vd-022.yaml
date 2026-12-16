@@ -1,0 +1,32 @@
+# vd-022 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 60000
+    commands:
+      - { at_ms: 5000, command: { type: ask_question, index: 0 } }
+      # seed 1 では b が 70(正解: 3.5 × 10 × 10 ÷ 5)
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: b } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      # seed 1 では d が 210(正解: 3.5 × 12 × 10 ÷ 2)
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: d } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.0.correct_value: 70
+      metrics.questions.1.correct: true
+      metrics.questions.1.correct_value: 210
+  - name: wrong
+    seed: 2
+    end_ms: 60000
+    commands:
+      - { at_ms: 5000, command: { type: ask_question, index: 0 } }
+      # seed 2 では c が 7(× 10 を忘れた)
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: c } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      # seed 2 では e が 420(流量で割らずに残量の L を答えた)
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: e } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.0.picked_value: 7
+      metrics.questions.1.correct: false
+      metrics.questions.1.picked_value: 420

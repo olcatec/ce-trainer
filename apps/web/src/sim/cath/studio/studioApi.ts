@@ -4,14 +4,14 @@
  * いまの場面は測定用の仮のもの(sim/cath/spike/)。コアの症例から描けるようになったら、症例を受け取る形に変える
  */
 import type { CatheterSpec, RefluxSpec } from '../aortaCore'
-import spineInfo from '../assets/spine.json'
+import spineInfo from '@/sim/shared/xray/assets/spine.json'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { cathCoreVersion } from '../core'
 import type { Rhythm } from '../core'
 import { createSpikeScene, DEFAULT_RHYTHM } from '../spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '../spike/testAorta'
-import type { CarmAngles } from '../xray/carmCamera'
-import type { XrayParams } from '../xray/params'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { XrayParams } from '@/sim/shared/xray/params'
 
 /** 1 本の動画の指定 */
 export interface StudioJob {

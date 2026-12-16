@@ -1,0 +1,35 @@
+# vt-019 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # 開放の回数が少なく、CO2 がたまったまま
+      metrics.gas.settled_paco2_dmmhg: [650, null]
+      metrics.gas.settled_ph_milli: [null, 7250]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, aprv_high_ms: 4000 } }
+      - at_ms: 240000
+        command:
+          { type: answer_findings, location: lung, problems: [hypoventilation], asynchrony: [none] }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.gas.settled_paco2_dmmhg: [330, 520]
+      metrics.gas.settled_ph_milli: [7280, 7450]
+      metrics.aprv_release_end_pct: [60, 85]
+      metrics.gas.last_spo2_permil: [940, null]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 換気を増やそうとして低圧相を延ばす
+      - { at_ms: 30000, command: { type: set_settings, aprv_low_ms: 1000 } }
+    expect:
+      metrics.aprv_release_end_pct: [null, 50]
+      metrics.gas.last_spo2_permil: [null, 935]

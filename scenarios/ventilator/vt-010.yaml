@@ -1,0 +1,121 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 鎮静を浅くした後の強い吸気努力に対して、量規定の吸気流量(約 32 L/分)が足りない。
+# 型は docs/research/ventilator-cases.md「吸気流量の不足(VCV)」(J・G・Y)。
+id: vt-010
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 量規定換気での吸気流量の不足(強い吸気努力に流量が追いつかない)
+  explanation: >-
+    量規定(1 回換気量 420 mL・吸気時間 0.8 秒)で、送る流量は約 32 L/分に決まっています。発熱で呼吸の要求が
+    高く、鎮静を浅くした後の患者は強く速く吸おうとしていて(回数 20)、毎回の吸気の途中で気道内圧の波形が下に
+    へこんでいました。患者が欲しい流量に機械の流量が追いつかず、患者の吸う力で回路の圧が引き下げられている印です。
+    1 回換気量やアラームの値はほぼ正常なので、波形を見ないと気づきにくい非同調です。患者の強い吸気努力に対して
+    機械の送り方が足りないので、所見の問 2 では「サポートが足りない」に当たります。対応は吸気流量を上げることで、
+    この機械の量規定では流量 = 1 回換気量 ÷ 吸気時間なので、この症例では吸気時間 0.8 秒のまま 1 回換気量を
+    500 mL(約 7.8 mL/kg)に上げると流量が約 38 L/分になり、へこみが消えます。患者の要求に合わせて流量が変わる
+    圧支持(PSV)や圧規定(PCV)に変える方法もありますが、強い努力のまま圧で支えると 1 回換気量が大きくなる
+    ことがあるので、1 回換気量を見て確かめます。流量を上げるために吸気時間を短くしすぎると、機械の吸気が患者の
+    吸気より先に終わり、二段の吸気(ダブルトリガー)が出ることがあります。この機械では量規定の流量を直接は設定できず、1 回換気量と
+    吸気時間で決まります。実際の人工呼吸器では流量そのものを上げるのが基本で、患者の吸気の始まりの流量は安静でも
+    最大 60 L/分ほどになるので、約 38 L/分はこの症例でへこみが消えた値にすぎません。流量不足に「1 回換気量を上げる」
+    と覚えないようにします。酸素化は十分なので、直した後は SpO2 が 98 % を超えないよう酸素濃度を 21 % まで下げます。
+  exam_note: >-
+    量規定換気で気道内圧の波形が下に凸になる(へこむ)のは吸気流量の不足で、対応は吸気流量を上げる・圧規定や
+    圧支持に変えることです。流量・吸気時間・1 回換気量の関係(流量 = 1 回換気量 ÷ 吸気時間)と、吸気時間が
+    短すぎると二段の吸気の原因になることも問われます。
+  references:
+    - title: 野中樹, 文屋尚史. Flow による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_28/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
+    - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
+    - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
+  findings: { location: effort, problems: [under_support], asynchrony: [flow_starvation] }
+exam_topics: [rt3-monitor-vent, rt3-vent-mode, rtce-acute-vent, kokushi-tech-setting]
+rubric:
+  version: 1
+  # 推定: 非同調指数 10 % 以下(Z・H・Y の「多い」の閾値)・SpO2 94〜98 %(O・M)
+  # 推定: 1 回換気量は正常に近い肺の 6〜8 mL/kg 前後(8.5 までゆとり。圧で支えて大きくしすぎないこと)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets: { sync_index_max_permil: 200, spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 45
+  weight_kg: 63
+  course: 敗血症で挿管し、量規定換気で管理している。全身状態が良くなってきたので、少し前に鎮静を浅くした。
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 55 mL/cmH2O)
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 強い吸気努力(10 cmH2O。力学 5 節の「強い」の下端)・回数 20
+effort: { f0_bpm: 20, ti_ms: 900, pmus1_ccm: 1000 }
+# 推定: 発熱・敗血症で CO2 の設定点が下がり、産生が増えている
+drive: { sigma_pct: 100, pset_dmmhg: 340 }
+gas: { vco2_mlpm: 260 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(鎮静中 → 回数を上げる → 鎮静を浅くした開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"rate_bpm":16}}}'
+    - {
+        at_min: -360,
+        ph_milli: 7354,
+        paco2_dmmhg: 456,
+        pao2_dmmhg: 1917,
+        hco3_dmmol: 246,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 420 }
+      }
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"rate_bpm":18}}}'
+    - {
+        at_min: -120,
+        ph_milli: 7396,
+        paco2_dmmhg: 406,
+        pao2_dmmhg: 1973,
+        hco3_dmmol: 241,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 18, vt_ml: 420 }
+      }
+    # 開始時点(鎮静を浅くし、設定の回数を 14 に下げた後。vent_probe --abg-at-start)
+    - {
+        at_min: -5,
+        ph_milli: 7459,
+        paco2_dmmhg: 330,
+        pao2_dmmhg: 2059,
+        hco3_dmmol: 226,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 420 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -400 }]
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定。この症例は弱い努力の非同調が答えとずれないよう、努力の強さを 10 %・神経の吸気時間のゆらぎを 0 %(重なった換気量の呼吸が出るため))
+variability: { effort_cv_pct: 10, period_cv_pct: 5, ti_cv_pct: 0, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 420, rate_bpm: 14, ti_ms: 800, peep_ccm: 500, fio2_pct: 40 }
+  # 気道内圧の上限は 40。始めのピーク圧(6〜7)は強い吸気努力で引き下げられた値なので、既定(+ 10 = 17 前後)では
+  # 二段の吸気が打ち切られ、上限のアラームが鳴る(解説の「アラームの値はほぼ正常」と合わない)
+  # 始めから鳴るアラーム(2026-12-15・16 オーナー指示: 現場で妥当な上下限で鳴るものだけ): 気道内圧の下限を PEEP + 5 cmH2O に置く(よく使う置き方)。強い吸気努力で気道内圧が下がると鳴る
+  alarm_limits: { paw_high_ccm: 4000, paw_low_ccm: 1000 }

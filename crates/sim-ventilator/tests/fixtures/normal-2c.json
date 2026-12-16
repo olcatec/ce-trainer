@@ -1,0 +1,27 @@
+{
+  "id": "vt-902",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "case",
+  "debrief": { "diagnosis": "テスト用", "explanation": "テスト用の症例", "exam_note": "テスト用",
+    "findings": { "location": "settings", "problems": ["none"], "asynchrony": ["none"] } },
+  "exam_topics": ["rt3-abg"],
+  "rubric": { "version": 1, "targets": { "vt_per_pbw_dmlpkg": [60, 80] } },
+  "patient": { "sex": "male", "height_cm": 170 },
+  "lung": {
+    "b_ml": 4000, "c_ccm": 800, "d_ccm": 700, "pl0_ccm": 300,
+    "compartments": [{ "w_pct": 55 }, { "w_pct": 45 }]
+  },
+  "chest_wall": { "compliance_ulpc": 200000 },
+  "airway": { "rin_cres": 100, "rex_cres": 100 },
+  "tube": { "id_dmm": 80, "humidifier": { "type": "heated" } },
+  "circuit": { "cc_ulpc": 1500, "rexv_cres": 200 },
+  "history": {
+    "blood_gases": [
+      { "at_min": -240, "ph_milli": 7400, "paco2_dmmhg": 400, "pao2_dmmhg": 900, "hco3_dmmol": 240, "fio2_pct": 21 },
+      { "at_min": -30, "ph_milli": 7420, "paco2_dmmhg": 380, "pao2_dmmhg": 2000, "hco3_dmmol": 240, "fio2_pct": 40 }
+    ],
+    "chest_xrays": [{ "at_min": -60 }]
+  },
+  "machine": { "settings": { "mode": "VCV" } }
+}

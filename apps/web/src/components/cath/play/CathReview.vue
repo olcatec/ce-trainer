@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 
 import { useT } from '@/i18n'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import CoronaryView from './CoronaryView.vue'
 import ReviewOverlay, { type ReviewMode, type ReviewToggle } from './ReviewOverlay.vue'
 import { useAngleInput } from './useAngleInput'

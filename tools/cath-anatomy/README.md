@@ -28,12 +28,12 @@
    npm run cath:anatomy -- --source <展開した場所>
    ```
 
-   `apps/web/src/sim/cath/assets/*.glb` と、その横の `.json`(入力の OBJ のハッシュ・位置合わせ・三角形の数・出力のハッシュ)を書きます。
+   `apps/web/src/sim/shared/xray/assets/*.glb` と、その横の `.json`(入力の OBJ のハッシュ・位置合わせ・三角形の数・出力のハッシュ)を書きます。
 
 ## していること
 
 - 素材の種類(`config.json` の `assets[].kind`):
-  - `bone`(胸椎・肋骨・胸骨・鎖骨・肩甲骨): 「外の面(皮質の外)」と「内の面(海綿骨)」の 2 枚。内の面は、頂点を法線の逆へ `bone.cortexMm` だけ動かす(その場所の骨の厚みの `bone.maxInsetFraction` 倍まで)。描く側(`apps/web/src/sim/cath/anatomy/boneLayer.ts`)が、外を重み 1 で足し、内を重み −(1 − `bone.cancellous`)で引いて、皮質の殻にする。
+  - `bone`(胸椎・肋骨・胸骨・鎖骨・肩甲骨): 「外の面(皮質の外)」と「内の面(海綿骨)」の 2 枚。内の面は、頂点を法線の逆へ `bone.cortexMm` だけ動かす(その場所の骨の厚みの `bone.maxInsetFraction` 倍まで)。描く側(`apps/web/src/sim/shared/xray/boneLayer.ts`)が、外を重み 1 で足し、内を重み −(1 − `bone.cancellous`)で引いて、皮質の殻にする。
   - `air`(気管): 外の面だけ。描く側が空気として引く。
   - `soft`(肺の血管): 外の面だけ。描く側が、肺の空気を軟部に戻す重みで足す。部品が多いので、`partsOf` の概念(FMA…)から配布元の `partof_element_parts.txt`(展開した場所に置く)で部品を引く。`tips` を付けると、部品ごとの末端(肺門からいちばん遠い頂点。肺門は左右それぞれ、血管の高さの中央 ±40 mm で正中にいちばん近い 2 % の頂点の平均)を `.json` に書く(肺紋理の細い枝の根)。
   - `points`(肋軟骨・横隔膜): 描かない。胸腔の表の壁と床に使う。

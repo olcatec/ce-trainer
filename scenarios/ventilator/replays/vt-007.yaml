@@ -1,0 +1,50 @@
+# vt-007 のリプレイ(何もしない・模範・よくある誤り)。攣縮は 40 ± 10 秒に始まり、60 秒かけて進む
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    commands:
+      - { at_ms: 170000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 177000, command: { type: exp_hold, pressed: false } }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [500, 1000]
+      metrics.measured.last.intrinsic_peep_ccm: [500, 1100]
+      metrics.protection.last.peak_ccm: [2500, null]
+      metrics.gas.last_map_mmhg: [null, 74]
+      metrics.incidents.incidents.0.started_tick: [30000, 50000]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 140000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 147000, command: { type: exp_hold, pressed: false } }
+      - { at_ms: 150000, command: { type: set_settings, rate_bpm: 10, ti_ms: 800 } }
+      - { at_ms: 220000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 228000, command: { type: exp_hold, pressed: false } }
+      - at_ms: 290000
+        command:
+          {
+            type: answer_findings,
+            location: airway,
+            problems: [bronchospasm, auto_peep],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.intrinsic_peep_ccm: [null, 300]
+      metrics.measured.last.intrinsic_peep_ccm: [null, 400]
+      metrics.protection.last.plateau_ccm: [null, 1500]
+      metrics.protection.last.peak_ccm: [null, 3200]
+      metrics.gas.last_map_mmhg: [75, null]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      - { at_ms: 150000, command: { type: set_settings, ti_ms: 1500 } }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [900, null]
+      metrics.protection.last.peak_ccm: [2700, null]
+      metrics.gas.last_map_mmhg: [null, 66]

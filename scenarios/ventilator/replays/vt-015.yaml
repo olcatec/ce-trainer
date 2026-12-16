@@ -1,0 +1,50 @@
+# vt-015 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # PS 10 のまま: 1 回換気量が rubric の上限(7.5 mL/kg)を超えたまま
+      metrics.final_settings.ps_ccm: 1000
+      metrics.protection.last.vt_per_pbw_dmlpkg: [76, null]
+      metrics.exams.abg_ticks: []
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      # PS 5・PEEP 5 で SBT を始め、血液ガスで確かめる
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 500 } }
+      - { at_ms: 150000, command: { type: draw_abg } }
+      # ピーク圧が下がる(約 15 → 10)ので、気道内圧の下限をその約 70 % に合わせ直す
+      - { at_ms: 160000, command: { type: set_alarm_limits, paw_low_ccm: 700 } }
+      - at_ms: 280000
+        command:
+          {
+            type: answer_findings,
+            location: settings,
+            problems: [ready_to_wean],
+            asynchrony: [none]
+          }
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [50, 75]
+      view.trend.rsbi: [null, 60]
+      view.trend.rate_total_bpm: [null, 25]
+      metrics.gas.min_spo2_permil: [940, null]
+      metrics.gas.settled_ph_milli: [7300, 7450]
+      metrics.exams.abg_ticks.0: 150000
+      view.blood_gases.3.ph_milli: [7300, 7450]
+      metrics.sync.last_index_permil: [null, 200]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 落ち着いているからと PS を上げる
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1500 } }
+    expect:
+      # 呼吸ごとのゆらぎ(2026-12-15)で 9.2〜 mL/kg になることがある
+      metrics.protection.last.vt_per_pbw_dmlpkg: [90, null]
+      view.trend.rsbi: [null, 20]

@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 鎮静して量規定換気で落ち着いている。呼吸器の電源プラグが非常用でない(白い)コンセントにつながっていて、開始の約 30 秒後の
+# 停電で内部のバッテリー駆動に切り替わる。バッテリーは 4 分で切れて送気が止まる(2026-12-16 オーナー決定の機器の症例)。
+id: vt-029
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 停電(呼吸器が非常用でないコンセントにつながっていて、内部のバッテリーで動いている)
+  explanation: >-
+    電気設備の点検で病棟の一般の電源が止まり、呼吸器が内部のバッテリーで動き始めました。電源プラグが、非常用の発電機に
+    つながる赤いコンセントではなく、一般の白いコンセントにつながっていたためです。呼吸器は換気を続けるので、患者の値は
+    変わらず、画面では「電源断(バッテリー駆動)」のアラームとバッテリーの残り時間だけが知らせています。このバッテリーは
+    古くて 4 分しか持たず、2 分半ごろに残量の低下のアラームが加わり、4 分半ごろに切れると送気が止まります。止まった呼吸器は
+    安全弁が開くだけなので、鎮静中で自発呼吸の無い患者は換気されず、EtCO2 が 0 になり、SpO2 が数分で下がっていきます。
+    アラームの消音を繰り返しても、バッテリーは減り続けます。呼吸器の電源とガスの供給を点検し、電源プラグを赤い
+    コンセントにつなぎ直すと、交流の電源に戻ってアラームが止みます。止まってしまったら、すぐに用手換気(バッグ)に
+    切り替えます。呼吸器は非常用(赤)のコンセントにつなぐこと、内部のバッテリーの持ち時間を定期点検で確かめることは、
+    臨床工学技士の安全管理の基本です。
+  exam_note: >-
+    医用電気機器の電源(非常用電源の種類と赤いコンセント・内部のバッテリー)と、停電のときに呼吸器が知らせるアラーム
+    (電源断・バッテリー残量)から、電源の側の異常をすぐに見つけて対処できるかが問われます。患者の値が変わらないうちに
+    気づくこと、止まったときは用手換気に切り替えることが大切です。
+  references:
+    - title: PMDA 医療安全情報 No.20「人工呼吸器の取扱い時の注意について(その 3)」(2010 年 11 月。使用中の電源・バッテリ駆動の表示)
+      url: https://www.pmda.go.jp/files/000144615.pdf
+    - title: PMDA 医療安全情報 臨時号 No.1「再周知特集 その 1(人工呼吸器等の取扱い時の注意について)」(2020 年 4 月。電源プラグ抜けとバッテリ切れ・ウォータートラップ・人工鼻と加温加湿器やネブライザの併用禁忌)
+      url: https://www.pmda.go.jp/files/000234785.pdf
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
+  findings: { location: supply, problems: [power_failure], asynchrony: [none] }
+exam_topics: [rtce-alarm-response, rtce-maint-inuse, kokushi-safety-inspection]
+rubric:
+  version: 1
+  # 推定: 呼吸器が止まらずに換気が続き、酸素化が保たれる
+  targets: { spo2_permil: [940, 1000], vt_per_pbw_dmlpkg: [60, 85] }
+  required_actions: ['inspect:gas_supply', 'fix:gas_supply', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 155
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 71
+  weight_kg: 50
+  course: くも膜下出血の術後で、鎮静して量規定換気で管理している。今日は病棟の電気設備の点検があると連絡があった。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 停電。内部のバッテリーは 4 分で切れる(古くなって持ちが短い)
+  - id: pf
+    trigger: { type: time, at_ms: 30000, jitter_ms: 5000 }
+    change: { type: power_failure, battery_s: 240 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(漏れの前の落ち着いた経過)
+  blood_gases:
+    - {
+        at_min: -300,
+        ph_milli: 7358,
+        paco2_dmmhg: 452,
+        pao2_dmmhg: 2524,
+        hco3_dmmol: 245,
+        sao2_permil: 999,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 360 }
+      }
+    - {
+        at_min: -120,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 1962,
+        hco3_dmmol: 239,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 360 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7405,
+        paco2_dmmhg: 395,
+        pao2_dmmhg: 1520,
+        hco3_dmmol: 239,
+        sao2_permil: 993,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 360 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 360, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }

@@ -1,0 +1,40 @@
+# vt-027 のリプレイ(何もしない・模範・よくある誤り)。ウォータートラップは 30 ± 10 秒に漏れ始め、15 秒かけて増える
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    expect:
+      view.trend.rate_total_bpm: [20, null]
+      metrics.sync.auto_triggers: [10, null]
+      metrics.alarms.mv_high_count: [1, null]
+      metrics.incidents.incidents.0.resolved_tick: null
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 100000, command: { type: inspect, site: water_trap } }
+      - { at_ms: 125000, command: { type: fix, site: water_trap } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [circuit_leak],
+            asynchrony: [auto_trigger]
+          }
+    expect:
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      view.trend.rate_total_bpm: [8, 16]
+      view.alarms: []
+      metrics.incidents.incidents.0.found_tick: [100000, 125000]
+      metrics.incidents.incidents.0.resolved_tick: [125000, 150000]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # 流量トリガーを鈍くしてオートトリガーをごまかす(漏れはそのまま)
+      - { at_ms: 100000, command: { type: set_settings, flow_trigger_mlpm: 5000 } }
+    expect:
+      metrics.incidents.incidents.0.resolved_tick: null

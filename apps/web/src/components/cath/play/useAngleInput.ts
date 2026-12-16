@@ -4,7 +4,7 @@
  */
 import { onBeforeUnmount } from 'vue'
 import { dragAngles, joypadAngles, keyAngles } from '@/sim/cath/quiz/angleControl'
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export function useAngleInput(angles: CarmAngles, active: () => boolean) {
   let _drag: { id: number; x: number; y: number; start: CarmAngles } | null = null

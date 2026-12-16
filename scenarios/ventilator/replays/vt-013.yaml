@@ -1,0 +1,48 @@
+# vt-013 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.early_cycles: [45, null]
+      metrics.sync.last_index_permil: [800, null]
+      view.alarms: []
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # 終了基準を下げて、患者の吸気の終わりまで送気を続ける
+      - { at_ms: 30000, command: { type: set_settings, psv_cycle_pct: 15 } }
+      # SpO2 を ARDS の目標(88〜95 %)に入れる
+      - { at_ms: 60000, command: { type: set_settings, fio2_pct: 25 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: lung,
+            problems: [under_support],
+            asynchrony: [early_cycle]
+          }
+    expect:
+      # 呼吸ごとのゆらぎ(2026-12-16)で、直した後も時々早く終わる(非同調指数は目標内)
+      metrics.sync.early_cycles: [null, 30]
+      metrics.sync.last_index_permil: [null, 200]
+      metrics.protection.last.plateau_ccm: [null, 3000]
+      metrics.gas.settled_paco2_dmmhg: [340, 440]
+      metrics.gas.min_spo2_permil: [880, null]
+      metrics.final_settings.fio2_pct: 25
+      metrics.gas.last_spo2_permil: [880, 950]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # PS だけ上げる(終了基準は 25 % のまま)
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1500 } }
+    expect:
+      metrics.sync.early_cycles: [45, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.last.driving_ccm: [1700, null]

@@ -7,7 +7,7 @@ import { useT } from '@/i18n'
 import { loadCathCore } from '@/sim/cath/core'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { CoronaryModel3D, type ScreenLabel } from '@/sim/cath/review/coronaryModel3d'
-import type { CarmAngles } from '@/sim/cath/xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const props = defineProps<{
   doc: CathCaseDoc

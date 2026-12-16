@@ -28,6 +28,27 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 ```
 
 ビルドには Node.js 24・Rust(`rust-toolchain.toml`)・wasm-pack が要ります。
+
+### 監修の前の sim
+
+監修が済んでいない sim(いまは無い。人工呼吸器マスター `ventilator` は 2026-12-16 に監修が済み、0.10.0 で外した)は、本番のビルド(`PUBLIC_DEPLOY_ENV=production`)に出しません。
+一覧は **`scenarios/unreviewed.json` の `sims` の 1 か所**です。ここにある sim は、本番のビルドで次のようになります。
+
+- 症例の JSON を書き出さない(`scripts/build-scenarios.mjs`。`apps/web/public/scenarios/{sim}/` を作らず、`index.json` にも載せない)。
+  ビルドのログに「本番のビルドなので、監修の前の sim を書き出しません: ventilator」と出ます。
+- ページを作らない(`apps/web/src/simulators.ts` の `VENTILATOR_OPEN`。`/ventilator/` はトップへ移し、ホームのカードは「予定」)。
+- 開発用のページ `/dev/monitor/`・`/dev/chest-xray/` もトップへ移す(人工呼吸器の試作 `/ventilator/spike/` は `VENTILATOR_OPEN`)。
+- コードを出さない(`apps/web/astro.config.mts` の `hideUnreviewedVentilator`)。Astro はページを描かなくても島とページのスクリプトを束ねるので、
+  遊ぶ画面(`VentilatorPlay.vue`)・試作(`VentSpike.vue`)・確かめのページのスクリプト・点の計算(`sim/ventilator/gamification.ts`)を
+  空のモジュールに差し替える。そのため Worker と `sim_ventilator_bg.wasm` も出ない。`/ventilator/cases.json` は空の `{}`。
+
+テスト系・手元のビルド(環境変数なし)では、今までどおりすべて出します。
+
+**監修が済んだら**、`scenarios/unreviewed.json` の `sims` から外します(テスト
+`apps/web/src/scenarios/__tests__/buildScenarios.test.ts` の 3 つ目も直す)。あわせて、`simulators.ts` の状態(`dev` → `open`)・
+ページの noindex・`docs/review/` の確認表を、ペースメーカー・心カテのときと同じ手順で見直します。
+確かめ方: `PUBLIC_DEPLOY_ENV=production npm run build` の後、`apps/web/public/scenarios/` と `apps/web/dist/scenarios/` に
+その sim のフォルダが無く、`index.json` にその sim の行が無いこと。人工呼吸器なら、`apps/web/dist/_astro/` に `sim_ventilator_bg` の wasm・`VentilatorPlay`・`VentSpike` が無いこと(確かめた後は、環境変数なしでビルドし直して手元を戻す)。
 Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査(下)→ ビルド → 配布の順に流します。
 
 検査: `cargo fmt --all --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test`・`npm run format:check`・
@@ -72,6 +93,8 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 - [x] **臨床の監修**(2026-12-11 レビュー完了): 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
       直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
+- [x] **人工呼吸器マスターの監修**(2026-12-16 完了・オーナー判断): 症例 30 本・基礎の課題 24 本(`scenarios/ventilator/`)。0.10.0 で公開し、`/ventilator/` と症例の一覧を検索に載せた(症例を遊ぶページは載せない)。
+      0.10.0 は `firestore.rules` を変えた(人工呼吸器の 100 点)ので、本番でもルールを Hosting より先に配る。確認表は [docs/review/ventilator.md](../review/ventilator.md)。
 - [x] **心カテマスターの症例のレビュー**(2026-12-12 完了・オーナー判断): 症例 8 本(`scenarios/cath/`)と解説。0.8.0 で公開し、`/cath/` と症例の一覧を検索に載せた。
       0.8.0 は `firestore.rules` を変えた(心カテの 60 点)ので、本番でもルールを Hosting より先に配る。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。

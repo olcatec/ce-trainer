@@ -1,0 +1,42 @@
+# vt-004 のリプレイ(何もしない・模範・よくある誤り)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    expect:
+      metrics.gas.last_spo2_permil: [null, 890]
+      metrics.gas.last_pao2_dmmhg: [null, 560]
+      metrics.gas.spo2_below_88_ms: [150000, null]
+      view.alarms: [spo2_low]
+  - name: model
+    seed: 2
+    end_ms: 330000
+    commands:
+      - { at_ms: 20000, command: { type: set_settings, peep_ccm: 1400 } }
+      - at_ms: 320000
+        command:
+          {
+            type: answer_findings,
+            location: lung,
+            problems: [derecruitment, hypoxemia],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.total_peep_ccm: [1300, 1500]
+      metrics.protection.last.plateau_ccm: [null, 2600]
+      metrics.gas.last_spo2_permil: [940, 980]
+      metrics.gas.last_fio2_pct: 50
+      metrics.gas.min_map_mmhg: [66, null]
+  - name: common_error
+    seed: 3
+    end_ms: 330000
+    commands:
+      - { at_ms: 20000, command: { type: set_settings, fio2_pct: 80 } }
+    expect:
+      metrics.protection.last.total_peep_ccm: [null, 600]
+      metrics.gas.last_spo2_permil: [null, 910]
+      metrics.gas.last_fio2_pct: 80

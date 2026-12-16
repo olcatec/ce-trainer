@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: 吸気ホールドでプラトー圧を測り、静的コンプライアンスを求める(操作+読み取り+計算)。
+# 鎮静中で自発呼吸の無い患者・VCV(矩形波)。ピーク圧 約 18・プラトー圧 約 15・PEEP 5・呼気の 1 回換気量 約 440 mL
+# (vent_probe と一度流した値。正解はコアが問いを出した刻みの表示の値から出す)。
+id: vd-001
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 吸気ホールドで測るプラトー圧と静的コンプライアンス
+  explanation: >-
+    量規定換気(VCV)で吸気ホールドを押すと、吸気の終わりで吸気弁と呼気弁が閉じ、流れが止まります。気道内圧の波形は
+    ピーク圧(この課題では約 18 cmH2O)から少し下がって平らになり、その平らな部分の圧がプラトー圧(約 15 cmH2O)です。
+    流れが止まっている間は気道の抵抗に使われる圧が消えるので、プラトー圧は肺と胸郭を膨らませておくための圧を表します。
+    静的コンプライアンスは「1 回換気量 ÷ (プラトー圧 − 総 PEEP)」で、画面の呼気の 1 回換気量(約 440 mL)・プラトー圧・
+    PEEP 5 を使うと 約 440 ÷ (15 − 5) ≒ 44 mL/cmH2O になります。PEEP を引かずに 440 ÷ 15 とすると小さすぎる値に、
+    ピーク圧で割ると(440 ÷ (18 − 5))抵抗の分まで含んだ動的コンプライアンスに近い値になります。ホールドの前に
+    問いを開くと、プラトー圧がまだ無いので計算の問いは出せません。
+  exam_note: >-
+    静的コンプライアンス(プラトー圧から)と動的コンプライアンス(ピーク圧から)の区別、分母で PEEP を引くこと、
+    吸気ホールドでプラトー圧を測る手順が問われる。呼吸のメカニクスと、人工呼吸器から得られる指標の範囲に当たる。
+  references:
+    - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8360707/
+    - title: 'Grinnan DC, Truwit JD. Clinical review: Respiratory mechanics in spontaneous and assisted ventilation(Critical Care, 2005)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC1297597/
+exam_topics: [rt3-pft-compliance, rt3-failure-mechanics, rt3-monitor-vent, rtce-monitoring]
+questions:
+  - type: action
+    text: 吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください
+    condition: { type: insp_hold_done }
+  - type: read
+    text: 吸気ホールドの間、気道内圧の波形はどうなりましたか
+    choices:
+      - { id: plateau, text: ピーク圧から少し下がり、平らになった }
+      - { id: rise, text: ピーク圧を越えて上がり続けた }
+      - { id: peep, text: すぐに PEEP の高さまで下がった }
+      - { id: zero, text: 0 cmH2O まで下がった }
+    answer: plateau
+  - type: calc
+    text: 画面の値から、静的コンプライアンス(mL/cmH2O)を求めてください
+    quantity: static_compliance
+rubric: { version: 1, time_limit_ms: 120000 }
+patient: { sex: male, height_cm: 172 }
+# 推定: 術後の正常に近い肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O。vt-015 の肺を少し硬くした)
+lung:
+  b_ml: 2000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス
+chest_wall: { compliance_ulpc: 150000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(回数 12・FiO2 50 % → 回数 14・FiO2 40 %)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7370,
+        paco2_dmmhg: 436,
+        pao2_dmmhg: 2700,
+        hco3_dmmol: 244,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 450 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7421,
+        paco2_dmmhg: 373,
+        pao2_dmmhg: 2093,
+        hco3_dmmol: 235,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -60 }]
+machine:
+  settings: { mode: VCV, vt_ml: 450, rate_bpm: 14, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }

@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 高度の肥満の患者。呼気終末の胸腔内圧が高く、PEEP 5 では肺の下の方がつぶれてシャントが増え、SpO2 が 80 % 台。
+# 型は docs/research/ventilator-cases.md「肥満・腹部膨満」(AL)と仕様書の「胸壁と胸腔内圧」の肥満の扱い。
+id: vt-004
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 肥満で PEEP が足りず、肺の下の方がつぶれた低酸素血症
+  explanation: >-
+    身長 170 cm・体重 120 kg 前後の男性です。1 回換気量 460 mL は予測体重(約 66 kg)で約 7 mL/kg と適切で、
+    換気(PaCO2 36 mmHg)は足りています。それなのに FiO2 50 % で PaO2 52 mmHg・SpO2 86 % と酸素化が悪いのは、
+    重いおなかと胸壁が肺を押し、呼気の終わりの胸腔内圧が高いためです。PEEP 5 では呼気の終わりに肺の下の方が
+    つぶれ、血液が空気の入らない肺を通る(シャント)割合が 3 割を超えていました。PEEP を 12〜14 cmH2O に
+    上げると、つぶれていた肺が数分かけて開き、SpO2 は 95 % 前後まで上がります。プラトー圧は 23 前後に上がり
+    ますが、肥満では胸壁とおなかの圧の分が大きく、プラトー圧が高くても肺そのものの過伸展とは限りません。FiO2 を
+    上げても、つぶれた肺を通る血液には酸素が届かないので、この症例では FiO2 80 % にしても SpO2 は 90 % 前後に
+    とどまりました。PEEP を上げた後は血圧が下がらないかも見ます。
+  exam_note: >-
+    低酸素血症の原因(シャント・換気血流比の不均等・肺胞低換気・拡散障害)のうち、シャントは FiO2 を上げても
+    良くなりにくく、つぶれた肺を開く PEEP が効くこと、肥満では予測体重で 1 回換気量を決め、PEEP を高めにする
+    ことが問われます(低酸素血症の主軸・人工呼吸の設定の範囲に当たります)。プラトー圧が高いときに、胸壁・腹部の
+    圧の分を考えて解釈できるかも問われます。
+  references:
+    - title: De Jong A ほか. How to ventilate obese patients in the ICU(Intensive Care Med, 2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7582031/
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+    - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
+    - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
+  findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
+exam_topics:
+  [rt3-vent-setting, rt3-abg-hypoxemia, rt3-failure-gasexchange, rtce-acute-vent, rt3-monitor-spo2]
+rubric:
+  version: 1
+  # PEEP 7〜20 は AL。SpO2 の上限 98 % は O・M(一般の目標 94〜98 %)。SpO2 の下限 92 %・FiO2 60 % 以下・
+  # PEEP 10 以上・平均血圧 65 以上は 推定(リクルートに数分かかるので下限を 92 にした)。プラトー圧 30 以下は A の
+  # 値を目安に置いた(推定: AL は肥満ではプラトー圧が高くても過伸展とは限らないとするが、上限の目安として残す)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets:
+    vt_per_pbw_dmlpkg: [55, 80]
+    total_peep_ccm: [1000, 2000]
+    spo2_permil: [920, 1000]
+    fio2_max_pct: 60
+    plateau_max_ccm: 3000
+    map_min_mmhg: 65
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+patient:
+  sex: male
+  height_cm: 170
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 52
+  weight_kg: 128
+  course: 高度の肥満(BMI 約 44)。胆嚢摘出術の後、覚醒を待つため挿管のまま ICU に入室した。
+# 推定: 肺は正常に近い(仕様書の正常肺の例に近い係数)。肥満は胸壁を硬くするのではなく、力を抜いたときの経肺圧
+# PL0 を負にして表す(仕様書「胸壁と胸腔内圧」)。機能的残気量は少なめ(AL: BMI が 5 上がるごとに 5〜15 % 減る)
+lung:
+  b_ml: 3500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: -500
+  frc_ml: 1400
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁と腹部を合わせたコンプライアンス(肥満で低め)
+chest_wall: { compliance_ulpc: 100000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 60 %(全部開く経肺圧 4 cmH2O)・CO2 の産生 260 mL/分(体が大きい)
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 60, popen_ccm: 400, vco2_mlpm: 260 }
+# 推定: 循環血液量は多め(PEEP を上げても血圧が下がりにくい)
+circulation: { volume_pct: 50 }
+history:
+  # 値は vent_probe --override(その時の設定と、つぶれる前の肺: PEEP で開く分 35・50 %)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -300,
+        ph_milli: 7428,
+        paco2_dmmhg: 364,
+        pao2_dmmhg: 662,
+        hco3_dmmol: 233,
+        sao2_permil: 928,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 18, vt_ml: 460 }
+      }
+    - {
+        at_min: -120,
+        ph_milli: 7428,
+        paco2_dmmhg: 364,
+        pao2_dmmhg: 578,
+        hco3_dmmol: 233,
+        sao2_permil: 896,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 18, vt_ml: 460 }
+      }
+    - {
+        at_min: -15,
+        ph_milli: 7428,
+        paco2_dmmhg: 364,
+        pao2_dmmhg: 516,
+        hco3_dmmol: 233,
+        sao2_permil: 861,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 18, vt_ml: 460 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 460, rate_bpm: 18, ti_ms: 1000, peep_ccm: 500, fio2_pct: 50 }

@@ -1,0 +1,56 @@
+# vt-024 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # どの呼吸も流量不足のまま、PaCO2 は Winter の式の予測 +5(約 37)より高い
+      metrics.sync.flow_starvations: [100, null]
+      metrics.sync.last_index_permil: [500, null]
+      metrics.gas.last_paco2_dmmhg: [390, null]
+      metrics.gas.settled_paco2_dmmhg: [370, null]
+  - name: model
+    seed: 2
+    end_ms: 360000
+    commands:
+      # 圧支持換気にして、患者が吸うだけ流量を出す
+      - { at_ms: 45000, command: { type: set_settings, mode: PSV, ps_ccm: 500 } }
+      # 1 回換気量・分時換気量が増え EtCO2 が下がり、ピーク圧が下がる(約 15 → 10)ので、アラームの上下限を合わせ直す
+      - {
+          at_ms: 240000,
+          command:
+            {
+              type: set_alarm_limits,
+              vt_high_ml: 800,
+              mv_high_mlpm: 20000,
+              etco2_low_dmmhg: 150,
+              paw_low_ccm: 700
+            }
+        }
+      - at_ms: 300000
+        command:
+          {
+            type: answer_findings,
+            location: effort,
+            problems: [under_support],
+            asynchrony: [flow_starvation]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.sync.last_index_permil: [null, 200]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [60, 100]
+      metrics.gas.settled_paco2_dmmhg: [250, 345]
+      metrics.gas.last_paco2_dmmhg: [null, 345]
+  - name: common_error
+    seed: 3
+    end_ms: 360000
+    commands:
+      # 頻呼吸を抑えようとトリガーの感度を鈍くする
+      - { at_ms: 45000, command: { type: set_settings, flow_trigger_mlpm: 6000 } }
+    expect:
+      metrics.sync.last_index_permil: [500, null]
+      metrics.sync.flow_starvations: [100, null]
+      metrics.gas.settled_paco2_dmmhg: [370, null]

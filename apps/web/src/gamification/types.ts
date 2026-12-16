@@ -8,8 +8,17 @@ import type { BadgeDef, CaseInfo, CategoryDef, PlayResult } from './profileTypes
 
 export type SimId = SimulatorId
 
-/** 項目のまとまり。結果の画面の内訳はこの順に並べる */
-export const SCORE_GROUPS = ['findings', 'measure', 'safety', 'bonus'] as const
+/** 項目のまとまり。結果の画面の内訳はこの順に並べる(answers・goals・actions・time は人工呼吸器マスター) */
+export const SCORE_GROUPS = [
+  'findings',
+  'answers',
+  'goals',
+  'measure',
+  'actions',
+  'safety',
+  'bonus',
+  'time'
+] as const
 export type ScoreGroup = (typeof SCORE_GROUPS)[number]
 
 /** 採点の 1 項目 */

@@ -9,7 +9,7 @@ import type { WebGLRenderer } from 'three'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useT } from '@/i18n'
 import { CathRoom } from '@/sim/cath/room/roomScene'
-import { angleLabel, type CarmAngles } from '@/sim/cath/xray/carmCamera'
+import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const props = defineProps<{
   angles: CarmAngles

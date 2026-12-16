@@ -1,0 +1,119 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# ARDS 重症(P/F 80 前後)で、6 mL/kg でもプラトー圧が 30 を超え、CO2 がたまって pH 7.18。
+# 型は docs/research/ventilator-cases.md「ARDS 重症」(A・B・P・Q・R)。
+id: vt-003
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 重症の ARDS で 6 mL/kg でもプラトー圧が 30 を超える(1 回換気量をさらに下げ、回数で CO2 を補う)
+  explanation: >-
+    身長 165 cm の女性の予測体重は約 57 kg で、1 回換気量 340 mL は約 6 mL/kg と、すでに肺保護の目安の量です。
+    それでも肺が非常に硬く(静的コンプライアンス 約 16 mL/cmH2O)、吸気ホールドで測ったプラトー圧は 33 cmH2O と
+    30 を超え、駆動圧は 21 cmH2O ありました。PEEP 12・FiO2 80 % で PaO2 は 60 mmHg 台(P/F 比 80 前後)、
+    PaCO2 は 75 mmHg・pH 7.18 です。問題は肺(重症の ARDS)にあります。プラトー圧が 30 を超えるときは、1 回換気量を
+    1 mL/kg ずつ、最小 4 mL/kg まで下げます。280 mL(約 5 mL/kg)にするとプラトー圧は 28 前後になります。
+    1 回換気量を下げると CO2 がさらにたまりやすくなるので、回数を上限の 35 回/分まで上げて分時換気量を保ちます。
+    回数を 35 にしても pH が 7.15〜7.30 にとどまるなら、その高 CO2 は許容します(pH 7.15 を下回るときに初めて、
+    1 回換気量を上げることを考えます)。この症例では、直した後の PaCO2 は 60 mmHg 台・pH 7.25 前後でした。
+    pH 7.18 の時点で CO2 を下げようとして 1 回換気量を 400 mL に増やすと、プラトー圧が 45 を超えて気道内圧の上限の
+    アラームに当たり、吸気が途中で打ち切られて思った量が入らず、PaCO2 も下がりませんでした。
+  exam_note: >-
+    肺保護換気の手順(プラトー圧 30 cmH2O を超えたら 1 回換気量を 1 mL/kg ずつ最小 4 mL/kg まで下げる・
+    pH 7.15〜7.30 では回数を 35 まで上げる・pH 7.15 以上なら高 CO2 を許容する)が問われます。pH が 7.15 以上ある
+    のに「PaCO2 が高いから 1 回換気量を増やす」と答えるのは、この手順に合いません。駆動圧が高い重症例では、
+    腹臥位などの追加の治療も考える段階です(急性期人工呼吸下の呼吸管理の範囲に当たります)。
+  references:
+    - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
+      url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
+    - title: ARDS 診療ガイドライン 2021(日本集中治療医学会・日本呼吸器学会・日本呼吸療法医学会)
+      url: https://www.jstage.jst.go.jp/article/jsicm/29/4/29_29_295/_pdf/-char/ja
+    - title: ESICM guidelines on acute respiratory distress syndrome(Intensive Care Med, 2023)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10354163/
+    - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5543756/
+  findings: { location: lung, problems: [excessive_vt, hypoventilation], asynchrony: [none] }
+exam_topics:
+  [rt3-vent-setting, rt3-failure-disease, rt3-abg-acidbase, rtce-acute-vent, rtce-practice-acute]
+rubric:
+  version: 1
+  # 1 回換気量 4 mL/kg まで・プラトー圧 30 以下・pH 7.15 以上を許容・SpO2 88〜95 % は A。
+  # 1 回換気量の上限 6 mL/kg は 推定(プラトー圧を下げるために 6 未満へ)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets:
+    vt_per_pbw_dmlpkg: [40, 59]
+    plateau_max_ccm: 3000
+    ph_milli: [7150, 7450]
+    spo2_permil: [880, 1000]
+  required_actions: [insp_hold, answer_findings]
+  time_limit_ms: 300000
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 47
+  weight_kg: 64
+  course: 誤嚥性肺炎から ARDS になり、昨日挿管された。1 回換気量は 6 mL/kg にしているが、血液ガスが悪くなってきた。
+# 推定: 重症の ARDS の硬い肺(静的コンプライアンス 6 mL/kg で約 16 mL/cmH2O)。数値は推定(重症の値は調査で
+# 確認できていない)
+lung:
+  b_ml: 620
+  c_ccm: 1600
+  d_ccm: 600
+  pl0_ccm: 200
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 150000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 700, rex_cres: 800 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 固定のシャント 21 %・PEEP で開く分 30 %・肺胞死腔の基準 40 %・CO2 の産生 270 mL/分
+gas:
+  {
+    shunt_fixed_pct: 21,
+    shunt_recruitable_pct: 30,
+    popen_ccm: 1600,
+    ad0_permil: 400,
+    vco2_mlpm: 270
+  }
+history:
+  # 値は vent_probe --override(その時の設定と、悪くなる前の肺: b 780・680、固定のシャント 14・18 %)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -720,
+        ph_milli: 7210,
+        paco2_dmmhg: 698,
+        pao2_dmmhg: 585,
+        hco3_dmmol: 270,
+        sao2_permil: 899,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 1000, rate_bpm: 22, vt_ml: 340 }
+      }
+    - {
+        at_min: -240,
+        ph_milli: 7202,
+        paco2_dmmhg: 716,
+        pao2_dmmhg: 650,
+        hco3_dmmol: 272,
+        sao2_permil: 924,
+        fio2_pct: 70,
+        settings: { mode: VCV, peep_ccm: 1200, rate_bpm: 24, vt_ml: 340 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7184,
+        paco2_dmmhg: 758,
+        pao2_dmmhg: 626,
+        hco3_dmmol: 276,
+        sao2_permil: 916,
+        fio2_pct: 80,
+        settings: { mode: VCV, peep_ccm: 1200, rate_bpm: 26, vt_ml: 340 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -600 }, { at_min: -90 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 340, rate_bpm: 26, ti_ms: 800, peep_ccm: 1200, fio2_pct: 80 }
+  # 推定: 気道内圧の上限は始めのピーク圧(36)より上に、EtCO2 の下限は死腔の多い肺に合わせて下げてある
+  alarm_limits: { paw_high_ccm: 5000, etco2_low_dmmhg: 150 }

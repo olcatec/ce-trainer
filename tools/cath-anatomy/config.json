@@ -26,7 +26,7 @@
     "cancellous": 0.22
   },
   "cavity": {
-    "out": "apps/web/src/sim/cath/assets/cavity.json",
+    "out": "apps/web/src/sim/shared/xray/assets/cavity.json",
     "stepMm": 4,
     "sliceMm": 4,
     "insetMm": 4,
@@ -39,7 +39,7 @@
     {
       "id": "spine",
       "kind": "bone",
-      "out": "apps/web/src/sim/cath/assets/spine.glb",
+      "out": "apps/web/src/sim/shared/xray/assets/spine.glb",
       "simplifyMm": 2,
       "parts": [
         {
@@ -107,7 +107,7 @@
     {
       "id": "ribs",
       "kind": "bone",
-      "out": "apps/web/src/sim/cath/assets/ribs.glb",
+      "out": "apps/web/src/sim/shared/xray/assets/ribs.glb",
       "simplifyMm": 3,
       "parts": [
         {
@@ -241,7 +241,7 @@
     {
       "id": "sternum",
       "kind": "bone",
-      "out": "apps/web/src/sim/cath/assets/shoulder.glb",
+      "out": "apps/web/src/sim/shared/xray/assets/shoulder.glb",
       "simplifyMm": 3,
       "parts": [
         {
@@ -286,7 +286,7 @@
     {
       "id": "airway",
       "kind": "air",
-      "out": "apps/web/src/sim/cath/assets/airway.glb",
+      "out": "apps/web/src/sim/shared/xray/assets/airway.glb",
       "simplifyMm": 3,
       "parts": [
         {
@@ -299,7 +299,7 @@
     {
       "id": "lungVessels",
       "kind": "soft",
-      "out": "apps/web/src/sim/cath/assets/lung-vessels.glb",
+      "out": "apps/web/src/sim/shared/xray/assets/lung-vessels.glb",
       "simplifyMm": 2,
       "tips": true,
       "note": "肺紋理(肺の血管)。肺の中の部分だけ(肺門より外の肺動脈幹・肺動脈と、心房に入る肺静脈の端は、縦隔の管と論文の心臓に重なるので入れない)。描く側が、肺の空気を軟部に戻す重みで足す。気管支は、壁が薄く中が空気で肺とほぼ同じ濃さなので入れない",

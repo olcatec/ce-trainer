@@ -9,9 +9,10 @@ import {
   subtract,
   type Cavity
 } from '../anatomy/lungs'
-import cavityData from '../assets/cavity.json'
+import cavityData from '@/sim/shared/xray/assets/cavity.json'
 
-const _file = (name: string) => fileURLToPath(new URL(`../assets/${name}`, import.meta.url))
+const _file = (name: string) =>
+  fileURLToPath(new URL(`../../shared/xray/assets/${name}`, import.meta.url))
 const _record = (name: string) => JSON.parse(readFileSync(_file(name), 'utf8'))
 
 /** glb の JSON の部分と、バイナリの部分を読む */

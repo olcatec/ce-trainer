@@ -8,14 +8,14 @@ import {
   fieldAngle,
   pixelSizeAtIso,
   sourcePosition
-} from '../carmCamera'
+} from '@/sim/shared/xray/carmCamera'
 import { PARAM_GROUPS, parseParams } from '../../lab/labControls'
-import { decodeMeter } from '../extras'
-import { DEFAULT_PARAMS as _DEFAULTS } from '../params'
+import { decodeMeter } from '@/sim/shared/xray/extras'
+import { DEFAULT_PARAMS as _DEFAULTS } from '@/sim/shared/xray/params'
 
 /** 幾何のテストは、コアの投影の確かめ(carm.rs)と同じ検出器の視野 180 mm で行う */
 const DEFAULT_PARAMS = { ..._DEFAULTS, fieldOfView: 180 }
-import { gaussianWeights } from '../passes'
+import { gaussianWeights } from '@/sim/shared/xray/passes'
 
 describe('C アームの幾何', () => {
   it('正面(AP)は背中側から胸側へ。LAO は患者の左へ、頭側は上へ傾く', () => {

@@ -1,0 +1,30 @@
+{
+  "id": "vd-901",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "drill",
+  "debrief": { "diagnosis": "テスト用", "explanation": "テスト用の症例", "exam_note": "テスト用" },
+  "exam_topics": ["rt3-abg"],
+  "patient": { "sex": "female", "height_cm": 158 },
+  "lung": {
+    "b_ml": 1600, "c_ccm": 1400, "d_ccm": 600, "pl0_ccm": 200, "frc_ml": 1100,
+    "compartments": [{ "w_pct": 100 }]
+  },
+  "chest_wall": { "compliance_ulpc": 170000 },
+  "airway": { "rin_cres": 300, "rex_cres": 400 },
+  "tube": { "id_dmm": 70, "deff_dmm": 70, "humidifier": { "type": "hme", "rhme_cres": 200 } },
+  "history": {
+    "blood_gases": [
+      { "at_min": -360, "ph_milli": 7330, "paco2_dmmhg": 450, "pao2_dmmhg": 580, "hco3_dmmol": 230, "fio2_pct": 50 },
+      { "at_min": -60, "ph_milli": 7300, "paco2_dmmhg": 500, "pao2_dmmhg": 700, "hco3_dmmol": 240, "fio2_pct": 60 }
+    ],
+    "chest_xrays": [{ "at_min": -120, "opacity": "diffuse_bilateral" }]
+  },
+  "machine": {
+    "settings": {
+      "mode": "PCV", "rate_bpm": 20, "ti_ms": 900, "peep_ccm": 1000, "pinsp_ccm": 1500,
+      "fio2_pct": 60, "rise_ms": 100
+    },
+    "alarm_limits": { "paw_high_ccm": 4000 }
+  }
+}

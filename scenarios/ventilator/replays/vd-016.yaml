@@ -1,0 +1,36 @@
+# vd-016 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 90000
+    commands:
+      - { at_ms: 10000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: acute_resp_acid } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: rate } }
+      - { at_ms: 31000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 40000, command: { type: set_settings, rate_bpm: 15 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      # 先読みの落ち着いた後の PaCO2(回数 15)
+      metrics.gas.settled_paco2_dmmhg: [350, 450]
+  - name: wrong
+    seed: 2
+    end_ms: 90000
+    commands:
+      - { at_ms: 10000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: metab_acid } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: fio2 } }
+      - { at_ms: 31000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: 酸素濃度を上げる(PaCO2 は下がらない)
+      - { at_ms: 40000, command: { type: set_settings, fio2_pct: 60 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      metrics.gas.settled_paco2_dmmhg: [550, null]

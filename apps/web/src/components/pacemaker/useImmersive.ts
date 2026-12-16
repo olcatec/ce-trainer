@@ -5,6 +5,7 @@
  * - タッチの縦長の画面では横向きに固定を試み、できなければ(iPhone など)CSS で 90 度回す(rotated)
  * - スマホなど小さいタッチの画面(縦長・横に持ったスマホ)では、始めるときに自動で入る(shouldAutoEnter)
  * - 入っている間は、後ろのページ(ヘッダー・フッター)を inert にしてキーボードで行けないようにする
+ * - landscape: false なら向きを変えない(固定も CSS の回転もしない。人工呼吸器マスターは縦のまま)
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { SCREEN } from '@/sim/pacemaker/screen/theme'
@@ -38,7 +39,8 @@ async function _leaveNative(): Promise<void> {
   if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
 }
 
-export function useImmersive(onChange: () => void) {
+export function useImmersive(onChange: () => void, options: { landscape?: boolean } = {}) {
+  const landscape = options.landscape ?? true
   const active = ref(false)
   const viewport = ref({ width: 0, height: 0 })
   /** ブラウザの全画面に入ったか(Esc・戻るで抜けたときに合わせて閉じるため) */
@@ -47,7 +49,7 @@ export function useImmersive(onChange: () => void) {
 
   // 回すのはタッチの端末だけ(縦長の窓のパソコンで、マウスの画面を回さない)
   const rotated = computed(
-    () => active.value && _touchScreen && viewport.value.height > viewport.value.width
+    () => landscape && active.value && _touchScreen && viewport.value.height > viewport.value.width
   )
 
   /** 全画面のときのキャンバスの大きさ。回しているときは、縦横を入れ替えた枠に収める */
@@ -88,7 +90,7 @@ export function useImmersive(onChange: () => void) {
       }
       // 待っている間に終えていたら(終了・失敗・すぐに押した「全画面を終える」)、入った全画面を戻す
       if (!active.value) throw new Error('exited')
-      await (screen.orientation as LockableOrientation).lock?.('landscape')
+      if (landscape) await (screen.orientation as LockableOrientation).lock?.('landscape')
       if (!active.value) throw new Error('exited')
     } catch {
       // 全画面・向きの固定ができない端末では、重ねた層(と CSS の回転)だけで出す

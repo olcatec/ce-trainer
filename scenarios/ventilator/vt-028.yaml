@@ -1,0 +1,92 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 今朝、回路を新しいものに交換したときに、吸気と呼気の枝を取り違えて、加温加湿器が呼気の枝に付いた。乾いた冷たい気体が
+# 送られて痰が乾き、開始の約 20 秒後からチューブの内腔が少しずつ狭くなる(2026-12-16 オーナー決定の機器・回路の症例)。
+id: vt-028
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 回路の吸気と呼気の枝の取り違え(加温加湿器が呼気の枝。加湿されない気体で痰が乾き、チューブの内腔が狭くなる)
+  explanation: >-
+    今朝の回路の交換のときに吸気と呼気の枝を取り違え、加温加湿器が呼気の枝に付いていました。患者には加湿も加温も
+    されない乾いた冷たい気体が送られ、気道の痰が乾いて硬くなり、チューブの内腔が少しずつ狭くなっていきます。量規定
+    換気なので、送る量は変わらずにピーク圧が上がり(18 → 25 cmH2O 前後)、プラトー圧はほとんど変わらないため、ピーク圧と
+    プラトー圧の差(チューブと気道の抵抗の分)が開いていきました。放っておくとさらに狭くなり、やがて気道内圧の上限で吸気が
+    打ち切られて、呼気の 1 回換気量が急に減ります。圧が上がったからと 1 回換気量を下げても、原因は残ります。痰を疑って吸引しても、乾いた痰は引けにくく、原因の誤接続は残ります。回路を
+    機械から患者までたどると、加温加湿器のチャンバーが呼気の側にあり、吸気の側の枝には温度のプローブも結露も
+    ありません。正しくつなぎ直すと加湿が戻ります(乾いて硬くなった痰は加湿だけでは戻りにくいので、実際には吸引やチューブの状態の確認も行います)。回路を組み替えたあとは、吸気の
+    口から加温加湿器・吸気の枝・Y ピースの順になっているかを、使用前の点検で必ず確かめます。
+  exam_note: >-
+    回路の組み立ての誤り(吸気と呼気の取り違え)が、加湿不足から痰の乾燥と気道の狭窄を起こすことと、使用前点検で
+    回路の構成(加温加湿器が吸気の側・温度プローブの位置)を確かめることが問われます。ピーク圧とプラトー圧の差が
+    開く手掛かりから、痰・気管支攣縮・回路の部品のどれかを、点検で切り分けられるかが大切です。
+  references:
+    - title: PMDA 医療安全情報 No.7「人工呼吸器の取扱い時の注意について(その 1)」(2009 年 1 月。ウォータートラップからのガスリーク・不確実な接続と誤接続・人工鼻と加温加湿器の併用禁忌)
+      url: https://www.pmda.go.jp/files/000143605.pdf
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+  findings: { location: tube_circuit, problems: [misconnection], asynchrony: [none] }
+exam_topics: [rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
+rubric:
+  version: 1
+  # 推定: 直した後の換気量と、ピーク圧が元に戻ったこと(直す前は 18 cmH2O 前後)
+  targets: { vt_per_pbw_dmlpkg: [60, 85], peak_max_ccm: 2200 }
+  required_actions: ['inspect:humidifier', 'fix:humidifier', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: male
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 69
+  weight_kg: 68
+  course: 重症肺炎で挿管し、人工呼吸 4 日目。量規定換気で落ち着いている。今朝、回路を新しいものに交換した。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 加湿されない気体で痰が乾き、チューブの内腔が 4 分かけて 5.5 mm まで狭くなる(内径 7.0 mm)
+  - id: mc
+    trigger: { type: time, at_ms: 20000, jitter_ms: 5000 }
+    ramp_ms: 240000
+    change: { type: misconnection, deff_dmm: 55 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(回路の交換の前と後)
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7421,
+        paco2_dmmhg: 373,
+        pao2_dmmhg: 2082,
+        hco3_dmmol: 235,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 14, vt_ml: 450 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7462,
+        paco2_dmmhg: 327,
+        pao2_dmmhg: 1580,
+        hco3_dmmol: 225,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 450, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }

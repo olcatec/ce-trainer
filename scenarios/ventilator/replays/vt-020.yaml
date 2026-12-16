@@ -1,0 +1,47 @@
+# vt-020 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # 浅く速い呼吸のまま、CO2 がたまり pH が低いまま
+      metrics.protection.last.vt_per_pbw_dmlpkg: [null, 55]
+      metrics.gas.last_paco2_dmmhg: [690, null]
+      metrics.gas.last_ph_milli: [null, 7310]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, ipap_ccm: 1300 } }
+      # 換気が増えるので、分時換気量の上限と SpO2 の下限(目標 88〜92 %)を合わせ直す
+      - {
+          at_ms: 200000,
+          command: { type: set_alarm_limits, mv_high_mlpm: 16000, spo2_low_permil: 870 }
+        }
+      - at_ms: 240000
+        command:
+          {
+            type: answer_findings,
+            location: airway,
+            problems: [under_support, hypoventilation],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.vt_per_pbw_dmlpkg: [60, 100]
+      metrics.gas.last_paco2_dmmhg: [null, 650]
+      metrics.gas.last_spo2_permil: [880, 920]
+      metrics.sync.last_index_permil: [null, 200]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 酸素濃度だけを上げる
+      - { at_ms: 30000, command: { type: set_settings, fio2_pct: 50 } }
+    expect:
+      metrics.gas.last_spo2_permil: [960, null]
+      metrics.gas.last_paco2_dmmhg: [690, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [null, 55]

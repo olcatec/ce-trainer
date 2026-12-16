@@ -1,0 +1,47 @@
+# vt-016 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      # PS 5 のまま: 浅く速い呼吸が続く
+      metrics.final_settings.ps_ccm: 500
+      view.trend.rsbi: [110, null]
+      view.trend.rate_total_bpm: [30, null]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [null, 55]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # SBT を中止し、前の設定(PS 10)に戻す
+      - { at_ms: 30000, command: { type: set_settings, ps_ccm: 1000 } }
+      # 1 回換気量が大きくなったので、上限のアラームを合わせ直す
+      - { at_ms: 90000, command: { type: set_alarm_limits, vt_high_ml: 700 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: effort,
+            problems: [not_ready_to_wean],
+            asynchrony: [none]
+          }
+    expect:
+      view.trend.rsbi: [null, 80]
+      view.trend.rate_total_bpm: [null, 28]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [60, 95]
+      metrics.gas.min_spo2_permil: [940, null]
+      metrics.gas.settled_ph_milli: [7300, 7500]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # SpO2 は保たれているのに酸素を上げる
+      - { at_ms: 30000, command: { type: set_settings, fio2_pct: 60 } }
+    expect:
+      view.trend.rsbi: [110, null]
+      view.trend.rate_total_bpm: [30, null]
+      metrics.gas.settled_paco2_dmmhg: [440, null]

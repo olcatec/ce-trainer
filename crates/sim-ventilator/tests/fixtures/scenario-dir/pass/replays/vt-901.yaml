@@ -1,0 +1,24 @@
+# テスト用の仮のリプレイ(tests/scenarios.rs)。形は scenarios/ventilator/replays/<id>.yaml と同じ。
+# expect のパスは metrics.〜(run の最後に finish を送った後の指標)か view.〜(finish の前の画面の値)。
+# 値は [下限, 上限](両端を含む。片側は null)か、その値そのもの
+runs:
+  - name: 気胸の前は落ち着いている
+    seed: 1
+    end_ms: 40000
+    expect:
+      metrics.gas.last_paco2_dmmhg: [310, 340]
+      metrics.sync.ineffective_efforts: 0
+      metrics.incidents.incidents.0.started_tick: null
+      view.etco2_dmmhg: [290, 320]
+      view.alarms: []
+  - name: 聴診して右の緊張性気胸を報告する
+    seed: 7
+    end_ms: 240000
+    commands:
+      - { at_ms: 120000, command: { type: examine, exam: auscultation } }
+      - { at_ms: 150000, command: { type: report, finding: tension_pneumothorax, side: right } }
+    expect:
+      metrics.finished_tick: 150000
+      metrics.incidents.reports.0.correct: true
+      metrics.gas.min_spo2_permil: [null, 990]
+      view.finished: true

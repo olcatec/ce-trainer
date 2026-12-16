@@ -2,7 +2,7 @@
  * C アームの角度の操作(PC: マウスのドラッグ・矢印キー / スマホ: ジョイパッド)。
  * 右へ動かすと LAO、上へ動かすと頭側(CRA)。角度の範囲は床置きの装置のおよその可動域
  */
-import type { CarmAngles } from '../xray/carmCamera'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 export const ANGLE_LIMITS = { lao: [-90, 90], cranial: [-45, 45] } as const
 /** ドラッグ 1 画素あたりの角度(度) */

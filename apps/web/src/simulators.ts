@@ -1,5 +1,6 @@
 import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
+import unreviewed from '../../../scenarios/unreviewed.json'
 
 export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
@@ -14,6 +15,16 @@ export interface SimulatorInfo {
   /** 開けるようになったシミュレータだけが持つ */
   route?: string
 }
+
+/**
+ * 人工呼吸器マスターを開くか。監修が済むまでは本番(PUBLIC_DEPLOY_ENV=production のビルド)に出さず、
+ * テスト系と手元のビルドでだけ開く。本番のビルドでは /ventilator/ のページも作らない(pages/ventilator/ の各ページ)。
+ * 監修の前の sim の一覧は scenarios/unreviewed.json の 1 か所(症例の JSON を書き出さないのも同じ一覧。
+ * scripts/build-scenarios.mjs)。監修が済んだら、そこから外す
+ */
+export const VENTILATOR_OPEN =
+  import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' ||
+  !(unreviewed.sims as string[]).includes('ventilator')
 
 /** 公開する順に並べる */
 export const SIMULATORS: readonly SimulatorInfo[] = [
@@ -40,8 +51,10 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     id: 'ventilator',
     title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
-    summary: '波形と数値を見て換気設定を変えます。コンプライアンスと気道抵抗から波形を計算します。',
-    status: 'planned',
-    icon: mdiLungs
+    summary:
+      '生体情報モニタ・呼吸器の画面・患者の様子・検査から問題を見つけ、設定と回路を直す練習をします。',
+    icon: mdiLungs,
+    // 2026-12-16 に監修が済み、0.10.0 で公開した(オーナー判断)
+    ...(VENTILATOR_OPEN ? { status: 'open', route: '/ventilator/' } : { status: 'planned' })
   }
 ]

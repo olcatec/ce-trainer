@@ -22,9 +22,13 @@ const t = useT()
 
 const GROUP_LABEL: Record<ScoreGroup, MessageKey> = {
   findings: '所見',
+  answers: '問い',
+  goals: '目標',
   measure: '測定',
+  actions: '行うべき操作',
   safety: '安全',
-  bonus: '丁寧さ'
+  bonus: '丁寧さ',
+  time: '時間'
 }
 
 const _groups = computed(() =>

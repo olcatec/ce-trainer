@@ -10,7 +10,7 @@ import { cathGamification, CATH_POINTS } from '../quiz/gamification'
 import { judgeCath, type CathAnswer } from '../quiz/judge'
 import { ViewLog, type ViewSummary } from '../quiz/viewLog'
 import { createCarmModel } from '../room/carmModel'
-import { beamDirection } from '../xray/carmCamera'
+import { beamDirection } from '@/sim/shared/xray/carmCamera'
 
 const doc = {
   id: 'ca-999',

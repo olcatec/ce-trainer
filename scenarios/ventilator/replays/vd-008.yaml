@@ -1,0 +1,40 @@
+# vd-008 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 90000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: square_same } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: peep_ps } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 55000, command: { type: answer_question, index: 2, choice: pre_dip } }
+      - { at_ms: 56000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 65000, command: { type: answer_question, index: 3, choice: spont } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.questions.3.correct: true
+      metrics.spontaneous_breaths: [3, null]
+      metrics.sync.backup_entries: 0
+      view.trend.rate_total_bpm: [11, 20]
+  - name: wrong
+    seed: 2
+    end_ms: 90000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      # 強制換気と PS の呼吸の形を取り違える
+      - { at_ms: 30000, command: { type: answer_question, index: 0, choice: decel_vary } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: same_peak } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 55000, command: { type: answer_question, index: 2, choice: ps_level } }
+      - { at_ms: 56000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 65000, command: { type: answer_question, index: 3, choice: assisted } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      metrics.questions.3.correct: false

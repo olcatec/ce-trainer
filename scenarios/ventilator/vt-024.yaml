@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-024
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 強い代謝性アシドーシスで呼吸の駆動が強いのに、1 回換気量と吸気流量の少ない量規定換気で流量が足りず(流量不足)、PaCO2 が代償に見合う値まで下がらない
+  explanation: >-
+    敗血症で挿管された、代謝性アシドーシスが進んでいる患者でした。4 時間で HCO3 は 20.7 → 18.4 → 16.2 mmol/L と下がったのに、
+    PaCO2 は 38 → 39 → 42 mmHg とむしろ上がり、pH は 7.35 → 7.29 → 7.21 と下がっていました。HCO3 が下がると、
+    呼吸で PaCO2 を下げて pH を保とうとします。症例の出典(AT)は、Winter の式(1.5 × HCO3 + 8)の予測から ±5 mmHg までを
+    見合った代償とします。HCO3 16 では予測が約 32 mmHg、上限が約 37 mmHg ですが、実際は 41〜42 mmHg とはっきり高く、
+    呼吸性アシドーシスが重なっていました。
+    病態の中心は代謝性アシドーシスによる強い自発呼吸で、直す所は設定です。量規定換気(1 回換気量 250 mL・吸気時間 1.0 秒・
+    矩形の流量)では、1 回換気量は予測体重あたり 4.4 mL/kg と小さく、吸気の流量は 15 L/min に決まっています。
+    強く吸おうとする患者には足りず、吸気の圧の波形が途中で下にへこみ(流量不足)、どの呼吸でも起きていました
+    (問 2 では、患者の求める流量に送気が足りないので「サポートが足りない」に当たります)。この症例では、患者がすでに
+    40 /分トリガーしていて、1 回換気量が決まっているので、回数の設定を上げても分時換気量は増えません。
+    この症例では圧支持換気(PSV、PS 5 cmH2O)にすると、患者が吸うだけ流量が出て、へこみが消え、1 回換気量 500 mL 前後・
+    6 分後の PaCO2 は 32 mmHg 前後(HCO3 14.4 で予測 29.6、±5 の範囲)になります。強い吸気努力で下がっていた胸の中の圧が戻るので、
+    平均血圧は少し下がります(この症例では 85 → 70 前後)。1 回換気量・分時換気量が増えるので、設定を変えたら
+    アラームの上下限(1 回換気量・分時換気量の上限・EtCO2 の下限など)も合わせ直します。
+    この症例では、頻呼吸を抑えようとトリガーの感度を鈍くしても、流量不足はそのままで PaCO2 も下がりませんでした。
+    量規定換気のまま 1 回換気量・流量を上げると PaCO2 は下がりますが、患者の求める流量は呼吸ごとに変わるので、
+    この症例では非同調(流量不足など)が残りました。患者に合わせて流量が出る圧規定のモードにするのが、この症例の直し方です。
+  exam_note: >-
+    代謝性アシドーシスの代償を Winter の式(PaCO2 = 1.5 × HCO3 + 8)で予測し、実測の PaCO2 がそれより明らかに高ければ
+    呼吸性アシドーシスが重なっていると読めるかが問われます。また、量規定換気の圧の波形で吸気の途中がへこむのは流量不足で、
+    流量を上げることに加え、強い自発呼吸には圧規定のモード(PSV など)で患者に流量を合わせることが対処として問われます。
+  references:
+    - title: 'Lee J ほか. Pre-Intubation ΔPaCO2 and 28-Day In-Hospital Mortality in Septic Patients with Metabolic Acidosis(J Clin Med, 2026)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC13803836/'
+    - title: '野中樹, 文屋尚史. Flow による非同調(呼吸療法 42(1):28-33, 2025)'
+      url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_28/_pdf/-char/ja'
+    - title: '板垣大雅. 非同調総論(呼吸療法 42(1):16-22, 2025)'
+      url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja'
+  findings: { location: effort, problems: [under_support], asynchrony: [flow_starvation] }
+exam_topics: [rt3-abg-acidbase, rt3-monitor-vent, rt3-vent-mode, rtce-acute-vent]
+rubric:
+  version: 1
+  # 非同調指数 10 % 以下(症例「目標の数値」)
+  # PaCO2 は Winter の式の予測 ±5(AT の見合った代償の幅)。模範の後の HCO3 14.4〜14.5 で予測 29.6〜29.8 なので 25〜34.5
+  # 推定: 1 回換気量の上限は広め(代謝性アシドーシスで駆動が強く、圧支持では 8〜9 mL/kg ほどになる。正常の肺なので許す)
+  # 挿管後の換気の設定の勧めは資料に無い(AT は挿管前の PaCO2 と死亡の関係だけ)。「代償に見合う PaCO2 まで下げる」は推定
+  targets:
+    sync_index_max_permil: 200
+    vt_per_pbw_dmlpkg: [60, 100]
+    paco2_dmmhg: [250, 345]
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 女性 165 cm(予測体重 57.0 kg)
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 56
+  weight_kg: 60
+  course: 敗血症性ショックで挿管された。4 時間の間に代謝性アシドーシスが進んでいる。
+# 推定: 正常の肺(呼吸器系のコンプライアンス 50 前後)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気管チューブの分を除いた気道抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 75, humidifier: { type: heated } }
+# 推定: 強く吸う努力(吸気時間 0.9 秒)。量規定の 15 L/min では足りない強さ
+effort: { f0_bpm: 20, ti_ms: 900, pmus1_ccm: 500 }
+# 推定: 設定点 30 mmHg = 模範の後の実際の HCO3(14〜15)で計算した Winter の式の値(既定は HCO3_40 で計算して 32 になるので書いた)
+# 推定: 駆動の見る PaCO2 は開始の状態の近く(vent_probe で合わせた。回数は上限の 40 /分に張り付く)
+drive: { sigma_pct: 100, pset_dmmhg: 300, paco2_dmmhg: 400 }
+# 推定: HCO3_40 16 mmol/L(乳酸アシドーシス)・敗血症で CO2 の産生が多い(300 mL/min)
+gas: { hco3_40_dmmol: 160, vco2_mlpm: 300 }
+# 推定: 敗血症で、昇圧薬を使って平均血圧 85
+circulation: { map_mmhg: 85 }
+history:
+  blood_gases:
+    # その時点の HCO3_40・CO2 の産生で vent_probe --override … --abg-at-start を流した値(敗血症が進んで CO2 の産生が増えていく)
+    # 推定: HCO3_40 21 mmol/L・CO2 の産生 260 mL/min
+    - {
+        at_min: -240,
+        ph_milli: 7354,
+        paco2_dmmhg: 384,
+        pao2_dmmhg: 1998,
+        hco3_dmmol: 207,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, vt_ml: 250, rate_bpm: 16, peep_ccm: 500 }
+      }
+    # 推定: HCO3_40 18.5 mmol/L・CO2 の産生 280 mL/min
+    - {
+        at_min: -90,
+        ph_milli: 7292,
+        paco2_dmmhg: 393,
+        pao2_dmmhg: 1960,
+        hco3_dmmol: 184,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, vt_ml: 250, rate_bpm: 16, peep_ccm: 500 }
+      }
+    # 開始の状態
+    - {
+        at_min: -15,
+        ph_milli: 7208,
+        paco2_dmmhg: 421,
+        pao2_dmmhg: 1903,
+        hco3_dmmol: 162,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, vt_ml: 250, rate_bpm: 16, peep_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 250, rate_bpm: 16, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
