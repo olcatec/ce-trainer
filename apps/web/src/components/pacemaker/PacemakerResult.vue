@@ -28,6 +28,7 @@ import { computed } from 'vue'
 import { loginAvailable } from '@/auth/oidc'
 import { maybeSignedIn } from '@/auth/session'
 import type { AttemptSummary } from '@/records/attempts'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { useSaveAttempt } from './useSaveAttempt'
 
 const props = defineProps<{
@@ -51,7 +52,11 @@ const t = useT()
 const judgment = computed(() => judge(props.metrics, props.rubric))
 /** 項目ごとの点と星 */
 const score = computed(() =>
-  pacemakerGamification.score({ metrics: props.metrics, rubric: props.rubric })
+  pacemakerGamification.score({
+    metrics: props.metrics,
+    rubric: props.rubric,
+    difficulty: difficultyOf('pacemaker', props.scenarioId)
+  })
 )
 
 /** アンケートに一緒に残す概要(診断は入れない) */

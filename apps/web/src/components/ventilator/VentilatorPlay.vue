@@ -8,7 +8,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { pickRandomEntry } from '@/components/pacemaker/randomCase'
 import { useVentFullscreen } from '@/components/ventilator/useVentFullscreen'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
+import {
+  levelParams,
+  loadRandomRange,
+  saveRandomRange,
+  withinRange,
+  type Difficulty
+} from '@/gamification/difficulty'
 import { useT } from '@/i18n'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { RendererLender } from '@/sim/shared/xray/rendererLender'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
@@ -46,6 +54,8 @@ const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 const stage = ref<StageApi | null>(null)
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<VentScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
@@ -61,6 +71,12 @@ const tab = ref<VentTab>('room')
 /** 加湿の方法(加温加湿器か人工鼻か)。3D で描き分ける */
 const humidification = ref<Humidification>('heated')
 const random = props.entry === undefined
+/** ランダムの出題の範囲(この難易度まで。端末に覚える) */
+const range = ref<Difficulty>(3)
+/** 症例(課題)の難易度(点の倍率。始める前から見せる) */
+const difficulty = computed(() => difficultyOf('ventilator', current.value?.id ?? ''))
+/** GA4 に送る難易度(ランダムなら範囲も) */
+const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
 const sound = useMonitorSound(t)
 const immersive = useVentFullscreen(() => stage.value?.fit())
 /** three.js のレンダラーの貸し借り(ベッドサイドの 3D が貸し、レントゲンが借りる) */
@@ -196,7 +212,8 @@ async function start(): Promise<void> {
   track('sim_start', {
     sim: 'ventilator',
     scenario_id: _entryId(),
-    mode: random ? 'random' : 'pick'
+    mode: random ? 'random' : 'pick',
+    ..._levelParams()
   })
   await nextTick()
   _session?.dispose()
@@ -297,6 +314,7 @@ async function finish(): Promise<void> {
     sim: 'ventilator',
     scenario_id: _entryId(),
     mode: random ? 'random' : 'pick',
+    ..._levelParams(),
     duration_s: durationS.value
   })
   _cleanup()
@@ -321,24 +339,51 @@ function _entryId(): string {
   return current.value?.id ?? ''
 }
 
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
+function changeRange(next: Difficulty): void {
+  range.value = next
+  saveRandomRange('ventilator', next)
+  if (!withinRange(difficulty.value, next)) void _load(true)
+}
+let _loadGeneration = 0
+
 /** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
-async function _load(): Promise<void> {
-  phase.value = 'loading'
-  doc.value = null
-  metrics.value = null
+async function _load(quiet = false): Promise<void> {
+  const generation = ++_loadGeneration
+  picking.value = quiet
+  if (!quiet) {
+    phase.value = 'loading'
+    doc.value = null
+    metrics.value = null
+  }
   try {
-    if (random) current.value = pickRandomEntry(await loadScenarioIndex('ventilator'), _entryId())
-    if (!current.value) throw new Error('no scenario')
-    _scenarioJson = await loadScenarioJson(current.value)
-    doc.value = parseVentScenarioDoc(_scenarioJson)
-    humidification.value = humidificationOf(_scenarioJson)
+    const entry = random
+      ? pickRandomEntry(await loadScenarioIndex('ventilator'), _entryId(), entry =>
+          withinRange(difficultyOf('ventilator', entry.id), range.value)
+        )
+      : current.value
+    if (!entry) throw new Error('no scenario')
+    const json = await loadScenarioJson(entry)
+    // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
+    if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
+    current.value = entry
+    _scenarioJson = json
+    doc.value = parseVentScenarioDoc(json)
+    humidification.value = humidificationOf(json)
     phase.value = 'intro'
   } catch {
-    phase.value = 'failed'
+    if (generation !== _loadGeneration) return
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残す
+    if (!quiet) phase.value = 'failed'
   }
 }
 
-onMounted(() => void _load())
+onMounted(() => {
+  if (random) range.value = loadRandomRange('ventilator')
+  void _load()
+})
 onBeforeUnmount(() => {
   _cleanup()
   xrays.reset()
@@ -364,7 +409,15 @@ onBeforeUnmount(() => {
       }}</a>
     </p>
 
-    <VentIntro v-if="doc && phase === 'intro'" :doc="doc" @start="start" />
+    <VentIntro
+      v-if="doc && phase === 'intro'"
+      :doc="doc"
+      :difficulty="difficulty"
+      :range="random ? range : undefined"
+      :busy="picking"
+      @start="start"
+      @range="changeRange"
+    />
 
     <div
       v-if="phase === 'playing' || phase === 'findings'"
@@ -373,6 +426,7 @@ onBeforeUnmount(() => {
       data-testid="vent-play"
     >
       <VentGameBar
+        :difficulty="difficulty"
         :elapsed-ms="elapsedMs"
         :speed="speed"
         :fullscreen="immersive.active.value"
@@ -462,7 +516,7 @@ onBeforeUnmount(() => {
       :duration-s="durationS"
       :waves="waves"
       @retry="start"
-      @next="_load"
+      @next="_load()"
     />
 
     <ErrorToast ref="toast" />

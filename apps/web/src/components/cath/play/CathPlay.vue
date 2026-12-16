@@ -4,10 +4,20 @@
  * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)。
  * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)
  */
-import { nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { pickRandomEntry } from '@/components/pacemaker/randomCase'
+import {
+  levelParams,
+  loadRandomRange,
+  saveRandomRange,
+  withinRange,
+  type Difficulty
+} from '@/gamification/difficulty'
 import { useT } from '@/i18n'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { parseCathCase, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
@@ -24,6 +34,8 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<CathCaseDoc | null>(null)
 /** いま遊んでいるパターンの症例(冠動脈の走行と心臓の形を変えたもの。結果の 3D も同じ形) */
 const played = shallowRef<CathCaseDoc | null>(null)
@@ -38,6 +50,20 @@ const durationS = ref(0)
 let _startedAt = 0
 
 const _mode = () => (random ? 'random' : 'pick')
+/** ランダムの出題の範囲(この難易度まで。端末に覚える) */
+const range = ref<Difficulty>(3)
+/** 症例の難易度(点の倍率。始める前から見せる) */
+const difficulty = computed(() => difficultyOf('cath', current.value?.id ?? ''))
+/** GA4 に送る難易度(ランダムなら範囲も) */
+const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
+
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
+function changeRange(next: Difficulty): void {
+  range.value = next
+  saveRandomRange('cath', next)
+  if (!withinRange(difficulty.value, next)) void load(true)
+}
+let _loadGeneration = 0
 
 async function start(): Promise<void> {
   judgment.value = null
@@ -47,7 +73,12 @@ async function start(): Promise<void> {
   round.value++
   phase.value = 'playing'
   _startedAt = performance.now()
-  track('sim_start', { sim: 'cath', scenario_id: current.value?.id ?? '', mode: _mode() })
+  track('sim_start', {
+    sim: 'cath',
+    scenario_id: current.value?.id ?? '',
+    mode: _mode(),
+    ..._levelParams()
+  })
   await nextTick()
   window.scrollTo({ top: 0 })
 }
@@ -70,31 +101,51 @@ function finish(answer: CathAnswer | null): void {
     sim: 'cath',
     scenario_id: current.value?.id ?? '',
     mode: _mode(),
+    ..._levelParams(),
     duration_s: durationS.value
   })
   phase.value = 'result'
   window.scrollTo({ top: 0 })
 }
 
-async function load(): Promise<void> {
-  phase.value = 'loading'
-  doc.value = null
-  played.value = null
-  _variant = null
-  judgment.value = null
+async function load(quiet = false): Promise<void> {
+  const generation = ++_loadGeneration
+  picking.value = quiet
+  if (!quiet) {
+    phase.value = 'loading'
+    doc.value = null
+    played.value = null
+    _variant = null
+    judgment.value = null
+  }
   try {
-    if (random)
-      current.value = pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '')
-    if (!current.value) throw new Error('no scenario')
-    doc.value = parseCathCase(await loadScenarioJson(current.value))
+    const entry = random
+      ? pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '', entry =>
+          withinRange(difficultyOf('cath', entry.id), range.value)
+        )
+      : current.value
+    if (!entry) throw new Error('no scenario')
+    const next = parseCathCase(await loadScenarioJson(entry))
+    // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
+    if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
+    current.value = entry
+    doc.value = next
+    _variant = null
     phase.value = 'intro'
   } catch (error) {
-    phase.value = 'failed'
+    if (generation !== _loadGeneration) return
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残してトーストだけ
+    if (!quiet) phase.value = 'failed'
     toast.value?.show(error instanceof Error ? error.message : String(error))
   }
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  if (random) range.value = loadRandomRange('cath')
+  void load()
+})
 </script>
 
 <template>
@@ -115,6 +166,14 @@ onMounted(() => void load())
       class="mx-auto mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
       data-testid="cath-intro"
     >
+      <RandomRangePicker
+        v-if="random"
+        class="mb-4 border-b border-slate-100 pb-4"
+        :range="range"
+        :difficulty="difficulty"
+        @change="changeRange"
+      />
+      <p v-else class="mb-3"><DifficultyBadge :difficulty="difficulty" /></p>
       <p class="text-sm leading-relaxed">
         {{
           t(
@@ -131,7 +190,8 @@ onMounted(() => void load())
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+          :disabled="picking"
           data-testid="cath-start"
           @click="start"
         >
@@ -148,6 +208,7 @@ onMounted(() => void load())
       :key="round"
       :doc="played"
       :active="phase === 'playing'"
+      :difficulty="difficulty"
       @finish="toFindings"
     />
 
@@ -166,7 +227,7 @@ onMounted(() => void load())
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"
       @retry="start"
-      @next="load"
+      @next="load()"
     />
 
     <ErrorToast ref="toast" />

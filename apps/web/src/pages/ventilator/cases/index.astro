@@ -5,10 +5,12 @@
  * 2026-12-16 に監修が済んだので、検索エンジンに載せる(0.10.0)。監修の前の一覧に戻すと本番ではトップへ移す(src/simulators.ts の VENTILATOR_OPEN)
  */
 import { mdiPlayCircleOutline, mdiShuffleVariant } from '@mdi/js'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
 import { readVentilatorCaseSummaries } from '@/scenarios/buildIndex'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { breadcrumbLd, VENTILATOR_OG_IMAGE } from '@/seo'
 import { VENTILATOR_OPEN } from '@/simulators'
 
@@ -69,6 +71,7 @@ const GROUPS: { kind: 'case' | 'drill'; heading: MessageKey; testid: string }[] 
                   <span class="flex-1">
                     <span class="block leading-snug font-medium">{item.diagnosis}</span>
                     <span class="mt-2 flex flex-wrap gap-1.5 text-xs">
+                      <DifficultyBadge difficulty={difficultyOf('ventilator', item.entry.id)} />
                       <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
                         {item.mode}
                       </span>

@@ -8,15 +8,16 @@ const _content: ShareContent = {
   caseId: 'pm-012',
   url: `https://apps.clinicalengineer.jp${pacemakerGamification.casePath('pm-012')}`,
   points: 85,
-  stars: 2
+  stars: 2,
+  level: '中級'
 }
 
 describe('shareResult', () => {
-  it('文は点・星・症例の番号とハッシュタグだけ', () => {
+  it('文は点・星・症例の番号・難易度とハッシュタグだけ', () => {
     expect(starText(0)).toBe('☆☆☆')
     expect(starText(3)).toBe('★★★')
     expect(shareText(_content)).toBe(
-      'ペースメーカーマスターの症例 pm-012 で ★★☆ 85 pt。同じ症例に挑戦してみて #ペースメーカーマスター'
+      'ペースメーカーマスターの症例 pm-012(中級)で ★★☆ 85 pt。同じ症例に挑戦してみて #ペースメーカーマスター'
     )
   })
 

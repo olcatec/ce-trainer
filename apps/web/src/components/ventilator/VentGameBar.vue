@@ -15,7 +15,9 @@ import {
   mdiVolumeOff
 } from '@mdi/js'
 import { useWideLayout } from '@/components/ventilator/useWideLayout'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import type { Difficulty } from '@/gamification/difficulty'
 import { useT, type MessageKey } from '@/i18n'
 import { clock } from '@/sim/ventilator/screen/format'
 
@@ -29,6 +31,8 @@ defineProps<{
   skipping: boolean
   /** 終わりへ進むボタンの文(症例は「所見へ」、基礎の課題は「終える」) */
   finishLabel?: MessageKey
+  /** 症例の難易度(点の倍率。プレイ中も見せる) */
+  difficulty?: Difficulty
 }>()
 const emit = defineEmits<{
   speed: [speed: number]
@@ -52,8 +56,22 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white max-[380px]:gap-0.5 sm:gap-1.5 sm:px-2 lg:absolute lg:inset-x-3 lg:top-3 lg:z-30 lg:flex-nowrap lg:rounded-xl lg:border lg:border-white/15 lg:bg-ink-950/90 lg:shadow-lg lg:backdrop-blur-md"
     data-testid="vent-bar"
   >
-    <span class="min-w-12 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
-      {{ clock(elapsedMs) }}
+    <!-- スマホは帯に余りが無いので、難易度の札(アイコンだけ)を時計の下に積む -->
+    <span class="flex flex-col items-center gap-0.5 sm:flex-row sm:gap-1.5">
+      <span
+        class="min-w-12 font-mono text-base leading-tight font-bold tabular-nums"
+        data-testid="vent-elapsed"
+      >
+        {{ clock(elapsedMs) }}
+      </span>
+      <DifficultyBadge
+        v-if="difficulty"
+        dark
+        compact
+        :multiplier="false"
+        :difficulty="difficulty"
+        class="max-sm:py-0"
+      />
     </span>
     <span
       v-if="skipping"

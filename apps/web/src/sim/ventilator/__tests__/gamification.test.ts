@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { Difficulty } from '@/gamification/difficulty'
 import { simGamification } from '@/gamification/registry'
 import { itemOutcomes } from '@/gamification/types'
 import { MESSAGE_KEYS } from '@/i18n/keys'
@@ -52,15 +53,16 @@ function _perfect(doc: VentScenarioDoc, change: Partial<VentJudgment> = {}): Ven
   }
 }
 
-const _score = (judgment: VentJudgment) => ventilatorGamification.score({ judgment })
+const _score = (judgment: VentJudgment, difficulty: Difficulty = 1) =>
+  ventilatorGamification.score({ judgment, difficulty })
 const _case = _docs.find(doc => doc.id === 'vt-008')!
 const _drill = _docs.find(doc => doc.id === 'vd-001')!
 
 describe('ventilatorGamification.score', () => {
-  it('すべての症例・課題で、満点は ★3 で、いちばん大きい満点が Firestore のルールの上限と同じ', () => {
+  it('すべての症例・課題で、満点は ★3 で、上級の倍率をかけたいちばん大きい満点が Firestore のルールの上限と同じ', () => {
     expect(_docs.length).toBeGreaterThanOrEqual(46)
     const best = _docs.map(doc => {
-      const result = _score(_perfect(doc))
+      const result = _score(_perfect(doc), 3)
       expect(result.stars, doc.id).toBe(3)
       expect(result.items.length, doc.id).toBeLessThanOrEqual(30)
       return result.points

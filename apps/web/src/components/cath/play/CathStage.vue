@@ -8,7 +8,9 @@
  */
 import { mdiClipboardTextOutline, mdiCubeOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
@@ -20,7 +22,12 @@ import JoyPad from './JoyPad.vue'
 import { useAngleInput } from './useAngleInput'
 import { useCathScene } from './useCathScene'
 
-const props = defineProps<{ doc: CathCaseDoc; active: boolean }>()
+const props = defineProps<{
+  doc: CathCaseDoc
+  active: boolean
+  /** 症例の難易度(点の倍率。プレイ中も見せる) */
+  difficulty?: Difficulty
+}>()
 const emit = defineEmits<{ finish: [] }>()
 const t = useT()
 
@@ -118,6 +125,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
     </div>
 
     <aside class="space-y-4">
+      <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
       <CarmView v-if="wide" v-bind="roomProps" data-testid="cath-room-view" />
       <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="grid grid-cols-2 gap-2">
         <button

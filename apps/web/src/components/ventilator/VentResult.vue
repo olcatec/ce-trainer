@@ -23,6 +23,7 @@ import { judge } from '@/sim/ventilator/judge'
 import type { ChestView } from '@/sim/ventilator/questionTypes'
 import type { VentScenarioDoc } from '@/sim/ventilator/scenarioDoc'
 import type { Metrics } from '@/sim/ventilator/types'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import VentResultFacts from './result/VentResultFacts.vue'
 import VentResultItems from './result/VentResultItems.vue'
 import VentResultWaves from './result/VentResultWaves.vue'
@@ -45,7 +46,12 @@ const emit = defineEmits<{ retry: []; next: [] }>()
 const t = useT()
 
 const judgment = computed(() => judge(props.metrics, props.doc.rubric, props.doc))
-const score = computed(() => ventilatorGamification.score({ judgment: judgment.value }))
+const score = computed(() =>
+  ventilatorGamification.score({
+    judgment: judgment.value,
+    difficulty: difficultyOf('ventilator', props.scenarioId)
+  })
+)
 const starLabels = computed(() => ventStarLabels(props.doc.kind))
 /** 共有の画像の星の意味も、症例か課題かで変える */
 const shareGamification = computed<SimGamification<never>>(() => ({

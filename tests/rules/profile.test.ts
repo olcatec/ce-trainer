@@ -71,14 +71,14 @@ describe('users/{uid} と users/{uid}/sims/{sim}', () => {
     await assertSucceeds(deleteDoc(doc(alice, 'users/alice')))
   })
 
-  it('XP は増えるだけで、1 回で 400 まで', async () => {
+  it('XP は増えるだけで、1 回で 600 まで', async () => {
     await seed(1000)
     const alice = env.authenticatedContext('alice').firestore()
     await assertFails(setDoc(doc(alice, 'users/alice'), user(999)))
-    await assertFails(setDoc(doc(alice, 'users/alice'), user(1401)))
+    await assertFails(setDoc(doc(alice, 'users/alice'), user(1601)))
     await assertFails(setDoc(doc(alice, 'users/alice/sims/pacemaker'), sim(5000)))
-    await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(1400)))
-    await assertFails(setDoc(doc(alice, 'users/bob'), user(401)))
+    await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(1600)))
+    await assertFails(setDoc(doc(alice, 'users/bob'), user(601)))
   })
 
   it('バッジは減らせない・形の外の項目と知らないシミュレータは断る', async () => {

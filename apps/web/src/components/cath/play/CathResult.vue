@@ -22,6 +22,7 @@ import { MESSAGE_KEYS } from '@/i18n/keys'
 import type { AttemptSummary } from '@/records/attempts'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { FINDING_LABELS, type FindingKey } from '@/sim/cath/quiz/findings'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { cathGamification } from '@/sim/cath/quiz/gamification'
 import type { CathJudgment, Comment } from '@/sim/cath/quiz/judge'
 import CathReview from './CathReview.vue'
@@ -36,7 +37,12 @@ const props = defineProps<{
 const emit = defineEmits<{ retry: []; next: [] }>()
 const t = useT()
 
-const score = computed(() => cathGamification.score({ judgment: props.judgment }))
+const score = computed(() =>
+  cathGamification.score({
+    judgment: props.judgment,
+    difficulty: difficultyOf('cath', props.scenarioId)
+  })
+)
 const surveyContext = computed<SurveyContext>(() => ({
   sim: 'cath',
   scenarioId: props.scenarioId,

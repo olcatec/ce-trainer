@@ -18,6 +18,8 @@ import {
   type ShareContent
 } from '@/share/shareResult'
 
+import { DIFFICULTY_LABEL } from '@/gamification/difficulty'
+
 const props = defineProps<{
   gamification: SimGamification<never>
   caseId: string
@@ -31,7 +33,8 @@ const content = computed<ShareContent>(() => ({
   caseId: props.caseId,
   url: new URL(props.gamification.casePath(props.caseId), location.origin).href,
   points: props.result.points,
-  stars: props.result.stars
+  stars: props.result.stars,
+  level: t(DIFFICULTY_LABEL[props.result.difficulty])
 }))
 
 const open = ref(false)
