@@ -49,7 +49,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white sm:gap-1.5 sm:px-2 lg:absolute lg:inset-x-3 lg:top-3 lg:z-30 lg:flex-nowrap lg:rounded-xl lg:border lg:border-white/15 lg:bg-ink-950/90 lg:shadow-lg lg:backdrop-blur-md"
+    class="flex flex-wrap items-center gap-1 rounded-lg bg-ink-900 px-1 py-1 text-white max-[380px]:gap-0.5 sm:gap-1.5 sm:px-2 lg:absolute lg:inset-x-3 lg:top-3 lg:z-30 lg:flex-nowrap lg:rounded-xl lg:border lg:border-white/15 lg:bg-ink-950/90 lg:shadow-lg lg:backdrop-blur-md"
     data-testid="vent-bar"
   >
     <span class="min-w-12 font-mono text-base font-bold tabular-nums" data-testid="vent-elapsed">
@@ -113,9 +113,15 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
       data-testid="vent-to-findings"
       @click="emit('findings')"
     >
-      <SvgIcon :path="mdiFlagCheckered" :size="16" />
+      <SvgIcon class="max-[380px]:hidden" :path="mdiFlagCheckered" :size="16" />
       {{ t(finishLabel ?? '所見へ') }}
     </button>
   </div>
-  <div v-if="!desktop" class="mt-1 empty:hidden"><slot /></div>
+  <!-- スマホでは患者の札と案内のボタンを横に並べる。PC の案内は病室に重ねる。 -->
+  <div
+    class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 empty:hidden lg:contents"
+  >
+    <slot v-if="!desktop" />
+    <slot name="guide" />
+  </div>
 </template>

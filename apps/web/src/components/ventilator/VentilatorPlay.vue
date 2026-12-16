@@ -182,7 +182,7 @@ async function start(): Promise<void> {
   _modelGeneration++
   waves.value = _emptyWaves()
   speed.value = 1
-  questionsOpen.value = true
+  questionsOpen.value = drill.value || innerWidth >= 1024
   hintSeen.value = []
   tab.value = drill.value ? 'control' : 'room'
   phase.value = 'playing'
@@ -378,6 +378,14 @@ onBeforeUnmount(() => {
         @sound="sound.toggle()"
       >
         <VentPatientCard v-if="doc?.patient" :patient="doc.patient" />
+        <template #guide>
+          <VentCaseGuide
+            v-if="!drill && view"
+            v-model:open="questionsOpen"
+            :hint="hintShown"
+            @findings="toFindings"
+          />
+        </template>
       </VentGameBar>
       <VentQuestionPanel
         v-if="drill && view"
@@ -388,13 +396,6 @@ onBeforeUnmount(() => {
         @ask="askQuestion"
         @answer="answerQuestion"
         @finish="toFindings"
-      />
-      <VentCaseGuide
-        v-if="!drill && view"
-        v-model:open="questionsOpen"
-        class="lg:absolute lg:top-18 lg:right-3 lg:z-20 lg:max-h-[calc(50%-5.5rem)] lg:w-[min(34vw,28rem)] lg:overflow-auto lg:overscroll-contain lg:shadow-xl"
-        :hint="hintShown"
-        @findings="toFindings"
       />
       <VentStage
         :sex="doc?.patient?.sex ?? 'male'"

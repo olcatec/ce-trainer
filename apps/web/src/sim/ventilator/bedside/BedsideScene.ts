@@ -63,10 +63,12 @@ export class BedsideScene {
     this.renderer.toneMappingExposure = 0.76
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
-    this._keyLight = buildBedsideRoom(this._kit, this._scene)
-    this._patient = new PatientCircuit(this._kit, this._scene, this._displays, sex, () => {
-      this._keyLight.shadow.needsUpdate = true
-    })
+    const { key, infusionOutlet: port } = buildBedsideRoom(this._kit, this._scene)
+    this._keyLight = key
+    const redraw = () => {
+      key.shadow.needsUpdate = true
+    }
+    this._patient = new PatientCircuit(this._kit, this._scene, this._displays, sex, port, redraw)
     this._rig.attach(canvas)
     this.restore()
   }

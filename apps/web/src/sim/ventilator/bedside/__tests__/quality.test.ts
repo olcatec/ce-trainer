@@ -11,7 +11,7 @@ import { lightweight, roomRatio } from '@/sim/ventilator/bedside/quality'
 function _room(lite: boolean) {
   const scene = new Scene()
   const kit = new Kit(lite)
-  const key = buildBedsideRoom(kit, scene)
+  const { key } = buildBedsideRoom(kit, scene)
   const bed = new Group()
   scene.add(bed)
   buildBed(kit, bed)
