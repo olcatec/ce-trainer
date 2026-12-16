@@ -2,7 +2,7 @@
 import { mdiChartBoxOutline, mdiEyeOffOutline, mdiStethoscope } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 
-export const HIGHLIGHTS: readonly MessageKey[] = ['無料', '登録不要', 'ブラウザで動く']
+export const HIGHLIGHTS: readonly MessageKey[] = ['無料', '登録不要', 'インストール不要']
 
 export const FEATURES: readonly { icon: string; title: MessageKey; body: MessageKey }[] = [
   {
