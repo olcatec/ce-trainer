@@ -23,7 +23,12 @@ import type { CathCaseDoc } from '../quiz/caseDoc'
 import { SharedCanvasOutput } from '../room/sharedOutput'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 import { beamDirection, type CarmAngles } from '@/sim/shared/xray/carmCamera'
-import { buildReviewMeshes, type LesionMarking, type ReviewMeshes } from './reviewMeshes'
+import {
+  buildLesionMarkers,
+  buildReviewMeshes,
+  type LesionMarking,
+  type ReviewMeshes
+} from './reviewMeshes'
 import { segmentPositions, type SegmentPosition } from './vesselTubes'
 
 const FOV = 30
@@ -74,6 +79,8 @@ export class CoronaryModel3D {
   private _parts: ReviewMeshes
   /** 部品(木を作り直すと捨てる) */
   private _partDisposables: { dispose(): void }[] = []
+  /** 病変の印(印だけを替えるときにも捨てる) */
+  private _markerDisposables: { dispose(): void }[] = []
   /** 環境光(作り直さない) */
   private readonly _disposables: { dispose(): void }[] = []
   /** 区域の番号のある点の番号と、区域・区域の中の位置(押して選ぶ) */
@@ -112,24 +119,38 @@ export class CoronaryModel3D {
   private _build(doc: CathCaseDoc, marking?: LesionMarking): ReviewMeshes {
     const parts = buildReviewMeshes(doc, marking)
     const { vessels, mainVessels, heart, aorta, lesions } = parts
-    for (const mesh of [vessels, mainVessels, heart, aorta, ...lesions.map(l => l.halo)])
-      this._add(mesh)
+    for (const mesh of [vessels, mainVessels, heart, aorta]) this._add(mesh, this._partDisposables)
+    for (const lesion of lesions) this._add(lesion.halo, this._markerDisposables)
     this._pickable = segmentPositions(parts.tree)
     return parts
   }
 
-  private _add(mesh: Mesh): void {
+  private _add(mesh: Mesh, list: { dispose(): void }[]): void {
     this._scene.add(mesh)
-    this._partDisposables.push(mesh.geometry, mesh.material as Material)
+    list.push(mesh.geometry, mesh.material as Material)
+  }
+
+  private _removeMarkers(): void {
+    for (const lesion of this._parts.lesions) this._scene.remove(lesion.halo)
+    for (const item of this._markerDisposables) item.dispose()
+    this._markerDisposables = []
+  }
+
+  /** 病変の印だけを替える(選んだ病変を変えたとき。木は作り直さない) */
+  setMarking(marking: LesionMarking): void {
+    this._removeMarkers()
+    const lesions = buildLesionMarkers(this._parts.tree, marking)
+    for (const lesion of lesions) this._add(lesion.halo, this._markerDisposables)
+    this._parts = { ...this._parts, lesions }
   }
 
   /** 木(走行・病変)を替える。主要血管のみ・心臓の表示は今のまま */
   setDoc(doc: CathCaseDoc, marking?: LesionMarking): void {
     const mainOnly = this._parts.mainVessels.visible
     const heart = this._parts.heart.visible
-    const { vessels, mainVessels, aorta, lesions } = this._parts
+    const { vessels, mainVessels, aorta } = this._parts
     for (const mesh of [vessels, mainVessels, this._parts.heart, aorta]) this._scene.remove(mesh)
-    for (const lesion of lesions) this._scene.remove(lesion.halo)
+    this._removeMarkers()
     for (const item of this._partDisposables) item.dispose()
     this._partDisposables = []
     this._parts = this._build(doc, marking)
@@ -282,6 +303,7 @@ export class CoronaryModel3D {
   /** 借りたレンダラーは捨てない。自分のものは、コンテキストもすぐ手放す */
   dispose(): void {
     for (const item of this._partDisposables) item.dispose()
+    for (const item of this._markerDisposables) item.dispose()
     for (const item of this._disposables) item.dispose()
     this._output?.dispose()
     if (this._output) return

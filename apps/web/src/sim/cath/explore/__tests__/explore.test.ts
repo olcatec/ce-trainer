@@ -204,6 +204,13 @@ describe('リンク', () => {
     })
     expect(read.lesions[0]!.morphology).toBeUndefined()
   })
+
+  it('優位の型に継承した名前(__proto__・toString など)を入れても自動にする', () => {
+    for (const d of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      const read = decodeState('#' + btoa(JSON.stringify({ v: 1, s: 3, d, l: [] })), 1)!
+      expect(read.dominance, d).toBe('auto')
+    }
+  })
 })
 
 /** 読んだときに足される既定の値をそろえる */

@@ -28,6 +28,8 @@ const props = defineProps<{
   renderer: WebGLRenderer | null
   /** マウスを乗せている血管(仮の文字を出す) */
   hover: VesselPick | null
+  /** 造影を描けない端末(借りるレンダラーが来ない。「準備しています…」のままにしない) */
+  unavailable?: boolean
 }>()
 const emit = defineEmits<{ built: [tree: CoronaryTree] }>()
 const t = useT()
@@ -96,10 +98,15 @@ watch(
 
 watch(
   () => [props.doc, props.marking] as const,
-  ([doc, marking]) => {
+  ([doc, marking], [previousDoc]) => {
     if (!_model) return
-    _model.setDoc(doc, marking)
-    emit('built', _model.tree)
+    if (doc === previousDoc) {
+      // 選んだ病変だけが変わった: 印だけを替える
+      _model.setMarking(marking)
+    } else {
+      _model.setDoc(doc, marking)
+      emit('built', _model.tree)
+    }
     _draw()
   }
 )
@@ -165,7 +172,11 @@ onBeforeUnmount(() => {
       v-if="state !== 'ready'"
       class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80"
     >
-      {{ state === 'loading' ? t('準備しています…') : t('この端末では 3D を表示できません。') }}
+      {{
+        state === 'loading' && !unavailable
+          ? t('準備しています…')
+          : t('この端末では 3D を表示できません。')
+      }}
     </p>
   </div>
 </template>

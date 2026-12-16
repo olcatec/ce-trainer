@@ -112,6 +112,25 @@ function _glass(color: number, opacity: number): Material {
   })
 }
 
+/** 病変の印(輪)。選んだ病変だけを替えるときは、木を作り直さずにこれだけ作る */
+export function buildLesionMarkers(coronary: CoronaryTree, marking: LesionMarking): LesionMarker[] {
+  const lesions: LesionMarker[] = []
+  marking.list.forEach((spec, n) => {
+    const point = lesionPoint(coronary, spec)
+    if (!point) return
+    const selected = n === marking.selected
+    const { mesh, radius } = _halo(point, selected)
+    lesions.push({
+      point,
+      halo: mesh,
+      radius,
+      text: `#${spec.segment} ${spec.severity_pct}%`,
+      selected
+    })
+  })
+  return lesions
+}
+
 /** marking を省くと、症例の責任病変だけに印を付ける(結果の画面) */
 export function buildReviewMeshes(
   doc: CathCaseDoc,
@@ -140,26 +159,12 @@ export function buildReviewMeshes(
   heart.renderOrder = 1
   aorta.renderOrder = 1
 
-  const lesions: LesionMarker[] = []
-  marking.list.forEach((spec, n) => {
-    const point = lesionPoint(coronary, spec)
-    if (!point) return
-    const selected = n === marking.selected
-    const { mesh, radius } = _halo(point, selected)
-    lesions.push({
-      point,
-      halo: mesh,
-      radius,
-      text: `#${spec.segment} ${spec.severity_pct}%`,
-      selected
-    })
-  })
   return {
     vessels,
     mainVessels,
     heart,
     aorta,
-    lesions,
+    lesions: buildLesionMarkers(coronary, marking),
     marks: segmentLabelPoints(coronary),
     bounds: treeBounds(coronary),
     tree: coronary

@@ -165,7 +165,10 @@ export function decodeState(hash: string, fallbackSeed: number): ExploreState | 
   const cranial = _int(angles[1], -90, 90)
   return {
     seed: _int(body.s, 1, SEED_MAX) ?? fallbackSeed,
-    dominance: (typeof body.d === 'string' && _DOMINANCE[body.d]) || 'auto',
+    // 継承した値(__proto__・toString など)を拾わないよう、自前のキーだけを引く
+    dominance:
+      (typeof body.d === 'string' && Object.hasOwn(_DOMINANCE, body.d) && _DOMINANCE[body.d]) ||
+      'auto',
     lesions,
     angles:
       lao === null || cranial === null ? { ...INITIAL_VIEW.angles } : clampAngles({ lao, cranial }),

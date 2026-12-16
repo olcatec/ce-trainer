@@ -51,7 +51,7 @@ import { loadCathCore } from '@/sim/cath/core'
 import { posedAorta } from '@/sim/cath/heartPose'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import { bestViews, type RankedView } from '@/sim/cath/quiz/bestViews'
-import { caseAorta } from '@/sim/cath/quiz/caseDoc'
+import { caseAorta, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { injectedSide } from '@/sim/cath/quiz/findings'
 import { ZOOM_RANGE, type VesselPick } from '@/sim/cath/review/coronaryModel3d'
 import type { LesionMarking } from '@/sim/cath/review/reviewMeshes'
@@ -130,9 +130,14 @@ const fitted = computed(() =>
   fitLesions(state.lesions, present.value ?? _ALL_SEGMENTS, dominance.value)
 )
 
-function _makeView() {
+/** doc を作ったときの走行と病変(選んだ病変だけが変わったときは doc を使い回し、造影と 3D の木を作り直さない) */
+let _madeFrom: { anatomy: unknown; fitted: unknown } | null = null
+function _makeView(previous?: { doc: CathCaseDoc }) {
   const { active, activeIndex } = fitted.value
-  const doc = exploreDoc(state.seed, anatomy.value, active, INITIAL_VIEW)
+  const same = _madeFrom?.anatomy === anatomy.value && _madeFrom?.fitted === fitted.value
+  const doc =
+    same && previous ? previous.doc : exploreDoc(state.seed, anatomy.value, active, INITIAL_VIEW)
+  _madeFrom = { anatomy: anatomy.value, fitted: fitted.value }
   const marking: LesionMarking = {
     list: active,
     selected: selected.value === null ? null : activeIndex.indexOf(selected.value)
@@ -144,7 +149,7 @@ const view = shallowRef(_makeView())
 let _rebuildTimer = 0
 watch([anatomy, fitted, selected], () => {
   clearTimeout(_rebuildTimer)
-  _rebuildTimer = window.setTimeout(() => (view.value = _makeView()), REBUILD_DELAY_MS)
+  _rebuildTimer = window.setTimeout(() => (view.value = _makeView(view.value)), REBUILD_DELAY_MS)
 })
 
 // 造影
@@ -171,7 +176,9 @@ const scene = useCathScene(
 )
 const { angles, vessel, state: sceneState, renderer, marks } = scene
 const shown = computed(() => roundAngles(angles))
-watch(view, next => scene.setDoc(next.doc))
+watch(view, (next, previous) => {
+  if (next.doc !== previous.doc) scene.setDoc(next.doc)
+})
 
 const hasCto = computed(() => fitted.value.active.some(lesion => lesion.kind === 'cto'))
 watch(
@@ -213,6 +220,8 @@ const _pointers = new Set<number>()
 let _tap: { id: number; x: number; y: number } | null = null
 function onDown(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
+  // 右・中のボタンでは押した扱いにしない(回すのも左だけ)
+  if (event.pointerType === 'mouse' && event.button !== 0) return
   gestures.down(event)
   menu.value = null
   _pointers.add(event.pointerId)
@@ -318,11 +327,11 @@ function setDominance(choice: DominanceChoice): void {
 const tree = shallowRef<CoronaryTree | null>(null)
 /** 選んだ病変がよく見える角度(いまの走行の形で) */
 const best = computed<RankedView[]>(() => {
-  const index = selected.value
-  if (!tree.value || index === null) return []
-  const at = fitted.value.activeIndex.indexOf(index)
+  // doc と同じ時点で決めた番号を使う(fitted はすぐ変わり、doc は間引いて作るので、その間ずれる)
+  const at = view.value.marking.selected
+  if (!tree.value || at === null || at < 0) return []
   const lesion = view.value.doc.lesions[at]
-  return at >= 0 && lesion ? bestViews(tree.value, lesion) : []
+  return lesion ? bestViews(tree.value, lesion) : []
 })
 function goTo(next: CarmAngles & { vessel?: VesselName }): void {
   Object.assign(angles, { lao: next.lao, cranial: next.cranial })
@@ -376,7 +385,9 @@ function toggleFullscreen(): void {
 }
 
 /** 層だけの全画面のとき、最初の操作でブラウザの全画面にも入る(操作の中でしか入れない) */
-function upgradeFullscreen(): void {
+function upgradeFullscreen(event: PointerEvent): void {
+  // 全画面を終えるボタンでは上げない(ブラウザの全画面に入った直後に終えることになる)
+  if ((event.target as Element | null)?.closest('[data-testid="cath-explore-fullscreen"]')) return
   fullscreen.upgrade()
 }
 
@@ -621,6 +632,7 @@ const squareClass = computed(() =>
                 class="absolute inset-0"
                 :doc="view.doc"
                 :marking="view.marking"
+                :unavailable="sceneState === 'unsupported' || sceneState === 'failed'"
                 :angles="shown"
                 :zoom="zoom"
                 :heart="toggles.heart"

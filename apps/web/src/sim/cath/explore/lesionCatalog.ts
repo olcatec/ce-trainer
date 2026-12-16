@@ -201,9 +201,9 @@ const POSITION: readonly [number, number] = [20, 80]
 const _between = (random: () => number, [low, high]: readonly [number, number], step: number) =>
   Math.round((low + random() * (high - low)) / step) * step
 
-/** 回旋枝の CTO の側副は心外膜(右冠動脈から)、ほかは中隔(調整の画面の既定と同じ考え) */
+/** 回旋枝・対角枝の CTO の側副は心外膜、ほかは中隔(調整の画面の既定と同じ考え) */
 function _route(segment: string): 'septal' | 'epicardial' {
-  return ['11', '12', '13', '14', '15'].includes(segment) ? 'epicardial' : 'septal'
+  return ['9', '10', '11', '12', '13', '14', '15'].includes(segment) ? 'epicardial' : 'septal'
 }
 
 /**

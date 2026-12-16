@@ -27,6 +27,13 @@ function _mid(a: Touch, b: Touch): { x: number; y: number } {
 }
 
 export function useTouchGestures(angles: CarmAngles, options: TouchGestureOptions) {
+  let _element: HTMLElement | null = null
+  /**
+   * この要素の上で始まった指だけ(event.touches は画面のすべての指。3D に重ねたジョイパッドを
+   * 押さえている指を数えると、もう 1 本で押しても 2 本指の操作になってしまう)
+   */
+  const _own = (list: TouchList): Touch[] =>
+    [...list].filter(touch => _element?.contains(touch.target as Node) ?? false)
   let _tap: { id: number; x: number; y: number } | null = null
   let _two: {
     x: number
@@ -37,7 +44,7 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
     control: ZoomControl | null
   } | null = null
 
-  function _startTwo(touches: TouchList): void {
+  function _startTwo(touches: Touch[]): void {
     const [a, b] = [touches[0]!, touches[1]!]
     const mid = _mid(a, b)
     const control = options.zoomAt(mid.x, mid.y)
@@ -52,7 +59,7 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
 
   function start(event: TouchEvent): void {
     options.onTouch?.()
-    const touches = event.touches
+    const touches = _own(event.touches)
     if (touches.length === 1) {
       const touch = touches[0]!
       _tap = { id: touch.identifier, x: touch.clientX, y: touch.clientY }
@@ -65,7 +72,7 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
   }
 
   function move(event: TouchEvent): void {
-    const touches = event.touches
+    const touches = _own(event.touches)
     if (touches.length === 2 && _two) {
       if (event.cancelable) event.preventDefault()
       const [a, b] = [touches[0]!, touches[1]!]
@@ -84,7 +91,8 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
   }
 
   function end(event: TouchEvent): void {
-    const remaining = event.touches.length
+    const touches = _own(event.touches)
+    const remaining = touches.length
     if (remaining === 0) {
       const tap = _tap
       _tap = null
@@ -95,12 +103,13 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
     }
     // 2 本のうち 1 本を離した: 残りの指で押したことにはしない。3 本目を離したら 2 本で続ける
     _tap = null
-    if (remaining === 2) _startTwo(event.touches)
+    if (remaining === 2) _startTwo(touches)
     else _two = null
   }
 
   /** 要素にリスナーを付ける(touchmove を passive にしない)。外す関数を返す */
   function attach(element: HTMLElement): () => void {
+    _element = element
     element.addEventListener('touchstart', start, { passive: true })
     element.addEventListener('touchmove', move, { passive: false })
     element.addEventListener('touchend', end)
@@ -110,6 +119,7 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
       element.removeEventListener('touchmove', move)
       element.removeEventListener('touchend', end)
       element.removeEventListener('touchcancel', end)
+      if (_element === element) _element = null
     }
   }
 
