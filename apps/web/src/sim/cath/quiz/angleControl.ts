@@ -74,7 +74,8 @@ export interface StandardView {
 /**
  * よく使う角度(ボタン)。造影している冠動脈で替える(2026-12-17 オーナー指示)。
  * 角度は教科書・施設で幅があり、その幅の中で症例の解説(RAO 30 / CAU 25 など)とそろえた。
- * 出典と幅は docs/research/cath-standard-views.md
+ * 並びは一般的な撮影の順(2026-12-17 オーナー指示。施設で違う): 左冠動脈は RAO → 尾側(RAO・AP)→ 頭側(RAO・AP・LAO)→
+ * スパイダー、右冠動脈は LAO → 頭側 → RAO。出典と幅は docs/research/cath-standard-views.md
  */
 export const STANDARD_VIEWS: Record<VesselName, StandardView[]> = {
   lca: [
@@ -84,6 +85,7 @@ export const STANDARD_VIEWS: Record<VesselName, StandardView[]> = {
       angles: { lao: -30, cranial: -25 },
       shows: '左主幹部・回旋枝・鈍縁枝'
     },
+    { label: 'AP / CAU 30', angles: { lao: 0, cranial: -30 }, shows: '左主幹部と回旋枝' },
     {
       label: 'RAO 30 / CRA 30',
       angles: { lao: -30, cranial: 30 },
@@ -99,17 +101,16 @@ export const STANDARD_VIEWS: Record<VesselName, StandardView[]> = {
       label: 'LAO 45 / CAU 30',
       angles: { lao: 45, cranial: -30 },
       shows: '左主幹部の分岐(#5・#6・#11。スパイダー)'
-    },
-    { label: 'AP / CAU 30', angles: { lao: 0, cranial: -30 }, shows: '左主幹部と回旋枝' }
+    }
   ],
   rca: [
     { label: 'LAO 45', angles: { lao: 45, cranial: 0 }, shows: '右冠動脈の全体(#1〜#3)' },
-    { label: 'RAO 30', angles: { lao: -30, cranial: 0 }, shows: '右冠動脈の中間部(#2・#3)' },
     {
       label: 'LAO 30 / CRA 30',
       angles: { lao: 30, cranial: 30 },
       shows: '右冠動脈の遠位部と #4AV・#4PD の分岐'
     },
-    { label: 'AP / CRA 30', angles: { lao: 0, cranial: 30 }, shows: '#4AV・#4PD の分岐(crux)' }
+    { label: 'AP / CRA 30', angles: { lao: 0, cranial: 30 }, shows: '#4AV・#4PD の分岐(crux)' },
+    { label: 'RAO 30', angles: { lao: -30, cranial: 0 }, shows: '右冠動脈の中間部(#2・#3)' }
   ]
 }
