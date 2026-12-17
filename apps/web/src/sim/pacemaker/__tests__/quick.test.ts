@@ -8,6 +8,7 @@ import { CLIP_MAX_S, CLIP_OVERRIDES, quickClip } from '../quick/clip'
 import {
   ACTIONS,
   CHOICE_COUNT,
+  NOT_WRONG,
   PHENOMENA,
   QUICK_ANSWERS,
   quickChoices,
@@ -81,6 +82,27 @@ describe('ペースメーカークイック判定の答えの表', () => {
       const { phenomena } = quickChoices('pm-001', 1, _random(seed))
       for (const id of phenomena) expect(similar).toContain(id)
     }
+  })
+
+  it('症例で同じく正しいもの(NOT_WRONG)は不正解に出さない・正解そのものは入れない', () => {
+    for (const [id, notWrong] of Object.entries(NOT_WRONG)) {
+      const answer = QUICK_ANSWERS[id]!
+      expect(notWrong.phenomena ?? [], id).not.toContain(answer.phenomenon)
+      expect(notWrong.actions ?? [], id).not.toContain(answer.action)
+      for (const difficulty of [1, 2, 3] as const) {
+        for (let seed = 1; seed <= 30; seed++) {
+          const choices = quickChoices(id, difficulty, _random(seed))
+          for (const p of notWrong.phenomena ?? []) expect(choices.phenomena, id).not.toContain(p)
+          for (const a of notWrong.actions ?? []) expect(choices.actions, id).not.toContain(a)
+        }
+      }
+    }
+  })
+
+  it('pm-025・pm-026: もとの調律の Wenckebach を不正解に出さない', () => {
+    for (const id of ['pm-025', 'pm-026'])
+      for (let seed = 1; seed <= 30; seed++)
+        expect(quickChoices(id, 3, _random(seed)).phenomena).not.toContain('wenckebach')
   })
 
   it('選択肢の数は初級 3・中級 4・上級 6', () => {

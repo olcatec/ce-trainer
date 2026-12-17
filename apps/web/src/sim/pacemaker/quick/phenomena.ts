@@ -3,7 +3,8 @@
  * 2026-12-17 オーナー決定: 現象は症例ごと(全症例を出題)・設問は現象+対処・選択肢は難易度で 3 / 4 / 6。
  * シナリオの YAML はコアが知らない項目を断るので、caseCategories.ts と同じくここに表で持つ。
  * 症例を足したら、ここにも足す(単体テストが、すべての YAML が表にあることを確かめる)。
- * 文言は各症例の debrief.explanation から起こした(公開の前にオーナーが監修する)
+ * 文言は各症例の debrief.explanation から起こした(公開の前にオーナーが監修する)。
+ * 2026-12-17 に医学的レビューで直した(用語・対処の重なり・症例で同じく正しい不正解を NOT_WRONG で外す)
  */
 import type { Difficulty } from '@/gamification/difficulty'
 import type { MessageKey } from '@/i18n'
@@ -15,12 +16,15 @@ export const PHENOMENA = {
   av_block_2to1: { label: '2:1 房室ブロック', group: 'conduction' },
   wenckebach: { label: 'Wenckebach 型の 2 度房室ブロック', group: 'conduction' },
   mobitz2: { label: 'Mobitz II 型の 2 度房室ブロック', group: 'conduction' },
-  aai_av_block: { label: 'AAI で出てきた房室ブロック', group: 'conduction' },
-  sinus_bradycardia: { label: '洞徐脈(洞不全症候群)', group: 'conduction' },
-  sinus_arrest: { label: '洞停止(洞不全症候群)', group: 'conduction' },
+  aai_av_block: {
+    label: 'AAI で出てきた Wenckebach 型ブロック(モードが合わない)',
+    group: 'conduction'
+  },
+  sick_sinus: { label: '洞不全症候群', group: 'conduction' },
+  sinus_arrest: { label: '洞停止', group: 'conduction' },
   slow_af: { label: '徐脈性心房細動', group: 'conduction' },
   // リード・電池
-  threshold_rise: { label: '閾値の上昇・捕捉不全', group: 'lead' },
+  threshold_rise: { label: '閾値の上昇(安全域の不足)', group: 'lead' },
   dislodgement: { label: 'リードの位置ずれ', group: 'lead' },
   lead_fracture: { label: 'リード断線', group: 'lead' },
   insulation_failure: { label: 'リード絶縁不良', group: 'lead' },
@@ -29,36 +33,50 @@ export const PHENOMENA = {
   a_undersensing: { label: '心房のアンダーセンシング', group: 'sensing' },
   v_undersensing: { label: '心室のアンダーセンシング', group: 'sensing' },
   t_wave_oversensing: { label: 'T 波のオーバーセンシング', group: 'sensing' },
-  far_field_oversensing: { label: '遠隔 R 波のオーバーセンシング', group: 'sensing' },
-  crosstalk: { label: 'クロストーク(セーフティペーシング)', group: 'sensing' },
+  far_field_oversensing: {
+    label: '遠隔 R 波(ファーフィールド R 波)のオーバーセンシング',
+    group: 'sensing'
+  },
+  crosstalk: { label: 'クロストーク(心房の刺激を心室が感知)', group: 'sensing' },
   // 機能・設定
   pmt: { label: 'PMT(ペースメーカー起因性頻拍)', group: 'function' },
-  pacemaker_syndrome: { label: 'ペースメーカー症候群', group: 'function' },
+  pacemaker_syndrome: {
+    label: 'VVI での室房伝導(ペースメーカー症候群の原因)',
+    group: 'function'
+  },
   mode_switch: { label: '心房頻拍でのモードスイッチ', group: 'function' },
   chronotropic_incompetence: { label: '変時性不全', group: 'function' },
   fusion: { label: 'フュージョン', group: 'function' },
-  upper_rate_behavior: { label: '上限レートの動作(PM Wenckebach)', group: 'function' },
+  upper_rate_behavior: {
+    label: '上限レートの動作(ペースメーカー Wenckebach)',
+    group: 'function'
+  },
   av_search: { label: 'AV 延長サーチの動作', group: 'function' },
-  atrial_priority: { label: '心房優先(心室ペーシング抑制)の動作', group: 'function' },
+  atrial_priority: {
+    label: 'AAI⇄DDD 切り替え型の心室ペーシング抑制(MVP など)の動作',
+    group: 'function'
+  },
   af_tracking: { label: 'モードスイッチ OFF での心房細動の追従', group: 'function' }
 } as const satisfies Record<string, { label: MessageKey; group: PacemakerCategory }>
 
 export type PhenomenonId = keyof typeof PHENOMENA
 
 export const ACTIONS = {
-  keep_settings: '機器は正しく動いている。設定は変えない',
-  brief_threshold_test: '補充調律が遅い・無いので、閾値テストは捕捉が切れたらすぐ止める',
-  report_progression: '完全房室ブロックへ進みやすいので医師へ報告する',
+  keep_settings: '機器は正しく動いている。設定は変えず経過を見る',
+  brief_threshold_test:
+    '機器は正しく動いている。補充調律が遅い・無いので、閾値テストは捕捉が切れたらすぐ止める',
+  report_progression: '設定は変えず、伝導障害が進んだので医師へ報告する',
   program_ddd: '医師へ報告し、指示で DDD に変える',
-  raise_output: '医師の指示で出力(電圧・パルス幅)を上げ、報告する',
+  raise_output: '医師の指示で直ちに出力(電圧・パルス幅)を上げ、報告する',
   reposition_lead: '胸部 X 線とリードの再留置の検討のため、医師へ報告する',
-  replace_lead: 'リードの交換の検討のため、急いで医師へ報告する',
+  replace_lead: '急いで医師へ報告し、リードの交換を検討する(それまで医師の指示で出力を上げる)',
   replace_generator: '本体(電池)の交換を、医師と早めに予定する',
-  raise_sensitivity: '医師の指示で感度を上げる(数値を下げる)',
+  raise_sensitivity: '医師の指示で感度を上げ(数値を下げ)、波高の低下を医師へ報告する',
   lower_sensitivity: '医師の指示で心室の感度を鈍くする(数値を上げる)か、心室の不応期を延ばす',
   extend_pvab: '医師の指示で心室の後の心房ブランキング(PVAB)を延ばす',
-  lower_a_output: '医師の指示で心房の出力を下げるか、心室の感度を鈍くする',
-  extend_pvarp: 'マグネットで止め、医師の指示で PVARP を延ばす',
+  lower_a_output: '医師の指示で心房の出力(パルス幅)を下げる',
+  extend_pvarp: '医師の指示でマグネットを当てて止め、PVARP を延ばす',
+  extend_av_delay: '捕捉不全ではない。医師と AV ディレイの延長を検討する',
   lower_rate: '医師の指示で下限レートを下げて自己の調律を出し、二腔への変更も検討する',
   rate_response_on: '医師の指示でレート応答を入れる',
   mode_switch_on: '医師の指示でオートモードスイッチを入れる(または DDI に変える)'
@@ -74,7 +92,7 @@ export interface QuickAnswer {
 /** 症例ごとの正解(現象・対処) */
 export const QUICK_ANSWERS: Readonly<Record<string, QuickAnswer>> = {
   'pm-001': { phenomenon: 'complete_av_block', action: 'brief_threshold_test' },
-  'pm-002': { phenomenon: 'sinus_bradycardia', action: 'keep_settings' },
+  'pm-002': { phenomenon: 'sick_sinus', action: 'keep_settings' },
   'pm-003': { phenomenon: 'complete_av_block', action: 'brief_threshold_test' },
   'pm-004': { phenomenon: 'slow_af', action: 'keep_settings' },
   'pm-005': { phenomenon: 'av_block_2to1', action: 'report_progression' },
@@ -93,7 +111,7 @@ export const QUICK_ANSWERS: Readonly<Record<string, QuickAnswer>> = {
   'pm-018': { phenomenon: 'pacemaker_syndrome', action: 'lower_rate' },
   'pm-019': { phenomenon: 'mode_switch', action: 'keep_settings' },
   'pm-020': { phenomenon: 'chronotropic_incompetence', action: 'rate_response_on' },
-  'pm-021': { phenomenon: 'fusion', action: 'keep_settings' },
+  'pm-021': { phenomenon: 'fusion', action: 'extend_av_delay' },
   'pm-022': { phenomenon: 'upper_rate_behavior', action: 'keep_settings' },
   'pm-023': { phenomenon: 'threshold_rise', action: 'raise_output' },
   'pm-024': { phenomenon: 'av_search', action: 'keep_settings' },
@@ -104,10 +122,55 @@ export const QUICK_ANSWERS: Readonly<Record<string, QuickAnswer>> = {
   'pm-029': { phenomenon: 'crosstalk', action: 'lower_a_output' }
 }
 
+export interface NotWrong {
+  phenomena?: readonly PhenomenonId[]
+  actions?: readonly ActionId[]
+}
+
+/**
+ * 症例で実際に起きている(または同じく正しい)ので、不正解として出さない現象・対処。
+ * 2026-12-17 医学的レビュー → オーナー決定(症例ごとに除外の一覧を持つ)。
+ * もとの調律(完全房室ブロック・洞の徐脈 60 /分未満など)や、同じく妥当な対処を入れる
+ */
+export const NOT_WRONG: Readonly<Record<string, NotWrong>> = {
+  'pm-001': { actions: ['keep_settings'] },
+  'pm-002': {
+    phenomena: ['sinus_arrest', 'chronotropic_incompetence'],
+    actions: ['brief_threshold_test']
+  },
+  'pm-003': { actions: ['keep_settings'] },
+  'pm-004': { actions: ['brief_threshold_test'] },
+  // 2:1 はもとが Mobitz II(コアの av_block: mobitz2)
+  'pm-005': { phenomena: ['mobitz2'] },
+  'pm-007': { phenomena: ['sick_sinus'], actions: ['brief_threshold_test'] },
+  // 小さな位置ずれは X 線で確かめる(解説)。もとは完全房室ブロック
+  'pm-008': { phenomena: ['dislodgement', 'complete_av_block'], actions: ['reposition_lead'] },
+  // 位置ずれ・断線・絶縁不良でも閾値は上がり、交換・再留置までは出力を上げてしのぐ
+  'pm-009': { phenomena: ['threshold_rise', 'sick_sinus'], actions: ['raise_output'] },
+  'pm-010': { phenomena: ['threshold_rise', 'complete_av_block'], actions: ['raise_output'] },
+  'pm-011': { phenomena: ['threshold_rise', 'complete_av_block'], actions: ['raise_output'] },
+  'pm-014': { phenomena: ['complete_av_block'] },
+  'pm-015': { phenomena: ['complete_av_block'] },
+  'pm-016': { phenomena: ['sick_sinus'] },
+  'pm-017': { phenomena: ['complete_av_block'] },
+  'pm-019': { phenomena: ['complete_av_block'], actions: ['brief_threshold_test'] },
+  'pm-020': { phenomena: ['sick_sinus'] },
+  'pm-021': { phenomena: ['sick_sinus'] },
+  'pm-022': { phenomena: ['complete_av_block'], actions: ['brief_threshold_test'] },
+  'pm-023': { phenomena: ['complete_av_block'] },
+  'pm-024': { phenomena: ['sick_sinus'] },
+  // もとの調律は Wenckebach(5:4)で、AAI+ の区間ではそのまま見える
+  'pm-025': { phenomena: ['wenckebach', 'aai_av_block'] },
+  'pm-026': { phenomena: ['wenckebach', 'sick_sinus'] },
+  'pm-028': { phenomena: ['complete_av_block'] },
+  // 心室の感度を鈍くしてもクロストークは止まる(答えは心房の出力)
+  'pm-029': { phenomena: ['complete_av_block', 'sick_sinus'], actions: ['lower_sensitivity'] }
+}
+
 /** まぎらわしい現象の組み(不正解はまずここから取る) */
 export const SIMILAR_PHENOMENA: readonly (readonly PhenomenonId[])[] = [
   ['complete_av_block', 'av_block_2to1', 'wenckebach', 'mobitz2', 'aai_av_block'],
-  ['sinus_bradycardia', 'sinus_arrest', 'chronotropic_incompetence', 'slow_af'],
+  ['sick_sinus', 'sinus_arrest', 'chronotropic_incompetence', 'slow_af'],
   ['threshold_rise', 'dislodgement', 'lead_fracture', 'insulation_failure', 'battery_eri'],
   ['a_undersensing', 'v_undersensing', 't_wave_oversensing', 'far_field_oversensing'],
   ['t_wave_oversensing', 'far_field_oversensing', 'crosstalk'],
@@ -123,6 +186,7 @@ export const SIMILAR_ACTIONS: readonly (readonly ActionId[])[] = [
   ['raise_output', 'reposition_lead', 'replace_lead', 'replace_generator'],
   ['raise_sensitivity', 'lower_sensitivity', 'extend_pvab', 'lower_a_output'],
   ['extend_pvarp', 'mode_switch_on', 'rate_response_on', 'lower_rate', 'keep_settings'],
+  ['extend_av_delay', 'keep_settings', 'raise_output', 'lower_rate'],
   ['keep_settings', 'brief_threshold_test', 'report_progression', 'program_ddd']
 ]
 
@@ -149,13 +213,15 @@ function _shuffle<T>(items: readonly T[], random: Random): T[] {
 
 /**
  * 正解と、まぎらわしいものから先に取った不正解を、count 個にして混ぜる。
- * 不正解は 1) 正解と同じ組み 2) 同じまとまり 3) 残り全部 の順に、それぞれの中は乱数で選ぶ
+ * 不正解は 1) 正解と同じ組み 2) 同じまとまり 3) 残り全部 の順に、それぞれの中は乱数で選ぶ。
+ * notWrong(症例で同じく正しいもの)は出さない
  */
 function _pick<T extends string>(
   correct: T,
   all: readonly T[],
   similar: readonly (readonly T[])[],
   sameGroup: (id: T) => boolean,
+  notWrong: readonly T[],
   count: number,
   random: Random
 ): T[] {
@@ -168,7 +234,7 @@ function _pick<T extends string>(
   for (const tier of tiers) {
     for (const id of _shuffle(tier, random)) {
       if (chosen.size >= count) break
-      chosen.add(id)
+      if (!notWrong.includes(id)) chosen.add(id)
     }
   }
   return _shuffle([...chosen], random)
@@ -188,11 +254,13 @@ export function quickChoices(
   const count = CHOICE_COUNT[difficulty]
   const phenomenonIds = Object.keys(PHENOMENA) as PhenomenonId[]
   const group = PHENOMENA[answer.phenomenon].group
+  const notWrong = NOT_WRONG[caseId] ?? {}
   const phenomena = _pick(
     answer.phenomenon,
     phenomenonIds,
     SIMILAR_PHENOMENA,
     id => PHENOMENA[id].group === group,
+    notWrong.phenomena ?? [],
     count,
     random
   )
@@ -201,6 +269,7 @@ export function quickChoices(
     Object.keys(ACTIONS) as ActionId[],
     SIMILAR_ACTIONS,
     () => false,
+    notWrong.actions ?? [],
     count,
     random
   )
