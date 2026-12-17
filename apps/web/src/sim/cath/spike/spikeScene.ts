@@ -11,7 +11,7 @@ import {
   type RefluxSpec,
   type VesselName
 } from '../aortaCore'
-import { Vector3 } from 'three'
+import { Vector3, type WebGLRenderTarget } from 'three'
 import { addThorax } from '../anatomy/thorax'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { posedAorta, samePose } from '../heartPose'
@@ -36,7 +36,12 @@ export interface SpikeScene {
   /** 1 回の造影の長さ(秒)。この長さで繰り返す */
   loopSeconds: number
   /** 時刻(秒)を角度 view で描く。frame はノイズの乱数に使うコマの番号 */
-  renderAt(seconds: number, view: CarmAngles, frame: number): void
+  renderAt(seconds: number, view: CarmAngles, frame: number, seed?: number): void
+  /**
+   * いまの時刻のまま(直前の renderAt と同じ場面)、別の角度 view で描く(心カテクイック判定の 2 方向。output を省くとキャンバスへ)。
+   * 残像と明るさの基準は、呼ぶ前に xray.useChannel で替えておく。seed はノイズの乱数(2 方向で粒をそろえない)
+   */
+  renderView(view: CarmAngles, frame: number, output: WebGLRenderTarget | null, seed: number): void
   /** 明るさの基準を、角度 view の造影前の画面に合わせる(自動露出にあたる)。測った透過の平均を返す */
   calibrate(view: CarmAngles): number
   /** 心拍・RR のゆらぎ・呼吸を替える */
@@ -142,10 +147,14 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       background
     },
     loopSeconds: LOOP_SECONDS,
-    renderAt(seconds, view, frame) {
+    renderAt(seconds, view, frame, seed = 1) {
       update(seconds)
       xray.setView(view, coronary.center(engaged.shape.vessel === 'rca' ? 1 : 0))
-      xray.render(frame)
+      xray.render(frame, seed)
+    },
+    renderView(view, frame, output, seed) {
+      xray.setView(view, coronary.center(engaged.shape.vessel === 'rca' ? 1 : 0))
+      xray.render(frame, seed, output)
     },
     calibrate(view) {
       // 造影前(時刻 0)の場面で測る

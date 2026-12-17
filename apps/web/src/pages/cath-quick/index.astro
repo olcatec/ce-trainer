@@ -1,0 +1,46 @@
+---
+/**
+ * 心カテクイック判定(心カテマスターの短縮版。2026-12-17 オーナー決定)。開いたらすぐ、ランダムの症例で
+ * 責任病変がよく見える 2 方向の造影を並べて出題する。どの症例かは結果まで出さない。検索に載せる
+ */
+import CathPlay from '@/components/cath/play/CathPlay.vue'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { breadcrumbLd, CATH_OG_IMAGE, SITE_NAME } from '@/seo'
+
+const site = Astro.site!
+const title = t('心カテクイック判定')
+const description = t(
+  '冠動脈造影の読影を短く練習するアプリ。出題したらすぐ、責任病変がよく見える 2 方向の造影を並べて見せ、区域・狭窄度・病変の所見を数タップで答えます。結果では解説と冠動脈の 3D で見直せます。無料・登録不要。'
+)
+const appLd = {
+  '@type': 'WebApplication',
+  name: `${title}(${SITE_NAME})`,
+  url: new URL('/cath-quick/', site).href,
+  description,
+  applicationCategory: 'EducationalApplication',
+  operatingSystem: 'Web ブラウザ',
+  inLanguage: 'ja',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
+  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
+  screenshot: new URL('/images/cath-quick/quick.jpg', site).href,
+  publisher: { '@id': new URL('/#organization', site).href }
+}
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/cath-quick/' }])]}
+  ogImage={CATH_OG_IMAGE}
+  wide
+>
+  <h1 class="text-lg font-bold">{title}</h1>
+  <p class="mb-3 hidden text-xs text-slate-500 sm:block">
+    {t(
+      '責任病変がよく見える 2 方向の造影が、すぐに出ます。区域・狭窄度・病変の所見を答えて、解説で確かめます。'
+    )}
+  </p>
+  <CathPlay quick client:only="vue" />
+</BaseLayout>

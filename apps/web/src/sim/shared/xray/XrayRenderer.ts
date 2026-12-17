@@ -3,7 +3,9 @@
  * 同じ部品を、アプリの中でその場で描くのにも、動画の書き出しにも使う(計画: 心カテマスター)。
  * 使い方: scene に VesselLayer.mesh や createThicknessMesh を足し、コマごとに render(frame)。
  * キャンバスを渡すと自分のレンダラーを作る(心カテ)。ほかの場面のレンダラーを渡すと、それを借りて描く
- * (人工呼吸器マスターの胸部のレントゲン。ページの WebGL のコンテキストを増やさない。capture で画素にする)
+ * (人工呼吸器マスターの胸部のレントゲン。ページの WebGL のコンテキストを増やさない。capture で画素にする)。
+ * 同じ場面を別の角度でも描くとき(心カテクイック判定の 2 方向)は、角度ごとにチャンネルを作って切り替える。
+ * チャンネルは、コマの残像(前のコマ)と明るさの基準(自動露出)を別に持つ(混ざらないように)
  */
 import {
   Scene,
@@ -20,6 +22,14 @@ import { createTarget, gaussianWeights, PassRunner } from './passes'
 import { createPipelineMaterials } from './pipeline'
 
 const _SCATTER_SIZE = 64
+
+/** 角度ごとの、コマの残像と明るさの基準(createChannel で作り、useChannel で切り替える) */
+export interface XrayChannel {
+  lag: [WebGLRenderTarget, WebGLRenderTarget]
+  primed: boolean
+  /** 測った明るさの基準(まだ測っていなければ null で、params の値を使う) */
+  windowCenter: number | null
+}
 
 export class XrayRenderer {
   readonly renderer: WebGLRenderer
@@ -40,8 +50,9 @@ export class XrayRenderer {
   private readonly _a: WebGLRenderTarget
   private readonly _b: WebGLRenderTarget
   private readonly _small: [WebGLRenderTarget, WebGLRenderTarget]
-  private _lag: [WebGLRenderTarget, WebGLRenderTarget]
-  private _primed = false
+  /** いま描いているチャンネル(既定は作ったときの 1 つ) */
+  private _channel: XrayChannel
+  private readonly _channels: XrayChannel[] = []
   private readonly _m = createPipelineMaterials()
 
   /**
@@ -72,12 +83,39 @@ export class XrayRenderer {
     this._a = createTarget(params.size)
     this._b = createTarget(params.size)
     this._small = [createTarget(_SCATTER_SIZE), createTarget(_SCATTER_SIZE)]
-    this._lag = [createTarget(params.size), createTarget(params.size)]
+    this._channel = this.createChannel()
   }
 
-  /** コマの残像を捨てる(別の動画を描き始めるとき。前の動画の最後のコマを持ち越さない) */
+  /** 別の角度で描くためのチャンネルを作る(捨てるのはレンダラーと一緒) */
+  createChannel(): XrayChannel {
+    const size = this.params.size
+    const channel: XrayChannel = {
+      lag: [createTarget(size), createTarget(size)],
+      primed: false,
+      windowCenter: null
+    }
+    this._channels.push(channel)
+    return channel
+  }
+
+  /** 既定のチャンネル(作ったときのもの) */
+  get defaultChannel(): XrayChannel {
+    return this._channels[0]!
+  }
+
+  /** 描く・測るチャンネルを替える(いまのチャンネルの明るさの基準は覚えておく) */
+  useChannel(channel: XrayChannel): void {
+    if (channel === this._channel) return
+    this._channel.windowCenter = this.params.windowCenter
+    this._channel = channel
+    if (channel.windowCenter !== null) {
+      this.params = { ...this.params, windowCenter: channel.windowCenter }
+    }
+  }
+
+  /** コマの残像を捨てる(別の動画を描き始めるとき。前の動画の最後のコマを持ち越さない)。どのチャンネルも */
   resetTemporal(): void {
-    this._primed = false
+    for (const channel of this._channels) channel.primed = false
   }
 
   /** target は、アイソセンターに置く点(寝台の位置。省くと原点) */
@@ -114,15 +152,16 @@ export class XrayRenderer {
     this._blurInto(this._b, this._a, [texel, 0], params.blurSigma)
     this._blurInto(this._a, this._b, [0, texel], params.blurSigma)
     // 6. コマの残像
-    const [previous, next] = this._lag
+    const channel = this._channel
+    const [previous, next] = channel.lag
     this._set(this._m.lag, {
       uCurrent: this._b.texture,
       uPrevious: previous.texture,
-      uLag: this._primed ? params.lag : 0
+      uLag: channel.primed ? params.lag : 0
     })
     this._passes.run(renderer, this._m.lag, next)
-    this._lag = [next, previous]
-    this._primed = true
+    channel.lag = [next, previous]
+    channel.primed = true
     // 輪郭の強調に使う、ぼかした画像(_a と _b はもう使わない)。5 点のぼかしの間隔を広げて幅を出す
     const reach = (texel * params.sharpenRadius) / 1.2
     this._blurInto(next, this._a, [reach, 0], 1.2)
@@ -209,6 +248,7 @@ export class XrayRenderer {
     this._primary()
     const mean = this._extras.meter(this.renderer, this._passes, this._small[1].texture)
     this.params = { ...this.params, windowCenter: mean }
+    this._channel.windowCenter = mean
     return mean
   }
 
@@ -227,7 +267,8 @@ export class XrayRenderer {
   }
 
   dispose(): void {
-    for (const target of [this._thickness, this._a, this._b, ...this._small, ...this._lag]) {
+    const lags = this._channels.flatMap(channel => channel.lag)
+    for (const target of [this._thickness, this._a, this._b, ...this._small, ...lags]) {
       target.dispose()
     }
     for (const material of Object.values(this._m)) material.dispose()

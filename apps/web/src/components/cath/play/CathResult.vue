@@ -3,7 +3,8 @@
  * 心カテの結果: 点と星・項目ごとの答え合わせとコメント(答えに応じた決まった規則)・症例の解説・記録・アンケート。
  * スマホでは左右の余白を詰める(枠を画面の端まで広げ、3D は端から端まで)。
  * PC(幅 1024 px 以上)では横に広げる: 点と星を左、答え合わせを右に並べ、解説の 3D と透視も並べる(2026-12-14 オーナー依頼)。
- * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
+ * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)。
+ * クイック判定(quick)は「見方」を採点しない(区域・狭窄度・所見の 3 項目。2026-12-17 オーナー決定)
  */
 import { computed } from 'vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
@@ -16,14 +17,14 @@ import { useSaveAttempt } from '@/components/pacemaker/useSaveAttempt'
 import { loginAvailable } from '@/auth/oidc'
 import { maybeSignedIn } from '@/auth/session'
 import type { SurveyContext } from '@/feedback/validate'
-import { itemOutcomes } from '@/gamification/types'
+import { itemOutcomes, type SimGamification } from '@/gamification/types'
 import { useT, type MessageKey } from '@/i18n'
 import { MESSAGE_KEYS } from '@/i18n/keys'
-import type { AttemptSummary } from '@/records/attempts'
+import type { AttemptSummary, PlayMode } from '@/records/attempts'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { FINDING_LABELS, type FindingKey } from '@/sim/cath/quiz/findings'
 import { difficultyOf } from '@/scenarios/caseDifficulty'
-import { cathGamification } from '@/sim/cath/quiz/gamification'
+import { CATH_QUICK_STAR_LABELS, cathGamification } from '@/sim/cath/quiz/gamification'
 import type { CathJudgment, Comment } from '@/sim/cath/quiz/judge'
 import CathReview from './CathReview.vue'
 
@@ -31,6 +32,8 @@ const props = defineProps<{
   judgment: CathJudgment
   doc: CathCaseDoc
   random?: boolean
+  /** クイック判定(ランダムの出題。見方を採点しない) */
+  quick?: boolean
   scenarioId: string
   durationS: number
 }>()
@@ -40,13 +43,24 @@ const t = useT()
 const score = computed(() =>
   cathGamification.score({
     judgment: props.judgment,
-    difficulty: difficultyOf('cath', props.scenarioId)
+    difficulty: difficultyOf('cath', props.scenarioId),
+    quick: props.quick
   })
 )
+const mode = computed<PlayMode>(() => (props.quick ? 'quick' : props.random ? 'random' : 'pick'))
+const starLabels = computed(() =>
+  props.quick ? CATH_QUICK_STAR_LABELS : cathGamification.starLabels
+)
+/** 共有の文に載せるアプリの名前と星の札(クイック判定は 3 つ目が違う) */
+const shareGamification = computed<SimGamification<never>>(() => ({
+  ...cathGamification,
+  ...(props.quick ? { label: '心カテクイック判定' as const } : {}),
+  starLabels: starLabels.value
+}))
 const surveyContext = computed<SurveyContext>(() => ({
   sim: 'cath',
   scenarioId: props.scenarioId,
-  mode: props.random ? 'random' : 'pick'
+  mode: mode.value
 }))
 
 const _KEYS = new Set<string>(MESSAGE_KEYS)
@@ -108,7 +122,7 @@ const rows = computed(() => {
 const attemptSummary = (): AttemptSummary => ({
   sim: 'cath',
   scenarioId: props.scenarioId,
-  mode: props.random ? 'random' : 'pick',
+  mode: mode.value,
   ok: score.value.items.filter(item => item.ok === true).length,
   total: score.value.items.length,
   durationS: props.durationS,
@@ -132,10 +146,10 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
       <div class="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
         <div>
           <div class="px-3 sm:px-6 pt-4">
-            <ScoreCard :result="score" :star-labels="cathGamification.starLabels">
+            <ScoreCard :result="score" :star-labels="starLabels">
               <template #actions>
                 <ShareResult
-                  :gamification="cathGamification"
+                  :gamification="shareGamification"
                   :case-id="scenarioId"
                   :result="score"
                 />
@@ -167,28 +181,32 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
               <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
             </ul>
           </ResultItem>
-          <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
-          <ResultItem
-            id="viewing"
-            :ok="judgment.bothSides && judgment.views >= 2"
-            :neutral="false"
-            :title="t('左右の造影と、病変を見た方向')"
-            :status="t('{count} 方向', { count: judgment.views })"
-          >
-            <p class="text-sm text-slate-700">
-              {{
-                judgment.bothSides ? t('左右の冠動脈を造影しました。') : t('片側だけ造影しました。')
-              }}
-            </p>
-            <ul
-              v-if="judgment.viewingComments.length"
-              class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+          <template v-if="!quick">
+            <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
+            <ResultItem
+              id="viewing"
+              :ok="judgment.bothSides && judgment.views >= 2"
+              :neutral="false"
+              :title="t('左右の造影と、病変を見た方向')"
+              :status="t('{count} 方向', { count: judgment.views })"
             >
-              <li v-for="(comment, index) in judgment.viewingComments" :key="index">
-                {{ say(comment) }}
-              </li>
-            </ul>
-          </ResultItem>
+              <p class="text-sm text-slate-700">
+                {{
+                  judgment.bothSides
+                    ? t('左右の冠動脈を造影しました。')
+                    : t('片側だけ造影しました。')
+                }}
+              </p>
+              <ul
+                v-if="judgment.viewingComments.length"
+                class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+              >
+                <li v-for="(comment, index) in judgment.viewingComments" :key="index">
+                  {{ say(comment) }}
+                </li>
+              </ul>
+            </ResultItem>
+          </template>
           <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="cath-result-saved">
             {{
               saved === 'saved'
@@ -220,12 +238,22 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           </ul>
         </template>
       </div>
+      <!-- クイック判定: 次の問題の出題の範囲 -->
+      <div v-if="$slots.range" class="border-t border-slate-200 px-3 py-4 sm:px-6">
+        <slot name="range" />
+      </div>
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4">
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
-          :href="random ? '/cath/' : '/cath/cases/'"
+          :href="quick ? '/cath-quick/' : random ? '/cath/' : '/cath/cases/'"
           class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-          >{{ random ? t('心カテマスターのトップへ') : t('症例の一覧へ') }}</a
+          >{{
+            quick
+              ? t('クイック判定のトップへ')
+              : random
+                ? t('心カテマスターのトップへ')
+                : t('症例の一覧へ')
+          }}</a
         >
         <button
           type="button"
@@ -246,7 +274,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           data-testid="cath-next"
           @click="emit('next')"
         >
-          {{ t('次の症例(ランダム)') }}
+          {{ quick ? t('次の問題') : t('次の症例(ランダム)') }}
         </button>
       </div>
     </section>

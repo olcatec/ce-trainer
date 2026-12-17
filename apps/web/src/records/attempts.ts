@@ -5,10 +5,16 @@
 
 import type { SimulatorId } from '@/simulators'
 
+/**
+ * 出題の仕方: ランダム・症例を選ぶ・心カテクイック判定(2026-12-17。記録は心カテマスターと共通)。
+ * 増やすときは firestore.rules の attempts と surveys の mode の一覧にも足し、ルールを先に配る
+ */
+export type PlayMode = 'random' | 'pick' | 'quick'
+
 export interface AttemptSummary {
   sim: SimulatorId
   scenarioId: string
-  mode: 'random' | 'pick'
+  mode: PlayMode
   /** 結果の行のうち、良かった数と判定した数 */
   ok: number
   total: number

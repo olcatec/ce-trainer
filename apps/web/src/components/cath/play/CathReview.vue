@@ -19,11 +19,10 @@ import { useAngleInput } from './useAngleInput'
 import { useCathScene } from './useCathScene'
 import { useViewerFullscreen } from './useViewerFullscreen'
 import { useViewerGestures } from './useViewerGestures'
-import { AortaModel, type VesselName } from '@/sim/cath/aortaCore'
-import { loadCathCore } from '@/sim/cath/core'
-import { posedAorta } from '@/sim/cath/heartPose'
-import { bestViews, type RankedView } from '@/sim/cath/quiz/bestViews'
-import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
+import type { VesselName } from '@/sim/cath/aortaCore'
+import type { RankedView } from '@/sim/cath/quiz/bestViews'
+import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
+import { caseBestViews } from '@/sim/cath/quiz/caseViews'
 
 const props = defineProps<{ doc: CathCaseDoc }>()
 const t = useT()
@@ -112,14 +111,9 @@ function toggleFullscreen(): void {
 let _disposed = false
 async function _rankViews(): Promise<void> {
   const start = { ...angles }
-  await loadCathCore()
+  const ranked = await caseBestViews(props.doc)
   if (_disposed) return
-  const model = new AortaModel(posedAorta(caseAorta(props.doc), props.doc.anatomy.heart))
-  try {
-    best.value = bestViews(model.coronaryTree(caseTree(props.doc)), responsibleLesion(props.doc)!)
-  } finally {
-    model.dispose()
-  }
+  best.value = ranked
   const first = best.value[0]
   if (first && angles.lao === start.lao && angles.cranial === start.cranial) goTo(first)
 }

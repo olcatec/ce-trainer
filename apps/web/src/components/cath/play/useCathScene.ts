@@ -5,7 +5,10 @@
  * WebGL のコンテキストを失ったら止めて知らせ、戻ったら描き直す。
  * renderer は、ほかの 3D(C アーム・冠動脈の 3D)が借りて描くためのもの(コンテキストを増やさない)。
  * setDoc で冠動脈の木(走行・病変)を替えられる(「バーチャル冠動脈」)。
- * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・冠動脈・木が変わるたびに出す
+ * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・冠動脈・木が変わるたびに出す。
+ * options.second を渡すと、同じ造影を別の角度でも 2D のキャンバスに描く(心カテクイック判定の 2 方向。2026-12-17)。
+ * WebGL のコンテキストは増やさず、2 方向目は描画先に描いて画素を読み、2D のキャンバスに置く。
+ * 残像と明るさの基準は角度ごとのチャンネルに分ける。冠動脈(カテーテル)は 2 方向で共通
  */
 import {
   onBeforeUnmount,
@@ -27,10 +30,11 @@ import {
   type CathCaseDoc,
   type CathView
 } from '@/sim/cath/quiz/caseDoc'
-import { ViewLog } from '@/sim/cath/quiz/viewLog'
+import { mergeViewSummaries, ViewLog } from '@/sim/cath/quiz/viewLog'
 import { createSpikeScene, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER } from '@/sim/cath/spike/testAorta'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { XrayChannel } from '@/sim/shared/xray/XrayRenderer'
 
 const FPS = 15
 const CALIBRATE_EVERY_MS = 350
@@ -50,13 +54,26 @@ export interface XrayMark {
   y: number
 }
 
+/** 2 方向目(心カテクイック判定) */
+export interface SecondView {
+  /** 描く 2D のキャンバス */
+  canvas: Ref<HTMLCanvasElement | null>
+  /** 2 方向目の角度(reactive。呼ぶ側が動かす) */
+  angles: CarmAngles
+  /** 何コマに 1 回描くか(重い端末で間引く。既定 1) */
+  every?: number
+}
+
+/** 2 方向目のノイズの乱数(1 方向目と粒をそろえない) */
+const _SECOND_SEED = 7
+
 /** start は、始めの角度と冠動脈(省くと症例の始め) */
 export function useCathScene(
   canvas: Ref<HTMLCanvasElement | null>,
   doc: CathCaseDoc,
   active: Ref<boolean>,
   start: CathView = doc.start,
-  options: { marks?: Ref<boolean> } = {}
+  options: { marks?: Ref<boolean>; second?: SecondView } = {}
 ) {
   const angles = reactive<CarmAngles>({ lao: start.lao, cranial: start.cranial })
   const vessel = ref<VesselName>(start.vessel)
@@ -76,6 +93,49 @@ export function useCathScene(
   let _lastFrameAt = -Infinity
   let _calibratedAt = -Infinity
   let _calibratedView = ''
+  // 2 方向目
+  const second = options.second ?? null
+  const log2 = new ViewLog()
+  let _channel2: XrayChannel | null = null
+  let _calibratedAt2 = -Infinity
+  let _calibratedView2 = ''
+
+  /** 2 方向目の明るさを測り直す(1 方向目の描画の前に。測るときに場面を造影前に戻すので) */
+  function _calibrateSecond(scene: SpikeScene, now: number): void {
+    if (!second || !_channel2) return
+    const view = roundAngles(second.angles)
+    const key = `${vessel.value}:${view.lao},${view.cranial}`
+    if (key === _calibratedView2 || now - _calibratedAt2 < CALIBRATE_EVERY_MS) return
+    const main = scene.xray.defaultChannel
+    scene.xray.useChannel(_channel2)
+    scene.calibrate(view)
+    scene.xray.useChannel(main)
+    _calibratedAt2 = now
+    _calibratedView2 = key
+  }
+
+  /**
+   * 2 方向目を描くコマか。描くなら、先に 2 方向目を造影のキャンバスに描いて 2D のキャンバスへ写し(GPU の中の写し。
+   * 画素を読み出すと遅い)、その後に 1 方向目を描き直す(同じコマのうちなので、画面には 1 方向目だけが出る)
+   */
+  function _secondContext(now: number): CanvasRenderingContext2D | null {
+    if (!second || !_channel2) return null
+    log2.record(vessel.value, roundAngles(second.angles), now)
+    if (_frame % Math.max(1, second.every ?? 1) !== 0) return null
+    return second.canvas.value?.getContext('2d') ?? null
+  }
+
+  /** 場面ができたら、2 方向目のチャンネルを用意し、2D のキャンバスを造影と同じ大きさにする */
+  function _prepareSecond(scene: SpikeScene): void {
+    if (!second) return
+    _channel2 = scene.xray.createChannel()
+    const element = second.canvas.value
+    const source = scene.xray.renderer.domElement
+    if (element) {
+      element.width = source.width
+      element.height = source.height
+    }
+  }
 
   function _draw(now: number): void {
     const scene = _scene!
@@ -86,8 +146,25 @@ export function useCathScene(
       _calibratedAt = now
       _calibratedView = key
     }
+    _calibrateSecond(scene, now)
     const loopFrames = Math.round(scene.loopSeconds * FPS)
-    scene.renderAt((_frame % loopFrames) / FPS, view, _frame)
+    const seconds = (_frame % loopFrames) / FPS
+    const context2 = _secondContext(now)
+    if (context2 && _channel2) {
+      const { xray } = scene
+      const main = xray.defaultChannel
+      xray.useChannel(_channel2)
+      try {
+        scene.renderAt(seconds, roundAngles(second!.angles), _frame, _SECOND_SEED)
+        const source = xray.renderer.domElement
+        context2.drawImage(source, 0, 0, context2.canvas.width, context2.canvas.height)
+      } finally {
+        xray.useChannel(main)
+      }
+      scene.renderView(view, _frame, null, 1)
+    } else {
+      scene.renderAt(seconds, view, _frame)
+    }
     log.record(vessel.value, view, now)
     if (options.marks?.value) {
       const marksKey = `${key}:${_docVersion}`
@@ -120,6 +197,8 @@ export function useCathScene(
     _frame = 0
     _calibratedView = ''
     _calibratedAt = -Infinity
+    _calibratedView2 = ''
+    _calibratedAt2 = -Infinity
   }
 
   /** 冠動脈の木(走行・病変)を替える(造影は続けたまま。明るさは測り直す) */
@@ -130,6 +209,8 @@ export function useCathScene(
     _scene.setAnatomy(caseTree(next), caseAorta(next))
     _calibratedView = ''
     _calibratedAt = -Infinity
+    _calibratedView2 = ''
+    _calibratedAt2 = -Infinity
   }
 
   /** 反対側の冠動脈にも同時に造影するか(CTO の側副血行路を見る) */
@@ -156,6 +237,8 @@ export function useCathScene(
     _scene.xray.resetTemporal()
     _calibratedView = ''
     _calibratedAt = -Infinity
+    _calibratedView2 = ''
+    _calibratedAt2 = -Infinity
     state.value = 'ready'
     renderer.value = _scene.xray.renderer
   }
@@ -181,6 +264,7 @@ export function useCathScene(
       scene.setRhythm(caseRhythm(_doc))
       if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
       if (_dual) scene.setDual(true)
+      _prepareSecond(scene)
       _scene = scene
       _canvas = canvas.value
       _canvas.addEventListener('webglcontextlost', _onLost)
@@ -232,6 +316,6 @@ export function useCathScene(
     setVessel,
     setDoc,
     setDual,
-    summary: () => log.summary()
+    summary: () => (second ? mergeViewSummaries(log.summary(), log2.summary()) : log.summary())
   }
 }
