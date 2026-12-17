@@ -225,7 +225,13 @@ onMounted(load)
                 />
               </td>
               <td class="py-2 pr-3 whitespace-nowrap">
-                {{ attempt.mode === 'random' ? t('ランダム') : t('選んだ') }}
+                {{
+                  attempt.mode === 'random'
+                    ? t('ランダム')
+                    : attempt.mode === 'quick'
+                      ? t('クイック判定')
+                      : t('選んだ')
+                }}
               </td>
               <td class="py-2 whitespace-nowrap">
                 <template v-if="attempt.stars !== undefined">

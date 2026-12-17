@@ -76,6 +76,9 @@ function setCanvas(pane: 0 | 1, element: unknown): void {
   target.value = element instanceof HTMLCanvasElement ? element : null
 }
 function activate(pane: 0 | 1): void {
+  if (pane === current.value) return
+  // 前の画面のジョイパッドを止める(倒したまま切り替えると、戻ったときに勝手に動く)
+  inputs[current.value].padMove(0, 0)
   current.value = pane
 }
 function onDown(pane: 0 | 1, event: PointerEvent): void {
@@ -84,9 +87,6 @@ function onDown(pane: 0 | 1, event: PointerEvent): void {
 }
 function onKey(event: KeyboardEvent): void {
   inputs[current.value].onKey(event)
-}
-function padMove(x: number, y: number): void {
-  inputs[current.value].padMove(x, y)
 }
 
 /** 2 方向をまとめて動かす */
@@ -121,7 +121,13 @@ let _disposed = false
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   _wideQuery.addEventListener('change', _onWide)
-  const ranked = await caseBestViews(props.doc)
+  let ranked: Awaited<ReturnType<typeof caseBestViews>>
+  try {
+    ranked = await caseBestViews(props.doc)
+  } catch {
+    // コアを読めなければ、始めの定番の 2 方向のまま(造影も描けないので、画面に理由が出る)
+    return
+  }
   if (_disposed) return
   best.value = quickViews(props.doc, ranked)
   // まだ動かしていなければ、よく見える角度へ
@@ -209,6 +215,7 @@ const paneClass = computed(() =>
             class="block h-full w-full outline-none"
             :class="wide ? 'cursor-grab active:cursor-grabbing' : ''"
             tabindex="0"
+            @focus="activate(pane)"
             :aria-label="
               pane === 0
                 ? t('冠動脈造影の透視(1 方向目)。押すとこの画面の角度を変えられます')
@@ -245,7 +252,7 @@ const paneClass = computed(() =>
           </p>
           <!-- スマホ: アクティブな画面にジョイパッドを重ねる -->
           <div v-if="!wide && current === pane" class="absolute right-2 bottom-2">
-            <JoyPad overlay :size="96" @move="padMove" />
+            <JoyPad overlay :size="96" @move="(x, y) => inputs[pane].padMove(x, y)" />
           </div>
         </div>
       </div>
@@ -269,7 +276,7 @@ const paneClass = computed(() =>
         v-if="wide"
         :angles="currentShown"
         :renderer="renderer"
-        :standalone="false"
+        :standalone="state === 'unsupported' || state === 'failed'"
         data-testid="cath-room-view"
       />
       <AngleSliders
