@@ -19,7 +19,6 @@ import {
   mdiCheck,
   mdiFullscreen,
   mdiFullscreenExit,
-  mdiHeartOutline,
   mdiLinkVariant,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
@@ -170,7 +169,7 @@ const menu = ref<Menu | null>(null)
 function toggleMenu(next: Menu): void {
   menu.value = menu.value === next ? null : next
 }
-const toggles = reactive({ numbers: true, mainOnly: false, heart: true, carm: true })
+const toggles = reactive({ numbers: true, mainOnly: false, carm: true })
 /** 指の端末で 3D の欄に出すもの(冠動脈か C アームか) */
 const pane = ref<'coronary' | 'carm'>('coronary')
 const showingCarm = computed(() => coarse.value && pane.value === 'carm')
@@ -439,7 +438,6 @@ const LEGEND: { color: string; label: string }[] = [
 const TOGGLES: { key: keyof typeof toggles; icon: string; label: MessageKey }[] = [
   { key: 'numbers', icon: mdiPound, label: '番号' },
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管' },
-  { key: 'heart', icon: mdiHeartOutline, label: '心臓' },
   { key: 'carm', icon: mdiRotate3dVariant, label: 'C アーム' }
 ]
 /** 上の帯の表示の切り替え(C アームの重ね表示は PC だけ。指の端末は 3D の右上で切り替える) */
@@ -657,7 +655,6 @@ const squareClass = computed(() =>
                 :unavailable="sceneState === 'unsupported' || sceneState === 'failed'"
                 :angles="shown"
                 :zoom="zoom"
-                :heart="toggles.heart"
                 :numbers="toggles.numbers"
                 :main-only="toggles.mainOnly"
                 :renderer="renderer"

@@ -13,7 +13,6 @@ const props = defineProps<{
   doc: CathCaseDoc
   angles: CarmAngles
   zoom: number
-  heart: boolean
   numbers: boolean
   mainOnly: boolean
 }>()
@@ -34,7 +33,6 @@ function _draw(): void {
     if (!model) return
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
-    model.setHeartVisible(props.heart)
     model.setMainOnly(props.mainOnly)
     model.render()
     labels.value = model.labels(props.numbers)
@@ -68,7 +66,6 @@ watch(
     props.angles.lao,
     props.angles.cranial,
     props.zoom,
-    props.heart,
     props.numbers,
     props.mainOnly
   ],

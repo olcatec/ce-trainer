@@ -13,7 +13,6 @@ import {
   mdiEyeOutline,
   mdiFullscreen,
   mdiFullscreenExit,
-  mdiHeartOutline,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
   mdiPound,
@@ -33,7 +32,7 @@ import JoyPad from './JoyPad.vue'
 
 /** split は、冠動脈 3D(左)と透視(右)を並べる(PC だけ) */
 export type ReviewMode = 'split' | '3d' | 'xray'
-export type ReviewToggle = 'mainOnly' | 'numbers' | 'heart'
+export type ReviewToggle = 'mainOnly' | 'numbers'
 
 const props = defineProps<{
   mode: ReviewMode
@@ -76,8 +75,7 @@ const square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw,
 const margin = computed(() => ({ minHeight: `calc((100cqh - ${square.value}) / 2)` }))
 const TOGGLES: { key: ReviewToggle; icon: string; label: MessageKey; title: MessageKey }[] = [
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管', title: '主要血管のみ表示' },
-  { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' },
-  { key: 'heart', icon: mdiHeartOutline, label: '心臓', title: '心臓と大動脈を表示' }
+  { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' }
 ]
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
 const LEGEND: { color: string; label: MessageKey; title: MessageKey }[] = [

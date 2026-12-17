@@ -105,7 +105,8 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
       const previous = ring - RADIAL
       for (let j = 0; j < RADIAL; j++) {
         const k = (j + 1) % RADIAL
-        index.push(previous + j, ring + j, ring + k, previous + j, ring + k, previous + k)
+        // 周方向 × 接線が外向き。手前の面で深度と光沢を計算する。
+        index.push(previous + j, ring + k, ring + j, previous + j, previous + k, ring + k)
       }
     }
   }

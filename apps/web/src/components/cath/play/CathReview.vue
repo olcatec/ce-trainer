@@ -66,8 +66,7 @@ function _zoomAt(x: number, y: number) {
 const gestures = useViewerGestures(angles, _zoomAt)
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
-  numbers: true,
-  heart: true
+  numbers: true
 })
 const hidden = ref(false)
 /** 遊んだパターンの形で選んだ、病変がよく見える角度(症例に書いた角度は「解説」として後ろに残す) */
@@ -173,7 +172,6 @@ onBeforeUnmount(() => {
               :doc="doc"
               :angles="shown"
               :zoom="zoom"
-              :heart="toggles.heart"
               :numbers="toggles.numbers"
               :main-only="toggles.mainOnly"
             />

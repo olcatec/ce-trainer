@@ -3,6 +3,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { Vector3 } from 'three'
 import { parse } from 'yaml'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AortaModel } from '../aortaCore'
@@ -96,6 +97,18 @@ describe('心カテの症例', () => {
         const expected = tree.branches.filter(b => b.count >= 2).reduce((n, b) => n + b.count, 0)
         const geometry = buildVesselGeometry(tree)
         expect(geometry.getAttribute('position').count).toBe(expected * RADIAL)
+        // 深度と光沢に使う管の表面が外向きか、最初の三角形と頂点法線で確かめる
+        const index = geometry.getIndex()!
+        const vertex = (i: number) =>
+          new Vector3().fromBufferAttribute(geometry.getAttribute('position'), index.getX(i))
+        const normal = new Vector3().fromBufferAttribute(
+          geometry.getAttribute('normal'),
+          index.getX(0)
+        )
+        const face = vertex(1)
+          .sub(vertex(0))
+          .cross(vertex(2).sub(vertex(0)))
+        expect(face.dot(normal)).toBeGreaterThan(0)
         expect(segmentLabelPoints(tree).map(mark => mark.label)).toContain(lesion.segment)
         geometry.dispose()
       } finally {

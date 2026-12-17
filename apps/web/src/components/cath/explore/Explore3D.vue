@@ -21,7 +21,6 @@ const props = defineProps<{
   marking: LesionMarking
   angles: CarmAngles
   zoom: number
-  heart: boolean
   numbers: boolean
   mainOnly: boolean
   /** 借りる造影のレンダラー(まだ無い・失ったときは null) */
@@ -50,7 +49,6 @@ function _draw(): void {
     if (!model || props.paused) return
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
-    model.setHeartVisible(props.heart)
     model.setMainOnly(props.mainOnly)
     model.render()
     labels.value = model.labels(props.numbers)
@@ -119,7 +117,6 @@ watch(
     props.angles.lao,
     props.angles.cranial,
     props.zoom,
-    props.heart,
     props.numbers,
     props.mainOnly,
     props.paused
