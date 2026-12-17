@@ -20,6 +20,7 @@ import {
   watch,
   type Ref
 } from 'vue'
+import { TableTransition } from '@/sim/cath/spike/tablePan'
 import type { WebGLRenderer } from 'three'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
 import { useCathApproach } from '@/components/cath/play/useCathApproach'
@@ -84,6 +85,8 @@ export function useCathScene(
   const renderer = shallowRef<WebGLRenderer | null>(null)
   const marks = shallowRef<XrayMark[]>([])
   const log = new ViewLog()
+  const _table = new TableTransition()
+  const _secondTable = new TableTransition()
   let _doc = doc
   /** 木を替えた回数(区域の番号を出し直す) */
   let _docVersion = 0
@@ -157,15 +160,15 @@ export function useCathScene(
       const main = xray.defaultChannel
       xray.useChannel(_channel2)
       try {
-        scene.renderAt(seconds, roundAngles(second!.angles), _frame, _SECOND_SEED)
+        scene.renderAt(seconds, roundAngles(second!.angles), _frame, _SECOND_SEED, _secondTable)
         const source = xray.renderer.domElement
         context2.drawImage(source, 0, 0, context2.canvas.width, context2.canvas.height)
       } finally {
         xray.useChannel(main)
       }
-      scene.renderView(view, _frame, null, 1)
+      scene.renderView(view, _frame, null, 1, _table)
     } else {
-      scene.renderAt(seconds, view, _frame)
+      scene.renderAt(seconds, view, _frame, 1, _table)
     }
     log.record(vessel.value, view, now)
     if (options.marks?.value) {

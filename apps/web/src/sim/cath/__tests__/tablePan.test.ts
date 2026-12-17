@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { SEGMENT_LABELS } from '@/sim/cath/coronaryCore'
-import { planApexPan, tableOffset, type ApexPan } from '@/sim/cath/spike/tablePan'
+import { planApexPan, tableOffset, TableTransition, type ApexPan } from '@/sim/cath/spike/tablePan'
 import { INLET_STEP_MS, type TestTree } from '@/sim/cath/spike/testTree'
 import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 import { aimCarmCamera, createCarmCamera } from '@/sim/shared/xray/carmCamera'
@@ -130,5 +130,50 @@ describe('心尖付近の枝に造影剤が届く条件', () => {
       model.tree.segments[0] = code
       expect(planApexPan(model, { lca: source })).toBeNull()
     }
+  })
+})
+
+describe('寝台移動中と移動後の角度変更', () => {
+  const camera = _camera()
+  const view = { lao: -30, cranial: 0 }
+  const rotated = _camera()
+  aimCarmCamera(rotated, view, CINE_PARAMS)
+  // アイソセンターの深さで、頭側 30° では下端の外、正面に戻すと内側に入る点。
+  const p = new Vector3(0, -59, -CINE_PARAMS.sourceToIso).applyMatrix4(camera.matrixWorld)
+  const plan = { rest: p, apex: p, artery: p, positions: [], startSeconds: 1.5 }
+  const pan = (cam: typeof camera, t: number, transition?: TableTransition) =>
+    tableOffset(cam, 1, plan, t, transition)?.length() ?? 0
+
+  it('心尖が入る角度に戻すと、補正が滑らかに消える。2 方向目や露出の再測定は影響しない', () => {
+    const first = new TableTransition()
+    const second = new TableTransition()
+    const full = pan(camera, 4)
+    expect(full).toBeGreaterThan(0)
+    expect(pan(rotated, 4)).toBe(0)
+    expect(pan(camera, 4, first)).toBe(full)
+    expect(pan(rotated, 4, second)).toBe(0)
+    expect(pan(rotated, 4.1, first)).toBeCloseTo(full)
+    expect(pan(camera, 0)).toBe(0)
+    expect(pan(rotated, 4.35, first)).toBeCloseTo(full / 2)
+    expect(pan(rotated, 4.35, second)).toBe(0)
+    expect(pan(rotated, 4.7, first)).toBe(0)
+    expect(pan(camera, 4.8, first)).toBe(0)
+    expect(pan(camera, 5.4, first)).toBeCloseTo(full)
+  })
+
+  it('移動途中で切り返しても蓄積せず、次のループ・別の造影には持ち越さない', () => {
+    const state = new TableTransition()
+    const full = pan(camera, 4)
+    for (let i = 0; i < 30; i++) {
+      const t = 1.55 + i / 15
+      const value = pan(i % 2 ? rotated : camera, t, state)
+      expect(value).toBeLessThanOrEqual(pan(camera, t) + 1e-6)
+      if (i > 0) expect(value).toBeGreaterThan(0)
+    }
+    expect(pan(camera, 3.6, state)).toBeLessThan(full)
+    expect(pan(camera, 4.2, state)).toBeCloseTo(full)
+    expect(tableOffset(rotated, 1, { ...plan }, 4.25, state)).toBeNull()
+    expect(pan(camera, 10, state)).toBe(0)
+    expect(pan(camera, 12, state)).toBeCloseTo(pan(camera, 12))
   })
 })

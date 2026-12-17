@@ -86,39 +86,80 @@ function _direction(rest: number, apex: number, artery: number, edge: number): n
   return Math.min(sign * rest, sign * apex, sign * artery) > edge ? sign : 0
 }
 
+/** 角度を変えたときだけ、寝台の補正量の変化を 0.5 秒に分散する。映像の時刻を使い、各画面で独立させる。 */
+export class TableTransition {
+  private _plan: ApexPan | null = null
+  private _history: { t: number; x: number; y: number }[] = []
+
+  reset(): void {
+    this._plan = null
+    this._history.length = 0
+  }
+
+  /** 検出器の面内で絶対位置を補間する。カメラを回しても奥行き方向への移動は生じない。 */
+  position(plan: ApexPan, t: number, target: Vector3): Vector3 {
+    const history = this._history
+    const last = history.at(-1)
+    if (this._plan !== plan || (last && t <= last.t)) this.reset()
+    this._plan = plan
+    history.push({ t, x: target.x, y: target.y })
+    while (history.length > 1 && t - history[1]!.t >= 0.5) history.shift()
+    let previous = history[0]!
+    target.set(previous.x, previous.y, 0)
+    // 個々の角度変更の差を重ねる。連続ドラッグでも途中で補間を最初からやり直さない。
+    for (let i = 1; i < history.length; i++) {
+      const step = history[i]!
+      const weight = _smooth((t - step.t) / 0.5)
+      target.x += (step.x - previous.x) * weight
+      target.y += (step.y - previous.y) * weight
+      previous = step
+    }
+    return target
+  }
+}
+
 /** 元の寝台位置からの移動量(mm)。向き・倍率は保ち、造影後は次のループまでに元に戻す。 */
 export function tableOffset(
   camera: PerspectiveCamera,
   collimator: number,
   plan: ApexPan | null,
-  seconds: number
+  seconds: number,
+  transition?: TableTransition
 ): Vector3 | null {
-  if (!plan) return null
+  if (!plan) {
+    transition?.reset()
+    return null
+  }
   const t = seconds % LOOP_SECONDS
   const weight =
     _smooth((t - plan.startSeconds) / _MOVE_SECONDS) * _smooth((LOOP_SECONDS - t) / _MOVE_SECONDS)
-  if (weight === 0) return null
+  if (weight === 0) {
+    transition?.reset()
+    return null
+  }
   const edge = Math.min(1, collimator)
   const rest = plan.rest.clone().project(camera)
   const apex = plan.apex.clone().project(camera)
   const artery = plan.artery.clone().project(camera)
   const x = _direction(rest.x, apex.x, artery.x, edge)
   const y = _direction(rest.y, apex.y, artery.y, edge)
-  if (!x && !y) return null
+  if (!x && !y && !transition) return null
 
   // 見切れた方向にだけ余白を画面幅の 2 % とる。呼吸を追跡せず、奥行きごとの必要量の最大値を使う。
   const limit = edge - 0.04
   let dx = 0
   let dy = 0
   const local = new Vector3()
-  for (const p of [plan.apex, plan.artery, ...plan.positions]) {
-    local.copy(p).applyMatrix4(camera.matrixWorldInverse)
-    const halfWidthMm = -local.z / camera.projectionMatrix.elements[0]
-    dx = Math.max(dx, x * local.x - limit * halfWidthMm)
-    dy = Math.max(dy, y * local.y - limit * halfWidthMm)
-  }
-  return local
-    .set(dx * x, dy * y, 0)
-    .applyQuaternion(camera.quaternion)
-    .multiplyScalar(weight)
+  if (x || y)
+    for (const p of [plan.apex, plan.artery, ...plan.positions]) {
+      local.copy(p).applyMatrix4(camera.matrixWorldInverse)
+      const halfWidthMm = -local.z / camera.projectionMatrix.elements[0]
+      dx = Math.max(dx, x * local.x - limit * halfWidthMm)
+      dy = Math.max(dy, y * local.y - limit * halfWidthMm)
+    }
+  local.set(dx * x, dy * y, 0)
+  transition?.position(plan, t, local)
+  return local.lengthSq() < 1e-12
+    ? null
+    : local.applyQuaternion(camera.quaternion).multiplyScalar(weight)
 }

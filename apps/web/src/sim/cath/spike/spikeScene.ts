@@ -25,7 +25,7 @@ import {
 } from '@/sim/cath/spike/testAorta'
 import { LOOP_SECONDS, type ContrastSources } from '@/sim/cath/spike/testTree'
 import type { SpikeScene } from '@/sim/cath/spike/sceneTypes'
-import { planApexPan, tableOffset } from '@/sim/cath/spike/tablePan'
+import { planApexPan, tableOffset, type TableTransition } from '@/sim/cath/spike/tablePan'
 import { contrastSource, createSecondInjection, type SecondInjection } from './dualInjection'
 
 export type { SpikeScene } from '@/sim/cath/spike/sceneTypes'
@@ -71,9 +71,9 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
   }
   let shot = framing()
   let time = 0
-  const aim = (view: CarmAngles) => {
+  const aim = (view: CarmAngles, transition?: TableTransition) => {
     xray.setView(view, shot.center)
-    const offset = tableOffset(xray.camera, xray.params.collimator, shot.pan, time)
+    const offset = tableOffset(xray.camera, xray.params.collimator, shot.pan, time, transition)
     if (offset) xray.setView(view, offset.add(new Vector3(...shot.center)).toArray())
     coronary.shadow.prepare(xray.renderer, xray.camera)
   }
@@ -112,13 +112,13 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       background
     },
     loopSeconds: LOOP_SECONDS,
-    renderAt(seconds, view, frame, seed = 1) {
+    renderAt(seconds, view, frame, seed = 1, transition) {
       update(seconds)
-      aim(view)
+      aim(view, transition)
       xray.render(frame, seed)
     },
-    renderView(view, frame, output, seed) {
-      aim(view)
+    renderView(view, frame, output, seed, transition) {
+      aim(view, transition)
       xray.render(frame, seed, output)
     },
     calibrate(view) {

@@ -4,6 +4,7 @@ import type { TreeSpec } from '@/sim/cath/coronaryCore'
 import type { Rhythm } from '@/sim/cath/core'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { XrayRenderer } from '@/sim/shared/xray/XrayRenderer'
+import type { TableTransition } from '@/sim/cath/spike/tablePan'
 
 export interface SpikeScene {
   xray: XrayRenderer
@@ -11,12 +12,24 @@ export interface SpikeScene {
   /** 1 回の造影の長さ(秒)。この長さで繰り返す */
   loopSeconds: number
   /** 時刻(秒)を角度 view で描く。frame はノイズの乱数に使うコマの番号 */
-  renderAt(seconds: number, view: CarmAngles, frame: number, seed?: number): void
+  renderAt(
+    seconds: number,
+    view: CarmAngles,
+    frame: number,
+    seed?: number,
+    transition?: TableTransition
+  ): void
   /**
    * いまの時刻のまま(直前の renderAt と同じ場面)、別の角度 view で描く(心カテクイック判定の 2 方向。output を省くとキャンバスへ)。
    * 残像と明るさの基準は、呼ぶ前に xray.useChannel で替えておく。seed はノイズの乱数(2 方向で粒をそろえない)
    */
-  renderView(view: CarmAngles, frame: number, output: WebGLRenderTarget | null, seed: number): void
+  renderView(
+    view: CarmAngles,
+    frame: number,
+    output: WebGLRenderTarget | null,
+    seed: number,
+    transition?: TableTransition
+  ): void
   /** 明るさの基準を、角度 view の造影前の画面に合わせる(自動露出にあたる)。測った透過の平均を返す */
   calibrate(view: CarmAngles): number
   /** 心拍・RR のゆらぎ・呼吸を替える */
