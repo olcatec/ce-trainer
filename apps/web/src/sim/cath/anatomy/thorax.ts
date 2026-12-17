@@ -15,6 +15,7 @@ import shoulderUrl from '@/sim/shared/xray/assets/shoulder.glb?url'
 import spineUrl from '@/sim/shared/xray/assets/spine.glb?url'
 import spineInfo from '@/sim/shared/xray/assets/spine.json'
 import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
+import { createLungShadow } from '@/sim/cath/spike/heartShadow'
 import { addBone, loadBoneAsset } from '@/sim/shared/xray/boneLayer'
 import type { AortaSpec } from '../aortaCore'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
@@ -25,7 +26,7 @@ import { growLungTree, insideLung, type Inside } from './lungTree'
 import { mediastinumBalls } from './mediastinum'
 import type { Ball } from './tubes'
 
-/** 肺の空気の割合(肺の密度は軟部の 2 割ほど)。心臓の影は、同じ割合を足し戻す */
+/** 肺の空気の割合の基準。心陰影と重なる部分の実効厚は投影時に求める */
 export const AIR_FRACTION = 0.82
 /** 胸郭の外の、胸壁の軟部の厚み(mm): 横・前後・上下 */
 const _BODY_WALL_MM = [18, 25, 0]
@@ -44,7 +45,7 @@ const _box = [
 export interface Thorax {
   triangles: number
   /** 心臓の影の頂点(拡張末期)と大動脈の形から、肺を作り直す */
-  rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec): void
+  rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec, projection: Scene): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
   /** 呼吸: 横隔膜のドームの下がり(mm。尾側が正)に合わせて、肺と肺の中の血管を動かす */
@@ -62,7 +63,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   // 気管の空気
   scene.add(createThicknessMesh(airway!.outer, 'soft', reference, -1))
   // 肺紋理: 血管のある所は空気ではなく軟部(血液)
-  const vesselMesh = createThicknessMesh(vessels!.outer, 'soft', reference, AIR_FRACTION)
+  const vesselMesh = createThicknessMesh(vessels!.outer, 'soft', reference, AIR_FRACTION * 0.68)
   scene.add(vesselMesh)
   const vesselPositions = vessels!.outer.getAttribute('position')
   const vesselBase = new Float32Array(vesselPositions.array)
@@ -102,7 +103,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const growTwigs = () => {
     removeTwigs()
     if (!markings || !inside) return
-    const tree = growLungTree(inside, _box, vesselInfo.tips, vesselBase, AIR_FRACTION)
+    const tree = growLungTree(inside, _box, vesselInfo.tips, vesselBase, AIR_FRACTION * 1.25)
     const layer = new VesselLayer(tree.branches, 'soft')
     twigs = layer
     layer.update(tree.points)
@@ -122,9 +123,9 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const move = () => moveTargets(moving, diaphragm)
   return {
     triangles: triangles * 2 + 600 + vesselTriangles + 64 * 40 * 2,
-    rebuildLungs(heartVertices, aorta) {
+    rebuildLungs(heartVertices, aorta, projection) {
       if (lungs) {
-        scene.remove(lungs)
+        lungs.removeFromParent()
         lungs.geometry.dispose()
         ;(lungs.material as ShaderMaterial).dispose()
       }
@@ -140,8 +141,8 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       fit = fitDiaphragm(_cavity, heartVertices)
       const layers = lungLayers(_cavity, heart, balls.list, fit.bottom)
       const geometry = buildLungGeometry(_cavity, layers)
-      lungs = createThicknessMesh(geometry, 'soft', reference, -AIR_FRACTION)
-      scene.add(lungs)
+      lungs = createLungShadow(geometry, reference)
+      projection.add(lungs)
       const lungBase = new Float32Array(geometry.getAttribute('position').array)
       moving = [
         surfaceTarget(geometry, lungBase, breathWeights(_cavity, fit, lungBase, 3)),

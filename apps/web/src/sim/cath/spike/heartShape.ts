@@ -3,8 +3,7 @@
  * 決める。CoronaryTree.heart)、形は心膜の包み(pericardium.ts)で、冠動脈と大動脈の基部を必ず中に入れる。
  * BodyParts3D の心臓ができたら見直す。拍動は、この形の頂点と冠動脈の点に、コアの同じ式(HeartMotion)を当てて出す
  */
-import { BufferAttribute, BufferGeometry, Vector3, type Mesh } from 'three'
-import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
+import { BufferAttribute, BufferGeometry } from 'three'
 import type { HeartFrame } from '../core'
 import { createHeartBasis, type HeartBasis, type Vec } from './heartBasis'
 import {
@@ -78,27 +77,4 @@ export function createHeartShape(
     return distance + radius <= envelopeRadius(envelope, h, psi) + 1e-3
   }
   return { frame, basis, envelope, point, buildGeometry, contains }
-}
-
-/** 拍動面の頂点とインデックスを共有する心陰影の層。 */
-export function createHeartShadows(
-  geometry: BufferGeometry,
-  frame: HeartFrame,
-  reference: number,
-  airFraction: number
-): Mesh[] {
-  // 同じ拍動面をわずかにずらして重ね、心陰影の濃さを肺野へ緩やかにつなぐ。
-  const center = new Vector3(...frame.base).lerp(new Vector3(...frame.apex), 0.5)
-  return [0.93, 1, 1.06].map((scale, i) => {
-    const mesh = createThicknessMesh(
-      geometry,
-      'soft',
-      reference,
-      airFraction * (i === 1 ? 0.46 : 0.27)
-    )
-    mesh.scale.set(scale, scale, 1 + (scale - 1) * 0.55)
-    mesh.position.copy(center).sub(center.clone().multiply(mesh.scale))
-    mesh.position.y += (i - 1) * 1.5
-    return mesh
-  })
 }

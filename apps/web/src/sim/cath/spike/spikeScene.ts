@@ -48,7 +48,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
 
   let rhythm: Rhythm = DEFAULT_RHYTHM
   let coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, DEFAULT_TREE, reference, rhythm)
-  thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
+  thorax.rebuildLungs(coronary.heartVertices, aortaSpec, coronary.shadow.projection)
   let catheterSpec = DEFAULT_CATHETER
   let engaged = createEngagement(xray.scene, aorta, catheterSpec)
   let injectionSpec = defaultInjection(engaged.shape.vessel)
@@ -75,6 +75,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
     xray.setView(view, shot.center)
     const offset = tableOffset(xray.camera, xray.params.collimator, shot.pan, time)
     if (offset) xray.setView(view, offset.add(new Vector3(...shot.center)).toArray())
+    coronary.shadow.prepare(xray.renderer, xray.camera)
   }
   const refreshSecond = (on: boolean) => {
     second?.dispose()
@@ -189,7 +190,7 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       }
       coronary.dispose()
       coronary = createCoronaryLayer(xray.scene, aorta, aortaRoot, spec, reference, rhythm)
-      thorax.rebuildLungs(coronary.heartVertices, aortaSpec)
+      thorax.rebuildLungs(coronary.heartVertices, aortaSpec, coronary.shadow.projection)
       // 病変で、注入を受け入れられる割合が変わる
       refreshInjection()
       refreshSecond(second !== null)

@@ -30,8 +30,12 @@ const ATRIAL_DURATION_MS: f64 = 150.0;
 /// ある時刻の時相
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Phases {
-    /// 心室の収縮(0: 拡張末期 〜 1: 収縮末期)。房室弁輪の下降・径方向の縮み・ねじれに使う
+    /// 心室の収縮(0: 拡張末期 〜 1: 収縮末期)。房室弁輪の下降・径方向の縮みに使う
     pub ventricle: f64,
+    /// 心尖側の回転の進み(等容収縮ではわずかに負、収縮末期 1)。長軸の伸びに先行してほどける
+    pub apical_rotation: f64,
+    /// 心基部の回転の進み(等容収縮では負、収縮末期 1)。心尖と逆方向を正にとる
+    pub basal_rotation: f64,
     /// 心房の収縮の強さ(0〜1)。心房の収縮の間だけ 0 より大きい
     pub atrium: f64,
     /// 心房の大きさ(0: 最小 = R 波 〜 1: 最大 = 収縮末期)。心房の壁の径方向の動きに使う
@@ -94,8 +98,11 @@ impl Beat {
     /// 時刻 `t_ms`(この拍の R 波から。1 拍で繰り返す)の時相。呼吸は入れない
     pub fn phases(&self, t_ms: f64) -> Phases {
         let t = t_ms.rem_euclid(self.length_ms);
+        let (apical_rotation, basal_rotation) = self.rotation(t);
         Phases {
             ventricle: self.ventricle(t),
+            apical_rotation,
+            basal_rotation,
             atrium: self.atrium(t),
             atrial_size: self.atrial_size(t),
             arterial: self.arterial(t),
@@ -127,6 +134,30 @@ impl Beat {
         let rapid = (diastole * 0.35).clamp(120.0, 200.0).min(diastole * 0.6);
         let atrial_start = self.length_ms - ATRIAL_LEAD_MS.min(diastole - rapid);
         (relax_end, rapid, atrial_start)
+    }
+
+    // 回転は長軸の短縮と異なる時相を持つ。時刻と強さは動画用の近似(docs/models/cath.md)。
+    fn rotation(&self, t: f64) -> (f64, f64) {
+        let end = self.end_systole_ms();
+        if t < end {
+            // 等容収縮時の小さな逆回転。心尖側が先に駆出時の向きへ転じる。
+            let early = smooth(t / ISOVOLUMIC_CONTRACTION_MS);
+            let lead = smooth(t / (ISOVOLUMIC_CONTRACTION_MS + 0.14 * self.ejection_ms));
+            let eject = (t - ISOVOLUMIC_CONTRACTION_MS) / self.ejection_ms;
+            let apex = smooth(eject / 0.94);
+            let base = smooth(eject);
+            return (1.08 * apex - 0.08 * early, 1.22 * base - 0.22 * lead);
+        }
+        // 等容弛緩中に約半分が戻り、急速充満でほぼ消える。次の R 波に持ち越さない。
+        let (_, rapid, _) = self.diastole_marks();
+        let elapsed = t - end;
+        let duration = (ISOVOLUMIC_RELAXATION_MS + rapid).min(self.length_ms - end);
+        let recoil = |fast_ms: f64| {
+            let fast = smooth(elapsed / fast_ms.min(duration));
+            let tail = smooth(elapsed / duration);
+            1.0 - 0.68 * fast - 0.32 * tail
+        };
+        (recoil(120.0), recoil(148.0))
     }
 
     fn ventricle(&self, t: f64) -> f64 {
