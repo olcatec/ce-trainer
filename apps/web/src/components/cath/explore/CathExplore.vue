@@ -58,7 +58,9 @@ import { caseAorta, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { injectedSide } from '@/sim/cath/quiz/findings'
 import { ZOOM_RANGE, type VesselPick } from '@/sim/cath/review/coronaryModel3d'
 import type { LesionMarking } from '@/sim/cath/review/reviewMeshes'
-import { CORONARY_COLORS } from '@/sim/cath/review/vesselTubes'
+import { segmentGroup, type VesselFocus } from '@/sim/cath/review/vesselFocus'
+import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
+import PatientDirections from '@/components/cath/PatientDirections.vue'
 import { buildLesion, type LesionPreset } from '@/sim/cath/explore/lesionCatalog'
 import { decodeState, encodeState } from '@/sim/cath/explore/shareUrl'
 import {
@@ -85,8 +87,6 @@ const t = useT()
 const REBUILD_DELAY_MS = 120
 /** URL を書き換えるまでの待ち */
 const URL_DELAY_MS = 400
-/** 押したとみなす、マウスの動きの上限(画素。指は useTouchGestures) */
-const TAP_SLOP_PX = 6
 /** 置いた病変を押したとみなす、区域の中の位置の差(%) */
 const SAME_LESION_PCT = 25
 
@@ -169,6 +169,7 @@ const menu = ref<Menu | null>(null)
 function toggleMenu(next: Menu): void {
   menu.value = menu.value === next ? null : next
 }
+const focus = ref<VesselFocus>(null)
 const toggles = reactive({ numbers: true, mainOnly: false, carm: true })
 /** 指の端末で 3D の欄に出すもの(冠動脈か C アームか) */
 const pane = ref<'coronary' | 'carm'>('coronary')
@@ -205,6 +206,7 @@ const zoom = ref(1)
 const square3d = ref<HTMLElement | null>(null)
 const model3d = ref<ComponentPublicInstance<{
   pick(x: number, y: number): VesselPick | null
+  pickGroup(x: number, y: number): VesselFocus
 }> | null>(null)
 const hover = shallowRef<VesselPick | null>(null)
 /** PC の 3D の右下に重ねた C アーム(その上では血管を選ばない) */
@@ -219,22 +221,28 @@ const _inside3d = (x: number, y: number) => {
     ? rect
     : null
 }
-const gestures = useViewerGestures(angles, (x, y) => (_inside3d(x, y) ? _zoomControl : null))
+const gestures = useViewerGestures(
+  angles,
+  (x, y) => (_inside3d(x, y) ? _zoomControl : null),
+  _onTap
+)
 const input = useAngleInput(angles, () => true)
 
 /** 3D の上の位置(clientX・clientY)の血管 */
-function _pickAt(x: number, y: number): VesselPick | null {
+function _coronaryRect(x: number, y: number) {
   if (showingCarm.value) return null
   const inset = carmInset.value?.getBoundingClientRect()
   if (inset && x >= inset.left && x <= inset.right && y >= inset.top && y <= inset.bottom)
     return null
-  const rect = _inside3d(x, y)
+  return _inside3d(x, y)
+}
+function _pickAt(x: number, y: number): VesselPick | null {
+  const rect = _coronaryRect(x, y)
   return rect ? (model3d.value?.pick(x - rect.left, y - rect.top) ?? null) : null
 }
 
 // 押す(マウス・ペン。ドラッグで回すのと、動いた距離で見分ける。指は下の useTouchGestures)
 const _pointers = new Set<number>()
-let _tap: { id: number; x: number; y: number } | null = null
 function onDown(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
   // 右・中のボタンでは押した扱いにしない(回すのも左だけ)
@@ -242,32 +250,26 @@ function onDown(event: PointerEvent): void {
   gestures.down(event)
   menu.value = null
   _pointers.add(event.pointerId)
-  _tap = _pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
   hover.value = null
 }
 let _hoverFrame = 0
 function onMove(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
   gestures.move(event)
-  if (_tap?.id === event.pointerId) {
-    if (Math.hypot(event.clientX - _tap.x, event.clientY - _tap.y) > TAP_SLOP_PX) _tap = null
-  }
   // マウスを乗せているだけのとき、区域の番号を仮に出す
   if (event.pointerType !== 'mouse' || _pointers.size > 0) return
   const { clientX, clientY } = event
   if (_hoverFrame) return
   _hoverFrame = requestAnimationFrame(() => {
     _hoverFrame = 0
-    hover.value = _pickAt(clientX, clientY)
+    const pick = _pickAt(clientX, clientY)
+    hover.value = pick && focus.value && segmentGroup(pick.segment) !== focus.value ? null : pick
   })
 }
 function onUp(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
   gestures.up(event)
   _pointers.delete(event.pointerId)
-  const tap = _tap?.id === event.pointerId ? _tap : null
-  _tap = null
-  if (tap && event.type === 'pointerup') _onTap(event.clientX, event.clientY)
 }
 function onLeave(): void {
   hover.value = null
@@ -280,8 +282,13 @@ const touch = useTouchGestures(angles, {
 
 /** 押した血管: 同じ区域の近くに置いた病変があれば、一番近いものを選ぶ(新しくは置かない) */
 function _onTap(x: number, y: number): void {
+  const rect = _coronaryRect(x, y)
+  if (!rect) return
+  hover.value = null
+  const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
+  if (group) focus.value = focus.value === group ? null : group
   const pick = _pickAt(x, y)
-  if (!pick) return
+  if (!pick || (group && group !== segmentGroup(pick.segment))) return
   let nearest = -1
   let gap = SAME_LESION_PCT
   state.lesions.forEach((lesion, index) => {
@@ -312,8 +319,10 @@ function clearLesions(): void {
 function selectLesion(index: number): void {
   selected.value = index
   const lesion = state.lesions[index]
-  if (lesion && !fitted.value.suspended.includes(index))
+  if (lesion && !fitted.value.suspended.includes(index)) {
+    if (focus.value) focus.value = segmentGroup(lesion.segment)
     scene.setVessel(injectedSide(lesion.segment))
+  }
 }
 function removeLesion(index: number): void {
   state.lesions.splice(index, 1)
@@ -429,12 +438,6 @@ onBeforeUnmount(() => {
   _observer?.disconnect()
 })
 
-const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
-const LEGEND: { color: string; label: string }[] = [
-  { color: hex(CORONARY_COLORS.lad), label: 'LMT・LAD' },
-  { color: hex(CORONARY_COLORS.lcx), label: 'LCx' },
-  { color: hex(CORONARY_COLORS.rca), label: 'RCA' }
-]
 const TOGGLES: { key: keyof typeof toggles; icon: string; label: MessageKey }[] = [
   { key: 'numbers', icon: mdiPound, label: '番号' },
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管' },
@@ -649,6 +652,7 @@ const squareClass = computed(() =>
               <Explore3D
                 v-show="!showingCarm"
                 ref="model3d"
+                :focus="focus"
                 class="absolute inset-0"
                 :doc="view.doc"
                 :marking="view.marking"
@@ -678,15 +682,17 @@ const squareClass = computed(() =>
               >
                 <CarmView fill :angles="shown" :renderer="renderer" :standalone="false" />
               </div>
-              <ul
+              <PatientDirections
                 v-if="!showingCarm"
-                class="pointer-events-none absolute bottom-1 left-1 flex gap-2 rounded bg-slate-900/60 px-1.5 py-0.5 text-[10px] font-bold"
-              >
-                <li v-for="item in LEGEND" :key="item.label" class="flex items-center gap-1">
-                  <span class="h-2 w-2 rounded-full" :style="{ background: item.color }" />
-                  {{ item.label }}
-                </li>
-              </ul>
+                :angles="shown"
+                class="right-1 w-[19%] max-w-20"
+                :class="coarse ? 'top-10' : 'top-1'"
+              />
+              <VesselFocusBar
+                v-if="!showingCarm"
+                v-model="focus"
+                class="absolute bottom-1 left-1 z-10 max-w-[calc(100%-0.5rem)]"
+              />
               <!-- 病変・走行の操作(3D の中で完結させる。回す・押すの操作に渡さない) -->
               <div
                 v-if="!showingCarm"
@@ -855,6 +861,7 @@ const squareClass = computed(() =>
           '病変と走行は 3D の左上のボタンから変えます。病変は区域と種類を選ぶと置けます(長さ・位置はランダム)。'
         )
       }}
+      {{ t('血管か凡例を押すと、その冠動脈を強調します。「全体」で元に戻ります。') }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
       {{
         coarse

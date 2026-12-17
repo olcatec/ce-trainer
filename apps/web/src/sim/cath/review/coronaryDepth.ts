@@ -10,6 +10,7 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer
 } from 'three'
+import { VESSEL_GROUPS, type VesselFocus } from '@/sim/cath/review/vesselFocus'
 import type { ReviewMeshes } from '@/sim/cath/review/reviewMeshes'
 
 const _common = /* glsl */ `
@@ -39,7 +40,16 @@ const _vessel = /* glsl */ `
   float gray = dot(outgoingLight, vec3(0.21, 0.72, 0.07));
   outgoingLight = mix(outgoingLight, gray * vec3(0.68, 0.83, 1.0), 0.38 * back);
   outgoingLight *= mix(1.24, 0.52, back) * (1.0 - shadow);
-  diffuseColor.a *= 1.0 - heartOpacity * smoothstep(-0.10, 0.38, relativeDepth);
+  float fade = heartOpacity * smoothstep(-0.10, 0.38, relativeDepth);
+  if (focusGroup < 0.0) {
+    diffuseColor.a *= 1.0 - fade;
+  } else if (abs(vGroup - focusGroup) < 0.5) {
+    outgoingLight *= 1.38;
+    diffuseColor.a *= 1.0 - fade * 0.35;
+  } else {
+    outgoingLight = mix(outgoingLight, vec3(gray), 0.55) * 0.38;
+    diffuseColor.a *= 0.38 * (1.0 - fade);
+  }
 `
 
 // 心膜は血管を包む。左上からの光に合わせて右下に影を落とす。
@@ -64,11 +74,16 @@ export class CoronaryDepth {
     clipMm: { value: new Vector2() },
     treeMm: { value: new Vector2() },
     stepPx: { value: 1 },
-    heartOpacity: { value: 0 }
+    heartOpacity: { value: 0 },
+    focusGroup: { value: -1 }
   }
 
   constructor() {
     this._scene.add(this._proxy)
+  }
+
+  setFocus(group: VesselFocus): void {
+    this._uniforms.focusGroup.value = group === null ? -1 : VESSEL_GROUPS.indexOf(group)
   }
 
   attach(parts: ReviewMeshes): void {
@@ -80,6 +95,16 @@ export class CoronaryDepth {
     material.customProgramCacheKey = () => code
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this._uniforms)
+      if (code === _vessel) {
+        shader.vertexShader =
+          'attribute float vesselGroup; varying float vGroup;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n vGroup = vesselGroup;'
+          )
+        shader.fragmentShader =
+          'uniform float focusGroup; varying float vGroup;\n' + shader.fragmentShader
+      }
       shader.fragmentShader =
         _common +
         shader.fragmentShader.replace(

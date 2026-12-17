@@ -3,6 +3,7 @@
  * 結果の画面の、冠動脈を強調した 3D。角度・近づける倍率・表示の切り替えを変えたときだけ描き、文字(区域の番号・責任病変)を重ねる
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
 import { useT } from '@/i18n'
 import { loadCathCore } from '@/sim/cath/core'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
@@ -15,6 +16,7 @@ const props = defineProps<{
   zoom: number
   numbers: boolean
   mainOnly: boolean
+  focus: VesselFocus
 }>()
 const t = useT()
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -33,6 +35,7 @@ function _draw(): void {
     if (!model) return
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
+    model.setFocus(props.focus)
     model.setMainOnly(props.mainOnly)
     model.render()
     labels.value = model.labels(props.numbers)
@@ -66,11 +69,18 @@ watch(
     props.angles.lao,
     props.angles.cranial,
     props.zoom,
+    props.focus,
     props.numbers,
     props.mainOnly
   ],
   () => _draw()
 )
+
+function pickGroup(x: number, y: number): VesselFocus {
+  return _model?.pickGroup(x, y) ?? null
+}
+
+defineExpose({ pickGroup })
 
 onBeforeUnmount(() => {
   _disposed = true

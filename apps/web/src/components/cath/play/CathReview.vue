@@ -8,7 +8,17 @@
  * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視を出したときに作る)。
  * 透視のキャンバスは、表示を切り替えても作り直さない(場面がキャンバスに結び付いているため。v-show で隠すだけ)
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  type ComponentPublicInstance
+} from 'vue'
+import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
+import PatientDirections from '@/components/cath/PatientDirections.vue'
 import { useT } from '@/i18n'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
@@ -63,12 +73,21 @@ function _zoomAt(x: number, y: number) {
     ? _zoomControl
     : null
 }
-const gestures = useViewerGestures(angles, _zoomAt)
+const hidden = ref(false)
+const focus = ref<VesselFocus>(null)
+const model3d = ref<ComponentPublicInstance<{
+  pickGroup(x: number, y: number): VesselFocus
+}> | null>(null)
+const gestures = useViewerGestures(angles, _zoomAt, (x, y) => {
+  const rect = square3d.value?.getBoundingClientRect()
+  if (!rect || hidden.value) return
+  const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
+  if (group) focus.value = focus.value === group ? null : group
+})
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
   numbers: true
 })
-const hidden = ref(false)
 /** 遊んだパターンの形で選んだ、病変がよく見える角度(症例に書いた角度は「解説」として後ろに残す) */
 const best = shallowRef<RankedView[]>([])
 const views = computed(() => [
@@ -168,12 +187,19 @@ onBeforeUnmount(() => {
             data-testid="cath-review-square"
           >
             <CoronaryView
+              ref="model3d"
+              :focus="focus"
               class="absolute inset-0"
               :doc="doc"
               :angles="shown"
               :zoom="zoom"
               :numbers="toggles.numbers"
               :main-only="toggles.mainOnly"
+            />
+            <PatientDirections
+              v-if="!hidden"
+              :angles="shown"
+              class="top-[22%] right-1 w-[18%] max-w-20"
             />
           </div>
           <div
@@ -208,6 +234,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <ReviewOverlay
+        v-model:focus="focus"
         :mode="mode"
         :angles="shown"
         :vessel="vessel"
@@ -229,6 +256,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <p class="text-center text-xs text-slate-500 max-sm:px-3">
+      {{ t('血管か凡例を押すと、その冠動脈を強調します。「全体」で元に戻ります。') }}
       {{
         t(
           '1 本指かマウスのドラッグで回し、ピンチかホイールで近づけます。ジョイパッド・角度のボタン・PC の矢印キーとスライダーも使えます。'

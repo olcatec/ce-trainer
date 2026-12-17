@@ -4,6 +4,7 @@
  */
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three'
 import { SEGMENT_LABELS, type CoronaryTree } from '../coronaryCore'
+import { vesselGroup, VESSEL_GROUPS } from '@/sim/cath/review/vesselFocus'
 import type { LesionSpec } from '../lesionSpec'
 import { coronaryOf, type CoronaryName } from '../quiz/findings'
 import { segmentRuns } from '../spike/coronaryLayer'
@@ -70,6 +71,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
   const positions: number[] = []
   const normals: number[] = []
   const colors: number[] = []
+  const groups: number[] = []
   const index: number[] = []
   const color = new Color()
   for (const branch of tree.branches) {
@@ -89,6 +91,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
       normal.normalize()
       const binormal = new Vector3().crossVectors(tangent, normal)
       const r = Math.max(MIN_RADIUS_MM, _radius(tree, i))
+      const group = VESSEL_GROUPS.indexOf(vesselGroup(coronaries[i]!))
       color.setHex(CORONARY_COLORS[coronaries[i]!])
       const ring = positions.length / 3
       for (let j = 0; j < RADIAL; j++) {
@@ -99,6 +102,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
           .addScaledVector(binormal, Math.sin(angle))
         positions.push(p.x + dir.x * r, p.y + dir.y * r, p.z + dir.z * r)
         normals.push(dir.x, dir.y, dir.z)
+        groups.push(group)
         colors.push(color.r, color.g, color.b)
       }
       if (i === branch.first) continue
@@ -113,6 +117,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
+  geometry.setAttribute('vesselGroup', new BufferAttribute(new Uint8Array(groups), 1))
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geometry.setIndex(index)
   return geometry

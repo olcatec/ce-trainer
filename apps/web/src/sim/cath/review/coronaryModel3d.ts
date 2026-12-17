@@ -29,6 +29,7 @@ import {
   type LesionMarking,
   type ReviewMeshes
 } from './reviewMeshes'
+import { hitVessel, segmentGroup, type VesselFocus } from '@/sim/cath/review/vesselFocus'
 import { CoronaryDepth } from '@/sim/cath/review/coronaryDepth'
 import { segmentPositions, type SegmentPosition } from './vesselTubes'
 
@@ -88,6 +89,7 @@ export class CoronaryModel3D {
   /** 区域の番号のある点の番号と、区域・区域の中の位置(押して選ぶ) */
   private _pickable: SegmentPosition[] = []
   private _angles: CarmAngles = { lao: 0, cranial: 0 }
+  private _focus: VesselFocus = null
   private _zoom = 1
   private _width = 1
   private _height = 1
@@ -178,6 +180,22 @@ export class CoronaryModel3D {
     this._zoom = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], zoom))
   }
 
+  setFocus(group: VesselFocus): void {
+    this._focus = group
+    this._depth.setFocus(group)
+  }
+
+  /** 3D 上の CSS 画素。細い血管を押しやすいよう、近くの区域も拾う。 */
+  pickGroup(x: number, y: number): VesselFocus {
+    if (x < 0 || y < 0 || x >= this._width || y >= this._height) return null
+    const { vessels, mainVessels } = this._parts
+    const mesh = mainVessels.visible ? mainVessels : vessels
+    const group = hitVessel(mesh, this._camera, x / this._width, y / this._height)
+    if (group) return group
+    const pick = this.pick(x, y, 10)
+    return pick ? segmentGroup(pick.segment) : null
+  }
+
   /** 主要な血管(AHA の区域の番号のある枝)だけを出すか */
   setMainOnly(mainOnly: boolean): void {
     this._parts.vessels.visible = !mainOnly
@@ -255,7 +273,11 @@ export class CoronaryModel3D {
         true,
         lesion.selected
       )
-    if (numbers) for (const mark of marks) add(mark.position, `#${mark.label}`, false)
+    if (numbers)
+      for (const mark of marks) {
+        if (!this._focus || segmentGroup(mark.label) === this._focus)
+          add(mark.position, `#${mark.label}`, false)
+      }
     const placed: ScreenLabel[] = []
     for (const label of candidates) {
       const clash = placed.some(

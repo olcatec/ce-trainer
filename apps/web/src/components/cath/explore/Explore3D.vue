@@ -5,6 +5,7 @@
  */
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { WebGLRenderer } from 'three'
+import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
 import { useT } from '@/i18n'
 import type { CoronaryTree } from '@/sim/cath/coronaryCore'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
@@ -23,6 +24,7 @@ const props = defineProps<{
   zoom: number
   numbers: boolean
   mainOnly: boolean
+  focus: VesselFocus
   /** 借りる造影のレンダラー(まだ無い・失ったときは null) */
   renderer: WebGLRenderer | null
   /** マウスを乗せている血管(仮の文字を出す) */
@@ -49,6 +51,7 @@ function _draw(): void {
     if (!model || props.paused) return
     model.setAngles(props.angles)
     model.setZoom(props.zoom)
+    model.setFocus(props.focus)
     model.setMainOnly(props.mainOnly)
     model.render()
     labels.value = model.labels(props.numbers)
@@ -117,6 +120,7 @@ watch(
     props.angles.lao,
     props.angles.cranial,
     props.zoom,
+    props.focus,
     props.numbers,
     props.mainOnly,
     props.paused
@@ -129,7 +133,11 @@ function pick(x: number, y: number): VesselPick | null {
   return _model?.pick(x, y) ?? null
 }
 
-defineExpose({ pick })
+function pickGroup(x: number, y: number): VesselFocus {
+  return _model?.pickGroup(x, y) ?? null
+}
+
+defineExpose({ pick, pickGroup })
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(_frame)
