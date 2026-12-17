@@ -5,7 +5,7 @@
  * WebGL のコンテキストを失ったら止めて知らせ、戻ったら描き直す。
  * renderer は、ほかの 3D(C アーム・冠動脈の 3D)が借りて描くためのもの(コンテキストを増やさない)。
  * setDoc で冠動脈の木(走行・病変)を替えられる(「バーチャル冠動脈」)。
- * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・冠動脈・木が変わるたびに出す。
+ * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・寝台位置・冠動脈・木が変わるたびに出す。
  * options.second を渡すと、同じ造影を別の角度でも 2D のキャンバスに描く(心カテクイック判定の 2 方向。2026-12-17)。
  * WebGL のコンテキストは増やさず、2 方向目は描画先に描いて画素を読み、2D のキャンバスに置く。
  * 残像と明るさの基準は角度ごとのチャンネルに分ける。冠動脈(カテーテル)は 2 方向で共通
@@ -169,7 +169,7 @@ export function useCathScene(
     }
     log.record(vessel.value, view, now)
     if (options.marks?.value) {
-      const marksKey = `${key}:${_docVersion}`
+      const marksKey = `${key}:${_docVersion}:${scene.xray.camera.position.toArray().join(',')}`
       if (marksKey !== _marksKey) {
         _marksKey = marksKey
         marks.value = scene.segmentMarks()
