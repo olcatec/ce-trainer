@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * クイック判定の機器の情報: いまの設定・リード抵抗・電池と、リードの測定値の推移。
- * 推移は目安の帯と印を出さない(答えの手がかりになるため。結果の解説では出す)
+ * 推移は目安の帯と印を出さない(答えの手がかりになるため。結果の解説では出す)。
+ * part: settings はいまの設定だけ・rest はそれ以外だけ(スマホはいまの設定を常に出し、残りを畳む。2026-12-17 オーナー指示)
  */
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
@@ -11,7 +12,12 @@ import type { DeviceHistory } from '@/sim/pacemaker/scenarioDoc'
 import type { View } from '@/sim/pacemaker/types'
 import LeadTrends from '../debrief/LeadTrends.vue'
 
-const props = defineProps<{ view: View | null; history: DeviceHistory | null }>()
+const props = defineProps<{
+  view: View | null
+  history: DeviceHistory | null
+  /** 省くとすべて */
+  part?: 'settings' | 'rest'
+}>()
 const t = useT()
 
 interface Row {
@@ -89,18 +95,28 @@ const battery = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-3" data-testid="pmq-device">
-    <div class="grid gap-3 sm:grid-cols-2">
-      <section class="rounded-xl border border-slate-200 p-3">
+  <div class="space-y-3" :data-testid="part ? `pmq-device-${part}` : 'pmq-device'">
+    <div :class="['grid gap-3', part ? '' : 'sm:grid-cols-2']">
+      <section
+        v-if="part !== 'rest'"
+        class="rounded-xl border border-slate-200 p-3"
+        data-testid="pmq-settings"
+      >
         <h3 class="text-sm font-bold text-slate-800">{{ t('いまの設定') }}</h3>
-        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <!-- スマホで常に出すときは 2 組ずつ並べて縦を詰める -->
+        <dl
+          :class="[
+            'mt-2 grid gap-x-3 gap-y-1 text-sm',
+            part === 'settings' ? 'grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[auto_1fr]'
+          ]"
+        >
           <template v-for="row in settings" :key="row.label">
             <dt class="text-slate-500">{{ row.label }}</dt>
             <dd class="font-num font-medium text-slate-900">{{ row.value }}</dd>
           </template>
         </dl>
       </section>
-      <section class="space-y-3">
+      <section v-if="part !== 'settings'" class="space-y-3">
         <div class="rounded-xl border border-slate-200 p-3">
           <h3 class="text-sm font-bold text-slate-800">{{ t('リード') }}</h3>
           <table class="mt-2 w-full text-sm">
@@ -141,6 +157,10 @@ const battery = computed(() => {
         </div>
       </section>
     </div>
-    <LeadTrends v-if="history && Object.keys(history.leads).length" :leads="history.leads" plain />
+    <LeadTrends
+      v-if="part !== 'settings' && history && Object.keys(history.leads).length"
+      :leads="history.leads"
+      plain
+    />
   </div>
 </template>

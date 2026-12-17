@@ -207,13 +207,15 @@ onBeforeUnmount(() => {
           :from-tick="clip.fromTick"
           :atrial-lead="atrialLead"
         />
+        <!-- スマホ・タブレットは、いまの設定を常に出し、リード・電池・推移は畳む(2026-12-17 オーナー指示) -->
+        <QuickDevicePanel class="lg:hidden" :view="view" :history="doc.history" part="settings" />
         <details class="group rounded-xl lg:hidden" data-testid="pmq-device-toggle">
           <summary
             class="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700"
           >
-            {{ t('設定・リード・電池・測定値の推移') }}
+            {{ t('リード・電池・測定値の推移') }}
           </summary>
-          <QuickDevicePanel class="mt-3" :view="view" :history="doc.history" />
+          <QuickDevicePanel class="mt-3" :view="view" :history="doc.history" part="rest" />
         </details>
         <QuickDevicePanel class="hidden lg:block" :view="view" :history="doc.history" />
       </div>
