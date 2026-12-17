@@ -2,13 +2,12 @@
  * 冠動脈の木と、木に合わせた心臓の影の層。木の指定(優位の型・種など)を変えたら、作り直す。
  * 拍動は、心臓の影の頂点と冠動脈・冠静脈の点に、コアの同じ式(HeartMotion)を当てる
  */
-import type { BufferAttribute, Mesh, Scene, ShaderMaterial } from 'three'
+import type { BufferAttribute, Scene, ShaderMaterial } from 'three'
 import type { AortaModel, VesselName } from '../aortaCore'
 import { SEGMENT_LABELS, type TreeSpec } from '../coronaryCore'
 import { HeartMotion, type HeartFrame, type Rhythm } from '../core'
-import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
-import { createHeartShape } from './heartShape'
+import { createHeartShape, createHeartShadows } from '@/sim/cath/spike/heartShape'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
 import {
@@ -98,9 +97,9 @@ export function createCoronaryLayer(
   const frame = coronary.heart.frame
   const contain = [...vesselSpheres(tree), ...aortaRoot]
   const heart = createHeartShape(frame, coronary.heart.girthMm, contain).buildGeometry()
-  const heartMesh: Mesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
+  const shadows = createHeartShadows(heart.geometry, frame, reference, AIR_FRACTION)
   const vessels = new VesselLayer(tree.branches, 'iodine')
-  scene.add(heartMesh, vessels.mesh)
+  scene.add(...shadows, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
   const blush = createBlushLayer(scene, tree)
   const lesions = createLesionLayer(scene, tree)
@@ -129,7 +128,7 @@ export function createCoronaryLayer(
     triangles: {
       vessels:
         (vessels.segments + lesions.segments + coronary.veins.points.length / POINT_STRIDE) * 12,
-      heart: heart.geometry.index!.count / 3
+      heart: (heart.geometry.index!.count / 3) * shadows.length
     },
     update(ms, seconds, vessel, sources) {
       motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
@@ -179,14 +178,14 @@ export function createCoronaryLayer(
       }))
     },
     dispose() {
-      scene.remove(heartMesh, vessels.mesh)
+      scene.remove(...shadows, vessels.mesh)
       veins.dispose()
       blush.dispose()
       lesions.dispose()
       motion.dispose()
       vessels.dispose()
       heart.geometry.dispose()
-      ;(heartMesh.material as ShaderMaterial).dispose()
+      for (const mesh of shadows) (mesh.material as ShaderMaterial).dispose()
     }
   }
 }

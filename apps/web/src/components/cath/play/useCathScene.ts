@@ -22,6 +22,7 @@ import {
 } from 'vue'
 import type { WebGLRenderer } from 'three'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
+import { useCathApproach } from '@/components/cath/play/useCathApproach'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import {
   caseAorta,
@@ -76,6 +77,7 @@ export function useCathScene(
   options: { marks?: Ref<boolean>; second?: SecondView } = {}
 ) {
   const angles = reactive<CarmAngles>({ lao: start.lao, cranial: start.cranial })
+  const approach = useCathApproach()
   const vessel = ref<VesselName>(start.vessel)
   const state = ref<SceneState>('loading')
   const reason = ref('')
@@ -191,14 +193,29 @@ export function useCathScene(
   function setVessel(next: VesselName): void {
     if (next === vessel.value) return
     vessel.value = next
-    // まだ場面が無ければ、作るときにかける
-    if (!_scene) return
-    _scene.setCatheter(PLAY_CATHETERS[next])
-    _frame = 0
+    _changeCatheter()
+  }
+
+  function _catheter(): CatheterSpec {
+    return { ...PLAY_CATHETERS[vessel.value], approach: approach.value }
+  }
+
+  watch(approach, _changeCatheter)
+
+  function _resetExposure(): void {
     _calibratedView = ''
     _calibratedAt = -Infinity
     _calibratedView2 = ''
     _calibratedAt2 = -Infinity
+  }
+
+  function _changeCatheter(): void {
+    // まだ場面が無ければ、作るときにかける
+    if (!_scene) return
+    _scene.setCatheter(_catheter())
+    _scene.xray.resetTemporal()
+    _frame = 0
+    _resetExposure()
   }
 
   /** 冠動脈の木(走行・病変)を替える(造影は続けたまま。明るさは測り直す) */
@@ -207,10 +224,7 @@ export function useCathScene(
     _docVersion++
     if (!_scene) return
     _scene.setAnatomy(caseTree(next), caseAorta(next))
-    _calibratedView = ''
-    _calibratedAt = -Infinity
-    _calibratedView2 = ''
-    _calibratedAt2 = -Infinity
+    _resetExposure()
   }
 
   /** 反対側の冠動脈にも同時に造影するか(CTO の側副血行路を見る) */
@@ -235,10 +249,7 @@ export function useCathScene(
   function _onRestored(): void {
     if (_disposed || !_scene) return
     _scene.xray.resetTemporal()
-    _calibratedView = ''
-    _calibratedAt = -Infinity
-    _calibratedView2 = ''
-    _calibratedAt2 = -Infinity
+    _resetExposure()
     state.value = 'ready'
     renderer.value = _scene.xray.renderer
   }
@@ -262,7 +273,7 @@ export function useCathScene(
       }
       scene.setAnatomy(caseTree(_doc), caseAorta(_doc))
       scene.setRhythm(caseRhythm(_doc))
-      if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
+      if (vessel.value !== 'lca' || approach.value !== 'femoral') scene.setCatheter(_catheter())
       if (_dual) scene.setDual(true)
       _prepareSecond(scene)
       _scene = scene
@@ -308,6 +319,7 @@ export function useCathScene(
 
   return {
     angles,
+    approach,
     vessel,
     state,
     reason,

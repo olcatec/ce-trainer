@@ -17,6 +17,7 @@ import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { posedAorta, samePose } from '../heartPose'
 import { loadCathCore, type Rhythm } from '../core'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 import { XrayRenderer } from '@/sim/shared/xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
@@ -84,7 +85,7 @@ function _sameOstia(a: AortaSpec, b: AortaSpec): boolean {
 }
 
 export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<SpikeScene> {
-  const xray = new XrayRenderer(canvas)
+  const xray = new XrayRenderer(canvas, { ...CINE_PARAMS })
   const reference = xray.params.sourceToIso
   const [thorax] = await Promise.all([addThorax(xray.scene, reference), loadCathCore()])
   const background = thorax.triangles

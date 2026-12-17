@@ -5,7 +5,13 @@ import { AortaModel, InjectionModel } from '../aortaCore'
 import { DEFAULT_TREE, type LesionSpec } from '../coronaryCore'
 import { loadCathCoreSync } from '../core'
 import { defaultInjection, TEST_AORTA } from '../spike/testAorta'
-import { fillContrast, INLET_STEP_MS, LOOP_SECONDS, treeFromCore } from '../spike/testTree'
+import {
+  contrastReader,
+  fillContrast,
+  INLET_STEP_MS,
+  LOOP_SECONDS,
+  treeFromCore
+} from '../spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
 let aorta: AortaModel
@@ -71,5 +77,27 @@ describe('造影剤の流れ(コアの届くまでの時間と、拍動の流れ
     expect(_distalFillSeconds([_lesion(75)])).toBeLessThan(normal + 0.15)
     expect(_distalFillSeconds([_lesion(99)])).toBeGreaterThan(normal + 0.8)
     expect(_distalFillSeconds([_lesion(100)])).toBe(Infinity)
+  })
+})
+
+describe('枝の中での造影剤の混ざり方', () => {
+  const source = {
+    inlet: Float32Array.from({ length: 1000 }, (_, i) => (i >= 80 && i < 420 ? 1 : 0)),
+    flowTime: Float32Array.from({ length: 1000 }, (_, i) => i * INLET_STEP_MS)
+  }
+
+  it('入口で先読みせず、末梢は遅れて染まり、注入を止めてから少しずつ薄くなる', () => {
+    expect(contrastReader(source, 0.79)(0)).toBe(0)
+    expect(contrastReader(source, 0.8)(0)).toBeCloseTo(1)
+    expect(contrastReader(source, 0.8)(800)).toBe(0)
+    expect(contrastReader(source, 3)(800)).toBeCloseTo(1)
+    const stop = contrastReader(source, 4.2)
+    expect(stop(0)).toBe(0)
+    expect(stop(800)).toBeCloseTo(1)
+    const fading = contrastReader(source, 5.1)(800)
+    expect(fading).toBeGreaterThan(0)
+    expect(fading).toBeLessThan(0.5)
+    expect(contrastReader(source, 5.7)(800)).toBe(0)
+    expect(contrastReader(source, 3)(1e8)).toBe(0)
   })
 })

@@ -40,6 +40,7 @@ import {
   type ComponentPublicInstance
 } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
@@ -511,6 +512,7 @@ const squareClass = computed(() =>
             {{ item === 'lca' ? 'LCA' : 'RCA' }}
           </button>
         </div>
+        <CathApproach v-model="scene.approach.value" dark />
         <button
           v-if="hasCto"
           type="button"

@@ -11,6 +11,7 @@ import { mdiClipboardTextOutline, mdiStarOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, toRef } from 'vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
@@ -184,6 +185,7 @@ const paneClass = computed(() =>
             {{ item.value === 'lca' ? 'LCA' : 'RCA' }}
           </button>
         </div>
+        <CathApproach v-model="scene.approach.value" />
         <button
           type="button"
           :disabled="atBest"

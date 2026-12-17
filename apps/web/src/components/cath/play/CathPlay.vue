@@ -28,11 +28,13 @@ import { caseVariant, pickVariant } from '@/sim/cath/quiz/variants'
 import type { ViewSummary } from '@/sim/cath/quiz/viewLog'
 import CathFindingsForm from './CathFindingsForm.vue'
 import CathResult from './CathResult.vue'
+import { provideCathApproach } from '@/components/cath/play/useCathApproach'
 import CathStage from './CathStage.vue'
 import CathQuickStage from '@/components/cath/quick/CathQuickStage.vue'
 
 const props = defineProps<{ entry?: ScenarioEntry; quick?: boolean }>()
 const t = useT()
+provideCathApproach()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'

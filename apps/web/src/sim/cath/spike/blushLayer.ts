@@ -2,7 +2,7 @@
  * 心筋の染まり(blush)。冠動脈が染まった後、その冠動脈の灌流域の心筋が、すりガラスのように淡く染まって消えていく。
  * 心筋の中の造影剤の濃さ = 入口の濃さ(inlet)を、心筋にとどまる時間の分布(静脈相と同じガンマ分布の生存関数)で
  * ならしたもの(入口が一定なら、同じ濃さに落ち着く)。それを、点に届くまでの時間だけ遅らせて読む(fillContrast と同じ)。
- * 形は、造影した側の太めの枝(小枝を除く)に沿った、半径 BLUSH.radiusMm の淡い管(その枝の下の心筋にあたる)。
+ * 形は、造影した側の太めの枝(小枝を除く)に沿った、最大半径 BLUSH.radiusMm で外へ薄れる領域(その枝の下の心筋にあたる)。
  * 濃さ BLUSH.level は、心筋の中の血液の割合(数 %)からの仮の値(調整の画面で確かめる。監修の前)
  */
 import type { Scene } from 'three'
@@ -13,7 +13,7 @@ import { MYOCARDIAL_SPREAD_MS, MYOCARDIAL_TRANSIT_MS } from './veinLayer'
 
 export const BLUSH = {
   /** 枝のまわりの、染まる心筋の厚み(半径 mm) */
-  radiusMm: 7,
+  radiusMm: 9,
   /** 心筋の中の造影剤の濃さ(動脈の中の濃さに対する割合) */
   level: 0.025,
   /** 染まる枝の、いちばん細い起始の半径(mm。小枝は除く) */
@@ -66,16 +66,21 @@ export function createBlushLayer(scene: Scene, tree: TestTree): BlushLayer {
   const branches = tree.branches.filter(
     b => tree.base[b.first * POINT_STRIDE + 3]! >= BLUSH.minRadiusMm
   )
-  const layer = new VesselLayer(branches, 'iodine')
+  const layer = new VesselLayer(branches, 'iodine', 'blush')
   scene.add(layer.mesh)
+  // 入口付近の太い幹から末梢に向かって灌流域の染まりを広げる。
+  const extent = Float32Array.from(
+    tree.density,
+    (_, i) => 1 - Math.exp(-tree.base[i * POINT_STRIDE + 4]! / 350)
+  )
   const blush = new Float32Array(tree.base.length)
   return {
     update(points, vessel, tissue, flowTime, seconds) {
       blush.set(points)
       fillContrast(tree, vessel, tissue, flowTime, seconds, blush)
       for (let i = 0; i < tree.points; i++) {
-        blush[i * POINT_STRIDE + 3] = BLUSH.radiusMm
-        blush[i * POINT_STRIDE + 4]! *= BLUSH.level
+        blush[i * POINT_STRIDE + 3] = BLUSH.radiusMm * (0.6 + 0.4 * extent[i]!)
+        blush[i * POINT_STRIDE + 4]! *= BLUSH.level * (0.4 + 0.6 * extent[i]!)
       }
       layer.update(blush)
     },

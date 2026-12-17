@@ -28,6 +28,8 @@ import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
 import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
 import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { CathApproach as Approach } from '@/components/cath/play/useCathApproach'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
@@ -58,6 +60,7 @@ const emit = defineEmits<{
   pad: [x: number, y: number]
   angles: [angles: CarmAngles]
 }>()
+const approach = defineModel<Approach>('approach', { required: true })
 const focus = defineModel<VesselFocus>('focus', { required: true })
 const t = useT()
 
@@ -133,6 +136,7 @@ const chip = (on: boolean, caseView = false) => [
               {{ t(item.label) }}
             </button>
           </div>
+          <CathApproach v-if="!hidden && hasXray" v-model="approach" dark />
           <span class="flex-1" />
           <button
             type="button"
