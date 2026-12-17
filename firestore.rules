@@ -67,7 +67,7 @@ service cloud.firestore {
         && isString(request.resource.data.get('comment', ''), 0, 1000)
         && request.resource.data.sim in maxPoints()
         && isString(request.resource.data.scenarioId, 1, 40)
-        && request.resource.data.mode in ['random', 'pick']
+        && request.resource.data.mode in ['random', 'pick', 'quick']
         && request.resource.data.get('rhythmCorrect', 0) is int
         && request.resource.data.get('rhythmTotal', 0) is int
         && (request.resource.data.get('thresholdA', null) == null
@@ -94,7 +94,7 @@ service cloud.firestore {
         && (!('items' in request.resource.data)
             || (request.resource.data.items is map && request.resource.data.items.size() <= 30))
         && isString(request.resource.data.scenarioId, 1, 40)
-        && request.resource.data.mode in ['random', 'pick']
+        && request.resource.data.mode in ['random', 'pick', 'quick']
         && request.resource.data.ok is int && request.resource.data.ok >= 0
         && request.resource.data.total is int && request.resource.data.total >= request.resource.data.ok
         && request.resource.data.total <= 50

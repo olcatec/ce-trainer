@@ -1,6 +1,8 @@
 /**
  * 心カテマスターの、項目ごとの点と星(docs/specs/gamification.md)。
- * ペースメーカーと同じく項目ごと。速さは点に入れない(2026-12-12 オーナー決定。12-11 の速さの加点はやめた)
+ * ペースメーカーと同じく項目ごと。速さは点に入れない(2026-12-12 オーナー決定。12-11 の速さの加点はやめた)。
+ * 心カテクイック判定(quick)は、始めから病変の側を 2 方向で見せるので「見方」の 2 項目を外す(2026-12-17 オーナー決定)。
+ * 点は区域・狭窄度・所見の 3 項目だけで、星の 3 つ目は「すべて正解」
  */
 import type { Difficulty } from '@/gamification/difficulty'
 import type { MessageKey } from '@/i18n'
@@ -18,6 +20,8 @@ export interface CathScoreInput {
   judgment: CathJudgment
   /** 症例の難易度(点の倍率) */
   difficulty: Difficulty
+  /** 心カテクイック判定(見方の 2 項目を外す) */
+  quick?: boolean
 }
 
 export const CATH_POINTS = {
@@ -36,7 +40,7 @@ const _LABELS = {
   'view.two_views': '病変を 2 方向以上で見る'
 } as const satisfies Record<string, MessageKey>
 
-function _score({ judgment, difficulty }: CathScoreInput): ScoreResult {
+function _score({ judgment, difficulty, quick = false }: CathScoreInput): ScoreResult {
   const findings = [
     scoreItem({
       key: 'finding.segment',
@@ -60,6 +64,14 @@ function _score({ judgment, difficulty }: CathScoreInput): ScoreResult {
       ok: judgment.findings.ok
     })
   ]
+  if (quick) {
+    const all = findings.every(item => item.ok === true)
+    return scoreResult(
+      findings,
+      [judgment.segment.ok, judgment.severity.ok && judgment.findings.ok, all],
+      difficulty
+    )
+  }
   const viewing = [
     scoreItem({
       key: 'view.both_sides',
@@ -87,6 +99,13 @@ function _score({ judgment, difficulty }: CathScoreInput): ScoreResult {
     difficulty
   )
 }
+
+/** 心カテクイック判定の星の意味(結果の画面と共有の画像) */
+export const CATH_QUICK_STAR_LABELS: [MessageKey, MessageKey, MessageKey] = [
+  '責任病変の区域が正解',
+  '狭窄度と病変の所見が正解',
+  '区域・狭窄度・所見がすべて正解'
+]
 
 export const cathGamification: SimGamification<CathScoreInput> = {
   sim: 'cath',

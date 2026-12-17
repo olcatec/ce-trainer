@@ -110,6 +110,7 @@ describe('surveys', () => {
     const cath = { ...survey(), sim: 'cath', scenarioId: 'ca-001' } as Record<string, unknown>
     for (const key of ['rhythmCorrect', 'rhythmTotal', 'thresholdA', 'thresholdV']) delete cath[key]
     await assertSucceeds(addDoc(collection(db, 'surveys'), cath))
+    await assertSucceeds(addDoc(collection(db, 'surveys'), { ...cath, mode: 'quick' }))
   })
   it('人工呼吸器のアンケートも作れる', async () => {
     const db = env.unauthenticatedContext().firestore()
@@ -178,6 +179,17 @@ describe('users/{uid}/attempts', () => {
     }
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c1'), cath))
     await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 121 }))
+    // 心カテクイック判定(見方の項目なし)。知らない mode は断る
+    const quick = {
+      ...cath,
+      mode: 'quick',
+      ok: 3,
+      total: 3,
+      points: 80,
+      items: { 'finding.segment': true }
+    }
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c3'), quick))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c4'), { ...quick, mode: 'speed' }))
   })
   it('人工呼吸器の記録は、ペースメーカーだけの項目なしで作れる(点の上限は上級で 200)', async () => {
     const alice = env.authenticatedContext('alice').firestore()

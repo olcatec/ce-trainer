@@ -1,12 +1,17 @@
-import { mdiHeartPulse, mdiLungs, mdiRadiologyBox } from '@mdi/js'
+import { mdiHeartPulse, mdiLightningBoltOutline, mdiLungs, mdiRadiologyBox } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 import unreviewed from '../../../scenarios/unreviewed.json'
 
 export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
+/**
+ * ホームのカード・メニューに出すアプリ。シミュレータ(記録の sim)に、独立したアプリとして見せる短縮版を足したもの。
+ * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)
+ */
+export type AppId = SimulatorId | 'cath-quick'
 
 export interface SimulatorInfo {
-  id: SimulatorId
+  id: AppId
   title: MessageKey
   audience: MessageKey
   summary: MessageKey
@@ -58,6 +63,20 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     screen: {
       src: '/images/cath/angio.jpg',
       alt: '心カテマスターの画面。冠動脈造影の透視と、患者と C アームの 3D、C アームの角度と左右のカテーテルの操作'
+    }
+  },
+  {
+    id: 'cath-quick',
+    title: '心カテクイック判定',
+    audience: 'カテ室で働く技士向け',
+    summary:
+      '病変がよく見える 2 方向の造影を並べて出題。見たらすぐ、区域・狭窄度・所見を数タップで答える心カテマスターの短縮版です。',
+    status: 'open',
+    icon: mdiLightningBoltOutline,
+    route: '/cath-quick/',
+    screen: {
+      src: '/images/cath-quick/quick.jpg',
+      alt: '心カテクイック判定の画面。病変がよく見える 2 方向の冠動脈造影を並べ、患者と C アームの 3D と角度のボタン'
     }
   },
   {

@@ -44,6 +44,28 @@ const thorough: ViewSummary = {
 const score = (answer: CathAnswer | null, summary = thorough, difficulty: Difficulty = 1) =>
   cathGamification.score({ judgment: judgeCath(doc, answer, summary), difficulty })
 
+describe('心カテクイック判定の採点(見方を外す)', () => {
+  const quick = (answer: CathAnswer | null, summary = thorough, difficulty: Difficulty = 1) =>
+    cathGamification.score({ judgment: judgeCath(doc, answer, summary), difficulty, quick: true })
+  it('区域・狭窄度・所見の 3 項目だけ。すべて正しければ ★3 で、2 方向を見ていなくても満点', () => {
+    const result = quick(right, { vessels: [], views: { lca: [], rca: [] } })
+    expect(result.items.map(item => item.key)).toEqual([
+      'finding.segment',
+      'finding.severity',
+      'finding.lesion'
+    ])
+    expect(result.stars).toBe(3)
+    const max = CATH_POINTS.segment + CATH_POINTS.severity + CATH_POINTS.lesion
+    expect(result.points).toBe(max)
+    expect(quick(right, thorough, 3).points).toBe(max * 2)
+  })
+  it('答えなければ 0 点・星なし', () => {
+    const result = quick(null)
+    expect(result.points).toBe(0)
+    expect(result.stars).toBe(0)
+  })
+})
+
 describe('答え合わせ', () => {
   it('すべて正しく、左右を 2 方向以上で見れば満点の ★3(ルールの上限と同じ)', () => {
     const result = score(right)

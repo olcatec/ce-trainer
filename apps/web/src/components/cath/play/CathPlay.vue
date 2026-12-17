@@ -2,7 +2,9 @@
 /**
  * 心カテマスターの 1 回: 始める(患者の年齢・経過などの背景は出さない)→ 造影を見る(角度・左右を変える)→ 所見入力に進む → 所見 → 結果と解説 → 記録。
  * ペースメーカーマスターと同じ流れ。ランダムの出題は、どの症例かを結果まで出さない(題・診断はプレイ中に出さない)。
- * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)
+ * 始めるたびに、冠動脈の走行と心臓の大きさ・傾きのパターンをランダムに選ぶ(同じ症例でも形が変わる。答えは同じ)。
+ * quick(心カテクイック判定)は、開いたらすぐ始め(説明の画面を飛ばす)、ベストビューの 2 方向を並べる画面で遊ぶ。
+ * 出題はランダム(範囲は心カテマスターのランダムと共通)・記録の mode は quick
  */
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
@@ -27,8 +29,9 @@ import type { ViewSummary } from '@/sim/cath/quiz/viewLog'
 import CathFindingsForm from './CathFindingsForm.vue'
 import CathResult from './CathResult.vue'
 import CathStage from './CathStage.vue'
+import CathQuickStage from '@/components/cath/quick/CathQuickStage.vue'
 
-const props = defineProps<{ entry?: ScenarioEntry }>()
+const props = defineProps<{ entry?: ScenarioEntry; quick?: boolean }>()
 const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 
@@ -49,7 +52,8 @@ const round = ref(0)
 const durationS = ref(0)
 let _startedAt = 0
 
-const _mode = () => (random ? 'random' : 'pick')
+const quick = props.quick === true && random
+const _mode = () => (quick ? 'quick' : random ? 'random' : 'pick')
 /** ランダムの出題の範囲(この難易度まで。端末に覚える) */
 const range = ref<Difficulty>(3)
 /** 症例の難易度(点の倍率。始める前から見せる) */
@@ -61,6 +65,8 @@ const _levelParams = () => levelParams(difficulty.value, random ? range.value : 
 function changeRange(next: Difficulty): void {
   range.value = next
   saveRandomRange('cath', next)
+  // クイック判定は結果の画面で変える(次の問題から効く)
+  if (quick) return
   if (!withinRange(difficulty.value, next)) void load(true)
 }
 let _loadGeneration = 0
@@ -133,6 +139,7 @@ async function load(quiet = false): Promise<void> {
     doc.value = next
     _variant = null
     phase.value = 'intro'
+    if (quick) void start()
   } catch (error) {
     if (generation !== _loadGeneration) return
     picking.value = false
@@ -201,8 +208,18 @@ onMounted(() => {
     </section>
 
     <!-- 所見のページでは造影を止めて残す(造影に戻れる) -->
+    <CathQuickStage
+      v-if="quick && played && (phase === 'playing' || phase === 'findings')"
+      v-show="phase === 'playing'"
+      ref="stage"
+      :key="`quick-${round}`"
+      :doc="played"
+      :active="phase === 'playing'"
+      :difficulty="difficulty"
+      @finish="toFindings"
+    />
     <CathStage
-      v-if="played && (phase === 'playing' || phase === 'findings')"
+      v-else-if="played && (phase === 'playing' || phase === 'findings')"
       v-show="phase === 'playing'"
       ref="stage"
       :key="round"
@@ -224,11 +241,16 @@ onMounted(() => {
       :judgment="judgment"
       :doc="played"
       :random="random"
+      :quick="quick"
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"
       @retry="start"
       @next="load()"
-    />
+    >
+      <template v-if="quick" #range>
+        <RandomRangePicker :range="range" :difficulty="difficulty" @change="changeRange" />
+      </template>
+    </CathResult>
 
     <ErrorToast ref="toast" />
   </div>

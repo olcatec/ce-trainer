@@ -4,6 +4,7 @@
  */
 import { CATH_MESSAGE_KEYS } from './keysCath'
 import { CATH_EXPLORE_MESSAGE_KEYS } from './keysCathExplore'
+import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
 
@@ -616,6 +617,7 @@ export const MESSAGE_KEYS = [
   '項目の合計 {points} pt',
   ...CATH_MESSAGE_KEYS,
   ...CATH_EXPLORE_MESSAGE_KEYS,
+  ...CATH_QUICK_MESSAGE_KEYS,
   ...VENTILATOR_MESSAGE_KEYS,
   ...PRIVACY_MESSAGE_KEYS
 ] as const
