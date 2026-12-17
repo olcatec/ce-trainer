@@ -52,7 +52,11 @@ export function updatePacemakerCounters(
   if (result.mode === 'random') {
     next[COUNTERS.randomStreak] = result.stars === 3 ? (next[COUNTERS.randomStreak] ?? 0) + 1 : 0
   }
-  if (info && info.problem !== 'none' && result.items['finding.problem'] === true) {
+  // クイック判定は、現象が正解なら問題点を見抜いたとみなす(現象は問題点より細かい)
+  const detected =
+    result.items['finding.problem'] === true ||
+    (result.mode === 'quick' && result.items['quick.phenomenon'] === true)
+  if (info && info.problem !== 'none' && detected) {
     next[COUNTERS.detect(info.problem)] = 1
   }
   return next

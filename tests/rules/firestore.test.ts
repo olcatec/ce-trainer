@@ -191,6 +191,24 @@ describe('users/{uid}/attempts', () => {
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c3'), quick))
     await assertFails(setDoc(doc(alice, 'users/alice/attempts/c4'), { ...quick, mode: 'speed' }))
   })
+  it('ペースメーカークイック判定の記録は、ペースメーカーだけの項目なしで作れる', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const quick = {
+      sim: 'pacemaker',
+      scenarioId: 'pm-014',
+      mode: 'quick',
+      ok: 2,
+      total: 2,
+      durationS: 20,
+      points: 60,
+      stars: 3,
+      items: { 'quick.phenomenon': true, 'quick.action': true },
+      scoringVersion: 2,
+      createdAt: serverTimestamp()
+    }
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/pq1'), quick))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/pq2'), { ...quick, mode: 'speed' }))
+  })
   it('人工呼吸器の記録は、ペースメーカーだけの項目なしで作れる(点の上限は上級で 200)', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     const vent = {

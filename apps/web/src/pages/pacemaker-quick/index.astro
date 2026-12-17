@@ -1,0 +1,44 @@
+---
+/**
+ * ペースメーカークイック判定(ペースメーカーマスターの短縮版。2026-12-17 オーナー決定)。開いたらすぐ、ランダムの症例の
+ * 見どころの波形とリードの推移を出し、起きている現象と対処を数タップで答える。どの症例かは結果まで出さない。検索に載せる
+ */
+import PacemakerQuickPlay from '@/components/pacemaker/quick/PacemakerQuickPlay.vue'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { breadcrumbLd, PACEMAKER_OG_IMAGE, SITE_NAME } from '@/seo'
+
+const site = Astro.site!
+const title = t('ペースメーカークイック判定')
+const description = t(
+  'ペースメーカーチェックの判読を短く練習するアプリ。心電図・心内心電図とマーカーの波形、リードの測定値の推移を見て、起きている現象と対処を絞った選択肢から数タップで答えます。結果では解説の波形と図で見直せます。無料・登録不要。'
+)
+const appLd = {
+  '@type': 'WebApplication',
+  name: `${title}(${SITE_NAME})`,
+  url: new URL('/pacemaker-quick/', site).href,
+  description,
+  applicationCategory: 'EducationalApplication',
+  operatingSystem: 'Web ブラウザ',
+  inLanguage: 'ja',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
+  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
+  screenshot: new URL('/images/pacemaker-quick/quick.jpg', site).href,
+  publisher: { '@id': new URL('/#organization', site).href }
+}
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/pacemaker-quick/' }])]}
+  ogImage={PACEMAKER_OG_IMAGE}
+  wide
+>
+  <h1 class="text-lg font-bold">{title}</h1>
+  <p class="mb-3 hidden text-xs text-slate-500 sm:block">
+    {t('波形とリードの推移を見て、起きている現象と対処を選びます。答えたらすぐ解説で確かめます。')}
+  </p>
+  <PacemakerQuickPlay client:only="vue" />
+</BaseLayout>
