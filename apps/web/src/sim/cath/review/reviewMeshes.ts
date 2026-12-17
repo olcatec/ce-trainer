@@ -4,6 +4,7 @@
  * 形は拡張末期で止めたもの(拍動・造影剤は入れない)。コア(loadCathCore)を読み込んでから作る
  */
 import {
+  BufferAttribute,
   CatmullRomCurve3,
   DoubleSide,
   Mesh,
@@ -12,8 +13,7 @@ import {
   RingGeometry,
   TubeGeometry,
   Vector3,
-  type BufferGeometry,
-  type Material
+  type BufferGeometry
 } from 'three'
 import { AortaModel, type AortaSpec } from '../aortaCore'
 import { posedAorta } from '../heartPose'
@@ -51,11 +51,11 @@ export interface LesionMarking {
 }
 
 export interface ReviewMeshes {
-  vessels: Mesh
+  vessels: Mesh<BufferGeometry, MeshStandardMaterial>
   /** 主要な血管だけの管(「主要血管のみ」のとき vessels の代わりに出す) */
   mainVessels: Mesh
-  heart: Mesh
-  aorta: Mesh
+  heart: Mesh<BufferGeometry, MeshStandardMaterial>
+  aorta: Mesh<BufferGeometry, MeshStandardMaterial>
   /** 病変の印(区域が木に無い病変は省く) */
   lesions: LesionMarker[]
   marks: { label: string; position: Vector3 }[]
@@ -102,10 +102,10 @@ function _aortaRootGeometry(spec: AortaSpec): BufferGeometry {
 }
 
 /** 中が透けて見える面(奥の冠動脈を隠さない) */
-function _glass(color: number, opacity: number): Material {
+function _glass(color: number, opacity: number): MeshStandardMaterial {
   return new MeshStandardMaterial({
     color,
-    roughness: 0.6,
+    roughness: 0.72,
     transparent: true,
     opacity,
     depthWrite: false
@@ -131,6 +131,21 @@ export function buildLesionMarkers(coronary: CoronaryTree, marking: LesionMarkin
   return lesions
 }
 
+/** 心尖から心基部へ明るくする。心臓の向きが変わっても色の位置は変わらない。 */
+function _shadeApex(geometry: BufferGeometry, frame: CoronaryTree['heart']['frame']): void {
+  const apex = new Vector3(...frame.apex)
+  const axis = new Vector3(...frame.base).sub(apex)
+  const position = geometry.getAttribute('position')
+  const colors = new BufferAttribute(new Float32Array(position.count * 3), 3)
+  const point = new Vector3()
+  for (let i = 0; i < position.count; i++) {
+    const h = point.fromBufferAttribute(position, i).sub(apex).dot(axis) / axis.lengthSq()
+    const light = 0.5 + 0.65 * Math.min(1, Math.max(0, h))
+    colors.setXYZ(i, light, light, light)
+  }
+  geometry.setAttribute('color', colors)
+}
+
 /** marking を省くと、症例の責任病変だけに印を付ける(結果の画面) */
 export function buildReviewMeshes(
   doc: CathCaseDoc,
@@ -147,15 +162,24 @@ export function buildReviewMeshes(
     contain
   ).buildGeometry().geometry
   heartGeometry.computeVertexNormals()
+  _shadeApex(heartGeometry, coronary.heart.frame)
 
   const vessels = new Mesh(
     buildVesselGeometry(coronary),
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05 })
+    new MeshStandardMaterial({
+      vertexColors: true,
+      transparent: true,
+      roughness: 0.35,
+      metalness: 0.05
+    })
   )
   const mainVessels = new Mesh(buildVesselGeometry(coronary, true), vessels.material)
+  // 心膜を描いた上に、奥行きで濃さを変えた血管を重ねる。病変の輪はその上。
+  mainVessels.renderOrder = vessels.renderOrder = 2
   mainVessels.visible = false
-  const heart = new Mesh(heartGeometry, _glass(0xe8a0a0, 0.2))
-  const aorta = new Mesh(_aortaRootGeometry(aortaSpec), _glass(0xd9b8b8, 0.16))
+  const heart = new Mesh(heartGeometry, _glass(0x793f50, 0.5))
+  heart.material.vertexColors = true
+  const aorta = new Mesh(_aortaRootGeometry(aortaSpec), _glass(0xbc8582, 0.4))
   heart.renderOrder = 1
   aorta.renderOrder = 1
 

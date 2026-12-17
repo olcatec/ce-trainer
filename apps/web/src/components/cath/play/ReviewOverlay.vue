@@ -13,7 +13,6 @@ import {
   mdiEyeOutline,
   mdiFullscreen,
   mdiFullscreenExit,
-  mdiHeartOutline,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
   mdiPound,
@@ -26,14 +25,15 @@ import type { VesselName } from '@/sim/cath/aortaCore'
 import { STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathView } from '@/sim/cath/quiz/caseDoc'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
-import { CORONARY_COLORS } from '@/sim/cath/review/vesselTubes'
+import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
+import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
 /** split は、冠動脈 3D(左)と透視(右)を並べる(PC だけ) */
 export type ReviewMode = 'split' | '3d' | 'xray'
-export type ReviewToggle = 'mainOnly' | 'numbers' | 'heart'
+export type ReviewToggle = 'mainOnly' | 'numbers'
 
 const props = defineProps<{
   mode: ReviewMode
@@ -58,6 +58,7 @@ const emit = defineEmits<{
   pad: [x: number, y: number]
   angles: [angles: CarmAngles]
 }>()
+const focus = defineModel<VesselFocus>('focus', { required: true })
 const t = useT()
 
 const _MODES: { value: ReviewMode; label: MessageKey }[] = [
@@ -76,15 +77,7 @@ const square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw,
 const margin = computed(() => ({ minHeight: `calc((100cqh - ${square.value}) / 2)` }))
 const TOGGLES: { key: ReviewToggle; icon: string; label: MessageKey; title: MessageKey }[] = [
   { key: 'mainOnly', icon: mdiSourceBranch, label: '主要血管', title: '主要血管のみ表示' },
-  { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' },
-  { key: 'heart', icon: mdiHeartOutline, label: '心臓', title: '心臓と大動脈を表示' }
-]
-const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
-const LEGEND: { color: string; label: MessageKey; title: MessageKey }[] = [
-  { color: hex(CORONARY_COLORS.lad), label: 'LMT・LAD', title: '左主幹部・左前下行枝' },
-  { color: hex(CORONARY_COLORS.lcx), label: 'LCx', title: '左回旋枝' },
-  { color: hex(CORONARY_COLORS.rca), label: 'RCA', title: '右冠動脈' },
-  { color: '#fde047', label: '責任病変', title: '責任病変' }
+  { key: 'numbers', icon: mdiPound, label: '番号', title: '区域の番号を表示' }
 ]
 
 const isAt = (view: CarmAngles) =>
@@ -262,22 +255,18 @@ const chip = (on: boolean, caseView = false) => [
           >
             {{ note }}
           </p>
-          <ul
-            v-if="has3d && !hidden"
-            class="flex w-fit flex-wrap gap-x-2 gap-y-0.5 rounded-lg bg-slate-900/55 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm"
+          <div
+            v-if="has3d"
             data-testid="cath-review-legend"
+            class="flex flex-wrap items-center gap-1"
           >
-            <li
-              v-for="item in LEGEND"
-              :key="item.label"
-              class="flex items-center gap-1"
-              :title="t(item.title)"
+            <VesselFocusBar v-model="focus" />
+            <span
+              class="flex items-center gap-1 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-bold"
             >
-              <span class="inline-block h-2 w-2 rounded-full" :style="{ background: item.color }" />
-              <span class="font-num">{{ t(item.label) }}</span>
-              <span class="sr-only">{{ t(item.title) }}</span>
-            </li>
-          </ul>
+              <span class="h-2 w-2 rounded-full bg-yellow-300" />{{ t('責任病変') }}
+            </span>
+          </div>
           <div
             :class="[
               'flex gap-1',

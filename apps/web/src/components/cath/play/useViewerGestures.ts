@@ -13,6 +13,8 @@ export interface ZoomControl {
 
 /** ホイールの 1 画素あたりの倍率の変わり方(指数) */
 const WHEEL_RATE = 0.0015
+/** タップの間に許す指やマウスのぶれ(CSS 画素) */
+const _tapSlopPx = 6
 
 /**
  * zoom は、画面の位置 (x, y)(clientX・clientY。ホイールはマウスの位置、ピンチは 2 本の指の中点)で
@@ -20,10 +22,12 @@ const WHEEL_RATE = 0.0015
  */
 export function useViewerGestures(
   angles: CarmAngles,
-  zoom: (x: number, y: number) => ZoomControl | null
+  zoom: (x: number, y: number) => ZoomControl | null,
+  onTap?: (x: number, y: number) => void
 ) {
   const _points = new Map<number, { x: number; y: number }>()
   let _drag: { id: number; x: number; y: number; start: CarmAngles } | null = null
+  let _tap = false
   let _pinch: { distance: number; zoom: number; control: ZoomControl } | null = null
 
   const _distance = () => {
@@ -52,6 +56,7 @@ export function useViewerGestures(
     } catch {
       // 押していない指(合成したイベントなど)は捕まえられない。捕まえなくても動く
     }
+    _tap = !!onTap && _points.size === 1
     if (_points.size === 1) _restartDrag()
     else if (_points.size === 2) _startPinch()
   }
@@ -61,14 +66,24 @@ export function useViewerGestures(
     if (!point) return
     point.x = event.clientX
     point.y = event.clientY
-    if (_points.size === 1 && _drag?.id === event.pointerId)
+    if (_points.size === 1 && _drag?.id === event.pointerId) {
+      if (_tap && Math.hypot(point.x - _drag.x, point.y - _drag.y) <= _tapSlopPx) return
+      _tap = false
       Object.assign(angles, dragAngles(_drag.start, point.x - _drag.x, point.y - _drag.y))
-    else if (_points.size === 2 && _pinch)
+    } else if (_points.size === 2 && _pinch)
       _pinch.control.set((_pinch.zoom * _distance()) / _pinch.distance)
   }
 
   function up(event: PointerEvent): void {
     if (!_points.delete(event.pointerId)) return
+    if (
+      _tap &&
+      event.type === 'pointerup' &&
+      _drag &&
+      Math.hypot(event.clientX - _drag.x, event.clientY - _drag.y) <= _tapSlopPx
+    )
+      onTap?.(event.clientX, event.clientY)
+    _tap = false
     _pinch = null
     // 3 本目の指を離したときは、残った 2 本でピンチを続ける
     if (_points.size === 2) _startPinch()

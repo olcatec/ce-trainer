@@ -29,6 +29,8 @@ import {
   type LesionMarking,
   type ReviewMeshes
 } from './reviewMeshes'
+import { hitVessel, segmentGroup, type VesselFocus } from '@/sim/cath/review/vesselFocus'
+import { CoronaryDepth } from '@/sim/cath/review/coronaryDepth'
 import { segmentPositions, type SegmentPosition } from './vesselTubes'
 
 const FOV = 30
@@ -75,7 +77,8 @@ export class CoronaryModel3D {
   private readonly _output: SharedCanvasOutput | null
   private readonly _scene = new Scene()
   private readonly _camera = new PerspectiveCamera(FOV, 1, 1, 3000)
-  private readonly _light = new DirectionalLight(0xffffff, 1.6)
+  private readonly _light = new DirectionalLight(0xffffff, 2.15)
+  private readonly _depth = new CoronaryDepth()
   private _parts: ReviewMeshes
   /** 部品(木を作り直すと捨てる) */
   private _partDisposables: { dispose(): void }[] = []
@@ -86,17 +89,22 @@ export class CoronaryModel3D {
   /** 区域の番号のある点の番号と、区域・区域の中の位置(押して選ぶ) */
   private _pickable: SegmentPosition[] = []
   private _angles: CarmAngles = { lao: 0, cranial: 0 }
+  private _focus: VesselFocus = null
   private _zoom = 1
   private _width = 1
   private _height = 1
 
   /** コア(loadCathCore)を読み込んでから作る */
-  constructor(canvas: HTMLCanvasElement, doc: CathCaseDoc, options: CoronaryModel3DOptions = {}) {
+  constructor(
+    private readonly _canvas: HTMLCanvasElement,
+    doc: CathCaseDoc,
+    options: CoronaryModel3DOptions = {}
+  ) {
     if (options.shared) {
       this.renderer = options.shared
-      this._output = new SharedCanvasOutput(options.shared, canvas)
+      this._output = new SharedCanvasOutput(options.shared, _canvas)
     } else {
-      this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false })
+      this.renderer = new WebGLRenderer({ canvas: _canvas, antialias: true, alpha: false })
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       this.renderer.outputColorSpace = SRGBColorSpace
       this.renderer.toneMapping = ACESFilmicToneMapping
@@ -110,6 +118,7 @@ export class CoronaryModel3D {
     room.dispose()
     this._disposables.push(environment)
     this._scene.environment = environment
+    this._scene.environmentIntensity = 0.72
     this._camera.up.set(0, 0, 1)
     this._scene.add(new HemisphereLight(0xffffff, 0x1e293b, 0.6), this._light, this._light.target)
 
@@ -118,6 +127,7 @@ export class CoronaryModel3D {
 
   private _build(doc: CathCaseDoc, marking?: LesionMarking): ReviewMeshes {
     const parts = buildReviewMeshes(doc, marking)
+    this._depth.attach(parts)
     const { vessels, mainVessels, heart, aorta, lesions } = parts
     for (const mesh of [vessels, mainVessels, heart, aorta]) this._add(mesh, this._partDisposables)
     for (const lesion of lesions) this._add(lesion.halo, this._markerDisposables)
@@ -144,10 +154,9 @@ export class CoronaryModel3D {
     this._parts = { ...this._parts, lesions }
   }
 
-  /** 木(走行・病変)を替える。主要血管のみ・心臓の表示は今のまま */
+  /** 木(走行・病変)を替える。主要血管のみの設定は今のまま */
   setDoc(doc: CathCaseDoc, marking?: LesionMarking): void {
     const mainOnly = this._parts.mainVessels.visible
-    const heart = this._parts.heart.visible
     const { vessels, mainVessels, aorta } = this._parts
     for (const mesh of [vessels, mainVessels, this._parts.heart, aorta]) this._scene.remove(mesh)
     this._removeMarkers()
@@ -155,7 +164,6 @@ export class CoronaryModel3D {
     this._partDisposables = []
     this._parts = this._build(doc, marking)
     this.setMainOnly(mainOnly)
-    this.setHeartVisible(heart)
   }
 
   /** 管にした木(病変を入れたもの。よく見える角度を選ぶのに使う) */
@@ -172,16 +180,26 @@ export class CoronaryModel3D {
     this._zoom = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], zoom))
   }
 
+  setFocus(group: VesselFocus): void {
+    this._focus = group
+    this._depth.setFocus(group)
+  }
+
+  /** 3D 上の CSS 画素。細い血管を押しやすいよう、近くの区域も拾う。 */
+  pickGroup(x: number, y: number): VesselFocus {
+    if (x < 0 || y < 0 || x >= this._width || y >= this._height) return null
+    const { vessels, mainVessels } = this._parts
+    const mesh = mainVessels.visible ? mainVessels : vessels
+    const group = hitVessel(mesh, this._camera, x / this._width, y / this._height)
+    if (group) return group
+    const pick = this.pick(x, y, 10)
+    return pick ? segmentGroup(pick.segment) : null
+  }
+
   /** 主要な血管(AHA の区域の番号のある枝)だけを出すか */
   setMainOnly(mainOnly: boolean): void {
     this._parts.vessels.visible = !mainOnly
     this._parts.mainVessels.visible = mainOnly
-  }
-
-  /** 心臓と大動脈の基部を出すか */
-  setHeartVisible(visible: boolean): void {
-    this._parts.heart.visible = visible
-    this._parts.aorta.visible = visible
   }
 
   /** CSS の大きさで */
@@ -192,6 +210,7 @@ export class CoronaryModel3D {
       const ratio = Math.min(window.devicePixelRatio, SHARED_PIXEL_RATIO)
       this._output.setSize(this._width * ratio, this._height * ratio)
     } else this.renderer.setSize(this._width, this._height, false)
+    this._depth.resize(this._canvas.width, this._canvas.height)
     this._camera.aspect = this._width / this._height
     this._camera.updateProjectionMatrix()
   }
@@ -213,15 +232,17 @@ export class CoronaryModel3D {
     this._camera.lookAt(target)
     this._camera.updateMatrixWorld()
     for (const lesion of lesions) lesion.halo.quaternion.copy(this._camera.quaternion)
-    // 光は見る人の少し上・左から
+    // 拡大しても光の方向は一定。見る人の左上から照らす。
     const up = new Vector3().setFromMatrixColumn(this._camera.matrixWorld, 1)
     const right = new Vector3().setFromMatrixColumn(this._camera.matrixWorld, 0)
     this._light.position
-      .copy(this._camera.position)
-      .addScaledVector(up, 120)
-      .addScaledVector(right, -80)
+      .copy(target)
+      .addScaledVector(beamDirection(this._angles), 1)
+      .addScaledVector(up, 0.63)
+      .addScaledVector(right, -0.42)
     this._light.target.position.copy(target)
     this._light.target.updateMatrixWorld()
+    this._depth.render(this.renderer, this._camera, this._parts)
     if (this._output) this._output.render(this._scene, this._camera, BACKGROUND)
     else this.renderer.render(this._scene, this._camera)
   }
@@ -252,7 +273,11 @@ export class CoronaryModel3D {
         true,
         lesion.selected
       )
-    if (numbers) for (const mark of marks) add(mark.position, `#${mark.label}`, false)
+    if (numbers)
+      for (const mark of marks) {
+        if (!this._focus || segmentGroup(mark.label) === this._focus)
+          add(mark.position, `#${mark.label}`, false)
+      }
     const placed: ScreenLabel[] = []
     for (const label of candidates) {
       const clash = placed.some(
@@ -305,6 +330,7 @@ export class CoronaryModel3D {
     for (const item of this._partDisposables) item.dispose()
     for (const item of this._markerDisposables) item.dispose()
     for (const item of this._disposables) item.dispose()
+    this._depth.dispose()
     this._output?.dispose()
     if (this._output) return
     this.renderer.dispose()
