@@ -6,7 +6,7 @@
 //! 部屋ごとの違い(値は目安。docs/models/cath.md「拍動」。監修の前):
 //! - 房室弁輪の下降: 心尖はほぼ動かず、弁輪が心尖の側へ。右室の自由壁の側で大きく(TAPSE)、左室の側で小さい(MAPSE)
 //! - 径方向: 右室の自由壁は中隔へ寄る(ふいごの動き)、左室の外側の縮みは小さい
-//! - ねじれ: 左室だけ。心尖と心基部が逆向きに回る
+//! - ねじれ: 左室で強い。心尖と心基部が逆向きに回り、心尖はわずかに前へ動く
 //! - 呼吸: 心臓全体を、房室弁輪の中心のまわりに回して動かす(横隔膜の下がりに比例)。
 //!   安静の呼吸 1 回(横隔膜 15 mm)で、頭尾 3.6 mm・前へ 1.3 mm、左右の軸のまわりに 1.5°・前後の軸のまわりに 1.2°(心尖が尾側・右へ)。
 //!   心尖は 約 6 mm 下がる(Shechter 2004 の冠動脈 4.9 mm・Ruff 2026 の上行大動脈 3.6 mm・左室 5.7 mm)
@@ -18,19 +18,22 @@ use libm::{atan2, cos, sin, sqrt};
 
 use super::cycle::Phases;
 use super::rhythm::{Cycle, Rhythm};
-use super::wall::WallMap;
+use super::wall::{COLS, WallMap};
 use crate::carm::Vec3;
 
 /// 房室弁輪の下降の大きさ(mm): 右室の自由壁・中隔・左室の自由壁
 const DESCENT_RV_MM: f64 = 22.0;
 const DESCENT_SEPTUM_MM: f64 = 12.0;
 const DESCENT_LV_MM: f64 = 14.0;
+/// 長軸の傾きによる心尖の前方への移動量(mm)。正常心の動きを参考にした近似
+const APEX_SWING_MM: f64 = 2.1;
 /// 径方向の縮み(割合): 右室の自由壁・左室の外側
-const RADIAL_RV: f64 = 0.13;
-const RADIAL_LV: f64 = 0.07;
+const RADIAL_RV: f64 = 0.16;
+const RADIAL_LV: f64 = 0.105;
 /// 左室のねじれ(ラジアン): 心尖と心基部(逆向き)
-const TWIST_APEX: f64 = 0.17;
-const TWIST_BASE: f64 = 0.07;
+// 軸は心尖から基部へ向く。心尖から見た反時計回りは右手系で負。
+const TWIST_APEX: f64 = -0.175;
+const TWIST_BASE: f64 = 0.085;
 /// 心房の径方向の広がり(最小からの割合)。最大のとき。心房の影は左右の心房を合わせた形で軸のまわりにあり、
 /// 軸からの距離 約 37〜45 mm で、壁 1 枚あたり 4〜4.5 mm 動く。心房の収縮(pre-A → 最小)では その 0.45 倍の 約 2 mm。
 /// 文献: 左房の横径 41 mm・前後径 32 mm(最大。Maceira 2010)、容積の立方根で最大は最小の 1.33 倍
@@ -155,6 +158,8 @@ pub struct HeartMotion {
     axes: HeartAxes,
     /// 左室の壁運動(無ければどこも正常)
     wall: Option<WallMap>,
+    /// 心尖の平均収縮倍率。軸上では方位を一意に決められないため、全周の平均を使う
+    apex_factor: f64,
 }
 
 impl HeartMotion {
@@ -173,11 +178,13 @@ impl HeartMotion {
             cycle,
             axes: HeartAxes::new(&frame),
             wall: None,
+            apex_factor: 1.0,
         }
     }
 
     /// 左室の壁運動の倍率の地図を当てる
     pub fn set_wall(&mut self, wall: WallMap) {
+        self.apex_factor = (wall.factors()[..COLS].iter().sum::<f64>() / COLS as f64).max(0.0);
         self.wall = Some(wall);
     }
 
@@ -214,7 +221,7 @@ impl HeartMotion {
         } else {
             DESCENT_SEPTUM_MM + (DESCENT_RV_MM - DESCENT_SEPTUM_MM) * -side
         };
-        // 心室: 心尖は動かず、弁輪へ向けて比例して下がる。心房: 床(弁輪)が下がり、天井は動かない
+        // 心室: 長軸方向には心尖は動かず、弁輪へ向けて比例して下がる。心房: 床(弁輪)が下がり、天井は動かない
         let roof = self.frame.roof.max(1.0 + 1e-6);
         let follow = if h <= 1.0 {
             h.max(0.0)
@@ -233,7 +240,10 @@ impl HeartMotion {
             }
             None => (1.0, follow),
         };
-        let new_along = along - descent * v * shortening;
+        // 中部と弁輪で短縮の進み方をずらす。右室自由壁側は左室側より少し遅れて下がる。
+        let phase_skew = 0.42 * (0.65 - h.clamp(0.0, 1.0)) + 0.20 * side;
+        let longitudinal = v + phase_skew * v * (1.0 - v) * smoothstep(0.36, 0.70, v);
+        let new_along = along - descent * longitudinal * shortening;
 
         // 径方向: 心室の式と心房の式を、弁輪の上下でなめらかにつなぐ
         let profile = 0.6 + 0.4 * sin(core::f64::consts::PI * h.clamp(0.0, 1.0));
@@ -242,27 +252,35 @@ impl HeartMotion {
         } else {
             RADIAL_LV + (RADIAL_RV - RADIAL_LV) * -side
         };
-        let ventricular = 1.0 - radial_strength * v * profile * wall;
+        // 心尖側の絞りを少し先行させる。拡張末期と収縮末期の形はそろえる。
+        let radial_phase = v + (0.38 - 0.6 * h.clamp(0.0, 1.0)) * v * (1.0 - v);
+        let ventricular = 1.0 - radial_strength * radial_phase * profile * wall;
         let atrial = 1.0 + ATRIAL_RESERVOIR * phases.atrial_size;
         let atrial_weight = smoothstep(1.0, 1.0 + 2.0 * BLEND, h);
         let scale = ventricular + (atrial - ventricular) * atrial_weight;
 
-        // ねじれ: 左室の側で強く、右室の自由壁ではほぼ無い。心房へ向けて消える
-        let lv_weight = 0.3 + 0.7 * smoothstep(-0.6, 0.6, side);
-        let twist_profile = if h <= 1.0 {
-            TWIST_APEX * (1.0 - h.max(0.0)) - TWIST_BASE * h.max(0.0)
-        } else {
-            -TWIST_BASE * follow
-        };
-        // 奇異性(倍率がマイナス)の壁は、ねじれを逆にせず、ねじれないだけにする
-        let angle = v * lv_weight * twist_profile * wall.max(0.0);
+        // ねじれ: 左室の側で強く、右室の自由壁では小さい。心房へ向けて消える
+        let lv_weight = 0.24 + 0.76 * smoothstep(-0.85, 0.18, side);
+        // 心尖の点自身は回転の半径がほぼ 0。心尖寄りの断面まで回転を保ち、中部から反転させる。
+        let basal_share = smoothstep(0.20, 0.91, h);
+        let apical = TWIST_APEX * phases.apical_rotation;
+        let basal = TWIST_BASE * phases.basal_rotation;
+        let twist = (apical + (basal - apical) * basal_share) * (1.0 - smoothstep(1.0, roof, h));
+        // 奇異性の壁は逆にねじらず、その場の回転を抑える。
+        let angle = lv_weight * twist * wall.max(0.0);
         let (c, s) = (cos(angle), sin(angle));
         let nx = (x * c - y * s) * scale;
         let ny = (x * s + y * c) * scale;
 
         let axes = &self.axes;
         let on_axis = add_scaled(axes.apex, axes.axis, new_along);
-        let beating = add_scaled(add_scaled(on_axis, axes.left, nx), axes.third, ny);
+        // 弁輪を基準に長軸がわずかに傾く。軸上の点も動くので、左右の壁の局所収縮とは分ける。
+        // 左室自由壁を +X、心尖から弁輪を +Z としたとき、前方は −Y。
+        let swing = APEX_SWING_MM
+            * self.apex_factor
+            * (1.0 - smoothstep(0.0, 1.0, h))
+            * (0.65 * v + 0.35 * phases.apical_rotation);
+        let beating = add_scaled(add_scaled(on_axis, axes.left, nx), axes.third, ny - swing);
         self.breathe(beating, phases.breath_mm)
     }
 

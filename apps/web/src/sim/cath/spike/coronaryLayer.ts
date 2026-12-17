@@ -2,13 +2,13 @@
  * 冠動脈の木と、木に合わせた心臓の影の層。木の指定(優位の型・種など)を変えたら、作り直す。
  * 拍動は、心臓の影の頂点と冠動脈・冠静脈の点に、コアの同じ式(HeartMotion)を当てる
  */
-import type { BufferAttribute, Mesh, Scene, ShaderMaterial } from 'three'
+import type { BufferAttribute, Scene } from 'three'
 import type { AortaModel, VesselName } from '../aortaCore'
 import { SEGMENT_LABELS, type TreeSpec } from '../coronaryCore'
 import { HeartMotion, type HeartFrame, type Rhythm } from '../core'
-import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
-import { createHeartShape } from './heartShape'
+import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
+import { createHeartShape } from '@/sim/cath/spike/heartShape'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
 import {
@@ -25,6 +25,7 @@ import { createVeinLayer, venousCurve } from './veinLayer'
 
 export interface CoronaryLayer {
   tree: TestTree
+  shadow: ReturnType<typeof createHeartShadow>
   frame: HeartFrame
   /** 心臓の影の頂点(拡張末期)。肺を心臓に合わせて作るのに使う */
   heartVertices: Float32Array
@@ -98,9 +99,9 @@ export function createCoronaryLayer(
   const frame = coronary.heart.frame
   const contain = [...vesselSpheres(tree), ...aortaRoot]
   const heart = createHeartShape(frame, coronary.heart.girthMm, contain).buildGeometry()
-  const heartMesh: Mesh = createThicknessMesh(heart.geometry, 'soft', reference, AIR_FRACTION)
+  const shadow = createHeartShadow(heart.geometry, heart.base, frame, reference, AIR_FRACTION)
   const vessels = new VesselLayer(tree.branches, 'iodine')
-  scene.add(heartMesh, vessels.mesh)
+  scene.add(shadow.mesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
   const blush = createBlushLayer(scene, tree)
   const lesions = createLesionLayer(scene, tree)
@@ -122,6 +123,7 @@ export function createCoronaryLayer(
   const to = new Float32Array(3)
   return {
     tree,
+    shadow,
     frame,
     heartVertices: heart.base,
     wallSegments: coronary.wall.segments,
@@ -179,14 +181,14 @@ export function createCoronaryLayer(
       }))
     },
     dispose() {
-      scene.remove(heartMesh, vessels.mesh)
+      scene.remove(shadow.mesh, vessels.mesh)
       veins.dispose()
       blush.dispose()
       lesions.dispose()
       motion.dispose()
       vessels.dispose()
       heart.geometry.dispose()
-      ;(heartMesh.material as ShaderMaterial).dispose()
+      shadow.dispose()
     }
   }
 }

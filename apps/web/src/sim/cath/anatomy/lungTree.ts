@@ -12,13 +12,13 @@ import { folds, SpatialHash, seededRandom } from './treeTools'
 
 export const LUNG_TREE = {
   /** 誘いの点の数 */
-  attractors: 3500,
+  attractors: 4600,
   /** 誘いの点が枝を引く距離・消える距離・1 歩(mm) */
   influenceMm: 50,
   killMm: 8,
   stepMm: 4,
   /** 末端と根の太さ(半径 mm) */
-  leafRadiusMm: 0.6,
+  leafRadiusMm: 0.55,
   maxRadiusMm: 2,
   maxIterations: 100,
   /** 1 歩ごとの向きの揺れ(大きいほど曲がる)と、ほかの枝の点にこれより近くは伸ばさない(mm) */

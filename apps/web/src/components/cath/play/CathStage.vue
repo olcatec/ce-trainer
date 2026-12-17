@@ -17,6 +17,7 @@ import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import CarmView from './CarmView.vue'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 import { useAngleInput } from './useAngleInput'
@@ -146,6 +147,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           {{ t(item.label) }}
         </button>
       </div>
+      <CathApproach v-model="scene.approach.value" />
       <AngleSliders v-if="wide" :angles="shown" @change="next => Object.assign(angles, next)" />
       <div class="flex flex-wrap items-start gap-4">
         <JoyPad v-if="!wide" @move="input.padMove" />

@@ -95,6 +95,14 @@ void main() {
   if (chord <= 0.0) discard;
   float along = clamp((wu + du * (t0 + t1) * 0.5) / len, 0.0, 1.0);
   float conc = mix(vConc.x, vConc.y, along);
+  #ifdef BLUSH
+    // 灌流域の中心から縁へ 1 - (距離/半径)² で薄める。区間内の距離の二乗を光線に沿って平均。
+    vec3 mid = w0 + dir * (0.5 * (t0 + t1));
+    vec3 radial = mid - u * dot(mid, u);
+    float meanR2 = dot(radial, radial) + chord * chord * (1.0 - du * du) / 12.0;
+    float radius = mix(vA.w, vB.w, along);
+    conc *= clamp(1.0 - meanR2 / max(radius * radius, 1e-6), 0.0, 1.0);
+  #endif
   fragColor = uChannel * (chord * conc);
 }
 `

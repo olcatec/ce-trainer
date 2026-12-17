@@ -37,7 +37,11 @@ export class VesselLayer {
   private readonly _n1: InstancedBufferAttribute
   readonly segments: number
 
-  constructor(branches: readonly Branch[], channel: ChannelName) {
+  constructor(
+    branches: readonly Branch[],
+    channel: ChannelName,
+    profile: 'uniform' | 'blush' = 'uniform'
+  ) {
     this._branches = branches
     this.segments = branches.reduce((sum, branch) => sum + Math.max(0, branch.count - 1), 0)
     const box = new BoxGeometry(1, 1, 1)
@@ -57,6 +61,7 @@ export class VesselLayer {
     this._n0 = attribute('iN0', 3)
     this._n1 = attribute('iN1', 3)
     const material = new ShaderMaterial({
+      defines: profile === 'blush' ? { BLUSH: 1 } : {},
       glslVersion: GLSL3,
       vertexShader: VESSEL_VERTEX,
       fragmentShader: VESSEL_FRAGMENT,

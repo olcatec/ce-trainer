@@ -71,9 +71,19 @@ export function fitDiaphragm(cavity: Cavity, heartVertices: Float32Array): Diaph
     const t = Math.min(1, Math.max(0, (weight[k]! - 0.03) / 0.47))
     const strength = t * t * (3 - 2 * t)
     const offset = weight[k]! > 1e-6 ? weightedLift[k]! / weight[k]! : 0
+    // 接触面から元の横隔膜へ戻る帯だけに緩い起伏をつける。
+    const x = x0 + (k % nx) * stepMm
+    const y = y0 + Math.floor(k / nx) * stepMm
+    const depth = Math.max(0, cavity.top[k]! - cavity.bottom[k]! - 2)
+    const reliefMm =
+      4 *
+      strength *
+      (1 - strength) *
+      Math.min(1, depth / 25) *
+      (1.6 * Math.sin(x / 17 + y / 29) + 0.7 * Math.sin(y / 9 - x / 12))
     nearHeart[k] = strength
     bottom[k] = Math.min(
-      cavity.bottom[k]! + offset * strength,
+      cavity.bottom[k]! + offset * strength + reliefMm,
       Math.max(cavity.bottom[k]!, cavity.top[k]! - 2)
     )
   }

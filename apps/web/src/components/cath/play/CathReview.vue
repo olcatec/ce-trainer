@@ -234,6 +234,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <ReviewOverlay
+        v-model:approach="scene.approach.value"
         v-model:focus="focus"
         :mode="mode"
         :angles="shown"

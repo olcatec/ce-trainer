@@ -19,9 +19,9 @@ const _FOLLOW_NONE_MM = 130
 /** 上行大動脈へ流れる筋の長さ(mm)・太さの半径の上限(mm)・濃さの上限(大動脈の血流で薄まる) */
 const _PLUME_LENGTH_MM = 45
 const _PLUME_RADIUS_MM = 8
-const _PLUME_DENSITY = 0.12
+const _PLUME_DENSITY = 0.1
 /** カスプに溜まった造影剤は血液と混ざって薄い(溜まった量 1 のときの、造影剤の濃さ) */
-const _POOL_DENSITY = 0.6
+const _POOL_DENSITY = 0.48
 
 const _smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
@@ -39,13 +39,16 @@ export function createEngagement(scene: Scene, aorta: AortaModel, spec: Catheter
   const count = shape.points.length / 3
   // カテーテルの壁と、内腔の造影剤
   const wallBase = new Float32Array(count * POINT_STRIDE)
+  const bend = new Float32Array(count)
   const weights = new Float32Array(count)
   for (let i = 0; i < count; i++) {
     wallBase.set(shape.points.subarray(i * 3, i * 3 + 3), i * POINT_STRIDE)
     wallBase[i * POINT_STRIDE + 3] = shape.radiusMm
-    wallBase[i * POINT_STRIDE + 4] = 1
     // 点は 1 mm ごとなので、先からの距離は点の数
     const fromTip = count - 1 - i
+    // 直線状のシャフトは淡く、先端の曲がりを明瞭に。入口の固定点から少し離れた所だけしなる。
+    wallBase[i * POINT_STRIDE + 4] = 1 - 0.34 * _smooth((fromTip - 15) / 85)
+    bend[i] = _smooth(fromTip / 12) * (1 - _smooth((fromTip - 12) / 35))
     weights[i] = 1 - _smooth((fromTip - _FOLLOW_FULL_MM) / (_FOLLOW_NONE_MM - _FOLLOW_FULL_MM))
   }
   const wallPoints = wallBase.slice()
@@ -84,14 +87,20 @@ export function createEngagement(scene: Scene, aorta: AortaModel, spec: Catheter
     shape,
     segments: wall.segments + lumen.segments,
     update(state, shift, seconds) {
+      // 駆出と注入で洞の外向きに最大 0.45 mm。先端そのものは入口部と一致させる。
+      const deflectionMm = 0.32 * Math.sin(Math.PI * state.ejection) + 0.13 * state.inlet
       for (let i = 0; i < count; i++) {
         for (let k = 0; k < 3; k++) {
-          const moved = wallBase[i * POINT_STRIDE + k]! + shift[k]! * weights[i]!
+          const moved =
+            wallBase[i * POINT_STRIDE + k]! +
+            shift[k]! * weights[i]! +
+            pool.axes[0][k]! * bend[i]! * deflectionMm
           wallPoints[i * POINT_STRIDE + k] = moved
           lumenPoints[i * POINT_STRIDE + k] = moved
         }
         lumenPoints[i * POINT_STRIDE + 3] = shape.radiusMm * _LUMEN_FRACTION
-        lumenPoints[i * POINT_STRIDE + 4] = state.catheter
+        lumenPoints[i * POINT_STRIDE + 4] =
+          state.catheter * wallBase[i * POINT_STRIDE + 4]! * (0.54 + 0.31 * state.inlet)
       }
       wall.update(wallPoints)
       lumen.update(lumenPoints)
