@@ -26,6 +26,7 @@ import { STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathView } from '@/sim/cath/quiz/caseDoc'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
 import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
+import RotationHint from '@/components/cath/RotationHint.vue'
 import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { CathApproach as Approach } from '@/components/cath/play/useCathApproach'
@@ -242,9 +243,10 @@ const chip = (on: boolean, caseView = false) => [
     <div class="absolute inset-x-0 bottom-0 flex flex-col justify-start" :style="margin">
       <div
         v-if="!hidden"
-        class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
+        class="relative flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
         data-testid="cath-review-bottom"
       >
+        <RotationHint v-if="has3d && !wide" class="bottom-full mb-1" />
         <JoyPad
           class="pointer-events-auto"
           overlay

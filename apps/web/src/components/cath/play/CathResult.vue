@@ -223,20 +223,6 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
         <p class="mt-2 text-sm leading-relaxed lg:max-w-5xl">{{ doc.debrief.explanation }}</p>
         <CathReview :doc="doc" :quick="quick" class="max-sm:-mx-3" />
-        <template v-if="doc.debrief.references?.length">
-          <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
-          <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">
-            <li v-for="reference in doc.debrief.references" :key="reference.url">
-              <a
-                :href="reference.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-teal-700 underline"
-                >{{ reference.title }}</a
-              >
-            </li>
-          </ul>
-        </template>
       </div>
       <!-- クイック判定: 次の問題の出題の範囲 -->
       <div v-if="$slots.range" class="border-t border-slate-200 px-3 py-4 sm:px-6">
@@ -282,5 +268,19 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
       :context="surveyContext"
       class="max-sm:-mx-2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-3 lg:mx-auto lg:max-w-3xl"
     />
+    <section v-if="doc.debrief.references?.length" class="px-1 sm:px-6 lg:mx-auto lg:max-w-3xl">
+      <h2 class="text-xs text-slate-500">{{ t('参考にした文献・資料') }}</h2>
+      <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">
+        <li v-for="reference in doc.debrief.references" :key="reference.url">
+          <a
+            :href="reference.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-teal-700 underline"
+            >{{ reference.title }}</a
+          >
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

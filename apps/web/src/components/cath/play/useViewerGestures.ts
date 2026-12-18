@@ -1,94 +1,52 @@
-/**
- * 結果の画面の見直し(3D と透視)の、画像の上の操作。
- * 1 本指・マウスのドラッグで回す。2 本指のピンチと、PC のホイールで近づける・離す(その位置で zoom が操作を返したときだけ。3D の上)。
- * 画像の上では指の操作をページのスクロールに渡さない(枠の外を触ればページは動く)
- */
-import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
+/** 見直しとバーチャル冠動脈の画像操作。指は useTouchGestures に任せ、ここではマウスとペンを扱う。 */
+import { onBeforeUnmount, onMounted, type Ref } from 'vue'
+import { useTouchGestures, type TouchGestureOptions } from '@/components/cath/useTouchGestures'
 import { dragAngles } from '@/sim/cath/quiz/angleControl'
+import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
-export interface ZoomControl {
-  get(): number
-  set(zoom: number): void
-}
-
-/** ホイールの 1 画素あたりの倍率の変わり方(指数) */
-const WHEEL_RATE = 0.0015
-/** タップの間に許す指やマウスのぶれ(CSS 画素) */
+const _wheelRate = 0.0015
 const _tapSlopPx = 6
 
-/**
- * zoom は、画面の位置 (x, y)(clientX・clientY。ホイールはマウスの位置、ピンチは 2 本の指の中点)で
- * 近づける・離すができるならその操作(できなければ null)
- */
 export function useViewerGestures(
+  element: Ref<HTMLElement | null>,
   angles: CarmAngles,
-  zoom: (x: number, y: number) => ZoomControl | null,
-  onTap?: (x: number, y: number) => void
+  options: TouchGestureOptions
 ) {
-  const _points = new Map<number, { x: number; y: number }>()
-  let _drag: { id: number; x: number; y: number; start: CarmAngles } | null = null
-  let _tap = false
-  let _pinch: { distance: number; zoom: number; control: ZoomControl } | null = null
-
-  const _distance = () => {
-    const [a, b] = [..._points.values()]
-    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0
-  }
-
-  /** 残った 1 本の指(かマウス)の、いまの位置から回し始める(指を離したときに角度が跳ばない) */
-  function _restartDrag(): void {
-    const [entry] = [..._points.entries()]
-    _drag = entry ? { id: entry[0], ...entry[1], start: { ...angles } } : null
-  }
-
-  function _startPinch(): void {
-    const [a, b] = [..._points.values()]
-    const control = a && b ? zoom((a.x + b.x) / 2, (a.y + b.y) / 2) : null
-    _drag = null
-    _pinch = control ? { distance: Math.max(1, _distance()), zoom: control.get(), control } : null
-  }
+  const touch = useTouchGestures(angles, options)
+  let _detachTouch: (() => void) | undefined
+  let _drag: { id: number; x: number; y: number; start: CarmAngles; tap: boolean } | null = null
 
   function down(event: PointerEvent): void {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
-    _points.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    try {
-      ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-    } catch {
-      // 押していない指(合成したイベントなど)は捕まえられない。捕まえなくても動く
+    if (event.pointerType === 'touch' || event.button !== 0) return
+    _drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start: { ...angles },
+      tap: true
     }
-    _tap = !!onTap && _points.size === 1
-    if (_points.size === 1) _restartDrag()
-    else if (_points.size === 2) _startPinch()
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   }
 
   function move(event: PointerEvent): void {
-    const point = _points.get(event.pointerId)
-    if (!point) return
-    point.x = event.clientX
-    point.y = event.clientY
-    if (_points.size === 1 && _drag?.id === event.pointerId) {
-      if (_tap && Math.hypot(point.x - _drag.x, point.y - _drag.y) <= _tapSlopPx) return
-      _tap = false
-      Object.assign(angles, dragAngles(_drag.start, point.x - _drag.x, point.y - _drag.y))
-    } else if (_points.size === 2 && _pinch)
-      _pinch.control.set((_pinch.zoom * _distance()) / _pinch.distance)
+    if (!_drag || _drag.id !== event.pointerId) return
+    const dx = event.clientX - _drag.x
+    const dy = event.clientY - _drag.y
+    if (_drag.tap && Math.hypot(dx, dy) <= _tapSlopPx) return
+    _drag.tap = false
+    Object.assign(angles, dragAngles(_drag.start, dx, dy))
   }
 
   function up(event: PointerEvent): void {
-    if (!_points.delete(event.pointerId)) return
+    if (!_drag || _drag.id !== event.pointerId) return
+    const { x, y, tap } = _drag
+    _drag = null
     if (
-      _tap &&
+      tap &&
       event.type === 'pointerup' &&
-      _drag &&
-      Math.hypot(event.clientX - _drag.x, event.clientY - _drag.y) <= _tapSlopPx
+      Math.hypot(event.clientX - x, event.clientY - y) <= _tapSlopPx
     )
-      onTap?.(event.clientX, event.clientY)
-    _tap = false
-    _pinch = null
-    // 3 本目の指を離したときは、残った 2 本でピンチを続ける
-    if (_points.size === 2) _startPinch()
-    else if (_points.size === 1) _restartDrag()
-    else if (_points.size === 0) _drag = null
+      options.onTap(event.clientX, event.clientY)
   }
 
   /**
@@ -96,13 +54,18 @@ export function useViewerGestures(
    * (いっぱいまで近づけた・離したときは、ページのスクロールに渡す)
    */
   function wheel(event: WheelEvent): void {
-    const control = zoom(event.clientX, event.clientY)
+    const control = options.zoomAt(event.clientX, event.clientY)
     if (!control) return
     const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1)
     const before = control.get()
-    control.set(before * Math.exp(-pixels * WHEEL_RATE))
+    control.set(before * Math.exp(-pixels * _wheelRate))
     if (control.get() !== before) event.preventDefault()
   }
+
+  onMounted(() => {
+    if (element.value) _detachTouch = touch.attach(element.value)
+  })
+  onBeforeUnmount(() => _detachTouch?.())
 
   return { down, move, up, wheel }
 }

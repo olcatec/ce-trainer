@@ -1,29 +1,24 @@
 /**
- * 「バーチャル冠動脈」の指の操作(2026-12-16 オーナー指示: 1 本指で回すとページを動かせないので、2 本指で回す)。
+ * バーチャル冠動脈と心カテの結果画面の指の操作。
  * - 2 本指: 2 本の中点を動かすと回す(1 画素 0.35°・マウスのドラッグと同じ)。間を広げる・狭めると近づける・離す
  *   (zoomAt がその位置で操作を返したときだけ。3D の上)。このときだけページのスクロールとズームを止める
  * - 1 本指: 動かさずに離したら「押した」(血管を選んで病変を置く)。動かせばページのスクロールのまま
  * マウス・ペンは useViewerGestures(ポインタのイベント)で扱う。こちらはタッチのイベントだけ。
  * touchmove でスクロールを止めるので、リスナーは passive にしない(attach で付ける)
  */
-import { dragAngles } from '@/sim/cath/quiz/angleControl'
+import { startTwoFingerGesture, type ZoomControl } from '@/components/cath/twoFingerGesture'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
-import type { ZoomControl } from '@/components/cath/play/useViewerGestures'
 
 /** 押したとみなす、指の動きの上限(画素) */
 const TAP_SLOP_PX = 10
 
 export interface TouchGestureOptions {
   /** 画面の位置(clientX・clientY)で近づける・離すができるならその操作 */
-  zoomAt(x: number, y: number): ZoomControl | null
+  zoomAt: (x: number, y: number) => ZoomControl | null
   /** 1 本指で押した(clientX・clientY) */
-  onTap(x: number, y: number): void
+  onTap: (x: number, y: number) => void
   /** 指が触れた(全画面に入るなど、操作の中でしかできないことに使う) */
-  onTouch?(): void
-}
-
-function _mid(a: Touch, b: Touch): { x: number; y: number } {
-  return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }
+  onTouch?: () => void
 }
 
 export function useTouchGestures(angles: CarmAngles, options: TouchGestureOptions) {
@@ -35,26 +30,10 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
   const _own = (list: TouchList): Touch[] =>
     [...list].filter(touch => _element?.contains(touch.target as Node) ?? false)
   let _tap: { id: number; x: number; y: number } | null = null
-  let _two: {
-    x: number
-    y: number
-    distance: number
-    start: CarmAngles
-    zoom: number
-    control: ZoomControl | null
-  } | null = null
+  let _two: ReturnType<typeof startTwoFingerGesture> | null = null
 
   function _startTwo(touches: Touch[]): void {
-    const [a, b] = [touches[0]!, touches[1]!]
-    const mid = _mid(a, b)
-    const control = options.zoomAt(mid.x, mid.y)
-    _two = {
-      ...mid,
-      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
-      start: { ...angles },
-      zoom: control?.get() ?? 1,
-      control
-    }
+    _two = startTwoFingerGesture(angles, touches[0]!, touches[1]!, options.zoomAt)
   }
 
   function start(event: TouchEvent): void {
@@ -75,13 +54,7 @@ export function useTouchGestures(angles: CarmAngles, options: TouchGestureOption
     const touches = _own(event.touches)
     if (touches.length === 2 && _two) {
       if (event.cancelable) event.preventDefault()
-      const [a, b] = [touches[0]!, touches[1]!]
-      const mid = _mid(a, b)
-      Object.assign(angles, dragAngles(_two.start, mid.x - _two.x, mid.y - _two.y))
-      if (_two.control) {
-        const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-        _two.control.set((_two.zoom * distance) / _two.distance)
-      }
+      _two(touches[0]!, touches[1]!)
       return
     }
     if (_tap && touches.length === 1) {

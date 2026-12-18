@@ -3,7 +3,7 @@
  * 結果の画面の見直し: 冠動脈を強調した 3D と、透視(造影)を切り替えて見る。角度は両方で同じ(3D は透視と同じ向き)。
  * PC(幅 1024 px 以上)では、既定で 2 つを左右に並べる(左が 3D・右が透視。2026-12-14 オーナー依頼)。
  * 操作(切り替え・表示・ジョイパッド・角度のボタン・PC のスライダー)は、全部画像の上に重ねる(ReviewOverlay)。
- * 全画面にできる。角度: 画像のドラッグ(1 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
+ * 全画面にできる。角度: 画像のドラッグ(2 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
  * 3D はピンチと PC のホイールで近づける・離す
  * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視を出したときに作る)。
  * 透視のキャンバスは、表示を切り替えても作り直さない(場面がキャンバスに結び付いているため。v-show で隠すだけ)
@@ -50,6 +50,7 @@ const split = computed(() => mode.value === 'split')
 const visible = ref(true)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const viewer = ref<HTMLElement | null>(null)
+const drag = ref<HTMLElement | null>(null)
 const fullscreen = useViewerFullscreen()
 const scene = useCathScene(
   canvas,
@@ -80,11 +81,14 @@ const focus = ref<VesselFocus>(null)
 const model3d = ref<ComponentPublicInstance<{
   pickGroup(x: number, y: number): VesselFocus
 }> | null>(null)
-const gestures = useViewerGestures(angles, _zoomAt, (x, y) => {
-  const rect = square3d.value?.getBoundingClientRect()
-  if (!rect || hidden.value) return
-  const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
-  if (group) focus.value = focus.value === group ? null : group
+const gestures = useViewerGestures(drag, angles, {
+  zoomAt: _zoomAt,
+  onTap: (x, y) => {
+    const rect = square3d.value?.getBoundingClientRect()
+    if (!rect || hidden.value) return
+    const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
+    if (group) focus.value = focus.value === group ? null : group
+  }
 })
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
@@ -171,7 +175,9 @@ onBeforeUnmount(() => {
       @keydown="input.onKey"
     >
       <div
-        class="absolute inset-0 cursor-grab touch-none select-none [container-type:size] active:cursor-grabbing"
+        ref="drag"
+        class="absolute inset-0 cursor-grab select-none [container-type:size] active:cursor-grabbing"
+        :class="fullscreen.active.value ? 'touch-none' : 'touch-pan-x touch-pan-y'"
         data-testid="cath-review-drag"
         @pointerdown="gestures.down"
         @pointermove="gestures.move"
@@ -262,7 +268,7 @@ onBeforeUnmount(() => {
       {{ t('血管か凡例を押すと、その冠動脈を強調します。「全体」で元に戻ります。') }}
       {{
         t(
-          '1 本指かマウスのドラッグで回し、ピンチかホイールで近づけます。ジョイパッド・角度のボタン・PC の矢印キーとスライダーも使えます。'
+          'ピンチかホイールで近づけます。角度はジョイパッドやボタン、PC のドラッグ・矢印キー・スライダーでも変えられます。'
         )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}
