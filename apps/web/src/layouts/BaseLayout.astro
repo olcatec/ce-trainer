@@ -12,7 +12,7 @@ import { SIMULATORS } from '@/simulators'
 import '@/styles/global.css'
 
 interface Props {
-  /** ページの題。トップは省いてサイト名だけにする */
+  /** ページの題。トップでは省略する */
   title?: string
   description?: string
   /** 検索エンジンに載せない(症例を遊ぶページ・404) */
@@ -31,12 +31,15 @@ const {
   noindex = false,
   jsonLd = [],
   wide = false,
-  ogImage
+  ogImage = OG_IMAGE
 } = Astro.props
 const frameWidth = wide ? 'max-w-[144rem]' : 'max-w-7xl'
-const fullTitle = title ? `${title}|${SITE_NAME}` : SITE_NAME
+const fullTitle = title
+  ? `${title}｜${SITE_NAME}`
+  : t('臨床工学技士の学習シミュレータ｜ペースメーカー・心カテ・人工呼吸器')
 const site = Astro.site ?? new URL('https://apps.clinicalengineer.jp')
 const canonical = new URL(Astro.url.pathname, site).href
+const imageUrl = new URL(ogImage.path, site).href
 const indexable = import.meta.env.PUBLIC_DEPLOY_ENV === 'production' && !noindex
 const graph = jsonLd.length
   ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
@@ -61,24 +64,25 @@ const menuItem =
     ) : (
       <meta name="robots" content="noindex, nofollow" />
     )}
-    <meta property="og:type" content={path === '/' ? 'website' : 'article'} />
+    <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL(ogImage?.path ?? OG_IMAGE, site).href} />
+    <meta property="og:image" content={imageUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    {ogImage && <meta property="og:image:alt" content={ogImage.alt} />}
+    <meta property="og:image:alt" content={ogImage.alt} />
     <meta property="og:locale" content="ja_JP" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
-    {ogImage && <meta name="twitter:image:alt" content={ogImage.alt} />}
+    <meta name="twitter:image" content={imageUrl} />
+    <meta name="twitter:image:alt" content={ogImage.alt} />
     <meta name="theme-color" content="#111a2e" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
+    {indexable && <link rel="sitemap" href="/sitemap-index.xml" />}
     {graph && <script type="application/ld+json" set:html={graph} />}
   </head>
   <body class="group/site flex min-h-dvh lg:has-[[data-vent-live]]:h-dvh lg:has-[[data-vent-live]]:overflow-hidden flex-col bg-white font-sans text-slate-900 antialiased">

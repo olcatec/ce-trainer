@@ -35,6 +35,14 @@
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
       },
       {
+        "source": "/scenarios/**",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+      },
+      {
+        "source": "/*/cases.json",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+      },
+      {
         "source": "/scenarios/**/*@*.json",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
       },

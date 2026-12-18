@@ -9,6 +9,11 @@ import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
 
 export const MESSAGE_KEYS = [
+  '臨床工学技士',
+  '臨床工学技士の学習シミュレータ｜ペースメーカー・心カテ・人工呼吸器',
+  'ペースメーカーチェックと冠動脈造影の読影を練習できるシミュレータの画面',
+  'ペースメーカーマスター｜ペースメーカーチェックの練習',
+  'ペースメーカーチェックの練習症例（全{count}例）',
   '臨床工学技士の学習シミュレータ',
   'このサイトについて',
   '教育用です。医療機器ではありません。診療の判断には使わないでください。',

@@ -9,7 +9,7 @@ import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
-import { breadcrumbLd, SITE_NAME, VENTILATOR_OG_IMAGE } from '@/seo'
+import { breadcrumbLd, webApplicationLd, VENTILATOR_OG_IMAGE } from '@/seo'
 import { VENTILATOR_OPEN } from '@/simulators'
 import { CE_SITE_URL } from '@/site'
 
@@ -55,25 +55,17 @@ const screenAlt = t(
   '人工呼吸器マスターの画面。病室の 3D に、患者と生体情報モニタ・人工呼吸器・電子カルテ・輸液ポンプ'
 )
 
-const appLd = {
-  '@type': 'WebApplication',
-  name: `${title}(${SITE_NAME})`,
-  url: new URL('/ventilator/', site).href,
+const appLd = webApplicationLd(site, {
+  path: '/ventilator/',
+  name: title,
   description,
-  applicationCategory: 'EducationalApplication',
-  operatingSystem: 'Web ブラウザ',
-  inLanguage: 'ja',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
-  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
-  image: new URL(VENTILATOR_OG_IMAGE.path, site).href,
-  screenshot: new URL(SCREEN.src, site).href,
-  publisher: { '@id': new URL('/#organization', site).href }
-}
+  image: VENTILATOR_OG_IMAGE,
+  screenshot: SCREEN.src
+})
 ---
 
 <BaseLayout
-  title={title}
+  title={t('人工呼吸器マスター｜換気設定と波形の読み方を練習')}
   description={description}
   jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/ventilator/' }])]}
   ogImage={VENTILATOR_OG_IMAGE}
