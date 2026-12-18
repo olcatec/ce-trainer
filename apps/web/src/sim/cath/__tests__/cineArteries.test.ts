@@ -1,0 +1,139 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { AortaModel } from '@/sim/cath/aortaCore'
+import { loadCathCoreSync } from '@/sim/cath/core'
+import { DEFAULT_TREE, SEGMENT_LABELS, type TreeSpec } from '@/sim/cath/coronaryCore'
+import {
+  buildVesselGeometry,
+  pointCoronaries,
+  segmentPositions
+} from '@/sim/cath/review/vesselTubes'
+import { prepareArteries } from '@/sim/cath/spike/cineArteries'
+import { aortaRootSpheres, TEST_AORTA } from '@/sim/cath/spike/testAorta'
+import { fillContrastFrom } from '@/sim/cath/spike/testTree'
+import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
+
+beforeAll(() => {
+  const wasm = fileURLToPath(new URL('../../../wasm/sim-cath/sim_cath_bg.wasm', import.meta.url))
+  loadCathCoreSync(readFileSync(wasm))
+})
+
+function _prepare(overrides: Partial<TreeSpec> = {}) {
+  const spec = { ...DEFAULT_TREE, ...overrides }
+  const model = new AortaModel(TEST_AORTA)
+  const core = model.coronaryTree(spec)
+  model.dispose()
+  return { core, ...prepareArteries(core, spec, aortaRootSpheres(TEST_AORTA)) }
+}
+
+describe('透視と 3D の末梢枝', () => {
+  it('同じ種から同じ枝を作り、小枝を切ると追加しない', () => {
+    const a = _prepare()
+    expect(a.cine.base).toEqual(_prepare().cine.base)
+    expect(a.cine.terminalOrigins!.size).toBeGreaterThan(0)
+    const off = _prepare({ twigs_pct: 0 })
+    expect(off.cine).toBe(off.tree)
+  })
+
+  it('既存の走行と到達時刻を保ち、心膜内で親から先へ連続して細くなる', () => {
+    const { cine, tree, shape, core } = _prepare()
+    expect(cine.base.slice(0, tree.base.length)).toEqual(tree.base)
+    expect(cine.cross.slice(0, tree.cross.length)).toEqual(tree.cross)
+    expect(cine.density.slice(0, tree.points)).toEqual(tree.density)
+    expect(cine.branches.slice(0, tree.branches.length)).toEqual(tree.branches)
+    let third = 0
+    for (const { first, count } of cine.branches.slice(tree.branches.length)) {
+      const origin = cine.terminalOrigins!.get(first)!
+      const parent = tree.branches.findIndex(b => origin >= b.first && origin < b.first + b.count)
+      if (core.names[parent] === 'twig2') third++
+      const a = first * POINT_STRIDE
+      const b = origin * POINT_STRIDE
+      expect(cine.base.slice(a, a + 3)).toEqual(tree.base.slice(b, b + 3))
+      expect(cine.base[a + 4]).toBe(tree.base[b + 4])
+      expect(cine.base[a + 3]!).toBeLessThanOrEqual(tree.base[b + 3]!)
+      for (let i = first + 1; i < first + count; i++) {
+        const k = i * POINT_STRIDE
+        expect(cine.side[i]).toBe(tree.side[origin])
+        expect(cine.segments[i]).toBe(0)
+        expect(cine.base[k + 3]!).toBeLessThan(cine.base[k - POINT_STRIDE + 3]!)
+        expect(cine.base[k + 4]!).toBeGreaterThan(cine.base[k - POINT_STRIDE + 4]!)
+        expect(shape.contains([...cine.base.slice(k, k + 3)], cine.base[k + 3]!)).toBe(true)
+      }
+    }
+    expect(third).toBeGreaterThan(0)
+  })
+
+  it('閉塞の先に順行性の造影を足さず、反対側からの流れだけを受け継ぐ', () => {
+    const { cine, tree } = _prepare({
+      lesions: [
+        {
+          ...DEFAULT_TREE.lesions[0]!,
+          kind: 'cto',
+          severity_pct: 100,
+          cto: {
+            stump: 'blunt',
+            bend_gt45: false,
+            calcification: 'none',
+            bridging: 0,
+            collaterals: [
+              { kind: 'septal', donor: '4PD', recipient: '8', werner_cc: 2, rentrop: 3 }
+            ]
+          }
+        }
+      ]
+    })
+    const source = {
+      inlet: new Float32Array(1000).fill(1),
+      flowTime: Float32Array.from({ length: 1000 }, (_, i) => i * 10)
+    }
+    const left = cine.base.slice()
+    const right = cine.base.slice()
+    fillContrastFrom(cine, { lca: source }, 8, left)
+    fillContrastFrom(cine, { rca: source }, 8, right)
+    let filled = 0
+    for (const [first, origin] of cine.terminalOrigins!) {
+      if (tree.side[origin] || tree.base[origin * POINT_STRIDE + 4]! < 1e8) continue
+      expect(left[first * POINT_STRIDE + 4]).toBe(0)
+      expect(cine.cross[2 * first]).toBe(tree.cross[2 * origin])
+      if (tree.cross[origin * 2]! >= 1e8) continue
+      expect(right[first * POINT_STRIDE + 4]!).toBeGreaterThan(0)
+      expect(cine.cross[2 * first + 2]!).toBeGreaterThan(cine.cross[2 * first]!)
+      filled++
+    }
+    expect(filled).toBeGreaterThan(0)
+  })
+
+  it('左優位の側枝と番号のない中間枝を延ばし、前下行枝と後下行枝の長さを保つ', () => {
+    const { core, tree, cine } = _prepare({ seed: 0, dominance: 'left', ramus: 1 })
+    const tips = new Set(cine.terminalOrigins!.values())
+    const extended = core.names.filter((_, i) => {
+      const branch = tree.branches[i]!
+      return tips.has(branch.first + branch.count - 1)
+    })
+    expect(extended).toEqual(expect.arrayContaining(['CP', 'CI', 'RM']))
+    expect(extended).not.toContain('CD')
+    expect(extended).not.toContain('LAD')
+  })
+
+  it('病変のある末端の先には延長しない', () => {
+    const { cine, tree } = _prepare({
+      lesions: [{ ...DEFAULT_TREE.lesions[0]!, segment: '9', position_pct: 97 }]
+    })
+    for (const i of cine.terminalOrigins!.values())
+      expect(SEGMENT_LABELS[tree.segments[i]!]).not.toBe('9')
+  })
+
+  it('3D の色を親から引き継ぎ、病変を置く点と主枝のみの表示を変えない', () => {
+    const { cine, core } = _prepare()
+    const display = { ...cine, points: cine.base }
+    expect(segmentPositions(display)).toEqual(segmentPositions(core))
+    const colors = pointCoronaries(display)
+    for (const [first, parent] of cine.terminalOrigins!) expect(colors[first]).toBe(colors[parent])
+    const before = buildVesselGeometry(core, true)
+    const after = buildVesselGeometry(display, true)
+    expect(after.getAttribute('position').array).toEqual(before.getAttribute('position').array)
+    before.dispose()
+    after.dispose()
+  })
+})

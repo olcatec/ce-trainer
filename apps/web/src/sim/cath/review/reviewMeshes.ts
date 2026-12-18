@@ -20,10 +20,8 @@ import { posedAorta } from '../heartPose'
 import type { CoronaryTree } from '../coronaryCore'
 import type { LesionSpec } from '../lesionSpec'
 import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
-import { vesselSpheres } from '../spike/coronaryLayer'
-import { createHeartShape } from '../spike/heartShape'
+import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { aortaRootSpheres } from '../spike/testAorta'
-import { treeFromCore } from '../spike/testTree'
 import {
   buildVesselGeometry,
   lesionPoint,
@@ -153,19 +151,16 @@ export function buildReviewMeshes(
 ): ReviewMeshes {
   const aortaSpec = posedAorta(caseAorta(doc), doc.anatomy.heart)
   const model = new AortaModel(aortaSpec)
-  const coronary = model.coronaryTree(caseTree(doc))
+  const spec = caseTree(doc)
+  const coronary = model.coronaryTree(spec)
   model.dispose()
-  const contain = [...vesselSpheres(treeFromCore(coronary)), ...aortaRootSpheres(aortaSpec)]
-  const heartGeometry = createHeartShape(
-    coronary.heart.frame,
-    coronary.heart.girthMm,
-    contain
-  ).buildGeometry().geometry
+  const { shape, cine } = prepareArteries(coronary, spec, aortaRootSpheres(aortaSpec))
+  const heartGeometry = shape.buildGeometry().geometry
   heartGeometry.computeVertexNormals()
   _shadeApex(heartGeometry, coronary.heart.frame)
 
   const vessels = new Mesh(
-    buildVesselGeometry(coronary),
+    buildVesselGeometry({ ...cine, points: cine.base }),
     new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
