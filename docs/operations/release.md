@@ -56,7 +56,8 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## 検索と共有の確認
 
-- 本番の `/sitemap-index.xml` からたどれる URL と、HTML に canonical があるページを照合する。症例を選ぶ一覧・心カテクイック判定・バーチャル冠動脈は検索対象。個別の症例、ランダム出題、開発用画面、マイページ、認証コールバックは検索対象外にする。
+- 本番の `/sitemap-index.xml` からたどれる URL と、自分自身を canonical に指定している検索対象ページを照合する。症例を選ぶ一覧・心カテクイック判定・バーチャル冠動脈は検索対象。個別の症例、ランダム出題、開発用画面、マイページ、認証コールバックは検索対象外にする。
+- 本番でトップへ転送する `/dev/monitor/` と `/dev/chest-xray/` は、転送先を canonical に指定する。どちらも `noindex` があり、サイトマップに含まれないことを確認する。
 - 症例の JSON はアプリから読み込めるまま、Hosting の `X-Robots-Tag: noindex` で検索結果から除く。対象は `/scenarios/` 以下と各シミュレータの `cases.json`。本番では robots.txt で取得を禁止すると検索エンジンがこのヘッダーを読めなくなる。[Google の noindex の説明](https://developers.google.com/search/docs/crawling-indexing/block-indexing?hl=ja)
 - 共有画像は 1200×630。差し替えたらファイル名も変え、OGP と X の画像 URL、代替テキスト、構造化データの画像が一致することを確認する。アプリ画面の撮影には教材だけを使う。心カテでは患者の頭が画面の左にあり、透視の角度と C アームが一致することを確かめる。
 
