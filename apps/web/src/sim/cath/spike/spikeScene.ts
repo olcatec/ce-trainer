@@ -1,8 +1,6 @@
 /**
- * 測定用の仮の場面(心臓の影・冠動脈・大動脈にかかったカテーテル・背景)を組み立てて、時刻ごとに描く。
- * 測定(runSpike.ts)・調整の画面・見本の動画の書き出しが同じものを使う。
- * 拍動は、心臓の影の頂点・冠動脈の点・大動脈の基部(入口部)に、コアの同じ式(HeartMotion)を当てる。
- * 造影されるのは、カテーテルをかけた側の冠動脈だけ(左右が同時に造影されることは、基本ない)
+ * 心カテの透視場面。心臓・冠動脈・大動脈の基部は同じ HeartMotion で動かす。
+ * 通常はカテーテル側だけ、両側同時造影では左右の注入を独立に描く。
  */
 import { AortaModel, type AortaSpec } from '@/sim/cath/aortaCore'
 import { Vector3 } from 'three'
@@ -15,6 +13,7 @@ import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 import { XrayRenderer } from '@/sim/shared/xray/XrayRenderer'
 import { createEngagement } from './engagement'
 import { createCoronaryLayer } from './coronaryLayer'
+import type { OstialStates } from '@/sim/cath/spike/ostialBlend'
 import {
   aortaRootSpheres,
   sameOstia,
@@ -90,19 +89,21 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       : null
     shot = framing()
   }
-
   /** 時刻(秒)の位置と濃さを、層に入れる */
   const update = (seconds: number) => {
     const ms = seconds * 1000
     const vessel = engaged.shape.vessel
     time = seconds
-    // 心臓の影と冠動脈を、同じ式で動かす。肺と横隔膜は呼吸に合わせる
-    coronary.update(ms, seconds, vessel, shot.sources)
+    // 左右それぞれで、カテーテル・入口部・カスプに同じ注入の状態を使う。
+    const state = injection.state((seconds % LOOP_SECONDS) * 1000)
+    const states: OstialStates = { [vessel]: state }
+    engaged.update(state, coronary.shiftAt(ostia[vessel].position, ms), seconds)
+    if (second) {
+      const shift = coronary.shiftAt(ostia[second.vessel].position, ms)
+      states[second.vessel] = second.update(seconds, shift)
+    }
+    coronary.update(ms, seconds, vessel, shot.sources, states)
     thorax.breathe(coronary.breathAt(ms))
-    // カテーテルの先とカスプは、入口部の動きについていく
-    const shift = coronary.shiftAt(ostia[vessel].position, ms)
-    engaged.update(injection.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
-    second?.update(seconds, coronary.shiftAt(ostia[second.vessel].position, ms))
   }
   return {
     xray,

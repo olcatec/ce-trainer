@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-028
-version: 1
+version: 2
 sim: cath
 tier: 3
 patient:
@@ -24,7 +24,7 @@ anatomy:
 lesions:
   - segment: '11'
     kind: stenosis
-    position_pct: 81
+    position_pct: 72
     severity_pct: 90
     length_dmm: 60
     eccentricity_pct: 20
@@ -46,8 +46,8 @@ quiz:
   severity_accept:
     - 90
 debrief:
-  diagnosis: 回旋枝と鈍縁枝の分岐部付近（#11 90 %、#12 75 %）
-  explanation: '左回旋枝の #11 の末端近くと、鈍縁枝 #12 の起始部近くに狭窄があります。分岐が開く方向に回し、回旋枝本幹に沿う 90 % の狭窄と、鈍縁枝側の 75 % の狭窄を別々に確認します。'
+  diagnosis: '左回旋枝本幹と鈍縁枝近位部の 2 病変（#11 90 %、#12 75 %）'
+  explanation: '左回旋枝 #11 は鈍縁枝を分ける手前で 90 % 狭窄しています。鈍縁枝 #12 は入口から少し先の近位部で 75 % 狭窄しています。分岐が開く方向に回し、それぞれの最狭部と分岐点を見比べます。'
   views:
     - vessel: lca
       lao: -15
@@ -64,3 +64,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Bif-ARC 冠動脈分岐部の定義(JACC 2022)
+      url: https://www.jacc.org/doi/full/10.1016/j.jacc.2022.04.024

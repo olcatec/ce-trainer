@@ -72,6 +72,12 @@
         "variation_pct": { "$ref": "#/definitions/pct" },
         "seed": { "type": "integer", "minimum": 1, "maximum": 99999 },
         "twigs_pct": { "$ref": "#/definitions/pct" },
+        "diagonals": {
+          "description": "基準走行の対角枝の本数。走行を変えるときもこの本数以上を残す。",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
         "heart": {
           "type": "object",
           "additionalProperties": false,

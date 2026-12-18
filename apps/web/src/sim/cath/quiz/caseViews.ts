@@ -7,7 +7,14 @@ import { loadCathCore } from '../core'
 import { posedAorta } from '../heartPose'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import { bestViews, rankViews, type RankedView } from './bestViews'
-import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc, type CathView } from './caseDoc'
+import {
+  caseAorta,
+  caseRhythm,
+  caseTree,
+  responsibleLesion,
+  type CathCaseDoc,
+  type CathView
+} from './caseDoc'
 import { STANDARD_VIEWS } from './angleControl'
 import { injectedSide } from './findings'
 
@@ -20,7 +27,7 @@ export function caseBestViewsSync(doc: CathCaseDoc, index = 0): RankedView[] {
   if (!lesion) return []
   const model = new AortaModel(posedAorta(caseAorta(doc), doc.anatomy.heart))
   try {
-    return bestViews(model.coronaryTree(caseTree(doc)), lesion)
+    return bestViews(model.coronaryTree(caseTree(doc)), lesion, caseRhythm(doc))
   } finally {
     model.dispose()
   }
@@ -86,15 +93,25 @@ export async function quickPairs(doc: CathCaseDoc) {
       const targets = doc.lesions.filter(l => injectedSide(l.segment) === side)
       const regions = side === 'rca' ? ['1', '2', '3'] : ['6', '7', '11', '13']
       const seed = doc.anatomy.seed
-      const target = targets[0] ?? {
-        segment: regions[seed % regions.length]!,
-        position_pct: 35 + (seed % 30)
-      }
-      const best = bestViews(tree, target)
+      // CTO の反対側は、側副血行路が出る区域を含める。
+      const donor = doc.lesions
+        .flatMap(l => l.cto?.collaterals ?? [])
+        .find(c => c.rentrop > 0 && injectedSide(c.donor) === side)
+      const target =
+        targets[0] ??
+        (donor
+          ? { segment: donor.donor, position_pct: 50 }
+          : {
+              segment: regions[seed % regions.length]!,
+              position_pct: 35 + (seed % 30)
+            })
+      const best = bestViews(tree, target, caseRhythm(doc))
       const first = best[0]
       // 同じ側に病変が 2 つあれば、もう一方がよく見える角度を 2 枚目にする。
       if (first && targets[1]) {
-        const second = rankViews(tree, targets[1]).find(view => _apart(first, view))
+        const second = rankViews(tree, targets[1], caseRhythm(doc)).find(view =>
+          _apart(first, view)
+        )
         if (second) best[1] = second
       }
       return quickViews(doc, best, side)

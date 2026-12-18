@@ -61,6 +61,18 @@ export function treeFromCore(tree: CoronaryTree): TestTree {
   }
 }
 
+/** 注入側の冠動脈の重心。撮影と角度選択で同じアイソセンターを使う。 */
+export function coronaryCenter(tree: TestTree, side: number): [number, number, number] {
+  const sum = [0, 0, 0]
+  let count = 0
+  for (let i = 0; i < tree.points; i++) {
+    if (tree.side[i] !== side) continue
+    for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
+    count++
+  }
+  return sum.map(v => v / Math.max(1, count)) as [number, number, number]
+}
+
 /** 1 回の造影の長さ(秒)。冠静脈が染まって右心房へ抜けるまで(静脈相。veinLayer.ts) */
 export const LOOP_SECONDS = 10
 /** 入口の濃さの表と、流れで進む時間の表(コアの inletCurve・flowTimeCurve)の刻み(ms) */

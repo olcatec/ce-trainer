@@ -64,7 +64,7 @@ export function allowedDominances(doc: CathCaseDoc): Dominance[] {
   )
 }
 
-/** 区域の病変があるとき、残す枝の数の下限(#9 は対角枝 1・#10 は 2、#12 は鈍縁枝 1・#14 は 2) */
+/** 出題する枝と、区域の境界に使う枝を残す。 */
 function _atLeast(required: readonly string[], counts: Record<string, number>, n: number): number {
   return Math.max(n, ...required.map(s => counts[s] ?? 0))
 }
@@ -133,8 +133,13 @@ export function variantAnatomy(
         lcx: size(anatomy.size_pct.lcx),
         rca: size(anatomy.size_pct.rca)
       },
-      diagonals: _atLeast(required, { '9': 1, '10': 2 }, pick(DIAGONALS, next)),
-      marginals: _atLeast(required, { '12': 1, '14': 2 }, pick(MARGINALS, next)),
+      // 基準走行で明示された分岐を残す。指定がない症例では従来の分布を保つ。
+      diagonals: _atLeast(
+        required,
+        { '9': 1, '10': 2 },
+        Math.max(anatomy.diagonals ?? 0, pick(DIAGONALS, next))
+      ),
+      marginals: _atLeast(required, { '12': 1 }, pick(MARGINALS, next)),
       posterolaterals: pick(POSTEROLATERALS, next),
       ramus: next() < RAMUS_SHARE ? 1 : 0,
       pd_reach_pct: Math.round(pdLow + (pdHigh - pdLow) * next()),

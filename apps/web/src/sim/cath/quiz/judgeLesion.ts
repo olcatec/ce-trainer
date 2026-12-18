@@ -85,7 +85,9 @@ function _findings(lesion: LesionSpec, answer: CathAnswer | null) {
   const truth = lesionFindings(lesion)
   const yours = answer?.findings ?? null
   const chosen = new Set(yours ?? [])
-  const missed = truth.filter(key => !chosen.has(key))
+  // TIMI 血栓グレード 5 は完全閉塞。造影で原因を確定できないため、血栓を選ばなくてもよい。
+  const optionalThrombus = lesion.thrombus === 5 && lesion.severity_pct === 100
+  const missed = truth.filter(key => !chosen.has(key) && !(optionalThrombus && key === 'thrombus'))
   const extra = FINDING_KEYS.filter(key => chosen.has(key) && !truth.includes(key))
   const comments: Comment[] = [
     ...missed.map((key): Comment => ({
@@ -98,8 +100,13 @@ function _findings(lesion: LesionSpec, answer: CathAnswer | null) {
     }))
   ]
   if (yours === null) comments.unshift({ key: '病変の所見を記録していません。' })
+  if (optionalThrombus)
+    comments.push({
+      key: 'この症例では血栓を想定しています。造影だけで閉塞の原因を確定できないため、血栓の選択は任意です。'
+    })
   return {
     ok: yours !== null && missed.length === 0 && extra.length === 0,
+    optionalThrombus,
     yours,
     truth,
     missed,

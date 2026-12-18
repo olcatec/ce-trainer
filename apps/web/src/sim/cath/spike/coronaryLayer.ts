@@ -10,11 +10,13 @@ import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { branchOverlaps } from '@/sim/cath/xray/branchOverlap'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { taperArterialTips } from '@/sim/cath/spike/arterialTips'
+import { createOstialBlend, type OstialStates } from '@/sim/cath/spike/ostialBlend'
 import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
 import {
   fillContrastFrom,
+  coronaryCenter,
   segmentRuns,
   INLET_STEP_MS,
   type ContrastSources,
@@ -35,7 +37,13 @@ export interface CoronaryLayer {
    * 時刻 ms の位置と、造影している冠動脈ごとの入口の濃さ・流れで進む時間 sources から造影剤を入れる。
    * vessel はカテーテルをかけた側(静脈相と心筋の染まりは、この側から)
    */
-  update(ms: number, seconds: number, vessel: VesselName, sources: ContrastSources): void
+  update(
+    ms: number,
+    seconds: number,
+    vessel: VesselName,
+    sources: ContrastSources,
+    states: OstialStates
+  ): void
   /** 時刻 ms の、点 position の拍動と呼吸による動き(mm) */
   shiftAt(position: readonly number[], ms: number): number[]
   /** 時刻 ms の横隔膜の下がり(mm。尾側が正) */
@@ -79,6 +87,7 @@ export function createCoronaryLayer(
   const shadow = createHeartShadow(heart.geometry, heart.base, frame, reference, AIR_FRACTION)
   const overlaps = branchOverlaps(arteries, coronary.branchOrigins)
   const vessels = new VesselLayer(cine.branches, 'iodine', 'coronary', overlaps)
+  const ostia = createOstialBlend(scene, aorta, coronary)
   scene.add(shadow.mesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
   const blush = createBlushLayer(scene, tree, cine)
@@ -103,15 +112,14 @@ export function createCoronaryLayer(
     wallSegments: coronary.wall.segments,
     acceptance: coronary.acceptance,
     triangles: {
-      vessels: (vessels.segments + lesions.segments + veins.segments) * 12,
+      vessels: (vessels.segments + ostia.segments + lesions.segments + veins.segments) * 12,
       heart: heart.geometry.index!.count / 3
     },
-    update(ms, seconds, vessel, sources) {
+    update(ms, seconds, vessel, sources, states) {
       motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
       heartPositions.needsUpdate = true
       motion.displace(cine.base, POINT_STRIDE, ms, points)
       fillContrastFrom(cine, sources, seconds, points)
-      vessels.update(points)
       lastMs = ms
       lesions.update(moveFeatures, main, sources, seconds)
       const { inlet, flowTime } = sources[vessel]!
@@ -119,6 +127,8 @@ export function createCoronaryLayer(
         perfusion = { inlet, tissue: tissueCurve(inlet, INLET_STEP_MS) }
       veins.update(motion, ms, seconds, sources)
       blush.update(main, vessel, perfusion.tissue, flowTime, seconds)
+      ostia.update(points, states)
+      vessels.update(points)
     },
     shiftAt(position, ms) {
       from.set(position.slice(0, 3))
@@ -134,14 +144,7 @@ export function createCoronaryLayer(
       motion.setWall(coronary.wall.map)
     },
     center(side) {
-      const sum = [0, 0, 0]
-      let count = 0
-      for (let i = 0; i < tree.points; i++) {
-        if (tree.side[i] !== side) continue
-        for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
-        count++
-      }
-      return sum.map(v => v / Math.max(1, count)) as [number, number, number]
+      return coronaryCenter(tree, side)
     },
     segmentMarks() {
       return middles.map(({ label, index }) => ({
@@ -155,6 +158,7 @@ export function createCoronaryLayer(
       blush.dispose()
       lesions.dispose()
       motion.dispose()
+      ostia.dispose()
       vessels.dispose()
       heart.geometry.dispose()
       shadow.dispose()

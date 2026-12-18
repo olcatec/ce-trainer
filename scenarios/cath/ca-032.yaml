@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-032
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 69
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 100
+    rca: 106
+  tortuosity_pct: 52
+  variation_pct: 39
+  seed: 110
+  twigs_pct: 75
+  heart:
+    size_pct: 99
+    frontal_ddeg: -48
+    axial_ddeg: 0
+    roll_ddeg: 0
+lesions:
+  - segment: '1'
+    kind: stenosis
+    position_pct: 41
+    severity_pct: 75
+    length_dmm: 90
+    eccentricity_pct: 35
+    thrombus: 3
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '1'
+  accept:
+    - '1'
+  severity: 75
+  severity_accept:
+    - 75
+debrief:
+  diagnosis: '右冠動脈 #1 の 75 % 狭窄と血栓を疑う充盈欠損'
+  explanation: 狭窄のすぐ先に、造影剤が周囲を縁取る内腔の欠損があります。別方向でも位置を確認します。血栓を疑う手掛かりで、この症例では血栓を想定しています。
+  views:
+    - vessel: rca
+      lao: 15
+      cranial: 30
+    - vessel: rca
+      lao: 30
+      cranial: 0
+  references:
+    - title: Amraotkar AR, et al. 血栓を示唆する冠動脈造影所見(Cardiol J 2017)
+      url: https://pubmed.ncbi.nlm.nih.gov/28150291/
+    - title: Gibson CM, et al. TIMIの血栓分類(2001)
+      url: https://pubmed.ncbi.nlm.nih.gov/11382722/

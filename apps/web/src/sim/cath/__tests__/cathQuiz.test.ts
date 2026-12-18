@@ -177,15 +177,23 @@ describe('C アームの模型', () => {
   it.each([
     { lao: 0, cranial: 0 },
     { lao: 45, cranial: 0 },
+    { lao: -45, cranial: 0 },
+    { lao: 90, cranial: 0 },
+    { lao: -90, cranial: 0 },
     { lao: -30, cranial: 30 },
     { lao: 50, cranial: -30 }
   ])('検出器の向きが透視の角度と同じ(%o)', angles => {
     const carm = createCarmModel()
     carm.setAngles(angles)
     const { source, detector } = carm.beam()
+    // 仰向けの患者の左は、頭側(+Z)と胸側(+Y)の外積。管球は検出器と反対側。
+    const left = new Vector3(0, 0, 1).cross(new Vector3(0, 1, 0))
+    if (angles.lao !== 0) {
+      expect(detector.dot(left) * angles.lao).toBeGreaterThan(0)
+      expect(source.dot(left) * angles.lao).toBeLessThan(0)
+    }
     const direction = detector.sub(source).normalize()
-    // 患者の座標(+Y 背中側)を three の座標(+Y 上 = 胸側)に直す
-    const expected = beamDirection(angles).multiply(new Vector3(1, -1, 1))
+    const expected = beamDirection(angles).multiply(new Vector3(-1, -1, 1))
     expect(direction.distanceTo(expected)).toBeLessThan(1e-6)
     carm.dispose()
   })

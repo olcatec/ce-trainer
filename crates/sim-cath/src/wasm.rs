@@ -266,18 +266,7 @@ impl Injection {
     /// 冠動脈の流れで進む時間(ms)を、時刻 0 から `step_ms` ごとに `count` 個(増え続ける)。
     /// 点に届くまでの時間(CoronaryShape の点の 5 番目)は、この時間で数える
     pub fn flow_time_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
-        let mut out = Vec::with_capacity(count);
-        let mut total = 0.0;
-        let mut previous = 0.0;
-        for i in 0..count {
-            let t = step_ms * i as f64;
-            // 区間ごとに足す(毎回はじめから積分しない)
-            total +=
-                self.spec.flow_time(&self.cycle, t) - self.spec.flow_time(&self.cycle, previous);
-            previous = t;
-            out.push(total as f32);
-        }
-        out
+        self.spec.flow_time_curve(&self.cycle, step_ms, count)
     }
 
     /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒,

@@ -78,9 +78,9 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
 </script>
 
 <template>
-  <!-- 透視の上限(画面高から 7rem 引いた正方形)に、操作列(最大 36rem)と間隔を足す -->
+  <!-- 透視の上限(画面高から 7rem 引いた正方形)に、操作列(最大 39rem)と間隔を足す -->
   <div
-    class="mx-auto grid gap-4 lg:max-w-[max(78rem,calc(100dvh+30rem))] lg:grid-cols-[minmax(0,1fr)_clamp(22.5rem,calc(50%_-_16.5rem),36rem)]"
+    class="mx-auto grid gap-4 lg:max-w-[max(82rem,calc(100dvh+33rem))] lg:grid-cols-[minmax(0,1fr)_clamp(22.5rem,calc(50%_-_15rem),39rem)]"
     data-testid="cath-stage"
   >
     <div>
@@ -131,13 +131,13 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
       </p>
     </div>
 
-    <aside class="space-y-4">
+    <aside class="space-y-4 lg:space-y-2 lg:[@media(min-height:960px)]:space-y-4">
       <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
       <!-- 高さの限られた PC でも下の操作と「所見入力に進む」の場所を確保する -->
       <CarmView
         v-if="wide"
         v-bind="roomProps"
-        class="[&>canvas]:max-h-[max(12rem,calc(100dvh-36rem))]"
+        class="[&>canvas]:max-h-[max(12rem,calc(100dvh-33.5rem))]"
         data-testid="cath-room-view"
       />
       <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="grid grid-cols-2 gap-2">

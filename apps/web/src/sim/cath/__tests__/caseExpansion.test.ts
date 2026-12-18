@@ -70,6 +70,33 @@ describe('心カテの出題と採点', () => {
       expect(_score(doc, _answer(doc)).basePoints).toBe(40)
     }
   })
+  it.each(['ca-005', 'ca-021'])('%s は完全閉塞の原因を保留できる', id => {
+    const doc = _docs.find(d => d.id === id)!
+    const [row] = _answer(doc)
+    expect(row!.findings).toEqual(['thrombus'])
+    for (const quick of [true, false]) {
+      const correct = _score(doc, [row!], quick)
+      expect(_score(doc, [{ ...row!, findings: [] }], quick)).toEqual(correct)
+      expect(_score(doc, [{ ...row!, findings: ['calcification'] }], quick).stars).toBeLessThan(3)
+      expect(_score(doc, [{ ...row!, severity: 99 }], quick).stars).toBeLessThan(3)
+    }
+    const result = judgeCath(doc, [{ ...row!, findings: [] }], _both).lesions[0]!
+    expect(result.findings.missed).toEqual([])
+    expect(result.findings.comments[0]?.key).toContain('任意')
+    expect(judgeCath(doc, null, _both).lesions[0]!.findings.ok).toBe(false)
+  })
+  it.each([
+    ['ca-031', 'calcification'],
+    ['ca-032', 'thrombus'],
+    ['ca-033', 'dissection'],
+    ['ca-034', 'irregular'],
+    ['ca-035', 'collaterals']
+  ])('%s は %s だけが陽性で、見逃すと減点する', (id, key) => {
+    const doc = _docs.find(d => d.id === id)!
+    const [row] = _answer(doc)
+    expect(row!.findings).toEqual([key])
+    expect(_score(doc, [{ ...row!, findings: [] }]).basePoints).toBe(30)
+  })
   it('初級だけを一巡し、次の周の先頭でも直前の症例を避ける', () => {
     const pool = createCathPool()
     const entries = _docs.map(({ id, sim, version }) => ({

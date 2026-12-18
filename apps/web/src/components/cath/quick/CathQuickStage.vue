@@ -78,8 +78,8 @@ const stageLayout = computed(() => {
   if (hidden.value) return 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]'
   if (wide.value)
     return full.value
-      ? 'grid-cols-[minmax(0,1fr)_clamp(18rem,20%,24rem)] grid-rows-[auto_minmax(0,1fr)]'
-      : 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]'
+      ? 'grid-cols-[minmax(0,1fr)_clamp(18rem,23%,27rem)] grid-rows-[auto_minmax(0,1fr)]'
+      : 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,25%,31rem)]'
   return [
     'grid-cols-[minmax(0,1fr)_7rem] grid-rows-[auto_1fr_auto_auto_auto] min-[35rem]:landscape:grid-cols-[minmax(0,1fr)_14.5rem]',
     full.value
@@ -278,7 +278,7 @@ defineExpose({ summary: scene.summary })
 
     <aside
       v-if="!hidden"
-      class="contents lg:block lg:space-y-4"
+      class="contents lg:block lg:space-y-2 lg:[@media(min-height:800px)]:space-y-4"
       :class="full && 'lg:overflow-y-auto lg:px-1'"
     >
       <CarmView

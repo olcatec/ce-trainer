@@ -18,9 +18,9 @@ export type CathCategory = (typeof CATH_CATEGORIES)[number]['id']
 const _IDS: Record<CathCategory, readonly number[]> = {
   normal: [25, 26],
   multiple: [27, 28, 29, 30],
-  stable: [1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24],
-  acute: [4, 5, 21],
-  complex: [6, 7, 8]
+  stable: [1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 31],
+  acute: [4, 5, 21, 32],
+  complex: [6, 7, 8, 33, 34, 35]
 }
 
 export const CATH_CATEGORY_BY_CASE: Readonly<Record<string, CathCategory>> = Object.fromEntries(
@@ -35,8 +35,8 @@ export const CATH_CATEGORY_BY_CASE: Readonly<Record<string, CathCategory>> = Obj
  */
 const _DIFFICULTY: Record<Difficulty, readonly number[]> = {
   1: [1, 2, 9, 10, 25],
-  2: [3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 26],
-  3: [6, 7, 8, 19, 27, 28, 29, 30]
+  2: [3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 26, 31, 32],
+  3: [6, 7, 8, 19, 27, 28, 29, 30, 33, 34, 35]
 }
 
 export const CATH_DIFFICULTY_BY_CASE: Readonly<Record<string, Difficulty>> = Object.fromEntries(

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-022
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 99
 debrief:
   diagnosis: '右冠動脈近位部 #1 の 99 % 狭窄'
-  explanation: '入口から少し進んだ右冠動脈の #1 にごく細い通り道が残っています。早い時相では途絶したように見えるため、造影剤が狭窄部を越えて流れる様子を最後まで追います。'
+  explanation: '右冠動脈の入口から少し先の #1 に高度の狭窄があります。まずカテーテルの先端と区別し、遅れて本幹から末梢まで順行性に染まる過程を追います。この例は 99 % 狭窄です。'
   views:
     - vessel: rca
       lao: 0
@@ -52,3 +52,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: PMDA掲載の臨床試験資料 径狭窄度の評価例
+      url: https://www.pmda.go.jp/drugs/2005/P200500014/30077600_21700AMY00166_X100_4.pdf#page=2

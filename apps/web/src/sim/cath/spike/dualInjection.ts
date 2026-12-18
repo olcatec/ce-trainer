@@ -5,6 +5,7 @@
 import type { Scene } from 'three'
 import {
   InjectionModel,
+  type InjectionState,
   type AortaModel,
   type CatheterSpec,
   type RefluxSpec,
@@ -36,7 +37,7 @@ export interface SecondInjection {
   source: ContrastSource
   engaged: Engagement
   /** 時刻(秒)の注入の状態と、入口部の拍動の動き shift(mm)で、カテーテルとカスプを書き直す */
-  update(seconds: number, shift: readonly number[]): void
+  update(seconds: number, shift: readonly number[]): InjectionState
   dispose(): void
 }
 
@@ -68,7 +69,9 @@ export function createSecondInjection(
     source,
     engaged,
     update(seconds, shift) {
-      engaged.update(model.state((seconds % LOOP_SECONDS) * 1000), shift, seconds)
+      const state = model.state((seconds % LOOP_SECONDS) * 1000)
+      engaged.update(state, shift, seconds)
+      return state
     },
     dispose() {
       engaged.dispose()

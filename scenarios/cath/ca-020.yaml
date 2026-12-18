@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-020
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 99
 debrief:
   diagnosis: '右冠動脈中間部 #2 の 99 % 狭窄'
-  explanation: 右冠動脈の中間部で内腔が糸状に細くなっています。狭窄部だけで判断せず、造影後半にその先へ順行性に届く造影剤を追います。このモデルではごく細い内腔が残っています。
+  explanation: '右冠動脈の中間部 #2 で強く狭まります。初期に途絶して見えても、その後、手前から狭窄を越えて末梢に造影が進みます。この例は順行性の流れが残る高度狭窄で、設定は 99 % です。'
   views:
     - vessel: rca
       lao: 15
@@ -52,3 +52,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: PMDA掲載の臨床試験資料 径狭窄度の評価例
+      url: https://www.pmda.go.jp/drugs/2005/P200500014/30077600_21700AMY00166_X100_4.pdf#page=2

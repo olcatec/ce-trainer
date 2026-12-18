@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-017
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '第 2 対角枝 #10 の 90 % 狭窄'
-  explanation: '前下行枝から出る対角枝のうち、第 2 対角枝 #10 に狭窄があります。投影によって枝の並びが入れ替わって見えるため、前下行枝の近位側から分岐を順に数えます。'
+  explanation: '前下行枝から分かれる第 2 対角枝 #10 を追います。狭窄部が一瞬途切れて見えても、その先へ造影が進みます。別方向で重なりを外し、前後の径と比べます。90 % はこの教材での設定値です。'
   views:
     - vessel: lca
       lao: 15
@@ -52,3 +52,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Suzuki N, et al. CVITの定量的冠動脈造影に関する合意文書(2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7105443/
