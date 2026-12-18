@@ -76,6 +76,9 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
     required: _requiredSegments(doc),
     allowed: allowedDominances(doc)
   })
+  // #4PD を出題するときは、短い走行でも病変の遠位に比較できる区間を残す。
+  if (doc.lesions.some(l => l.segment === '4PD') && anatomy.pd_reach_pct !== undefined)
+    anatomy.pd_reach_pct = Math.max(60, anatomy.pd_reach_pct)
   return { ...doc, anatomy, aorta }
 }
 

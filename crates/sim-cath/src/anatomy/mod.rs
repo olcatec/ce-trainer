@@ -6,6 +6,7 @@ pub mod flow;
 pub mod lesion;
 pub mod pose;
 pub mod tables;
+mod tortuosity;
 pub mod tree;
 pub mod twigs;
 pub mod veins;

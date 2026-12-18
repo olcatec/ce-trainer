@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-021
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 61
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 105
+    lcx: 105
+    rca: 103
+  tortuosity_pct: 53
+  variation_pct: 49
+  seed: 121
+  twigs_pct: 81
+  heart:
+    size_pct: 105
+    frontal_ddeg: -24
+    axial_ddeg: -54
+    roll_ddeg: -32
+lesions:
+  - segment: '7'
+    kind: acute_occlusion
+    position_pct: 43
+    severity_pct: 100
+    length_dmm: 70
+    eccentricity_pct: 0
+    thrombus: 5
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '7'
+  accept:
+    - '7'
+  severity: 100
+  severity_accept:
+    - 100
+debrief:
+  diagnosis: '左前下行枝中間部 #7 の血栓性閉塞(100 %)'
+  explanation: '左前下行枝の #7 で造影が途絶えます。分岐した対角枝を本幹の続きと見間違えないように、別方向でも断端とその先を確認します。この例は血栓による完全閉塞として作成しています。'
+  views:
+    - vessel: lca
+      lao: -45
+      cranial: 40
+    - vessel: lca
+      lao: 60
+      cranial: 20
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Gibson CM, et al. TIMI の血栓の段階(2001)
+      url: https://pubmed.ncbi.nlm.nih.gov/11382722/

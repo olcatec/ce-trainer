@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-026
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 76
+  breath: quiet
+anatomy:
+  dominance: left
+  size_pct:
+    lad: 95
+    lcx: 115
+    rca: 85
+  tortuosity_pct: 50
+  variation_pct: 41
+  seed: 126
+  twigs_pct: 96
+  heart:
+    size_pct: 99
+    frontal_ddeg: -24
+    axial_ddeg: 36
+    roll_ddeg: 32
+lesions: []
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz: null
+debrief:
+  diagnosis: 対象病変なし（走行と重なりの確認）
+  explanation: 蛇行や血管の重なりで短い区間が細く見えることがあります。この例では角度を変えて枝を分離し、前後の径を比べてください。左右の冠動脈に採点対象の病変はありません。
+  views:
+    - vessel: lca
+      lao: -30
+      cranial: 30
+    - vessel: lca
+      lao: 50
+      cranial: -30
+    - vessel: rca
+      lao: 45
+      cranial: 0
+    - vessel: rca
+      lao: -30
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

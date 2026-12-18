@@ -353,13 +353,14 @@ onBeforeUnmount(_cleanup)
       </div>
     </section>
 
+    <!-- 通常表示はヘッダーと操作列の高さを引き、従来の幅上限(78rem)から画面の縦横比に合わせて広げる -->
     <div
       v-if="phase === 'playing' || phase === 'findings'"
       v-show="phase === 'playing'"
       :class="
         immersive.active.value
           ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
-          : ''
+          : 'mx-auto max-w-[max(78rem,calc((100dvh-8rem)*1280/760))]'
       "
       data-testid="pm-stage"
     >

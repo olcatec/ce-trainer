@@ -14,35 +14,54 @@ import {
 } from '@/sim/cath/quiz/findings'
 import type { CathAnswer } from '@/sim/cath/quiz/judge'
 
-const emit = defineEmits<{ submit: [answer: CathAnswer]; skip: []; back: [] }>()
+const emit = defineEmits<{ submit: [answer: CathAnswer[]]; skip: []; back: [] }>()
 const t = useT()
 
-const segment = ref<string | null>(null)
-const severity = ref<Severity | null>(null)
-const findings = ref<FindingKey[]>([])
-/** 「特になし」を選んだ(所見を 1 つも選ばないことを、答えとしてはっきりさせる) */
-const none = ref(false)
+interface Draft {
+  id: number
+  segment: string | null
+  severity: Severity | null
+  findings: FindingKey[]
+  none: boolean
+}
 
+let _nextId = 0
+function _empty(): Draft {
+  return { id: _nextId++, segment: null, severity: null, findings: [], none: false }
+}
+const rows = ref<Draft[]>([_empty()])
+const noLesion = ref(false)
+const duplicate = computed(() => {
+  const segments = rows.value.flatMap(row => (row.segment ? [row.segment] : []))
+  return segments.length !== new Set(segments).size
+})
 const complete = computed(
   () =>
-    segment.value !== null && severity.value !== null && (none.value || findings.value.length > 0)
+    noLesion.value ||
+    (!duplicate.value &&
+      rows.value.every(row => row.segment && row.severity && (row.none || row.findings.length)))
 )
+const prefix = (index: number) => (index ? index + 1 + '-' : '')
 
-function toggle(key: FindingKey): void {
-  none.value = false
-  findings.value = findings.value.includes(key)
-    ? findings.value.filter(item => item !== key)
-    : [...findings.value, key]
+function toggle(row: Draft, key: FindingKey): void {
+  row.none = false
+  row.findings = row.findings.includes(key)
+    ? row.findings.filter(item => item !== key)
+    : [...row.findings, key]
 }
-
-function chooseNone(): void {
-  none.value = !none.value
-  if (none.value) findings.value = []
+function chooseNone(row: Draft) {
+  row.none = !row.none
+  if (row.none) row.findings = []
 }
-
 function submit(): void {
-  if (!complete.value || segment.value === null || severity.value === null) return
-  emit('submit', { segment: segment.value, severity: severity.value, findings: findings.value })
+  if (!complete.value) return
+  const answers: CathAnswer[] = []
+  if (!noLesion.value)
+    for (const row of rows.value) {
+      if (!row.segment || !row.severity) return
+      answers.push({ segment: row.segment, severity: row.severity, findings: row.findings })
+    }
+  emit('submit', answers)
 }
 
 const OPTION = 'cursor-pointer rounded-xl border px-3 py-2 text-sm'
@@ -59,79 +78,125 @@ const on = (selected: boolean) =>
   >
     <h2 class="text-xl font-bold">{{ t('所見を入力') }}</h2>
     <p class="mt-1 text-sm text-slate-600">
-      {{ t('責任病変の区域・狭窄度・病変の所見を選んでください。正解は結果で出します。') }}
+      {{
+        t(
+          '病変があれば区域ごとに記録してください。左右ともに病変がなければ「対象病変なし」を選んでください。'
+        )
+      }}
     </p>
     <form class="mt-6 space-y-7" @submit.prevent="submit">
-      <fieldset>
-        <legend class="font-medium">{{ t('責任病変の区域(AHA の分類)') }}</legend>
-        <div v-for="group in SEGMENT_GROUPS" :key="group.vessel" class="mt-3">
-          <p class="text-xs text-slate-500">{{ t(group.label) }}</p>
-          <div class="mt-1 flex flex-wrap gap-2">
-            <label
-              v-for="item in group.segments"
-              :key="item"
-              :class="[OPTION, 'font-num min-w-14 text-center', on(segment === item)]"
+      <label
+        class="flex w-fit cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 font-medium"
+        :class="on(noLesion)"
+      >
+        <input
+          type="checkbox"
+          v-model="noLesion"
+          class="size-4 accent-teal-700"
+          data-testid="cath-findings-normal"
+        />
+        {{ t('対象病変なし') }}
+      </label>
+      <template v-if="!noLesion">
+        <div
+          v-for="(row, index) in rows"
+          :key="row.id"
+          class="space-y-5 border-t border-slate-200 pt-4"
+        >
+          <div v-if="rows.length > 1" class="flex items-center justify-between">
+            <h3 class="font-bold text-teal-800">{{ t('病変 {number}', { number: index + 1 }) }}</h3>
+            <button
+              type="button"
+              class="rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
+              @click="rows.splice(index, 1)"
             >
-              <input
-                v-model="segment"
-                type="radio"
-                name="segment"
-                :value="item"
-                class="sr-only"
-                :data-testid="`cath-findings-segment-${item}`"
-              />
-              #{{ item }}
-            </label>
+              {{ t('この病変を削除') }}
+            </button>
           </div>
+          <fieldset>
+            <legend class="font-medium">{{ t('病変の区域(AHA の分類)') }}</legend>
+            <div v-for="group in SEGMENT_GROUPS" :key="group.vessel" class="mt-3">
+              <p class="text-xs text-slate-500">{{ t(group.label) }}</p>
+              <div class="mt-1 flex flex-wrap gap-2">
+                <label
+                  v-for="item in group.segments"
+                  :key="item"
+                  :class="[OPTION, 'font-num min-w-14 text-center', on(row.segment === item)]"
+                >
+                  <input
+                    v-model="row.segment"
+                    type="radio"
+                    :name="'segment-' + row.id"
+                    :value="item"
+                    class="sr-only"
+                    :data-testid="`cath-findings-${prefix(index)}segment-${item}`"
+                  />
+                  #{{ item }}
+                </label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend class="font-medium">{{ t('狭窄度') }}</legend>
+            <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <label
+                v-for="item in SEVERITIES"
+                :key="item"
+                :class="[OPTION, 'font-num text-center', on(row.severity === item)]"
+              >
+                <input
+                  v-model="row.severity"
+                  type="radio"
+                  :name="'severity-' + row.id"
+                  :value="item"
+                  class="sr-only"
+                  :data-testid="`cath-findings-${prefix(index)}severity-${item}`"
+                />
+                {{ item }} %
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend class="font-medium">{{ t('病変の所見(あてはまるものをすべて)') }}</legend>
+            <div class="mt-2 grid gap-2 sm:grid-cols-3">
+              <button
+                v-for="key in FINDING_KEYS"
+                :key="key"
+                type="button"
+                role="checkbox"
+                :aria-checked="row.findings.includes(key)"
+                :class="[OPTION, 'text-left', on(row.findings.includes(key))]"
+                :data-testid="`cath-findings-${prefix(index)}lesion-${key}`"
+                @click="toggle(row, key)"
+              >
+                {{ t(FINDING_LABELS[key]) }}
+              </button>
+              <button
+                type="button"
+                role="checkbox"
+                :aria-checked="row.none"
+                :class="[OPTION, 'text-left', on(row.none)]"
+                :data-testid="`cath-findings-${prefix(index)}lesion-none`"
+                @click="chooseNone(row)"
+              >
+                {{ t('特になし') }}
+              </button>
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
-      <fieldset>
-        <legend class="font-medium">{{ t('狭窄度') }}</legend>
-        <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
-          <label
-            v-for="item in SEVERITIES"
-            :key="item"
-            :class="[OPTION, 'font-num text-center', on(severity === item)]"
-          >
-            <input
-              v-model="severity"
-              type="radio"
-              name="severity"
-              :value="item"
-              class="sr-only"
-              :data-testid="`cath-findings-severity-${item}`"
-            />
-            {{ item }} %
-          </label>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend class="font-medium">{{ t('病変の所見(あてはまるものをすべて)') }}</legend>
-        <div class="mt-2 grid gap-2 sm:grid-cols-3">
-          <button
-            v-for="key in FINDING_KEYS"
-            :key="key"
-            type="button"
-            role="checkbox"
-            :aria-checked="findings.includes(key)"
-            :class="[OPTION, 'text-left', on(findings.includes(key))]"
-            :data-testid="`cath-findings-lesion-${key}`"
-            @click="toggle(key)"
-          >
-            {{ t(FINDING_LABELS[key]) }}
-          </button>
-          <button
-            type="button"
-            role="checkbox"
-            :aria-checked="none"
-            :class="[OPTION, 'text-left', on(none)]"
-            data-testid="cath-findings-lesion-none"
-            @click="chooseNone"
-          >
-            {{ t('特になし') }}
-          </button>
-        </div>
-      </fieldset>
+        <p v-if="duplicate" role="alert" class="text-sm text-red-700">
+          {{ t('同じ区域を複数回選んでいます。') }}
+        </p>
+        <button
+          v-if="rows.length < 4"
+          type="button"
+          data-testid="cath-findings-add"
+          class="rounded-xl border border-teal-700 px-4 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+          @click="rows.push(_empty())"
+        >
+          {{ t('病変を追加') }}
+        </button>
+      </template>
       <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
         <button
           type="submit"

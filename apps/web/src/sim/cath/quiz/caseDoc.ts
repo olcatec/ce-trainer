@@ -43,7 +43,8 @@ export interface CathCaseDoc {
   aorta?: Partial<OstiaSpec>
   wall?: WallSpec
   start: CathView
-  quiz: {
+  /** 対象病変なしは null。複数病変では先頭の病変の許容回答。 */
+  quiz: null | {
     segment: string
     accept: string[]
     severity: Severity
@@ -61,13 +62,21 @@ export function parseCathCase(json: string): CathCaseDoc {
   const doc = JSON.parse(json) as CathCaseDoc
   if (doc.sim !== 'cath' || !Array.isArray(doc.lesions))
     throw new Error('心カテの症例ではありません')
-  if (!responsibleLesion(doc)) throw new Error(`${doc.id}: 責任病変(quiz.segment)がありません`)
+  if (doc.lesions.length === 0 && doc.quiz === null) return doc
+  if (!doc.quiz || doc.lesions[0]?.segment !== doc.quiz.segment || !doc.quiz.segment)
+    throw new Error(`${doc.id}: 責任病変と正解が一致しません`)
+  const segments = new Set(doc.lesions.map(lesion => lesion.segment))
+  if (
+    segments.size !== doc.lesions.length ||
+    doc.lesions.some(l => !SEVERITIES.some(s => s === l.severity_pct))
+  )
+    throw new Error(`${doc.id}: 区域の重複または狭窄度の誤り`)
   return doc
 }
 
 /** 責任病変(quiz.segment の区域にある病変) */
 export function responsibleLesion(doc: CathCaseDoc): LesionSpec | undefined {
-  return doc.lesions.find(lesion => lesion.segment === doc.quiz.segment)
+  return doc.lesions.find(lesion => lesion.segment === doc.quiz?.segment)
 }
 
 /** 冠動脈の木の指定(コアに渡す) */

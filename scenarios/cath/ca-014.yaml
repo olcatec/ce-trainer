@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-014
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 76
+  breath: quiet
+anatomy:
+  dominance: balanced
+  size_pct:
+    lad: 95
+    lcx: 100
+    rca: 106
+  tortuosity_pct: 42
+  variation_pct: 51
+  seed: 114
+  twigs_pct: 87
+  heart:
+    size_pct: 107
+    frontal_ddeg: 48
+    axial_ddeg: -54
+    roll_ddeg: 32
+lesions:
+  - segment: '12'
+    kind: stenosis
+    position_pct: 44
+    severity_pct: 75
+    length_dmm: 70
+    eccentricity_pct: 35
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '12'
+  accept:
+    - '12'
+  severity: 75
+  severity_accept:
+    - 75
+debrief:
+  diagnosis: '鈍縁枝 #12 の 75 % 狭窄'
+  explanation: '回旋枝から分かれた鈍縁枝 #12 に短い狭窄があります。回旋枝本幹を分岐の先まで追い、角度を変えてもう一方の枝に狭窄があることを確認します。'
+  views:
+    - vessel: lca
+      lao: 0
+      cranial: 30
+    - vessel: lca
+      lao: -30
+      cranial: 15
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

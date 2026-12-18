@@ -211,6 +211,34 @@ fn the_shape_is_anatomical() {
 }
 
 #[test]
+fn posterior_descending_branch_starts_at_the_crux() {
+    for dominance in DOMINANCES {
+        let tree = build(dominance);
+        let left = dominance == Dominance::Left;
+        let name = if left { "CD" } else { "RD" };
+        let pd = tree.branches.iter().find(|b| b.name == name).unwrap();
+        let (parent, at) = pd.parent.unwrap();
+        let trunk = &tree.branches[parent];
+        assert_eq!(trunk.name, if left { "LCx" } else { "RCA" });
+        if dominance == Dominance::Right {
+            assert_eq!(trunk.points[at - 1].segment, Some(Segment::S3));
+            assert_eq!(trunk.points[at].segment, Some(Segment::S4Av));
+            for side in tree
+                .branches
+                .iter()
+                .filter(|b| matches!(b.name, "RI" | "RP"))
+            {
+                let (p, i) = side.parent.unwrap();
+                assert_eq!(p, parent);
+                assert!(i > at);
+            }
+        } else {
+            assert_eq!(at, trunk.points.len() - 1);
+        }
+    }
+}
+
+#[test]
 fn side_branches_follow_the_heart_and_the_pd_runs_toward_the_apex() {
     for dominance in [Dominance::Right, Dominance::Balanced] {
         let tree = build(dominance);
@@ -392,6 +420,40 @@ fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
     let lad =
         |t: &CoronaryTree| t.branches.iter().find(|b| b.name == "LAD").unwrap().points[30].position;
     assert!(distance(lad(&plain), lad(&bent)) < 1e-9);
+}
+
+#[test]
+fn strong_tortuosity_does_not_fold_the_branches_into_a_zigzag() {
+    // 約 1 mm 間隔の点列。もとの弧長と比べ、短い折り返しの反復で
+    // 同じ枝の長さが数倍になったり、隣り合う点が飛んだりしないこと。
+    for dominance in DOMINANCES {
+        for seed in 1..=32 {
+            let s = TreeSpec {
+                seed,
+                variation_pct: 100,
+                course_pct: 100,
+                tortuosity_pct: 100,
+                branch_tortuosity_pct: Some(100),
+                ..spec(dominance)
+            };
+            let tree = CoronaryTree::build(&s, OSTIA);
+            for branch in tree.branches {
+                let points = &branch.points;
+                let mut arc_mm = 0.0;
+                for pair in points.windows(2) {
+                    let step = distance(pair[0].position, pair[1].position);
+                    assert!(step < 2.0, "{seed} {}: {step} mm", branch.name);
+                    arc_mm += step;
+                }
+                let original_mm = points.last().unwrap().from_ostium_mm - points[0].from_ostium_mm;
+                assert!(
+                    arc_mm < 1.5 * original_mm,
+                    "{seed} {}: {arc_mm} / {original_mm} mm",
+                    branch.name
+                );
+            }
+        }
+    }
 }
 
 #[test]

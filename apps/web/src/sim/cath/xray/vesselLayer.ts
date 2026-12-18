@@ -17,6 +17,7 @@ import {
 } from 'three'
 import { CHANNEL, type ChannelName } from '@/sim/shared/xray/params'
 import { VESSEL_FRAGMENT, VESSEL_VERTEX } from '@/sim/cath/xray/shaders/vessel.glsl'
+import type { BranchOverlap } from '@/sim/cath/xray/branchOverlap'
 import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 
 /** 1 本の枝: 点の並びの中の最初の番号と点の数 */
@@ -36,12 +37,14 @@ export class VesselLayer {
   private readonly _conc: InstancedBufferAttribute
   private readonly _n0: InstancedBufferAttribute
   private readonly _n1: InstancedBufferAttribute
+  private readonly _parent?: { a: InstancedBufferAttribute; b: InstancedBufferAttribute }
   readonly segments: number
 
   constructor(
     branches: readonly Branch[],
     channel: ChannelName,
-    profile: 'uniform' | 'blush' | 'coronary' = 'uniform'
+    profile: 'uniform' | 'blush' | 'coronary' = 'uniform',
+    private readonly _overlaps: readonly BranchOverlap[] = []
   ) {
     this._branches = branches
     this.segments = branches.reduce((sum, branch) => sum + Math.max(0, branch.count - 1), 0)
@@ -61,6 +64,8 @@ export class VesselLayer {
     this._conc = attribute('iConc', 2)
     this._n0 = attribute('iN0', 3)
     this._n1 = attribute('iN1', 3)
+    if (profile === 'coronary')
+      this._parent = { a: attribute('iParentA', 4), b: attribute('iParentB', 4) }
     const material = new ShaderMaterial({
       defines:
         profile === 'blush'
@@ -105,6 +110,11 @@ export class VesselLayer {
         _bisector(points, i, i + 1, i + 1 < last ? i + 2 : i + 1, n1, segment * 3)
       }
     }
+    if (this._parent) {
+      const { a, b } = this._parent
+      for (const join of this._overlaps) _parentCylinder(points, join, a, b)
+      a.needsUpdate = b.needsUpdate = true
+    }
     for (const item of [this._a, this._b, this._conc, this._n0, this._n1]) item.needsUpdate = true
   }
 
@@ -112,6 +122,34 @@ export class VesselLayer {
     this.mesh.geometry.dispose()
     ;(this.mesh.material as ShaderMaterial).dispose()
   }
+}
+
+/** 内側に収まる円柱に限定し、親の曲がり・狭窄・造影の先端で子枝が欠けるのを防ぐ。 */
+function _parentCylinder(
+  points: Float32Array,
+  { segment, lo, hi }: BranchOverlap,
+  a: InstancedBufferAttribute,
+  b: InstancedBufferAttribute
+): void {
+  const p = lo * POINT_STRIDE
+  const q = hi * POINT_STRIDE
+  const dx = points[q]! - points[p]!
+  const dy = points[q + 1]! - points[p + 1]!
+  const dz = points[q + 2]! - points[p + 2]!
+  const length2 = dx * dx + dy * dy + dz * dz || 1
+  let radius = Infinity
+  let density = Infinity
+  for (let i = p; i <= q; i += POINT_STRIDE) {
+    const x = points[i]! - points[p]!
+    const y = points[i + 1]! - points[p + 1]!
+    const z = points[i + 2]! - points[p + 2]!
+    const t = (x * dx + y * dy + z * dz) / length2
+    const offset = Math.sqrt((x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2)
+    radius = Math.min(radius, points[i + 3]! - offset)
+    density = Math.min(density, points[i + 4]!)
+  }
+  a.setXYZW(segment, points[p]!, points[p + 1]!, points[p + 2]!, Math.max(0, radius))
+  b.setXYZW(segment, points[q]!, points[q + 1]!, points[q + 2]!, radius > 0 ? density : 0)
 }
 
 /** 点 mid での継ぎ目の法線: 前の区間(prev→mid)と次の区間(mid→next)の向きの和。端では、その区間の向き */

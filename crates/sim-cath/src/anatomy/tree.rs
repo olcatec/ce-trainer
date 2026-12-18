@@ -15,11 +15,10 @@ use sim_common::rng::Rng;
 use super::feature::{self, Feature};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
 use super::twigs::HeartAxes;
-use super::{collateral, flow, lesion, twigs};
+use super::{collateral, flow, lesion, tortuosity, twigs};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
-    Curve, Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, sub,
-    unit_or,
+    Curve, Vec3, add, add_scaled, distance, dot, length, lerp, perpendicular, scale, sub, unit_or,
 };
 use crate::motion::HeartFrame;
 use crate::segment::{Dominance, Segment, Vessel};
@@ -56,7 +55,7 @@ pub struct TreeSpec {
     /// 左主幹部の長さ(100 が論文の平均。40〜200。省くと 100)
     #[serde(default)]
     pub lm_length_pct: Option<u32>,
-    /// 枝の細かい蛇行の強さ(0〜100。省くと 0 = これまでの形)。側枝と前下行枝の遠位(#8)を、短い波で曲げる
+    /// 枝の局所的な蛇行の強さ(0〜100。省くと 0)。側枝・前下行枝の遠位・右冠動脈の近位に使う
     #[serde(default)]
     pub branch_tortuosity_pct: Option<u32>,
     /// 対角枝の数(0〜3。論文の D1〜D3 を順に残す。省くと 3)
@@ -310,57 +309,6 @@ const START_INSIDE_WALL: f64 = 0.6;
 /// 側枝の先の細さ(m の内径に対する割合)と、いちばん細い半径(mm)
 const TIP_TAPER: f64 = 0.55;
 const MIN_RADIUS_MM: f64 = 0.25;
-/// 蛇行の波長(mm)と、強さ 100 のときの振れ(mm)
-const TORTUOSITY_WAVES_MM: [f64; 2] = [17.0, 29.0];
-const TORTUOSITY_MM: f64 = 1.6;
-/// 枝の細かい蛇行: 強さ 100 で強く曲がる枝の振れ(mm)・波長の範囲(mm)・強く曲がる枝の割合
-/// (45° を超える曲がりが 3 つ以上の枝は、実際の造影で 30〜60 %。ARCADE)
-const FINE_MM: f64 = 2.4;
-const FINE_WAVELENGTH_MM: (f64, f64) = (6.0, 10.0);
-const FINE_TORTUOUS_SHARE: f64 = 0.45;
-/// 主な幹で細かい蛇行を入れる区域と、その強さの割合(実際の造影で、前下行枝の遠位は 29 % が強く曲がり、
-/// 右冠動脈の近位は弧 ÷ 弦が 1.09〜1.10 ほど)
-const FINE_MAIN: [(Segment, f64); 3] = [(Segment::S8, 0.7), (Segment::S1, 0.3), (Segment::S2, 0.4)];
-/// 側枝ごとの細かい蛇行の強さの割合(実際の造影の弧 ÷ 弦に合わせる: 後下行枝 1.06・右の後側壁枝 1.07 は弱く、
-/// 左の後側壁枝 #14 は 1.32 と強い。ARCADE)
-const FINE_SIDE: [(&str, f64); 6] = [
-    ("RD", 0.5),
-    ("CD", 0.5),
-    ("RI", 0.4),
-    ("RP", 0.4),
-    ("M2", 1.5),
-    ("M3", 1.5),
-];
-
-/// 枝の細かい蛇行の、枝ごとの(振れ mm・2 つの波長 mm・位相)。枝の名前と種から決める(木のほかの乱数を変えない)
-fn fine_wiggle(spec: &TreeSpec, name: &str, start_mm: f64) -> Option<(f64, [f64; 2], [f64; 2])> {
-    let pct = spec.branch_tortuosity_pct.unwrap_or(0).min(100);
-    if pct == 0 {
-        return None;
-    }
-    let key = name.bytes().fold(0x4649_4e45_u64, |h, b| {
-        h.wrapping_mul(31).wrapping_add(u64::from(b))
-    }) ^ (start_mm * 10.0) as u64;
-    let mut rng = Rng::new(spec.seed ^ key);
-    let mut unit = || f64::from(rng.below(10_001)) / 10_000.0;
-    let strong = unit() < FINE_TORTUOUS_SHARE;
-    let factor = if strong {
-        0.8 + 0.7 * unit()
-    } else {
-        0.1 + 0.4 * unit()
-    };
-    let span = FINE_WAVELENGTH_MM.1 - FINE_WAVELENGTH_MM.0;
-    let wavelength = FINE_WAVELENGTH_MM.0 + span * unit();
-    let phases = [
-        unit() * core::f64::consts::TAU,
-        unit() * core::f64::consts::TAU,
-    ];
-    Some((
-        f64::from(pct) / 100.0 * FINE_MM * factor,
-        [wavelength, wavelength * 1.7],
-        phases,
-    ))
-}
 /// ばらつき 100 のときの、向き(度)と大きさ(割合)の振れ
 const VARIATION_ROTATE_DEG: f64 = 8.0;
 const VARIATION_SCALE: f64 = 0.07;
@@ -548,10 +496,7 @@ fn trace(
     let marks: Vec<f64> = positions.iter().map(|&p| curve.nearest(p).0).collect();
     let size = context.size(name);
     let phase = context.phases.pop().unwrap_or([0.0, 0.0]);
-    let amount = f64::from(context.spec.tortuosity_pct.min(100)) / 100.0 * TORTUOSITY_MM;
-    let main = ["LM", "LAD", "LCx", "RCA"].contains(&name);
-    let fine = fine_wiggle(context.spec, name, start_mm);
-    let points = curve
+    let mut points: Vec<TreePoint> = curve
         .points
         .iter()
         .zip(&curve.along)
@@ -571,49 +516,9 @@ fn trace(
             } else {
                 controls[k + 1].segment
             };
-            let mut position = point;
-            if wiggle && amount > 0.0 {
-                // 蛇行: 中心線に直交する 2 つの向きへ、波長の違う波で振る(始まりの 10 mm は振らない)
-                let tangent = curve.tangent(s);
-                let u = perpendicular([0.0, 0.0, 1.0], tangent, [1.0, 0.0, 0.0]);
-                let v = cross(tangent, u);
-                let ramp = (s / 10.0).clamp(0.0, 1.0);
-                let tau = core::f64::consts::TAU;
-                let a = libm::sin(tau * s / TORTUOSITY_WAVES_MM[0] + phase[0]);
-                let b = libm::sin(tau * s / TORTUOSITY_WAVES_MM[1] + phase[1]);
-                position = add_scaled(
-                    add_scaled(position, u, a * amount * ramp),
-                    v,
-                    b * amount * ramp,
-                );
-            }
-            if let Some((amplitude, waves, phases)) = fine {
-                // 枝の細かい蛇行: 側枝は全体を、主な幹は決めた区域だけを、短い波で曲げる(始まりの 4 mm は曲げない)
-                let share = if main {
-                    FINE_MAIN
-                        .iter()
-                        .find(|(s, _)| Some(*s) == segment)
-                        .map_or(0.0, |(_, k)| *k)
-                } else {
-                    FINE_SIDE
-                        .iter()
-                        .find(|(n, _)| *n == name)
-                        .map_or(1.0, |(_, k)| *k)
-                };
-                if share > 0.0 {
-                    let tangent = curve.tangent(s);
-                    let u = perpendicular([0.0, 0.0, 1.0], tangent, [1.0, 0.0, 0.0]);
-                    let v = cross(tangent, u);
-                    let ramp = (s / 4.0).clamp(0.0, 1.0) * amplitude * share;
-                    let tau = core::f64::consts::TAU;
-                    let a = libm::sin(tau * s / waves[0] + phases[0]);
-                    let b = libm::sin(tau * s / waves[1] + phases[1]);
-                    position = add_scaled(add_scaled(position, u, a * ramp), v, b * ramp);
-                }
-            }
             let radius_mm = (diameter * 0.5 * size).max(MIN_RADIUS_MM);
             TreePoint {
-                position,
+                position: point,
                 radius_mm,
                 from_ostium_mm: start_mm + s,
                 segment,
@@ -626,6 +531,9 @@ fn trace(
             }
         })
         .collect();
+    if wiggle {
+        tortuosity::apply(context.spec, name, phase, &curve, &mut points);
+    }
     TreeBranch {
         name,
         vessel,
@@ -910,11 +818,19 @@ fn side_branch(
     {
         (o_at, p_at, m_at) = points;
     }
-    // 左優位の後下行枝(#15): 房室間溝に沿わせた回旋枝の終わり(十字)から、後室間溝を下りる
-    if branch.name == "CD"
-        && let Some(end) = parent.points.last()
-    {
-        let (h, angle, d) = axes.local(end.position);
+    // 房室間溝に沿わせた幹に合わせ、後下行枝も十字から後室間溝を下りる。
+    // 元の座標に最も近い点を使うと、#4AV の途中で後側壁枝と重なってしまう。
+    let crux = match branch.name {
+        "RD" => parent
+            .points
+            .iter()
+            .find(|p| p.segment == Some(Segment::S4Av))
+            .or_else(|| parent.points.last()),
+        "CD" => parent.points.last(),
+        _ => None,
+    };
+    if let Some(crux) = crux {
+        let (h, angle, d) = axes.local(crux.position);
         let at = |k: f64| {
             let hk = h - POSTEROLATERAL_STEP.0 * k;
             axes.world(
@@ -923,7 +839,7 @@ fn side_branch(
                 d * twigs::profile(hk) / twigs::profile(h).max(0.2),
             )
         };
-        (o_at, p_at, m_at) = (end.position, at(1.0), at(2.0));
+        (o_at, p_at, m_at) = (crux.position, at(1.0), at(2.0));
     }
     // 親の中心線の、起始にいちばん近い点につなぐ
     let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {

@@ -61,6 +61,7 @@ import { ZOOM_RANGE, type VesselPick } from '@/sim/cath/review/coronaryModel3d'
 import type { LesionMarking } from '@/sim/cath/review/reviewMeshes'
 import { segmentGroup, type VesselFocus } from '@/sim/cath/review/vesselFocus'
 import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
+import RotationHint from '@/components/cath/RotationHint.vue'
 import PatientDirections from '@/components/cath/PatientDirections.vue'
 import { buildLesion, type LesionPreset } from '@/sim/cath/explore/lesionCatalog'
 import { decodeState, encodeState } from '@/sim/cath/explore/shareUrl'
@@ -80,7 +81,6 @@ import Explore3D from './Explore3D.vue'
 import ExploreCourseMenu from './ExploreCourseMenu.vue'
 import ExploreLesionMenu from './ExploreLesionMenu.vue'
 import ExploreViewMenu from './ExploreViewMenu.vue'
-import { useTouchGestures } from './useTouchGestures'
 
 const t = useT()
 
@@ -222,11 +222,11 @@ const _inside3d = (x: number, y: number) => {
     ? rect
     : null
 }
-const gestures = useViewerGestures(
-  angles,
-  (x, y) => (_inside3d(x, y) ? _zoomControl : null),
-  _onTap
-)
+const gestures = useViewerGestures(drag, angles, {
+  zoomAt: (x, y) => (_inside3d(x, y) ? _zoomControl : null),
+  onTap: _onTap,
+  onTouch: () => (menu.value = null)
+})
 const input = useAngleInput(angles, () => true)
 
 /** 3D の上の位置(clientX・clientY)の血管 */
@@ -242,7 +242,7 @@ function _pickAt(x: number, y: number): VesselPick | null {
   return rect ? (model3d.value?.pick(x - rect.left, y - rect.top) ?? null) : null
 }
 
-// 押す(マウス・ペン。ドラッグで回すのと、動いた距離で見分ける。指は下の useTouchGestures)
+// 押す(マウス・ペン。ドラッグで回すのと、動いた距離で見分ける。指は useTouchGestures)
 const _pointers = new Set<number>()
 function onDown(event: PointerEvent): void {
   if (event.pointerType === 'touch') return
@@ -275,11 +275,6 @@ function onUp(event: PointerEvent): void {
 function onLeave(): void {
   hover.value = null
 }
-const touch = useTouchGestures(angles, {
-  zoomAt: (x, y) => (_inside3d(x, y) ? _zoomControl : null),
-  onTap: (x, y) => _onTap(x, y),
-  onTouch: () => (menu.value = null)
-})
 
 /** 押した血管: 同じ区域の近くに置いた病変があれば、一番近いものを選ぶ(新しくは置かない) */
 function _onTap(x: number, y: number): void {
@@ -419,17 +414,14 @@ function upgradeFullscreen(event: PointerEvent): void {
 }
 
 let _observer: IntersectionObserver | null = null
-let _detachTouch: (() => void) | null = null
 onMounted(() => {
   window.addEventListener('hashchange', _onHashChange)
   _observer = new IntersectionObserver(([entry]) => (visible.value = !!entry?.isIntersecting))
   if (viewer.value) _observer.observe(viewer.value)
-  if (drag.value) _detachTouch = touch.attach(drag.value)
   coarse.value = matchMedia('(pointer: coarse)').matches
   if (coarse.value) void fullscreen.enter({ native: false })
 })
 onBeforeUnmount(() => {
-  _detachTouch?.()
   _disposed = true
   clearTimeout(_rebuildTimer)
   clearTimeout(_urlTimer)
@@ -468,7 +460,7 @@ const fab = (on: boolean) => [
 const squareClass = computed(() =>
   fullscreen.active.value
     ? 'portrait:w-[min(calc(100cqw-1rem),calc((100cqh-1.5rem)/2))] landscape:w-[min(calc((100cqw-1.5rem)/2),calc(100cqh-1rem))]'
-    : 'portrait:w-[min(100%,calc((100dvh-7.5rem)/2))] landscape:w-[min(calc(50%-0.25rem),calc(100dvh-12rem))]'
+    : 'portrait:w-[min(100%,calc((100dvh-7.5rem)/2))] landscape:w-[calc(50%-0.25rem)] landscape:max-w-[calc(100dvh-12rem)] lg:landscape:max-w-[calc(100dvh-14rem)]'
 )
 </script>
 
@@ -684,6 +676,7 @@ const squareClass = computed(() =>
               >
                 <CarmView fill :angles="shown" :renderer="renderer" :standalone="false" />
               </div>
+              <RotationHint v-if="coarse && !menu" class="bottom-10" />
               <PatientDirections
                 v-if="!showingCarm"
                 :angles="shown"

@@ -7,7 +7,7 @@ import { SEGMENT_LABELS, type CoronaryTree } from '../coronaryCore'
 import { vesselGroup, VESSEL_GROUPS } from '@/sim/cath/review/vesselFocus'
 import type { LesionSpec } from '../lesionSpec'
 import { coronaryOf, type CoronaryName } from '../quiz/findings'
-import { segmentRuns } from '../spike/coronaryLayer'
+import { segmentRuns } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
 export type TreeLike = Pick<CoronaryTree, 'points' | 'branches' | 'side' | 'segments'> & {
@@ -142,7 +142,10 @@ export interface TreePoint {
  * 責任病変の点。区域の中の位置(position_pct)の点から、前後 8 点(およそ 8 mm)で一番細い所(狭窄の芯)。
  * 区域が木に無ければ null
  */
-export function lesionPoint(tree: TreeLike, lesion: LesionSpec): TreePoint | null {
+export function lesionPoint(
+  tree: TreeLike,
+  lesion: Pick<LesionSpec, 'segment' | 'position_pct'>
+): TreePoint | null {
   const run = segmentRuns(tree).get((SEGMENT_LABELS as readonly string[]).indexOf(lesion.segment))
   if (!run?.length) return null
   const at = Math.round((lesion.position_pct / 100) * (run.length - 1))

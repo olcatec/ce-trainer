@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-022
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 69
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 100
+    rca: 106
+  tortuosity_pct: 22
+  variation_pct: 52
+  seed: 122
+  twigs_pct: 84
+  heart:
+    size_pct: 107
+    frontal_ddeg: 0
+    axial_ddeg: -36
+    roll_ddeg: 0
+lesions:
+  - segment: '1'
+    kind: stenosis
+    position_pct: 58
+    severity_pct: 99
+    length_dmm: 80
+    eccentricity_pct: 15
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '1'
+  accept:
+    - '1'
+  severity: 99
+  severity_accept:
+    - 99
+debrief:
+  diagnosis: '右冠動脈近位部 #1 の 99 % 狭窄'
+  explanation: '入口から少し進んだ右冠動脈の #1 にごく細い通り道が残っています。早い時相では途絶したように見えるため、造影剤が狭窄部を越えて流れる様子を最後まで追います。'
+  views:
+    - vessel: rca
+      lao: 0
+      cranial: 30
+    - vessel: rca
+      lao: 15
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

@@ -12,6 +12,7 @@ import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const props = defineProps<{
   doc: CathCaseDoc
+  selected: number
   angles: CarmAngles
   zoom: number
   numbers: boolean
@@ -53,7 +54,9 @@ onMounted(async () => {
   try {
     await loadCathCore()
     if (_disposed || !canvas.value) return
-    _model = new CoronaryModel3D(canvas.value, props.doc)
+    _model = new CoronaryModel3D(canvas.value, props.doc, {
+      marking: { list: props.doc.lesions, selected: props.selected }
+    })
   } catch {
     state.value = 'failed'
     return
@@ -63,6 +66,14 @@ onMounted(async () => {
   _observer.observe(canvas.value)
   _fit()
 })
+
+watch(
+  () => props.selected,
+  selected => {
+    _model?.setMarking({ list: props.doc.lesions, selected })
+    _draw()
+  }
+)
 
 watch(
   () => [

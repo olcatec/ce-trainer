@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-011
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 77
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 95
+    lcx: 105
+    rca: 109
+  tortuosity_pct: 21
+  variation_pct: 42
+  seed: 111
+  twigs_pct: 78
+  heart:
+    size_pct: 101
+    frontal_ddeg: -24
+    axial_ddeg: 18
+    roll_ddeg: 32
+lesions:
+  - segment: '3'
+    kind: stenosis
+    position_pct: 57
+    severity_pct: 90
+    length_dmm: 75
+    eccentricity_pct: 40
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '3'
+  accept:
+    - '3'
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '右冠動脈遠位部 #3 の 90 % 狭窄'
+  explanation: '右冠動脈の遠位部で、後下行枝などの末梢枝に分かれる手前に強い狭窄があります。分岐した先の枝と本幹が重なりやすいため、末梢側からも逆にたどって #3 と確認します。'
+  views:
+    - vessel: rca
+      lao: 30
+      cranial: 15
+    - vessel: rca
+      lao: 15
+      cranial: -40
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
