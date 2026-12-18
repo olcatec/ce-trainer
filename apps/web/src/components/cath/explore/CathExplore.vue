@@ -671,7 +671,7 @@ const squareClass = computed(() =>
               <div
                 v-else-if="!coarse && toggles.carm"
                 ref="carmInset"
-                class="pointer-events-none absolute right-1 bottom-1 aspect-[4/3] w-[36%] overflow-hidden rounded-md shadow-lg ring-1 ring-white/30"
+                class="pointer-events-none absolute right-1 bottom-1 aspect-[4/3] w-[40%] overflow-hidden rounded-md shadow-lg ring-1 ring-white/30"
                 data-testid="cath-explore-carm"
               >
                 <CarmView fill :angles="shown" :renderer="renderer" :standalone="false" />
