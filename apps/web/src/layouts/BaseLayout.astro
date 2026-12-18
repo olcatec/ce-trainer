@@ -3,7 +3,7 @@
  * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
  * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
  */
-import { mdiChevronDown, mdiGithub, mdiHeartPulse, mdiMenu } from '@mdi/js'
+import { mdiChevronDown, mdiCubeOutline, mdiGithub, mdiHeartPulse, mdiMenu } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import { t } from '@/i18n'
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd, type OgImage } from '@/seo'
@@ -45,9 +45,20 @@ const graph = jsonLd.length
   ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
   : ''
 const path = Astro.url.pathname
-/** メニューに出すシミュレータ(開けるものだけ。予定のものは「シミュレータ」の一覧に出す。開発中はテスト系のビルドだけ route を持つ) */
-const sims = SIMULATORS.filter(sim => sim.route && sim.status !== 'planned')
-const inSim = sims.some(sim => path.startsWith(sim.route!))
+/** ホームのカードはそのまま、メニューからはバーチャル冠動脈にも直接移動できる。 */
+const explore = {
+  id: 'cath-explore',
+  title: 'バーチャル冠動脈',
+  audience: '冠動脈の走行と造影の重なりを確かめる',
+  status: 'open',
+  icon: mdiCubeOutline,
+  route: '/cath/explore/'
+} as const
+const menuSims = SIMULATORS.flatMap(sim => (sim.id === 'cath-quick' ? [sim, explore] : [sim]))
+// /cath/explore/ では親の /cath/ よりも後に並ぶ専用の項目を選ぶ。
+const currentSim = menuSims.findLast(
+  sim => sim.route && sim.status !== 'planned' && path.startsWith(sim.route)
+)
 const menuItem =
   'flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-white/10 focus-visible:bg-white/10'
 ---
@@ -87,7 +98,12 @@ const menuItem =
   </head>
   <body class="group/site flex min-h-dvh lg:has-[[data-vent-live]]:h-dvh lg:has-[[data-vent-live]]:overflow-hidden flex-col bg-white font-sans text-slate-900 antialiased">
     <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
-      <div class:list={['mx-auto flex h-14 items-center gap-2 px-3 sm:gap-4 sm:px-4', frameWidth]}>
+      <div
+        class:list={[
+          'mx-auto flex h-14 items-center gap-2 px-3 max-[360px]:px-2 sm:gap-4 sm:px-4',
+          frameWidth
+        ]}
+      >
         <a
           href="/"
           class="flex min-w-0 shrink items-center gap-2 font-bold tracking-tight"
@@ -96,7 +112,7 @@ const menuItem =
           <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
             <SvgIcon path={mdiHeartPulse} size={20} />
           </span>
-          <span class="truncate sm:hidden">{t('学習シミュレータ')}</span>
+          <span class="truncate max-[360px]:text-sm sm:hidden">{t('CE学習シュミレータ')}</span>
           <span class="hidden truncate sm:inline">{SITE_NAME}</span>
         </a>
         <nav class="ml-auto flex shrink-0 items-center gap-1 text-sm" aria-label={t('メニュー')}>
@@ -105,23 +121,20 @@ const menuItem =
             <summary
               class:list={[
                 'flex cursor-pointer list-none items-center gap-0.5 rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 [&::-webkit-details-marker]:hidden',
-                inSim ? 'text-teal-300' : 'text-slate-200'
+                currentSim ? 'text-teal-300' : 'text-slate-200'
               ]}
               data-testid="sims-menu"
             >
               {t('シミュレータ')}
               <SvgIcon path={mdiChevronDown} size={18} />
             </summary>
-            <div class="absolute right-0 mt-2 w-80 rounded-xl border border-white/10 bg-ink-900 p-1.5 shadow-2xl">
-              {SIMULATORS.map(sim =>
+            <div class="absolute mt-2 max-h-[calc(100dvh-3.5rem)] w-80 overflow-y-auto rounded-xl border border-white/10 bg-ink-900 p-1.5 shadow-2xl max-md:left-1/2 max-md:-translate-x-1/2 md:right-0">
+              {menuSims.map(sim =>
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}
-                    class:list={[
-                      menuItem,
-                      path.startsWith(sim.route) ? 'text-teal-300' : 'text-slate-100'
-                    ]}
-                    aria-current={path.startsWith(sim.route) ? 'page' : undefined}
+                    class:list={[menuItem, currentSim === sim ? 'text-teal-300' : 'text-slate-100']}
+                    aria-current={currentSim === sim ? 'page' : undefined}
                     data-testid={`menu-sim-${sim.id}`}
                   >
                     <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
@@ -187,13 +200,13 @@ const menuItem =
             <a
               href="/mypage/"
               data-when="in"
-              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10"
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10 max-[400px]:grid max-[400px]:justify-items-center max-[400px]:px-1"
               data-testid="records-link"
             >
               <span
                 data-level
                 hidden
-                class="font-num mr-1 rounded-full bg-teal-500/20 px-1.5 py-0.5 text-xs font-bold text-teal-200"
+                class="font-num rounded-full bg-teal-500/20 px-1.5 py-0.5 text-xs font-bold text-teal-200 min-[400px]:mr-1"
                 data-testid="header-level"
               ></span>
               {t('マイページ')}
@@ -220,14 +233,12 @@ const menuItem =
             </summary>
             <div class="fixed inset-x-0 top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-white/10 bg-ink-900 px-3 pt-2 pb-4 shadow-2xl">
               <p class="px-3 pt-1 pb-1 text-xs text-slate-400">{t('シミュレータ')}</p>
-              {SIMULATORS.map(sim =>
+              {menuSims.map(sim =>
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}
-                    class:list={[
-                      menuItem,
-                      path.startsWith(sim.route) ? 'text-teal-300' : 'text-slate-100'
-                    ]}
+                    class:list={[menuItem, currentSim === sim ? 'text-teal-300' : 'text-slate-100']}
+                    aria-current={currentSim === sim ? 'page' : undefined}
                     data-testid={`phone-menu-sim-${sim.id}`}
                   >
                     <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
