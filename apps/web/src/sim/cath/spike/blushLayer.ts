@@ -62,7 +62,17 @@ export interface BlushLayer {
   dispose(): void
 }
 
-export function createBlushLayer(scene: Scene, tree: TestTree): BlushLayer {
+export function createBlushLayer(
+  scene: Scene,
+  tree: TestTree,
+  cine: Pick<TestTree, 'density' | 'cross'>
+): BlushLayer {
+  // 表示用の小枝を除く元の木に、順行性・側副血行の両方で末端の減衰を反映する。
+  const perfusion = {
+    ...tree,
+    density: cine.density.subarray(0, tree.points),
+    cross: cine.cross.subarray(0, 2 * tree.points)
+  }
   const branches = tree.branches.filter(
     b => tree.base[b.first * POINT_STRIDE + 3]! >= BLUSH.minRadiusMm
   )
@@ -77,7 +87,7 @@ export function createBlushLayer(scene: Scene, tree: TestTree): BlushLayer {
   return {
     update(points, vessel, tissue, flowTime, seconds) {
       blush.set(points)
-      fillContrast(tree, vessel, tissue, flowTime, seconds, blush)
+      fillContrast(perfusion, vessel, tissue, flowTime, seconds, blush)
       for (let i = 0; i < tree.points; i++) {
         blush[i * POINT_STRIDE + 3] = BLUSH.radiusMm * (0.6 + 0.4 * extent[i]!)
         blush[i * POINT_STRIDE + 4]! *= BLUSH.level * (0.4 + 0.6 * extent[i]!)

@@ -81,8 +81,7 @@ export function createCoronaryLayer(
   const vessels = new VesselLayer(cine.branches, 'iodine', 'coronary', overlaps)
   scene.add(shadow.mesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
-  // 心筋の染まりにも同じ減衰を使い、太い枝の先で淡い断面が残るのを防ぐ。
-  const blush = createBlushLayer(scene, { ...tree, density: cine.density.subarray(0, tree.points) })
+  const blush = createBlushLayer(scene, tree, cine)
   const lesions = createLesionLayer(scene, tree)
   let perfusion: { inlet: Float32Array; tissue: Float32Array } | undefined
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute

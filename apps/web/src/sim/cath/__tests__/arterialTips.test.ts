@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { Mesh, Scene } from 'three'
 import { parse } from 'yaml'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AortaModel } from '@/sim/cath/aortaCore'
@@ -10,9 +11,10 @@ import { bestViews } from '@/sim/cath/quiz/bestViews'
 import { caseVariant, VARIANT_COUNT } from '@/sim/cath/quiz/variants'
 import { lesionPoint } from '@/sim/cath/review/vesselTubes'
 import { taperArterialTips } from '@/sim/cath/spike/arterialTips'
+import { BLUSH, createBlushLayer } from '@/sim/cath/spike/blushLayer'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { aortaRootSpheres } from '@/sim/cath/spike/testAorta'
-import { fillContrastFrom, segmentRuns } from '@/sim/cath/spike/testTree'
+import { fillContrastFrom, segmentRuns, treeFromCore } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
 
 beforeAll(() => {
@@ -74,6 +76,30 @@ describe('造影での冠動脈の終わり方', () => {
     }
     expect(display.base.every((v, i) => i % POINT_STRIDE === 3 || v === cine.base[i])).toBe(true)
     expect(display.cross.every((v, i) => i % 2 || v === cine.cross[i])).toBe(true)
+  })
+
+  it('ca-006 の左冠動脈造影で側副血行路から染まる #4PD の心筋も末端で薄くなる', () => {
+    const { core, display } = _prepare('ca-006')
+    const scene = new Scene()
+    const tree = treeFromCore(core)
+    const layer = createBlushLayer(scene, tree, display)
+    try {
+      const tissue = new Float32Array(1000).fill(1)
+      const flow = Float32Array.from(tissue, (_, i) => i * 10)
+      layer.update(tree.base, 'lca', tissue, flow, 8)
+      const blush = scene.children.find((m): m is Mesh => m instanceof Mesh)!
+      const conc = blush.geometry.getAttribute('iConc')
+      const pd = core.names.indexOf('RD')
+      const branches = core.branches
+        .slice(0, pd + 1)
+        .filter(b => core.points[b.first * POINT_STRIDE + 3]! >= BLUSH.minRadiusMm)
+      expect(branches.at(-1)).toBe(core.branches[pd])
+      const last = branches.reduce((n, branch) => n + branch.count - 1, 0) - 1
+      expect(conc.getX(last)).toBeGreaterThan(0)
+      expect(conc.getY(last)).toBe(0)
+    } finally {
+      layer.dispose()
+    }
   })
 
   it('隣の枝と区域番号が同じでも、病変を置く最初の枝だけを使う', () => {
