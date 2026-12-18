@@ -2,14 +2,16 @@
 import { useT } from '@/i18n'
 import type { CathApproach } from '@/components/cath/play/useCathApproach'
 
-defineProps<{ dark?: boolean }>()
+defineProps<{ dark?: boolean; compact?: boolean }>()
 const approach = defineModel<CathApproach>({ required: true })
 const t = useT()
 </script>
 
 <template>
   <label class="inline-flex items-center gap-2 text-xs font-bold">
-    <span :class="dark ? 'sr-only' : 'text-slate-600'">{{ t('カテーテルの経路') }}</span>
+    <span :class="[dark ? 'sr-only' : 'text-slate-600', compact && 'max-sm:sr-only']">{{
+      t('カテーテルの経路')
+    }}</span>
     <select
       v-model="approach"
       :class="[

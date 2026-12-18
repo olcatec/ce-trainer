@@ -7,16 +7,16 @@
  * スマホは透視の右に角度のボタン・ベストビューに戻す・ジョイパッドを上から順に並べる。
  * WebGL のコンテキストは 1 つ(2 方向目は造影のレンダラーで描いて 2D のキャンバスに写す。useCathScene の second)
  */
-import { mdiClipboardTextOutline, mdiStarOutline } from '@mdi/js'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRef } from 'vue'
-import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import { mdiClipboardTextOutline } from '@mdi/js'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
-import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
 import { useAngleInput } from '@/components/cath/play/useAngleInput'
 import { useCathScene } from '@/components/cath/play/useCathScene'
+import { useViewerFullscreen } from '@/components/cath/play/useViewerFullscreen'
+import QuickToolbar from '@/components/cath/quick/QuickToolbar.vue'
 import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
@@ -33,6 +33,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ finish: [] }>()
 const t = useT()
+const { active: full, toggle: toggleFullscreen, exit: exitFullscreen } = useViewerFullscreen()
+const hidden = ref(false)
 
 /** 2 方向目を何コマに 1 回描くか(重い端末で間引く) */
 const SECOND_EVERY = 1
@@ -70,6 +72,21 @@ const inputs = [
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
 const _onWide = () => (wide.value = _wideQuery.matches)
+
+/** 全画面でも透視のキャンバスは作り直さず、2 枚を置く領域に合わせて拡大する。 */
+const stageLayout = computed(() => {
+  if (hidden.value) return 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]'
+  if (wide.value)
+    return full.value
+      ? 'grid-cols-[minmax(0,1fr)_clamp(18rem,20%,24rem)] grid-rows-[auto_minmax(0,1fr)]'
+      : 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]'
+  return [
+    'grid-cols-[minmax(0,1fr)_7rem] grid-rows-[auto_1fr_auto_auto_auto] min-[35rem]:landscape:grid-cols-[minmax(0,1fr)_14.5rem]',
+    full.value
+      ? 'min-[35rem]:landscape:grid-rows-[auto_1fr_auto_auto]'
+      : 'max-w-[max(20rem,calc(50dvh+1rem))] min-[35rem]:landscape:max-w-none'
+  ]
+})
 
 /** 画面のキャンバス(1 方向目は造影の WebGL、2 方向目は写す 2D) */
 function setCanvas(pane: 0 | 1, element: unknown): void {
@@ -118,6 +135,17 @@ function preset(view: CarmAngles): void {
   Object.assign(currentAngles.value, view)
 }
 
+// 所見入力へ進むときは v-show で画面が残るため、ここで全画面と背景のロックを解除する。
+watch(
+  () => props.active,
+  active => {
+    if (!active) void exitFullscreen()
+  }
+)
+watch(full, active => {
+  if (!active) hidden.value = false
+})
+
 let _disposed = false
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
@@ -146,68 +174,49 @@ onBeforeUnmount(() => {
 })
 
 defineExpose({ summary: scene.summary })
-
-const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動脈)' }[] = [
-  { value: 'lca', label: 'LCA(左冠動脈)' },
-  { value: 'rca', label: 'RCA(右冠動脈)' }
-]
 </script>
 
 <template>
-  <!-- スマホでは透視 2 枚の横に操作を 3 段で配置。横向きで幅があれば透視も左右に並べる。 -->
   <div
     class="mx-auto grid gap-x-3 gap-y-2.5 lg:gap-4"
-    :class="
-      wide
-        ? 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]'
-        : 'max-w-[max(20rem,calc(50dvh+1rem))] grid-cols-[minmax(0,1fr)_7rem] grid-rows-[auto_1fr_auto_auto_auto] sm:landscape:max-w-none sm:landscape:grid-cols-[minmax(0,1fr)_14.5rem]'
-    "
+    :class="[
+      stageLayout,
+      full &&
+        'fixed inset-0 z-50 h-dvh overflow-auto overscroll-contain bg-slate-950 p-2 lg:p-4 [@media(max-height:355px)]:gap-y-1'
+    ]"
     data-testid="cath-quick-stage"
+    :data-fullscreen="full"
   >
-    <div class="contents lg:block lg:space-y-2">
-      <div class="contents lg:flex lg:flex-wrap lg:items-center lg:gap-2">
-        <div class="col-span-full flex flex-wrap items-center gap-1.5 lg:contents">
-          <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
-          <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="flex gap-1.5">
-            <button
-              v-for="item in VESSELS"
-              :key="item.value"
-              type="button"
-              role="radio"
-              :aria-checked="vessel === item.value"
-              :class="[
-                'rounded-lg border px-2.5 py-1 text-xs font-bold',
-                vessel === item.value
-                  ? 'border-teal-600 bg-teal-50 text-teal-900'
-                  : 'border-slate-300 text-slate-700 hover:border-teal-500'
-              ]"
-              :data-testid="`cath-quick-vessel-${item.value}`"
-              @click="setVessel(item.value)"
-            >
-              {{ item.value === 'lca' ? 'LCA' : 'RCA' }}
-            </button>
-          </div>
-          <CathApproach v-model="scene.approach.value" />
-        </div>
-        <button
-          type="button"
-          :disabled="atBest"
-          class="col-start-2 row-start-3 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-40 lg:px-2.5 lg:py-1"
-          data-testid="cath-quick-best"
-          @click="backToBest"
-        >
-          <SvgIcon class="hidden sm:landscape:block lg:block" :path="mdiStarOutline" :size="14" />
-          {{ t('ベストビューに戻す') }}
-        </button>
-      </div>
+    <div :class="wide && !full ? 'space-y-2' : 'contents'">
+      <QuickToolbar
+        v-model="scene.approach.value"
+        :difficulty="difficulty"
+        :vessel="vessel"
+        :at-best="atBest"
+        :full="full"
+        :hidden="hidden"
+        @vessel="setVessel"
+        @restore="backToBest"
+        @fullscreen="toggleFullscreen"
+        @hide="hidden = !hidden"
+      />
       <div
-        class="col-start-1 row-span-3 row-start-2 grid min-w-0 content-center gap-2 sm:landscape:grid-cols-2 lg:grid-cols-2"
+        class="col-start-1 row-start-2 min-w-0 gap-2"
+        :class="[
+          !wide && !hidden && 'row-span-3',
+          full
+            ? 'flex min-h-0 items-center justify-center [container-type:size] portrait:flex-col'
+            : 'grid content-center min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2'
+        ]"
       >
         <div
           v-for="pane in [0, 1] as const"
           :key="pane"
           :class="[
-            'relative aspect-square w-full overflow-hidden rounded-lg bg-black ring-offset-2 transition',
+            'relative aspect-square overflow-hidden rounded-lg bg-black ring-offset-2 transition',
+            full
+              ? 'shrink-0 ring-offset-slate-950 portrait:w-[min(100cqw,calc((100cqh-0.5rem)/2))] landscape:w-[min(100cqh,calc((100cqw-0.5rem)/2))]'
+              : 'w-full',
             current === pane ? 'ring-3 ring-teal-400' : 'ring-1 ring-slate-300'
           ]"
           :data-testid="`cath-quick-pane-${pane}`"
@@ -234,12 +243,12 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
             @pointercancel="inputs[pane].dragEnd"
           />
           <span
-            class="font-num pointer-events-none absolute top-2 left-2 text-sm font-bold text-white/90"
+            class="font-num pointer-events-none absolute top-2 left-2 text-sm font-bold text-white/90 max-sm:landscape:text-xs"
             :data-testid="`cath-quick-angle-${pane}`"
             >{{ angleLabel(shown[pane].value) }}</span
           >
           <span
-            class="font-num pointer-events-none absolute top-2 right-2 text-sm font-bold text-white/90"
+            class="font-num pointer-events-none absolute top-2 right-2 text-sm font-bold text-white/90 max-sm:landscape:text-xs"
             >{{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span
           >
           <p
@@ -258,7 +267,7 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
           </p>
         </div>
       </div>
-      <p v-if="wide" class="text-center text-xs text-slate-500">
+      <p v-if="wide && !full" class="text-center text-xs text-slate-500">
         {{
           t(
             '押した方の画面を、ドラッグ・矢印キー(Shift で 5° ずつ)・右のスライダーと角度のボタンで動かします。'
@@ -267,26 +276,34 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
       </p>
     </div>
 
-    <aside class="contents lg:block lg:space-y-4">
+    <aside
+      v-if="!hidden"
+      class="contents lg:block lg:space-y-4"
+      :class="full && 'lg:overflow-y-auto lg:px-1'"
+    >
       <CarmView
         v-if="wide"
         :angles="currentShown"
         :renderer="renderer"
+        :compact="full"
         :standalone="state === 'unsupported' || state === 'failed'"
         data-testid="cath-room-view"
       />
       <AngleSliders
         v-if="wide"
+        :overlay="full"
         :angles="currentShown"
         @change="next => Object.assign(currentAngles, next)"
       />
       <!-- 左右を切り替えても戻すボタンとパッドが動かないよう、7 方向分の最小高を確保する。 -->
       <div
-        class="col-start-2 row-start-2 grid gap-1 sm:landscape:grid-cols-2 lg:grid-cols-2 lg:gap-1.5"
+        class="col-start-2 row-start-2 grid gap-1 min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2 lg:gap-1.5"
         :class="
           !wide && [
-            'h-full min-h-[13.75rem] auto-rows-fr self-end sm:landscape:min-h-[7.75rem]',
-            vessel === 'lca' ? 'max-h-96 sm:landscape:max-h-56' : 'max-h-56 sm:landscape:max-h-32'
+            'h-full min-h-[13.75rem] auto-rows-fr self-end min-[35rem]:landscape:min-h-[7.5rem]',
+            vessel === 'lca'
+              ? 'max-h-96 min-[35rem]:landscape:max-h-56'
+              : 'max-h-56 min-[35rem]:landscape:max-h-32'
           ]
         "
         :aria-label="t('よく使う角度')"
@@ -297,7 +314,12 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
           :key="view.label"
           type="button"
           :title="t(view.shows)"
-          class="rounded-lg border border-slate-300 text-xs font-medium whitespace-nowrap text-slate-700 transition hover:border-teal-500 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-900 lg:px-2.5 lg:py-1.5"
+          class="rounded-lg border text-xs font-medium whitespace-nowrap transition hover:border-teal-500 lg:px-2.5 lg:py-1.5"
+          :class="
+            full
+              ? 'border-slate-600 bg-slate-900 text-white aria-pressed:border-teal-400 aria-pressed:bg-teal-800'
+              : 'border-slate-300 text-slate-700 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-900'
+          "
           data-testid="cath-quick-preset"
           :aria-pressed="
             currentShown.lao === view.angles.lao && currentShown.cranial === view.angles.cranial
@@ -312,11 +334,17 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
         :key="current"
         class="col-start-2 row-start-4 justify-self-end"
         :size="112"
+        :overlay="full"
         @move="inputs[current].padMove"
       />
       <button
         type="button"
-        class="col-span-full flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+        class="flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800 [@media(max-height:355px)]:py-1.5"
+        :class="
+          full && !wide
+            ? 'col-span-full min-[35rem]:landscape:col-span-1 min-[35rem]:landscape:col-start-2 min-[35rem]:landscape:row-start-1'
+            : 'col-span-full'
+        "
         data-testid="cath-to-findings"
         @click="emit('finish')"
       >
