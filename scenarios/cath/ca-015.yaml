@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-015
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 63
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 105
+    lcx: 105
+    rca: 109
+  tortuosity_pct: 49
+  variation_pct: 54
+  seed: 115
+  twigs_pct: 90
+  heart:
+    size_pct: 109
+    frontal_ddeg: -48
+    axial_ddeg: -36
+    roll_ddeg: -32
+lesions:
+  - segment: 4PD
+    kind: stenosis
+    position_pct: 38
+    severity_pct: 90
+    length_dmm: 62
+    eccentricity_pct: 40
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: 4PD
+  accept:
+    - 4PD
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '右冠動脈の後下行枝 #4PD の 90 % 狭窄'
+  explanation: '右冠動脈の遠位から分かれて後室間溝を下る枝が #4PD です。房室溝を走る #4AV と重ならない方向に動かし、分岐の先で狭窄していることを確かめます。'
+  views:
+    - vessel: rca
+      lao: 0
+      cranial: 30
+    - vessel: rca
+      lao: 45
+      cranial: 40
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-013
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 68
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 105
+    rca: 103
+  tortuosity_pct: 35
+  variation_pct: 48
+  seed: 113
+  twigs_pct: 84
+  heart:
+    size_pct: 105
+    frontal_ddeg: 24
+    axial_ddeg: 54
+    roll_ddeg: 0
+lesions:
+  - segment: '9'
+    kind: stenosis
+    position_pct: 39
+    severity_pct: 90
+    length_dmm: 65
+    eccentricity_pct: 25
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '9'
+  accept:
+    - '9'
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '第 1 対角枝 #9 の 90 % 狭窄'
+  explanation: '左前下行枝から分かれた第 1 対角枝 #9 の途中が細くなっています。心尖部へ向かう本幹を先に確認し、そこから分かれて外側へ伸びる枝を追うと、#7 の病変と区別できます。'
+  views:
+    - vessel: lca
+      lao: 0
+      cranial: 30
+    - vessel: lca
+      lao: -15
+      cranial: -15
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

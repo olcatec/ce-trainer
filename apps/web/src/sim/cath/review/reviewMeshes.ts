@@ -19,7 +19,7 @@ import { AortaModel, type AortaSpec } from '../aortaCore'
 import { posedAorta } from '../heartPose'
 import type { CoronaryTree } from '../coronaryCore'
 import type { LesionSpec } from '../lesionSpec'
-import { caseAorta, caseTree, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
+import { caseAorta, caseTree, type CathCaseDoc } from '../quiz/caseDoc'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { aortaRootSpheres } from '../spike/testAorta'
 import {
@@ -144,10 +144,10 @@ function _shadeApex(geometry: BufferGeometry, frame: CoronaryTree['heart']['fram
   geometry.setAttribute('color', colors)
 }
 
-/** marking を省くと、症例の責任病変だけに印を付ける(結果の画面) */
+/** marking を省くと、症例の全病変に印を付ける(結果の画面) */
 export function buildReviewMeshes(
   doc: CathCaseDoc,
-  marking: LesionMarking = { list: [responsibleLesion(doc)!], selected: 0 }
+  marking: LesionMarking = { list: doc.lesions, selected: 0 }
 ): ReviewMeshes {
   const aortaSpec = posedAorta(caseAorta(doc), doc.anatomy.heart)
   const model = new AortaModel(aortaSpec)

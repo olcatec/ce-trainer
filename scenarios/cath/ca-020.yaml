@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-020
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 74
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 95
+    lcx: 100
+    rca: 100
+  tortuosity_pct: 46
+  variation_pct: 46
+  seed: 120
+  twigs_pct: 78
+  heart:
+    size_pct: 103
+    frontal_ddeg: -48
+    axial_ddeg: 54
+    roll_ddeg: 32
+lesions:
+  - segment: '2'
+    kind: stenosis
+    position_pct: 63
+    severity_pct: 99
+    length_dmm: 95
+    eccentricity_pct: 20
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '2'
+  accept:
+    - '2'
+  severity: 99
+  severity_accept:
+    - 99
+debrief:
+  diagnosis: '右冠動脈中間部 #2 の 99 % 狭窄'
+  explanation: 右冠動脈の中間部で内腔が糸状に細くなっています。狭窄部だけで判断せず、造影後半にその先へ順行性に届く造影剤を追います。このモデルではごく細い内腔が残っています。
+  views:
+    - vessel: rca
+      lao: 15
+      cranial: 0
+    - vessel: rca
+      lao: -30
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

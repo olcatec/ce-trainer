@@ -90,15 +90,20 @@ describe('答え合わせ', () => {
       { segment: '6', severity: 100, findings: ['thrombus', 'calcification'] },
       thorough
     )
-    expect(judgment.segment.ok).toBe(false)
-    expect(judgment.segment.comments.map(c => c.key)).toContain('同じ冠動脈の、別の区域です。')
-    expect(judgment.severity.comments[0]?.key).toBe(
+    expect(judgment.lesions[0]!.segment.ok).toBe(false)
+    expect(judgment.lesions[0]!.segment.comments.map(c => c.key)).toContain(
+      '同じ冠動脈の、別の区域です。'
+    )
+    expect(judgment.lesions[0]!.severity.comments[0]?.key).toBe(
       '先が遅れて薄く染まるので、閉塞ではなく 99 % です。'
     )
-    expect(judgment.findings.missed).toEqual(['irregular'])
-    expect(judgment.findings.extra).toEqual(['calcification'])
+    expect(judgment.lesions[0]!.findings.missed).toEqual(['irregular'])
+    expect(judgment.lesions[0]!.findings.extra).toEqual(['calcification'])
     const keys = new Set<string>(MESSAGE_KEYS)
-    for (const comment of [...judgment.segment.comments, ...judgment.findings.comments]) {
+    for (const comment of [
+      ...judgment.lesions[0]!.segment.comments,
+      ...judgment.lesions[0]!.findings.comments
+    ]) {
       expect(keys.has(comment.key)).toBe(true)
     }
   })
@@ -112,7 +117,7 @@ describe('答え合わせ', () => {
         views: { lca: [], rca: [] }
       }
     )
-    expect(judgment.segment.comments.map(c => c.key)).toEqual([
+    expect(judgment.lesions[0]!.segment.comments.map(c => c.key)).toEqual([
       '責任病変は{vessel}にあります。',
       'その冠動脈を造影していません。'
     ])

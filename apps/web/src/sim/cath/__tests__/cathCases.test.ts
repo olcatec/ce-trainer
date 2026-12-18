@@ -47,24 +47,26 @@ beforeAll(() => {
 })
 
 describe('心カテの症例', () => {
-  it('8 本以上あり、すべて分類にある', () => {
-    expect(cases.length).toBeGreaterThanOrEqual(8)
+  it('30 本以上あり、すべて分類にある', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(30)
     for (const doc of cases) expect(CATH_CATEGORY_BY_CASE[doc.id], doc.id).toBeDefined()
   })
 
   it.each(cases.map(doc => [doc.id, doc] as const))('%s: 答えが責任病変と合う', (_, doc) => {
+    expect(doc.start.vessel).toBe('lca')
+    if (!doc.quiz) {
+      expect(doc.lesions).toHaveLength(0)
+      return
+    }
     const lesion = responsibleLesion(doc)!
     expect(doc.quiz.severity).toBe(lesion.severity_pct)
     expect(doc.quiz.severity_accept).toContain(doc.quiz.severity)
     expect(doc.quiz.accept).toContain(doc.quiz.segment)
     // 診断に区域の番号が入っている(YAML の「 #」はコメントになるので、引用符が要る)
     expect(doc.debrief.diagnosis).toContain(`#${doc.quiz.segment}`)
-    // 始めは左冠動脈(病変の側から始めると、答えの手がかりになる)
-    expect(doc.start.vessel).toBe('lca')
     // 解説のよく見える角度に、病変の側の造影が入っている(CTO では反対側もあってよい)
-    expect(doc.debrief.views.some(view => view.vessel === injectedSide(doc.quiz.segment))).toBe(
-      true
-    )
+    for (const l of doc.lesions)
+      expect(doc.debrief.views.some(view => view.vessel === injectedSide(l.segment))).toBe(true)
   })
 
   it.each(cases.map(doc => [doc.id, doc] as const))('%s: コアが冠動脈の木を作れる', (_, doc) => {
@@ -84,15 +86,17 @@ describe('心カテの症例', () => {
       const aorta = new AortaModel(posedAorta(TEST_AORTA, doc.anatomy.heart))
       try {
         const tree = aorta.coronaryTree(caseTree(doc))
-        const lesion = responsibleLesion(doc)!
-        const point = lesionPoint(tree, lesion)!
-        // 印は責任病変の区域の点で、その区域の一番太い所より細い(狭窄の芯)
-        expect(SEGMENT_LABELS[tree.segments[point.index]!]).toBe(lesion.segment)
-        const run = segmentRuns(tree).get(tree.segments[point.index]!)!
-        const widest = Math.max(...run.map(i => tree.points[i * POINT_STRIDE + 3]!))
-        expect(point.radius).toBeLessThan(widest * 0.75)
-        // 点の冠動脈の色分けは、区域の番号と合う
-        expect(pointCoronaries(tree)[point.index]).toBe(coronaryOf(lesion.segment))
+        for (const lesion of doc.lesions) {
+          const point = lesionPoint(tree, lesion)!
+          // 印は責任病変の区域の点で、その区域の一番太い所より細い(狭窄の芯)
+          expect(SEGMENT_LABELS[tree.segments[point.index]!]).toBe(lesion.segment)
+          const run = segmentRuns(tree).get(tree.segments[point.index]!)!
+          const widest = Math.max(...run.map(i => tree.points[i * POINT_STRIDE + 3]!))
+          expect(point.radius).toBeLessThan(widest * 0.75)
+          // 点の冠動脈の色分けは、区域の番号と合う
+          expect(pointCoronaries(tree)[point.index]).toBe(coronaryOf(lesion.segment))
+          expect(segmentLabelPoints(tree).map(mark => mark.label)).toContain(lesion.segment)
+        }
         // 管は、2 点以上の枝の点ごとに RADIAL 個の頂点
         const expected = tree.branches.filter(b => b.count >= 2).reduce((n, b) => n + b.count, 0)
         const geometry = buildVesselGeometry(tree)
@@ -109,7 +113,6 @@ describe('心カテの症例', () => {
           .sub(vertex(0))
           .cross(vertex(2).sub(vertex(0)))
         expect(face.dot(normal)).toBeGreaterThan(0)
-        expect(segmentLabelPoints(tree).map(mark => mark.label)).toContain(lesion.segment)
         geometry.dispose()
       } finally {
         aorta.dispose()
@@ -132,20 +135,24 @@ describe('心カテの症例', () => {
         const aorta = new AortaModel(spec)
         try {
           const tree = aorta.coronaryTree(caseTree(variant))
-          const lesion = responsibleLesion(variant)!
-          const point = lesionPoint(tree, lesion)!
-          expect(SEGMENT_LABELS[tree.segments[point.index]!], `${doc.id} #${k}`).toBe(
-            lesion.segment
-          )
+          for (const lesion of variant.lesions) {
+            expect(segmentLabelPoints(tree).some(mark => mark.label === lesion.segment)).toBe(true)
+            const point = lesionPoint(tree, lesion)!
+            expect(SEGMENT_LABELS[tree.segments[point.index]!], `${doc.id} #${k}`).toBe(
+              lesion.segment
+            )
+          }
           const contain = [...vesselSpheres(treeFromCore(tree)), ...aortaRootSpheres(spec)]
           const shape = createHeartShape(tree.heart.frame, tree.heart.girthMm, contain)
           const outside = contain.filter(sphere => !shape.contains(sphere.center, sphere.radius))
           expect(outside, `${doc.id} #${k}`).toHaveLength(0)
           // パターンの形で選んだよく見える角度: 病変の側の造影で、病変がほとんど短縮しない
-          const views = bestViews(tree, lesion)
-          expect(views.length, `${doc.id} #${k}`).toBeGreaterThanOrEqual(1)
-          expect(views[0]!.foreshortening, `${doc.id} #${k}`).toBeGreaterThanOrEqual(0.7)
-          expect(views[0]!.vessel).toBe(injectedSide(lesion.segment))
+          for (const lesion of variant.lesions) {
+            const views = bestViews(tree, lesion)
+            expect(views.length, `${doc.id} #${k}`).toBeGreaterThanOrEqual(1)
+            expect(views[0]!.foreshortening, `${doc.id} #${k}`).toBeGreaterThanOrEqual(0.7)
+            expect(views[0]!.vessel).toBe(injectedSide(lesion.segment))
+          }
           const lad = tree.branches[tree.names.indexOf('LAD')]!
           const at = (lad.first + lad.count - 1) * POINT_STRIDE
           tips.add([0, 1, 2].map(i => tree.points[at + i]!.toFixed(0)).join(','))

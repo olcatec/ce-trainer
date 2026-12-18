@@ -70,7 +70,10 @@ function _candidates(vessel: VesselName): { angles: CarmAngles; common: boolean 
 const _at = (tree: CoronaryTree, i: number) =>
   new Vector3(tree.points[i * 5], tree.points[i * 5 + 1], tree.points[i * 5 + 2])
 
-export function rankViews(tree: CoronaryTree, lesion: LesionSpec): RankedView[] {
+export function rankViews(
+  tree: CoronaryTree,
+  lesion: Pick<LesionSpec, 'segment' | 'position_pct'>
+): RankedView[] {
   const point = lesionPoint(tree, lesion)
   if (!point) return []
   const vessel = injectedSide(lesion.segment)
@@ -108,7 +111,10 @@ export function rankViews(tree: CoronaryTree, lesion: LesionSpec): RankedView[] 
 }
 
 /** よく見える角度を 2 つ(2 つ目は 1 つ目とどちらかの軸で 30° 以上離れたもの) */
-export function bestViews(tree: CoronaryTree, lesion: LesionSpec): RankedView[] {
+export function bestViews(
+  tree: CoronaryTree,
+  lesion: Pick<LesionSpec, 'segment' | 'position_pct'>
+): RankedView[] {
   const ranked = rankViews(tree, lesion)
   const first = ranked[0]
   if (!first) return []

@@ -95,6 +95,7 @@ const toggles = reactive<Record<ReviewToggle, boolean>>({
   numbers: true
 })
 /** 遊んだパターンの形で選んだ、病変がよく見える角度(症例に書いた角度は「解説」として後ろに残す) */
+const selectedLesion = ref(0)
 const best = shallowRef<RankedView[]>([])
 const views = computed(() => [
   ...best.value.map(view => ({
@@ -133,10 +134,16 @@ function toggleFullscreen(): void {
 
 /** 病変がよく見える角度を、遊んだパターンの木から選ぶ。まだ角度を動かしていなければ、1 つ目へ移る */
 let _disposed = false
-async function _rankViews(): Promise<void> {
+async function _rankViews(index = 0): Promise<void> {
+  if (index !== selectedLesion.value) {
+    selectedLesion.value = index
+    focus.value = null
+    toggles.mainOnly = false
+    best.value = []
+  }
   const start = { ...angles }
-  const ranked = await caseBestViews(props.doc)
-  if (_disposed) return
+  const ranked = await caseBestViews(props.doc, index)
+  if (_disposed || selectedLesion.value !== index) return
   best.value = ranked
   const first = best.value[0]
   if (first && angles.lao === start.lao && angles.cranial === start.cranial) goTo(first)
@@ -196,6 +203,7 @@ onBeforeUnmount(() => {
           >
             <CoronaryView
               ref="model3d"
+              :selected="selectedLesion"
               :focus="focus"
               class="absolute inset-0"
               :doc="doc"
@@ -244,7 +252,10 @@ onBeforeUnmount(() => {
       <ReviewOverlay
         v-model:approach="scene.approach.value"
         v-model:focus="focus"
+        :segments="doc.lesions.map(l => l.segment)"
+        :selected="selectedLesion"
         :mode="mode"
+        @lesion="_rankViews"
         :angles="shown"
         :vessel="vessel"
         :views="views"

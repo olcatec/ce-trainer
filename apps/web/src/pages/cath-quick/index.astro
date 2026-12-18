@@ -11,7 +11,7 @@ import { breadcrumbLd, CATH_OG_IMAGE, SITE_NAME } from '@/seo'
 const site = Astro.site!
 const title = t('心カテクイック判定')
 const description = t(
-  '冠動脈造影の読影を短く練習するアプリ。出題したらすぐ、責任病変がよく見える 2 方向の造影を並べて見せ、区域・狭窄度・病変の所見を数タップで答えます。結果では解説と冠動脈の 3D で見直せます。無料・登録不要。'
+  '冠動脈造影の読影を短く練習するアプリ。出題したらすぐに 2 方向の造影が並びます。左右を切り替えて病変の有無を判断し、区域・狭窄度・所見を答えます。結果では解説と冠動脈の 3D で見直せます。無料・登録不要。'
 )
 const appLd = {
   '@type': 'WebApplication',
@@ -38,9 +38,7 @@ const appLd = {
 >
   <h1 class="text-lg font-bold">{title}</h1>
   <p class="mb-3 hidden text-xs text-slate-500 sm:block">
-    {t(
-      '責任病変がよく見える 2 方向の造影が、すぐに出ます。区域・狭窄度・病変の所見を答えて、解説で確かめます。'
-    )}
+    {t('2 方向の造影を見比べます。左右を切り替えて、病変の有無と各区域の所見を答えましょう。')}
   </p>
   <CathPlay quick client:only="vue" />
 </BaseLayout>

@@ -40,6 +40,8 @@ export type ReviewToggle = 'mainOnly' | 'numbers'
 
 const props = defineProps<{
   mode: ReviewMode
+  segments: string[]
+  selected: number
   angles: CarmAngles
   vessel: VesselName
   /** 病変がよく見える角度(mark は印。省くと ★) */
@@ -52,6 +54,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   mode: [mode: ReviewMode]
+  lesion: [index: number]
   vessel: [vessel: VesselName]
   zoom: [delta: number]
   toggle: [key: ReviewToggle]
@@ -160,6 +163,19 @@ const chip = (on: boolean, caseView = false) => [
             <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
           </button>
         </div>
+        <div v-if="segments.length > 1 && !hidden" class="flex justify-center gap-1">
+          <button
+            v-for="(segment, index) in segments"
+            :key="segment"
+            type="button"
+            :aria-pressed="index === selected"
+            :data-testid="'cath-review-target-' + segment"
+            class="pointer-events-auto rounded-lg bg-slate-900/80 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 aria-pressed:bg-yellow-300 aria-pressed:text-slate-900"
+            @click="emit('lesion', index)"
+          >
+            {{ t('病変 {number}', { number: index + 1 }) }} · #{{ segment }}
+          </button>
+        </div>
         <!-- 並べて表示では 1 段: 3D の表示の切り替え(左の画像の上)・角度・左右の冠動脈(右の画像の上) -->
         <div class="flex flex-wrap items-center gap-2">
           <p
@@ -216,8 +232,8 @@ const chip = (on: boolean, caseView = false) => [
               type="button"
               :class="tool(false)"
               :disabled="zoom >= ZOOM_RANGE[1]"
-              :aria-label="t('責任病変に近づける')"
-              :title="t('責任病変に近づける')"
+              :aria-label="segments.length ? t('責任病変に近づける') : t('拡大')"
+              :title="segments.length ? t('責任病変に近づける') : t('拡大')"
               data-testid="cath-review-zoom-in"
               @click="emit('zoom', 1)"
             >
@@ -268,6 +284,7 @@ const chip = (on: boolean, caseView = false) => [
           >
             <VesselFocusBar v-model="focus" />
             <span
+              v-if="segments.length === 1"
               class="flex items-center gap-1 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-bold"
             >
               <span class="h-2 w-2 rounded-full bg-yellow-300" />{{ t('責任病変') }}

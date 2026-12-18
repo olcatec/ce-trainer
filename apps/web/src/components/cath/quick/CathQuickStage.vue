@@ -2,7 +2,7 @@
 /**
  * 心カテクイック判定の画面(2026-12-17 オーナー決定): 出題したらすぐ、責任病変がよく見える 2 方向の造影を並べる。
  * 押した方の画面がアクティブで、ドラッグ・矢印キー・ジョイパッド・スライダー・よく使う角度はアクティブな方を動かす。
- * 左右の冠動脈を切り替えると、2 方向ともその冠動脈の定番の角度へ。「ベストビューに戻す」で始めの 2 方向へ。
+ * 左右の冠動脈を切り替えると、その側の 2 方向へ。「ベストビューに戻す」で始めの 2 方向へ。
  * PC は 2 つを左右に並べ、右の列に患者と C アームの 3D(アクティブな方の角度)と操作。スマホ(縦)は上下に並べ、
  * アクティブな画面にジョイパッドを重ねる(1 本指はページのスクロール)。
  * WebGL のコンテキストは 1 つ(2 方向目は造影のレンダラーで描いて 2D のキャンバスに写す。useCathScene の second)
@@ -21,9 +21,8 @@ import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
-import { responsibleLesion, type CathCaseDoc, type CathView } from '@/sim/cath/quiz/caseDoc'
-import { caseBestViews, quickViews, VESSEL_PAIRS } from '@/sim/cath/quiz/caseViews'
-import { injectedSide } from '@/sim/cath/quiz/findings'
+import type { CathCaseDoc, CathView } from '@/sim/cath/quiz/caseDoc'
+import { quickSide, quickPairs, VESSEL_PAIRS } from '@/sim/cath/quiz/caseViews'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const props = defineProps<{
@@ -39,11 +38,12 @@ const t = useT()
 const SECOND_EVERY = 1
 
 // 始めは病変の側の定番の 2 方向。よく見える角度が出たら、そちらへ移す(コアの読み込みの後すぐ)
-const _side: VesselName = injectedSide(responsibleLesion(props.doc)?.segment ?? '6')
+const _side: VesselName = quickSide(props.doc)
 const _fallback: [CathView, CathView] = [
   { vessel: _side, ...VESSEL_PAIRS[_side][0] },
   { vessel: _side, ...VESSEL_PAIRS[_side][1] }
 ]
+let _pairs: Awaited<ReturnType<typeof quickPairs>> | null = null
 const best = ref<[CathView, CathView]>(_fallback)
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -99,7 +99,7 @@ function _setPair(pair: readonly [CarmAngles, CarmAngles]): void {
 function setVessel(next: VesselName): void {
   if (next === vessel.value) return
   scene.setVessel(next)
-  _setPair(VESSEL_PAIRS[next])
+  _setPair(_pairs?.[next] ?? VESSEL_PAIRS[next])
 }
 /** 始めの 2 方向(よく見える角度)へ戻す */
 function backToBest(): void {
@@ -122,20 +122,21 @@ let _disposed = false
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   _wideQuery.addEventListener('change', _onWide)
-  let ranked: Awaited<ReturnType<typeof caseBestViews>>
   try {
-    ranked = await caseBestViews(props.doc)
+    _pairs = await quickPairs(props.doc)
   } catch {
     // コアを読めなければ、始めの定番の 2 方向のまま(造影も描けないので、画面に理由が出る)
     return
   }
   if (_disposed) return
-  best.value = quickViews(props.doc, ranked)
+  best.value = _pairs[_side]
   // まだ動かしていなければ、よく見える角度へ
-  const untouched = [0, 1].every(index => {
-    const view = shown[index as 0 | 1].value
-    return view.lao === _fallback[index]!.lao && view.cranial === _fallback[index]!.cranial
-  })
+  const untouched =
+    vessel.value === _side &&
+    [0, 1].every(index => {
+      const view = shown[index as 0 | 1].value
+      return view.lao === _fallback[index]!.lao && view.cranial === _fallback[index]!.cranial
+    })
   if (untouched) backToBest()
 })
 onBeforeUnmount(() => {

@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-030
+version: 1
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 62
+  breath: quiet
+anatomy:
+  dominance: balanced
+  size_pct:
+    lad: 105
+    lcx: 100
+    rca: 106
+  tortuosity_pct: 40
+  variation_pct: 53
+  seed: 130
+  twigs_pct: 81
+  heart:
+    size_pct: 107
+    frontal_ddeg: -48
+    axial_ddeg: -18
+    roll_ddeg: -32
+lesions:
+  - segment: '3'
+    kind: stenosis
+    position_pct: 50
+    severity_pct: 90
+    length_dmm: 70
+    eccentricity_pct: 25
+  - segment: '13'
+    kind: stenosis
+    position_pct: 58
+    severity_pct: 75
+    length_dmm: 80
+    eccentricity_pct: 35
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '3'
+  accept:
+    - '3'
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '二枝病変（右冠動脈 #3 90 %、左回旋枝 #13 75 %）'
+  explanation: '右冠動脈では末梢への分岐に至る前の #3 に、左冠動脈では鈍縁枝が分かれた後の #13 に狭窄があります。右の 90 % と左の 75 % を、それぞれ本幹を追って確認します。'
+  views:
+    - vessel: rca
+      lao: 30
+      cranial: 15
+    - vessel: rca
+      lao: 0
+      cranial: -20
+    - vessel: lca
+      lao: -15
+      cranial: -15
+    - vessel: lca
+      lao: 30
+      cranial: -30
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Nallamothu BK, et al. 冠動脈狭窄の目測と定量評価の比較(A2 研究、Circulation 2013)
+      url: https://pubmed.ncbi.nlm.nih.gov/23470859/

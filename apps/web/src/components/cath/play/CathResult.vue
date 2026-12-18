@@ -25,7 +25,7 @@ import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { FINDING_LABELS, type FindingKey } from '@/sim/cath/quiz/findings'
 import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { CATH_QUICK_STAR_LABELS, cathGamification } from '@/sim/cath/quiz/gamification'
-import type { CathJudgment, Comment } from '@/sim/cath/quiz/judge'
+import type { CathJudgment, Comment, LesionJudgment } from '@/sim/cath/quiz/judge'
 import CathReview from './CathReview.vue'
 
 const props = defineProps<{
@@ -48,9 +48,15 @@ const score = computed(() =>
   })
 )
 const mode = computed<PlayMode>(() => (props.quick ? 'quick' : props.random ? 'random' : 'pick'))
-const starLabels = computed(() =>
-  props.quick ? CATH_QUICK_STAR_LABELS : cathGamification.starLabels
-)
+const starLabels = computed<[MessageKey, MessageKey, MessageKey]>(() => {
+  if (!props.judgment.lesions.length)
+    return [
+      '病変の有無が正解',
+      '病変の数が正解',
+      props.quick ? 'すべて正解' : '左右をそれぞれ 2 方向以上で確認'
+    ]
+  return props.quick ? CATH_QUICK_STAR_LABELS : cathGamification.starLabels
+})
 /** 共有の文に載せるアプリの名前と星の札(クイック判定は 3 つ目が違う) */
 const shareGamification = computed<SimGamification<never>>(() => ({
   ...cathGamification,
@@ -83,8 +89,7 @@ const list = (keys: FindingKey[] | null) =>
       : keys.map(key => t(FINDING_LABELS[key])).join('・')
 const mark = (ok: boolean) => (ok ? t('正解') : t('不正解'))
 
-const rows = computed(() => {
-  const j = props.judgment
+function rows(j: LesionJudgment) {
   return [
     {
       id: 'segment',
@@ -117,7 +122,7 @@ const rows = computed(() => {
       comments: j.findings.comments
     }
   ]
-})
+}
 
 const attemptSummary = (): AttemptSummary => ({
   sim: 'cath',
@@ -165,29 +170,63 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
             {{ t('所見を記録しなかったので、点になりません。') }}
           </p>
           <ResultItem
-            v-for="row in rows"
-            :id="row.id"
-            :key="row.id"
-            :ok="row.ok"
+            v-if="!judgment.lesions.length"
+            id="normal"
+            :title="t('病変の有無')"
+            :ok="judgment.answeredNone"
             :neutral="false"
-            :title="row.title"
-            :status="mark(row.ok)"
+            :status="mark(judgment.answeredNone)"
           >
-            <p class="text-sm text-slate-700">{{ row.detail }}</p>
-            <ul
-              v-if="row.comments.length"
-              class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
-            >
-              <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
-            </ul>
+            <p class="text-sm text-slate-700">{{ t('対象病変なし') }}</p>
           </ResultItem>
+          <p v-else-if="judgment.answeredNone" class="text-sm text-slate-700">
+            {{ t('対象病変なしと判定') }}。{{ t('見落とした病変があります。') }}
+          </p>
+          <div v-if="judgment.extra.length" class="text-sm text-slate-700">
+            <p>
+              {{
+                t('追加で選んだ区域 {segments}', {
+                  segments: judgment.extra.map(item => '#' + item.segment).join('・')
+                })
+              }}
+            </p>
+            <p v-if="judgment.lesions.length">
+              {{ t('回答した病変の数が多いため、所見の点は入りません。') }}
+            </p>
+          </div>
+          <template v-for="(lesion, index) in judgment.lesions" :key="lesion.segment.truth">
+            <h4 v-if="judgment.lesions.length > 1" class="pt-2 text-sm font-bold text-teal-800">
+              {{ t('病変 {number}', { number: index + 1 }) }} · #{{ lesion.segment.truth }}
+            </h4>
+            <ResultItem
+              v-for="row in rows(lesion)"
+              :id="index ? row.id + '-' + index : row.id"
+              :key="row.id"
+              :ok="row.ok"
+              :neutral="false"
+              :title="row.title"
+              :status="mark(row.ok)"
+            >
+              <p class="text-sm text-slate-700">{{ row.detail }}</p>
+              <ul
+                v-if="row.comments.length"
+                class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600"
+              >
+                <li v-for="(comment, index) in row.comments" :key="index">{{ say(comment) }}</li>
+              </ul>
+            </ResultItem>
+          </template>
           <template v-if="!quick">
             <h3 class="pt-2 text-sm font-bold text-slate-700">{{ t('見方') }}</h3>
             <ResultItem
               id="viewing"
               :ok="judgment.bothSides && judgment.views >= 2"
               :neutral="false"
-              :title="t('左右の造影と、病変を見た方向')"
+              :title="
+                judgment.requireBothViews
+                  ? t('左右をそれぞれ 2 方向以上で確認')
+                  : t('左右の造影と、病変を見た方向')
+              "
               :status="t('{count} 方向', { count: judgment.views })"
             >
               <p class="text-sm text-slate-700">
@@ -196,6 +235,9 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
                     ? t('左右の冠動脈を造影しました。')
                     : t('片側だけ造影しました。')
                 }}
+              </p>
+              <p v-if="judgment.requireBothViews" class="text-xs text-slate-500">
+                {{ t('左右それぞれの方向数のうち少ない方を表示しています。') }}
               </p>
               <ul
                 v-if="judgment.viewingComments.length"
