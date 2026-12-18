@@ -977,6 +977,56 @@ fn fit_heart(context: &Context) -> HeartFit {
     }
 }
 
+/// 表の小区域と、実際に側枝をつないだ点のずれを病変・造影・3D の全てで解消する。
+/// 分岐点は近位側に含める。第2対角枝がない場合は L2 の終わりを残す。
+fn align_segments(branches: &mut [TreeBranch]) {
+    let origin = |branch: &str| branches.iter().find(|b| b.name == branch)?.parent;
+    let s1 = origin("S1");
+    let d2 = origin("D2");
+    let m1 = origin("M1");
+    let has_posterolateral = origin("CP").is_some();
+    if let Some((lad, start)) = s1 {
+        let points = &mut branches[lad].points;
+        let end = d2
+            .filter(|&(parent, i)| parent == lad && i > start)
+            .map(|(_, i)| i)
+            .or_else(|| points.iter().rposition(|p| p.segment == Some(Segment::S7)));
+        if let Some(end) = end.filter(|&i| i > start && i + 1 < points.len()) {
+            for (i, p) in points.iter_mut().enumerate() {
+                if p.segment != Some(Segment::S5) {
+                    p.segment = Some(if i <= start {
+                        Segment::S6
+                    } else if i <= end {
+                        Segment::S7
+                    } else {
+                        Segment::S8
+                    });
+                }
+            }
+        }
+    }
+    if let Some((lcx, fork)) = m1 {
+        for (i, p) in branches[lcx].points.iter_mut().enumerate() {
+            p.segment = Some(if i <= fork {
+                Segment::S11
+            } else {
+                Segment::S13
+            });
+        }
+    }
+    // 後側壁枝がある木では第2・第3鈍縁枝を #14 の代表にしない。
+    if has_posterolateral {
+        for b in branches
+            .iter_mut()
+            .filter(|b| matches!(b.name, "M2" | "M3"))
+        {
+            for p in &mut b.points {
+                p.segment = Some(Segment::S12);
+            }
+        }
+    }
+}
+
 impl CoronaryTree {
     /// `ostia` は [左の入口部, 右の入口部](患者の座標・mm)
     pub fn build(spec: &TreeSpec, ostia: [Vec3; 2]) -> CoronaryTree {
@@ -1106,6 +1156,7 @@ impl CoronaryTree {
                 branches.push(branch);
             }
         }
+        align_segments(&mut branches);
         twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
         let (marks, mut features) = lesion::apply(&mut branches, &spec.lesions, spec.seed);
         let flow = flow::compute(&mut branches, &marks);

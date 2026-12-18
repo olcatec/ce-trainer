@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-021
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
   heart_rate_bpm: 61
   breath: quiet
 anatomy:
+  diagonals: 2
   dominance: right
   size_pct:
     lad: 105
@@ -24,7 +25,7 @@ anatomy:
 lesions:
   - segment: '7'
     kind: acute_occlusion
-    position_pct: 43
+    position_pct: 54
     severity_pct: 100
     length_dmm: 70
     eccentricity_pct: 0
@@ -41,8 +42,8 @@ quiz:
   severity_accept:
     - 100
 debrief:
-  diagnosis: '左前下行枝中間部 #7 の血栓性閉塞(100 %)'
-  explanation: '左前下行枝の #7 で造影が途絶えます。分岐した対角枝を本幹の続きと見間違えないように、別方向でも断端とその先を確認します。この例は血栓による完全閉塞として作成しています。'
+  diagnosis: '左前下行枝中間部 #7 の完全閉塞（100 %）'
+  explanation: '前下行枝は第 1 中隔枝より先の #7 で途絶し、末梢へ順行性に造影が進みません。対角枝を本幹の続きと見間違えないよう、別方向でも断端を確認します。血栓性閉塞を想定した症例ですが、造影像だけで原因や発症時期を確定することはできません。'
   views:
     - vessel: lca
       lao: -45
@@ -55,3 +56,7 @@ debrief:
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
     - title: Gibson CM, et al. TIMI の血栓の段階(2001)
       url: https://pubmed.ncbi.nlm.nih.gov/11382722/
+    - title: SCAI STEMIの専門家合意文書・血栓の評価(2024)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC11624394/
+    - title: Amraotkar AR, et al. 血栓を示唆する冠動脈造影所見(Cardiol J 2017)
+      url: https://pubmed.ncbi.nlm.nih.gov/28150291/

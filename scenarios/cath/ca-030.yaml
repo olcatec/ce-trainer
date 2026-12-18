@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-030
-version: 1
+version: 2
 sim: cath
 tier: 3
 patient:
@@ -47,7 +47,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '二枝病変（右冠動脈 #3 90 %、左回旋枝 #13 75 %）'
-  explanation: '右冠動脈では末梢への分岐に至る前の #3 に、左冠動脈では鈍縁枝が分かれた後の #13 に狭窄があります。右の 90 % と左の 75 % を、それぞれ本幹を追って確認します。'
+  explanation: '右冠動脈では鋭縁枝より先の遠位本幹 #3 に 90 %、左回旋枝では鈍縁枝が分かれた後の #13 に 75 % の狭窄があります。左右を切り替え、どちらから後下行枝が出ているかも確認します。'
   views:
     - vessel: rca
       lao: 30

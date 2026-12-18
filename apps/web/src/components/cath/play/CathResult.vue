@@ -117,7 +117,12 @@ function rows(j: LesionJudgment) {
       title: t('病変の所見'),
       detail: t('あなたの答え {yours}(正解 {truth})', {
         yours: list(j.findings.yours),
-        truth: list(j.findings.truth)
+        truth: j.findings.optionalThrombus
+          ? t('{first} または {second}', {
+              first: list(j.findings.truth.filter(key => key !== 'thrombus')),
+              second: list(j.findings.truth)
+            })
+          : list(j.findings.truth)
       }),
       comments: j.findings.comments
     }

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-018
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '左回旋枝の後側壁枝 #14 の 90 % 狭窄'
-  explanation: '回旋枝を鈍縁枝の分岐よりも先まで追うと、後側壁へ向かう枝 #14 に局所的な狭窄があります。#12 と重なる部分は別の角度から分岐を見直します。'
+  explanation: '左回旋枝の鈍縁枝より先から後側壁へ向かう枝 #14 に狭窄があります。枝の順番だけで決めず、分岐から後側壁までを別方向でも追います。細い枝のため、90 % はこの教材での設定値です。'
   views:
     - vessel: lca
       lao: -30
@@ -52,3 +52,7 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: 東京医科大学八王子医療センター 冠動脈の区域分類(図6)
+      url: https://hachioji.tokyo-med.ac.jp/wp-content/uploads/2023/11/e7827c5d1cb928f0848aab13e5f7acd4.pdf#page=7
+    - title: Suzuki N, et al. CVITの定量的冠動脈造影に関する合意文書(2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7105443/

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-011
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '右冠動脈遠位部 #3 の 90 % 狭窄'
-  explanation: '右冠動脈の遠位部で、後下行枝などの末梢枝に分かれる手前に強い狭窄があります。分岐した先の枝と本幹が重なりやすいため、末梢側からも逆にたどって #3 と確認します。'
+  explanation: '右冠動脈を鋭縁枝より先までたどると、遠位本幹 #3 に強い狭窄があります。左優位では後下行枝は左回旋枝から出るため、左右の造影を比べて末梢の枝を確認します。'
   views:
     - vessel: rca
       lao: 30

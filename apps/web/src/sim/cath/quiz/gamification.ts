@@ -118,8 +118,8 @@ export const CATH_QUICK_STAR_LABELS: [MessageKey, MessageKey, MessageKey] = [
 export const cathGamification: SimGamification<CathScoreInput> = {
   sim: 'cath',
   label: '心カテマスター',
-  // 3: 対象病変なし・複数病変に対応。従来の単一病変は配点を維持する。
-  scoringVersion: 3,
+  // 4: TIMI 血栓グレード 5 の完全閉塞では、血栓の選択を任意にする。
+  scoringVersion: 4,
   starLabels: ['責任病変の区域が正解', '狭窄度と病変の所見が正解', '左右を造影し 2 方向以上で見た'],
   hashtag: '心カテマスター',
   casePath: caseId => `/cath/${caseId}/`,

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-013
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
@@ -41,7 +41,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '第 1 対角枝 #9 の 90 % 狭窄'
-  explanation: '左前下行枝から分かれた第 1 対角枝 #9 の途中が細くなっています。心尖部へ向かう本幹を先に確認し、そこから分かれて外側へ伸びる枝を追うと、#7 の病変と区別できます。'
+  explanation: '前下行枝から分かれる第 1 対角枝 #9 の途中で、局所的に細くなっています。枝の起始から先までを別方向でも追い、狭窄後に再び太く染まることを確認します。細い枝のため、90 % はこの教材での設定値です。'
   views:
     - vessel: lca
       lao: 0
@@ -52,3 +52,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Suzuki N, et al. CVITの定量的冠動脈造影に関する合意文書(2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7105443/

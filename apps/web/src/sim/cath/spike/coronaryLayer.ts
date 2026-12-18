@@ -15,6 +15,7 @@ import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
 import {
   fillContrastFrom,
+  coronaryCenter,
   segmentRuns,
   INLET_STEP_MS,
   type ContrastSources,
@@ -134,14 +135,7 @@ export function createCoronaryLayer(
       motion.setWall(coronary.wall.map)
     },
     center(side) {
-      const sum = [0, 0, 0]
-      let count = 0
-      for (let i = 0; i < tree.points; i++) {
-        if (tree.side[i] !== side) continue
-        for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
-        count++
-      }
-      return sum.map(v => v / Math.max(1, count)) as [number, number, number]
+      return coronaryCenter(tree, side)
     },
     segmentMarks() {
       return middles.map(({ label, index }) => ({

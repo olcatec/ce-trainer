@@ -14,7 +14,7 @@ use crate::geom::add_scaled;
 
 /// 血栓の染まりが流れ去る時定数(ms)と、手前の止まった造影剤の時定数(ms)
 pub(super) const STAIN_WASHOUT_MS: f64 = 1500.0;
-pub(super) const STAGNANT_WASHOUT_MS: f64 = 3500.0;
+pub(super) const STAGNANT_WASHOUT_MS: f64 = 1400.0;
 
 pub(super) fn add(branch: &TreeBranch, site: &Site, lesion: &Lesion) -> Vec<Feature> {
     let half = site.profile.half;
@@ -97,20 +97,23 @@ pub(super) fn blob(
     Feature::new(kind, branch.vessel, washout_ms, points)
 }
 
-/// 閉塞の手前の、流れの止まった内腔(length mm)。内腔と同じ形で、内腔より遅く流れ去る
+/// 閉塞の手前の造影剤。上流から洗い流され、断端に近い部分ほど遅く抜ける。
 pub(super) fn stagnation(branch: &TreeBranch, site: &Site, length: f64) -> Option<Feature> {
     let end = site.profile.proximal_shoulder() + 0.6;
     let steps = (length / 0.5).ceil() as usize;
     let points = (0..=steps)
         .filter_map(|k| {
-            let at = site.lumen_at(branch, end - length + 0.5 * k as f64)?;
+            let t = k as f64 / steps as f64;
+            let at = site.lumen_at(branch, end - length * (1.0 - t))?;
             (at.radius_mm > 0.05).then(|| {
+                // 同じ濃さの円柱が孤立して残らないよう、近位端から幅と濃さを連続的に増やす。
+                let retained = t * t * (3.0 - 2.0 * t);
                 FeaturePoint::anchored(
                     at.center,
-                    at.radius_mm * 0.98,
+                    at.radius_mm * (0.45 + 0.5 * retained),
                     (site.branch, at.nearest),
                     0.0,
-                    0.9,
+                    0.48 * retained * t,
                 )
             })
         })

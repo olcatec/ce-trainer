@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-012
-version: 1
+version: 2
 sim: cath
 tier: 2
 patient:
   heart_rate_bpm: 60
   breath: quiet
 anatomy:
+  diagonals: 2
   dominance: right
   size_pct:
     lad: 105
@@ -41,7 +42,7 @@ quiz:
     - 90
 debrief:
   diagnosis: '左前下行枝中間部 #7 の 90 % 狭窄'
-  explanation: '第 1 中隔枝より先の前下行枝本幹に、なめらかな狭窄があります。対角枝が離れて見える角度にして #7 を追います。この例では血栓や潰瘍を設定していません。'
+  explanation: '前下行枝本幹の第 1 中隔枝から第 2 対角枝までの区間が #7 です。対角枝と本幹が離れて見える方向で、狭窄の手前とその先の径を比べます。'
   views:
     - vessel: lca
       lao: -30
@@ -52,3 +53,5 @@ debrief:
   references:
     - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
       url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: 東京医科大学八王子医療センター 冠動脈の区域分類(図6)
+      url: https://hachioji.tokyo-med.ac.jp/wp-content/uploads/2023/11/e7827c5d1cb928f0848aab13e5f7acd4.pdf#page=7

@@ -73,10 +73,12 @@ export const HEART = { frontalSdDeg: 9, axialSdDeg: 9, rollSdDeg: 6, sizeSdPct: 
 /** 女性の冠動脈は 9 % 細い(Dodge 1992)。血管ごとの太さのばらつき SD 10 %(仮定) */
 export const SIZE = { female: 0.91, sd: 0.1 } as const
 
-/** 区域がある優位の型(#4AV は右、#4PD は右とバランス、#15 は左だけ。ほかはどの型にもある) */
+/** 出題に使う区域と枝が揃う優位の型。 */
 export function segmentDominances(segment: string): Dominance[] {
   if (segment === '4AV') return ['right']
   if (segment === '4PD') return ['right', 'balanced']
+  // #14 の出題は回旋枝から後側壁枝 CP が出る型に限る。
+  if (segment === '14') return ['left', 'balanced']
   if (segment === '15') return ['left']
   return ['right', 'left', 'balanced']
 }
