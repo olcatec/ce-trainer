@@ -160,7 +160,7 @@ const paneClass = computed(() =>
 
 <template>
   <div
-    class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"
+    class="mx-auto grid grid-cols-[minmax(0,1fr)] gap-4 lg:max-w-[max(78rem,calc(200dvh-4rem))] lg:grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]"
     data-testid="cath-quick-stage"
   >
     <div class="space-y-2">

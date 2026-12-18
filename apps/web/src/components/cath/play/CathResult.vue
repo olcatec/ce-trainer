@@ -222,7 +222,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
         <p class="mt-1 text-lg font-bold">{{ doc.debrief.diagnosis }}</p>
         <p class="mt-2 text-sm leading-relaxed lg:max-w-5xl">{{ doc.debrief.explanation }}</p>
-        <CathReview :doc="doc" class="max-sm:-mx-3" />
+        <CathReview :doc="doc" :quick="quick" class="max-sm:-mx-3" />
         <template v-if="doc.debrief.references?.length">
           <p class="mt-4 text-xs text-slate-500">{{ t('参考にした文献・資料') }}</p>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">

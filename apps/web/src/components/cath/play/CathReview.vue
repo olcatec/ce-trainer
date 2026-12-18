@@ -34,15 +34,17 @@ import type { RankedView } from '@/sim/cath/quiz/bestViews'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { caseBestViews } from '@/sim/cath/quiz/caseViews'
 
-const props = defineProps<{ doc: CathCaseDoc }>()
+const props = defineProps<{ doc: CathCaseDoc; quick?: boolean }>()
 const t = useT()
 
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
-// 既定で並べて表示にするのはマウスの PC だけ(タブレットは選べば並べられる。
-// 0.8.1 でスマホの 3D と造影の同時の表示が不安定だったため、タッチの端末では最初から 2 つ作らない)
-const mode = ref<ReviewMode>(
-  wide.value && window.matchMedia('(pointer: fine)').matches ? 'split' : '3d'
+// クイック判定は出題と同じ幅で並べる。通常版はタッチ端末での同時描画を避けるためマウスの PC だけ。
+const selectedMode = ref<ReviewMode>(
+  props.quick || (wide.value && window.matchMedia('(pointer: fine)').matches) ? 'split' : '3d'
+)
+const mode = computed<ReviewMode>(() =>
+  !wide.value && selectedMode.value === 'split' ? '3d' : selectedMode.value
 )
 const split = computed(() => mode.value === 'split')
 const visible = ref(true)
@@ -104,8 +106,8 @@ const views = computed(() => [
 
 const _onWide = () => {
   wide.value = _wideQuery.matches
-  // 狭くなったら、並べて表示をやめる(広くなっても、選んだ表示のまま)
-  if (!wide.value && mode.value === 'split') mode.value = '3d'
+  // 通常版は狭くなったときに 3D に切り替え、クイック判定は幅を戻すと再び並べる。
+  if (!props.quick && !wide.value && selectedMode.value === 'split') selectedMode.value = '3d'
 }
 /** 正方形の 1 辺(並べて表示では、幅の半分まで) */
 const _square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw, 100cqh)'))
@@ -245,7 +247,7 @@ onBeforeUnmount(() => {
         :full="fullscreen.active.value"
         :wide="wide"
         :hidden="hidden"
-        @mode="next => (mode = next)"
+        @mode="next => (selectedMode = next)"
         @vessel="next => scene.setVessel(next)"
         @zoom="step"
         @toggle="key => (toggles[key] = !toggles[key])"

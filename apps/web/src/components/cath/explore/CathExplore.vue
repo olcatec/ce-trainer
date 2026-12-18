@@ -468,7 +468,7 @@ const fab = (on: boolean) => [
 const squareClass = computed(() =>
   fullscreen.active.value
     ? 'portrait:w-[min(calc(100cqw-1rem),calc((100cqh-1.5rem)/2))] landscape:w-[min(calc((100cqw-1.5rem)/2),calc(100cqh-1rem))]'
-    : 'portrait:w-[min(100%,calc((100dvh-7.5rem)/2))] landscape:w-[min(calc(50%-0.25rem),calc(100dvh-12rem))]'
+    : 'portrait:w-[min(100%,calc((100dvh-7.5rem)/2))] landscape:w-[calc(50%-0.25rem)] landscape:max-w-[calc(100dvh-12rem)] lg:landscape:max-w-[calc(100dvh-14rem)]'
 )
 </script>
 
