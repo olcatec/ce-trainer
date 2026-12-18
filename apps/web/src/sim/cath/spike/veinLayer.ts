@@ -1,14 +1,10 @@
-/**
- * 冠静脈の層(静脈相)。冠動脈の造影の後、少し空けて大心静脈・冠静脈洞がわずかに染まり、右心房へ抜ける。
- * 静脈の入口の濃さ = 冠動脈の入口の濃さ(inlet)を、心筋を通る時間の分布(ガンマ分布。平均 MYOCARDIAL_TRANSIT_MS)で
- * ならしたもの。静脈の点は、それを静脈の中を進む時間(コアの delay_ms)だけ遅らせて読み、点の濃さを掛ける。
- * 心筋を通る時間は、冠循環の平均通過時間の目安(数秒)からの仮の値(調整の画面で確かめる)
- */
-import type { Scene } from 'three'
-import type { VesselName } from '../aortaCore'
-import type { CoronaryVeins } from '../coronaryCore'
-import type { HeartMotion } from '../core'
-import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
+/** 静脈と右心房の造影。心筋を通る時間の分布と、各経路での到達の遅れを重ねる。 */
+import { MathUtils, type Scene } from 'three'
+import type { CoronaryVeins } from '@/sim/cath/coronaryCore'
+import type { HeartMotion } from '@/sim/cath/core'
+import { INLET_STEP_MS, LOOP_SECONDS, type ContrastSources } from '@/sim/cath/spike/testTree'
+import { prepareVenousReturn, type VenousReturn } from '@/sim/cath/spike/venousReturn'
+import { POINT_STRIDE, VesselLayer } from '@/sim/cath/xray/vesselLayer'
 
 /** 冠動脈の入口から静脈の始まりまでの平均の時間(ms) */
 export const MYOCARDIAL_TRANSIT_MS = 2200
@@ -36,42 +32,66 @@ export function venousCurve(inlet: Float32Array, stepMs: number): Float32Array {
   return out
 }
 
-export interface VeinLayer {
-  /** 拍動で動かし(motion・時刻 ms)、造影した側 vessel の静脈に、時刻 seconds の濃さを入れる */
-  update(
-    motion: HeartMotion,
-    ms: number,
-    seconds: number,
-    vessel: VesselName,
-    curve: Float32Array,
-    stepMs: number
-  ): void
-  dispose(): void
+/** 心筋を出た造影剤が、静脈を通る間にも少しずつ時間方向に広がる。 */
+function _sample(curve: Float32Array, ms: number): number {
+  const at = ms / INLET_STEP_MS
+  const i = Math.floor(at)
+  if (i < 0 || i + 1 >= curve.length) return 0
+  return curve[i]! + (curve[i + 1]! - curve[i]!) * (at - i)
 }
 
-export function createVeinLayer(scene: Scene, veins: CoronaryVeins): VeinLayer {
-  const layer = new VesselLayer(veins.list, 'iodine')
+function _returnAt(curve: Float32Array | undefined, ms: number, delay: number): number {
+  if (!curve) return 0
+  const spread = Math.min(600, 0.2 * delay)
+  const t = ms - delay
+  return (
+    0.23 * _sample(curve, t + spread) +
+    0.52 * _sample(curve, t) +
+    0.25 * _sample(curve, t - 1.4 * spread)
+  )
+}
+
+/** 注入の変更時だけ畳み込み直す。両側造影でも左右の静脈にそれぞれの流入を使う。 */
+export function venousContrast(flow: VenousReturn) {
+  const curves = new WeakMap<Float32Array, Float32Array>()
+  const curve = (inlet?: Float32Array) => {
+    if (!inlet) return undefined
+    let result = curves.get(inlet)
+    if (!result) {
+      result = venousCurve(inlet, INLET_STEP_MS)
+      curves.set(inlet, result)
+    }
+    return result
+  }
+  return (sources: ContrastSources, seconds: number, points: Float32Array) => {
+    const left = curve(sources.lca?.inlet)
+    const right = curve(sources.rca?.inlet)
+    const time = seconds % LOOP_SECONDS
+    const fade = 1 - MathUtils.smoothstep(time, LOOP_SECONDS - 0.9, LOOP_SECONDS)
+    for (const { first, count, drains } of flow.paths) {
+      for (let i = first; i < first + count; i++) {
+        const slot = i * POINT_STRIDE + 4
+        const delay = flow.points[slot]!
+        const l = drains & 1 ? _returnAt(left, time * 1000, delay) : 0
+        const r = drains & 2 ? _returnAt(right, time * 1000, delay) : 0
+        points[slot] = Math.max(l, r) * flow.density[i]! * fade
+      }
+    }
+  }
+}
+
+export function createVeinLayer(scene: Scene, veins: CoronaryVeins) {
+  const flow = prepareVenousReturn(veins)
+  const contrast = venousContrast(flow)
+  // 心筋の染まりと同じ断面分布で、中心から縁へ連続的に濃度を落とす。
+  const layer = new VesselLayer(flow.paths, 'iodine', 'blush')
   scene.add(layer.mesh)
-  const points = new Float32Array(veins.points.length)
+  const points = new Float32Array(flow.points.length)
   return {
-    update(motion, ms, seconds, vessel, curve, stepMs) {
-      motion.displace(veins.points, POINT_STRIDE, ms, points)
-      const bit = vessel === 'rca' ? 2 : 1
-      const read = (t: number) => {
-        const at = t / stepMs
-        const i = Math.floor(at)
-        if (i < 0 || i + 1 >= curve.length) return 0
-        return curve[i]! + (curve[i + 1]! - curve[i]!) * (at - i)
-      }
-      for (const vein of veins.list) {
-        const drained = (vein.drains & bit) !== 0
-        for (let i = vein.first; i < vein.first + vein.count; i++) {
-          const slot = i * POINT_STRIDE + 4
-          points[slot] = drained
-            ? read(seconds * 1000 - veins.points[slot]!) * veins.density[i]!
-            : 0
-        }
-      }
+    segments: layer.segments,
+    update(motion: HeartMotion, ms: number, seconds: number, sources: ContrastSources) {
+      motion.displace(flow.points, POINT_STRIDE, ms, points)
+      contrast(sources, seconds, points)
       layer.update(points)
     },
     dispose() {

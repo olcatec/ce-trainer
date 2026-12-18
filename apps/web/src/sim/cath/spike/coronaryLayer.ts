@@ -11,16 +11,10 @@ import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
-import {
-  fillContrastFrom,
-  INLET_STEP_MS,
-  LOOP_SECONDS,
-  type ContrastSources,
-  type TestTree
-} from './testTree'
+import { fillContrastFrom, INLET_STEP_MS, type ContrastSources, type TestTree } from './testTree'
 import { createLesionLayer } from './lesionLayer'
 import { createBlushLayer, tissueCurve } from './blushLayer'
-import { createVeinLayer, venousCurve } from './veinLayer'
+import { createVeinLayer } from '@/sim/cath/spike/veinLayer'
 
 export interface CoronaryLayer {
   tree: TestTree
@@ -95,12 +89,7 @@ export function createCoronaryLayer(
   const veins = createVeinLayer(scene, coronary.veins)
   const blush = createBlushLayer(scene, tree)
   const lesions = createLesionLayer(scene, tree)
-  // 入口の濃さから作る、静脈の入口と心筋の中の濃さ(入口が変わったら作り直す)
-  let venous: { inlet: Float32Array; curve: Float32Array; tissue: Float32Array } = {
-    inlet: new Float32Array(0),
-    curve: new Float32Array(0),
-    tissue: new Float32Array(0)
-  }
+  let perfusion: { inlet: Float32Array; tissue: Float32Array } | undefined
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(cine.base.length)
   const main = points.subarray(0, tree.base.length)
@@ -120,8 +109,7 @@ export function createCoronaryLayer(
     wallSegments: coronary.wall.segments,
     acceptance: coronary.acceptance,
     triangles: {
-      vessels:
-        (vessels.segments + lesions.segments + coronary.veins.points.length / POINT_STRIDE) * 12,
+      vessels: (vessels.segments + lesions.segments + veins.segments) * 12,
       heart: heart.geometry.index!.count / 3
     },
     update(ms, seconds, vessel, sources) {
@@ -133,14 +121,10 @@ export function createCoronaryLayer(
       lastMs = ms
       lesions.update(moveFeatures, main, sources, seconds)
       const { inlet, flowTime } = sources[vessel]!
-      if (venous.inlet !== inlet)
-        venous = {
-          inlet,
-          curve: venousCurve(inlet, INLET_STEP_MS),
-          tissue: tissueCurve(inlet, INLET_STEP_MS)
-        }
-      veins.update(motion, ms, seconds % LOOP_SECONDS, vessel, venous.curve, INLET_STEP_MS)
-      blush.update(main, vessel, venous.tissue, flowTime, seconds)
+      if (perfusion?.inlet !== inlet)
+        perfusion = { inlet, tissue: tissueCurve(inlet, INLET_STEP_MS) }
+      veins.update(motion, ms, seconds, sources)
+      blush.update(main, vessel, perfusion.tissue, flowTime, seconds)
     },
     shiftAt(position, ms) {
       from.set(position.slice(0, 3))
