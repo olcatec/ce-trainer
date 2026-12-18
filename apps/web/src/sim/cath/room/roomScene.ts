@@ -1,6 +1,6 @@
 /**
  * カテ室の 3D(床置きの C アーム・寝台・覆布をかけた患者・X 線の範囲)。C アームの角度を変えたときだけ描く。
- * 見る位置は、患者の右・足側の術者の立つ所から。
+ * 見る位置は、患者の左・足側から。
  * 造影のレンダラーを渡すと、それを借りて 2D のキャンバスに描く(WebGL のコンテキストを 1 つに保つ)。
  * 渡さないとき(造影を描けない端末)だけ、自分のレンダラーを作る
  */
@@ -29,7 +29,7 @@ import { createCarmModel, DETECTOR_ACTIVE, ISO } from './carmModel'
 import { createPatientModel } from './patientModel'
 import { SharedCanvasOutput } from './sharedOutput'
 
-/** 見る位置(患者の右・足側・少し高い所)と、見る点 */
+/** 見る位置(患者の左・足側・少し高い所)と、見る点 */
 export const ROOM_CAMERA = {
   position: new Vector3(-3.6, 2.7, -2.4),
   target: new Vector3(0, 0.85, 0.55)

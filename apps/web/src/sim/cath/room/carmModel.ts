@@ -1,7 +1,7 @@
 /**
  * 床置きの C アーム(頭側に置いた形)の 3D の模型。寸法は線源–アイソセンター 780 mm・線源–検出器 1150 mm に合わせ、
  * 形は複数のメーカーの床置きの装置に共通する作り(床の台・L 字の腕・C の支え・C・管球・平面検出器)を単純にしたもの。
- * 座標は three(m・+Y 上・+X 患者の左・+Z 頭側)。アイソセンターは ISO。
+ * 座標は three(m・+Y 胸側・+X 患者の右・+Z 頭側)。アイソセンターは ISO。
  * LAO/RAO は C 全体を体の軸(Z)のまわりに回し(プロペラ)、CRA/CAU は C を支えの中で滑らせる(オービタル)
  */
 import {
@@ -125,9 +125,8 @@ export function createCarmModel(): CarmModel {
   return {
     root,
     setAngles(angles) {
-      // 検出器の向き(0,1,0)を、プロペラ(Z のまわり)→ オービタル(X のまわり)で回すと、
-      // carmCamera の beamDirection を three の座標に直したものと同じになる
-      propeller.rotation.z = -angles.lao * _RAD
+      // 透視の患者座標からは X・Y の両方が逆。LAO は検出器を胸側(+Y)から患者の左(−X)へ回す。
+      propeller.rotation.z = angles.lao * _RAD
       orbit.rotation.x = angles.cranial * _RAD
     },
     beam() {
