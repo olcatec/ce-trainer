@@ -308,6 +308,26 @@ pub struct CoronaryShape {
 
 #[wasm_bindgen]
 impl CoronaryShape {
+    fn branch_offsets(&self) -> Vec<usize> {
+        let mut first = Vec::with_capacity(self.inner.branches.len());
+        let mut total = 0;
+        for branch in &self.inner.branches {
+            first.push(total);
+            total += branch.points.len();
+        }
+        first
+    }
+
+    /// 枝の起始が接続する親枝上の点の番号(points の通し番号。大動脈から直接出る枝は -1)。
+    pub fn branch_origins(&self) -> Vec<i32> {
+        let first = self.branch_offsets();
+        self.inner
+            .branches
+            .iter()
+            .map(|branch| branch.parent.map_or(-1, |(b, i)| (first[b] + i) as i32))
+            .collect()
+    }
+
     /// 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)]。枝の順に並ぶ
     pub fn points(&self) -> Vec<f32> {
         self.inner
@@ -374,12 +394,7 @@ impl CoronaryShape {
 
     /// 病変のまわりの形の点ごとの、濃さを借りる木の点の番号(points の並びの番号。無ければ -1)
     pub fn feature_anchors(&self) -> Vec<i32> {
-        let mut first = vec![];
-        let mut total = 0usize;
-        for branch in &self.inner.branches {
-            first.push(total);
-            total += branch.points.len();
-        }
+        let first = self.branch_offsets();
         self.inner
             .features
             .iter()

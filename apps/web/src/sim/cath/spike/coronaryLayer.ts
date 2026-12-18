@@ -7,11 +7,19 @@ import type { AortaModel, VesselName } from '../aortaCore'
 import { SEGMENT_LABELS, type TreeSpec } from '../coronaryCore'
 import { HeartMotion, type HeartFrame, type Rhythm } from '../core'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
+import { branchOverlaps } from '@/sim/cath/xray/branchOverlap'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
+import { taperArterialTips } from '@/sim/cath/spike/arterialTips'
 import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
 import type { Sphere } from './pericardium'
 import { AIR_FRACTION } from '../anatomy/thorax'
-import { fillContrastFrom, INLET_STEP_MS, type ContrastSources, type TestTree } from './testTree'
+import {
+  fillContrastFrom,
+  segmentRuns,
+  INLET_STEP_MS,
+  type ContrastSources,
+  type TestTree
+} from './testTree'
 import { createLesionLayer } from './lesionLayer'
 import { createBlushLayer, tissueCurve } from './blushLayer'
 import { createVeinLayer } from '@/sim/cath/spike/veinLayer'
@@ -44,22 +52,6 @@ export interface CoronaryLayer {
   dispose(): void
 }
 
-/** 区域(SEGMENT_LABELS の番号)ごとに、最初に見つかる枝の、その区域のひと続きの点の番号 */
-export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<number, number[]> {
-  const found = new Map<number, number[]>()
-  for (const branch of tree.branches) {
-    for (let i = branch.first; i < branch.first + branch.count; i++) {
-      const code = tree.segments[i]!
-      if (!code) continue
-      const list = found.get(code)
-      // 区域の点は、最初に見つかった枝のものだけを使う
-      if (!list) found.set(code, [i])
-      else if (list[list.length - 1] === i - 1) list.push(i)
-    }
-  }
-  return found
-}
-
 /** 区域ごとに、最初に見つかる枝の中ほどの点の番号 */
 function _segmentMiddles(tree: TestTree): { label: string; index: number }[] {
   return [...segmentRuns(tree)].map(([code, list]) => ({
@@ -80,14 +72,17 @@ export function createCoronaryLayer(
   rhythm: Rhythm
 ): CoronaryLayer {
   const coronary = aorta.coronaryTree(spec)
-  const { tree, shape, cine } = prepareArteries(coronary, spec, aortaRoot)
+  const { tree, shape, cine: arteries } = prepareArteries(coronary, spec, aortaRoot)
+  const cine = taperArterialTips(arteries, coronary.branchOrigins, spec.lesions)
   const frame = coronary.heart.frame
   const heart = shape.buildGeometry()
   const shadow = createHeartShadow(heart.geometry, heart.base, frame, reference, AIR_FRACTION)
-  const vessels = new VesselLayer(cine.branches, 'iodine', 'coronary')
+  const overlaps = branchOverlaps(arteries, coronary.branchOrigins)
+  const vessels = new VesselLayer(cine.branches, 'iodine', 'coronary', overlaps)
   scene.add(shadow.mesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
-  const blush = createBlushLayer(scene, tree)
+  // 心筋の染まりにも同じ減衰を使い、太い枝の先で淡い断面が残るのを防ぐ。
+  const blush = createBlushLayer(scene, { ...tree, density: cine.density.subarray(0, tree.points) })
   const lesions = createLesionLayer(scene, tree)
   let perfusion: { inlet: Float32Array; tissue: Float32Array } | undefined
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute

@@ -910,11 +910,19 @@ fn side_branch(
     {
         (o_at, p_at, m_at) = points;
     }
-    // 左優位の後下行枝(#15): 房室間溝に沿わせた回旋枝の終わり(十字)から、後室間溝を下りる
-    if branch.name == "CD"
-        && let Some(end) = parent.points.last()
-    {
-        let (h, angle, d) = axes.local(end.position);
+    // 房室間溝に沿わせた幹に合わせ、後下行枝も十字から後室間溝を下りる。
+    // 元の座標に最も近い点を使うと、#4AV の途中で後側壁枝と重なってしまう。
+    let crux = match branch.name {
+        "RD" => parent
+            .points
+            .iter()
+            .find(|p| p.segment == Some(Segment::S4Av))
+            .or_else(|| parent.points.last()),
+        "CD" => parent.points.last(),
+        _ => None,
+    };
+    if let Some(crux) = crux {
+        let (h, angle, d) = axes.local(crux.position);
         let at = |k: f64| {
             let hk = h - POSTEROLATERAL_STEP.0 * k;
             axes.world(
@@ -923,7 +931,7 @@ fn side_branch(
                 d * twigs::profile(hk) / twigs::profile(h).max(0.2),
             )
         };
-        (o_at, p_at, m_at) = (end.position, at(1.0), at(2.0));
+        (o_at, p_at, m_at) = (crux.position, at(1.0), at(2.0));
     }
     // 親の中心線の、起始にいちばん近い点につなぐ
     let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {

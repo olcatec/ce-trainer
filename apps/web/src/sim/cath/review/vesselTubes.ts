@@ -7,7 +7,7 @@ import { SEGMENT_LABELS, type CoronaryTree } from '../coronaryCore'
 import { vesselGroup, VESSEL_GROUPS } from '@/sim/cath/review/vesselFocus'
 import type { LesionSpec } from '../lesionSpec'
 import { coronaryOf, type CoronaryName } from '../quiz/findings'
-import { segmentRuns } from '../spike/coronaryLayer'
+import { segmentRuns } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
 export type TreeLike = Pick<CoronaryTree, 'points' | 'branches' | 'side' | 'segments'> & {

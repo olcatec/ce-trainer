@@ -211,6 +211,34 @@ fn the_shape_is_anatomical() {
 }
 
 #[test]
+fn posterior_descending_branch_starts_at_the_crux() {
+    for dominance in DOMINANCES {
+        let tree = build(dominance);
+        let left = dominance == Dominance::Left;
+        let name = if left { "CD" } else { "RD" };
+        let pd = tree.branches.iter().find(|b| b.name == name).unwrap();
+        let (parent, at) = pd.parent.unwrap();
+        let trunk = &tree.branches[parent];
+        assert_eq!(trunk.name, if left { "LCx" } else { "RCA" });
+        if dominance == Dominance::Right {
+            assert_eq!(trunk.points[at - 1].segment, Some(Segment::S3));
+            assert_eq!(trunk.points[at].segment, Some(Segment::S4Av));
+            for side in tree
+                .branches
+                .iter()
+                .filter(|b| matches!(b.name, "RI" | "RP"))
+            {
+                let (p, i) = side.parent.unwrap();
+                assert_eq!(p, parent);
+                assert!(i > at);
+            }
+        } else {
+            assert_eq!(at, trunk.points.len() - 1);
+        }
+    }
+}
+
+#[test]
 fn side_branches_follow_the_heart_and_the_pd_runs_toward_the_apex() {
     for dominance in [Dominance::Right, Dominance::Balanced] {
         let tree = build(dominance);

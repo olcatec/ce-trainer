@@ -25,10 +25,10 @@ import {
   RADIAL,
   segmentLabelPoints
 } from '../review/vesselTubes'
-import { segmentRuns, vesselSpheres } from '../spike/coronaryLayer'
+import { vesselSpheres } from '../spike/coronaryLayer'
 import { createHeartShape } from '../spike/heartShape'
 import { aortaRootSpheres } from '../spike/testAorta'
-import { treeFromCore } from '../spike/testTree'
+import { segmentRuns, treeFromCore } from '../spike/testTree'
 import { allowedDominances, caseVariant, pickVariant, VARIANT_COUNT } from '../quiz/variants'
 import { applyExtremes, EXTREME_EVERY } from '../quiz/variantExtremes'
 import { bestViews } from '../quiz/bestViews'
