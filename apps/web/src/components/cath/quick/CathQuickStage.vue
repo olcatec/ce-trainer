@@ -3,8 +3,8 @@
  * 心カテクイック判定の画面(2026-12-17 オーナー決定): 出題したらすぐ、責任病変がよく見える 2 方向の造影を並べる。
  * 押した方の画面がアクティブで、ドラッグ・矢印キー・ジョイパッド・スライダー・よく使う角度はアクティブな方を動かす。
  * 左右の冠動脈を切り替えると、その側の 2 方向へ。「ベストビューに戻す」で始めの 2 方向へ。
- * PC は 2 つを左右に並べ、右の列に患者と C アームの 3D(アクティブな方の角度)と操作。スマホ(縦)は上下に並べ、
- * アクティブな画面にジョイパッドを重ねる(1 本指はページのスクロール)。
+ * PC は 2 つを左右に並べ、右の列に患者と C アームの 3D(アクティブな方の角度)と操作。
+ * スマホは透視の右に角度のボタン・ベストビューに戻す・ジョイパッドを上から順に並べる。
  * WebGL のコンテキストは 1 つ(2 方向目は造影のレンダラーで描いて 2D のキャンバスに写す。useCathScene の second)
  */
 import { mdiClipboardTextOutline, mdiStarOutline } from '@mdi/js'
@@ -151,60 +151,63 @@ const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動�
   { value: 'lca', label: 'LCA(左冠動脈)' },
   { value: 'rca', label: 'RCA(右冠動脈)' }
 ]
-const CHIP =
-  'shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition'
-/** スマホ(縦)は 2 つが 1 画面に収まる大きさに */
-const paneClass = computed(() =>
-  wide.value ? 'w-full' : 'mx-auto w-[min(100%,calc((100dvh-17rem)/2))]'
-)
 </script>
 
 <template>
+  <!-- スマホでは透視 2 枚の横に操作を 3 段で配置。横向きで幅があれば透視も左右に並べる。 -->
   <div
-    class="mx-auto grid grid-cols-[minmax(0,1fr)] gap-4 lg:max-w-[max(78rem,calc(200dvh-4rem))] lg:grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]"
+    class="mx-auto grid gap-x-3 gap-y-2.5 lg:gap-4"
+    :class="
+      wide
+        ? 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,21%,28rem)]'
+        : 'max-w-[max(20rem,calc(50dvh+1rem))] grid-cols-[minmax(0,1fr)_7rem] grid-rows-[auto_1fr_auto_auto_auto] sm:landscape:max-w-none sm:landscape:grid-cols-[minmax(0,1fr)_14.5rem]'
+    "
     data-testid="cath-quick-stage"
   >
-    <div class="space-y-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
-        <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="flex gap-1.5">
-          <button
-            v-for="item in VESSELS"
-            :key="item.value"
-            type="button"
-            role="radio"
-            :aria-checked="vessel === item.value"
-            :class="[
-              'rounded-lg border px-2.5 py-1 text-xs font-bold',
-              vessel === item.value
-                ? 'border-teal-600 bg-teal-50 text-teal-900'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
-            ]"
-            :data-testid="`cath-quick-vessel-${item.value}`"
-            @click="setVessel(item.value)"
-          >
-            {{ item.value === 'lca' ? 'LCA' : 'RCA' }}
-          </button>
+    <div class="contents lg:block lg:space-y-2">
+      <div class="contents lg:flex lg:flex-wrap lg:items-center lg:gap-2">
+        <div class="col-span-full flex flex-wrap items-center gap-1.5 lg:contents">
+          <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
+          <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="flex gap-1.5">
+            <button
+              v-for="item in VESSELS"
+              :key="item.value"
+              type="button"
+              role="radio"
+              :aria-checked="vessel === item.value"
+              :class="[
+                'rounded-lg border px-2.5 py-1 text-xs font-bold',
+                vessel === item.value
+                  ? 'border-teal-600 bg-teal-50 text-teal-900'
+                  : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ]"
+              :data-testid="`cath-quick-vessel-${item.value}`"
+              @click="setVessel(item.value)"
+            >
+              {{ item.value === 'lca' ? 'LCA' : 'RCA' }}
+            </button>
+          </div>
+          <CathApproach v-model="scene.approach.value" />
         </div>
-        <CathApproach v-model="scene.approach.value" />
         <button
           type="button"
           :disabled="atBest"
-          class="inline-flex items-center gap-1 rounded-lg border border-amber-400 px-2.5 py-1 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-40"
+          class="col-start-2 row-start-3 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-40 lg:px-2.5 lg:py-1"
           data-testid="cath-quick-best"
           @click="backToBest"
         >
-          <SvgIcon :path="mdiStarOutline" :size="14" />
+          <SvgIcon class="hidden sm:landscape:block lg:block" :path="mdiStarOutline" :size="14" />
           {{ t('ベストビューに戻す') }}
         </button>
       </div>
-      <div :class="wide ? 'grid grid-cols-2 gap-2' : 'space-y-2'">
+      <div
+        class="col-start-1 row-span-3 row-start-2 grid min-w-0 content-center gap-2 sm:landscape:grid-cols-2 lg:grid-cols-2"
+      >
         <div
           v-for="pane in [0, 1] as const"
           :key="pane"
           :class="[
-            'relative aspect-square overflow-hidden rounded-lg bg-black ring-offset-2 transition',
-            paneClass,
+            'relative aspect-square w-full overflow-hidden rounded-lg bg-black ring-offset-2 transition',
             current === pane ? 'ring-3 ring-teal-400' : 'ring-1 ring-slate-300'
           ]"
           :data-testid="`cath-quick-pane-${pane}`"
@@ -253,10 +256,6 @@ const paneClass = computed(() =>
                     : t('造影を始められませんでした。')
             }}
           </p>
-          <!-- スマホ: アクティブな画面にジョイパッドを重ねる -->
-          <div v-if="!wide && current === pane" class="absolute right-2 bottom-2">
-            <JoyPad overlay :size="96" @move="(x, y) => inputs[pane].padMove(x, y)" />
-          </div>
         </div>
       </div>
       <p v-if="wide" class="text-center text-xs text-slate-500">
@@ -268,13 +267,7 @@ const paneClass = computed(() =>
       </p>
     </div>
 
-    <aside
-      :class="
-        wide
-          ? 'space-y-4'
-          : 'sticky bottom-0 z-10 -mx-2 space-y-2 border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur'
-      "
-    >
+    <aside class="contents lg:block lg:space-y-4">
       <CarmView
         v-if="wide"
         :angles="currentShown"
@@ -287,8 +280,15 @@ const paneClass = computed(() =>
         :angles="currentShown"
         @change="next => Object.assign(currentAngles, next)"
       />
+      <!-- 左右を切り替えても戻すボタンとパッドが動かないよう、7 方向分の最小高を確保する。 -->
       <div
-        :class="wide ? 'grid grid-cols-2 gap-1.5' : 'flex gap-1.5 overflow-x-auto pb-1'"
+        class="col-start-2 row-start-2 grid gap-1 sm:landscape:grid-cols-2 lg:grid-cols-2 lg:gap-1.5"
+        :class="
+          !wide && [
+            'h-full min-h-[13.75rem] auto-rows-fr self-end sm:landscape:min-h-[7.75rem]',
+            vessel === 'lca' ? 'max-h-96 sm:landscape:max-h-56' : 'max-h-56 sm:landscape:max-h-32'
+          ]
+        "
         :aria-label="t('よく使う角度')"
         role="group"
       >
@@ -297,21 +297,26 @@ const paneClass = computed(() =>
           :key="view.label"
           type="button"
           :title="t(view.shows)"
-          :class="[
-            CHIP,
-            currentShown.lao === view.angles.lao && currentShown.cranial === view.angles.cranial
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
-          ]"
+          class="rounded-lg border border-slate-300 text-xs font-medium whitespace-nowrap text-slate-700 transition hover:border-teal-500 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-900 lg:px-2.5 lg:py-1.5"
           data-testid="cath-quick-preset"
+          :aria-pressed="
+            currentShown.lao === view.angles.lao && currentShown.cranial === view.angles.cranial
+          "
           @click="preset(view.angles)"
         >
           <span class="font-num">{{ view.label }}</span>
         </button>
       </div>
+      <JoyPad
+        v-if="!wide"
+        :key="current"
+        class="col-start-2 row-start-4 justify-self-end"
+        :size="112"
+        @move="inputs[current].padMove"
+      />
       <button
         type="button"
-        class="flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+        class="col-span-full flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
         data-testid="cath-to-findings"
         @click="emit('finish')"
       >
