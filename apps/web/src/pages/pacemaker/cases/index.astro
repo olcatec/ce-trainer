@@ -24,7 +24,7 @@ const problemLabel = (problem: string) => {
 ---
 
 <BaseLayout
-  title={title}
+  title={t('ペースメーカーチェックの練習症例（全{count}例）', { count: cases.length })}
   ogImage={PACEMAKER_OG_IMAGE}
   description={t(
     'ペースメーカーチェックの練習用の症例の一覧。洞不全・房室ブロック・心房細動・捕捉不全・センシングの異常・PMT・電池の消耗などの症例を選んで練習できます。'
