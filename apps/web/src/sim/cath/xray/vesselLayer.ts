@@ -16,7 +16,8 @@ import {
   ShaderMaterial
 } from 'three'
 import { CHANNEL, type ChannelName } from '@/sim/shared/xray/params'
-import { VESSEL_FRAGMENT, VESSEL_VERTEX } from './shaders/vessel.glsl'
+import { VESSEL_FRAGMENT, VESSEL_VERTEX } from '@/sim/cath/xray/shaders/vessel.glsl'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 
 /** 1 本の枝: 点の並びの中の最初の番号と点の数 */
 export interface Branch {
@@ -40,7 +41,7 @@ export class VesselLayer {
   constructor(
     branches: readonly Branch[],
     channel: ChannelName,
-    profile: 'uniform' | 'blush' = 'uniform'
+    profile: 'uniform' | 'blush' | 'coronary' = 'uniform'
   ) {
     this._branches = branches
     this.segments = branches.reduce((sum, branch) => sum + Math.max(0, branch.count - 1), 0)
@@ -61,7 +62,12 @@ export class VesselLayer {
     this._n0 = attribute('iN0', 3)
     this._n1 = attribute('iN1', 3)
     const material = new ShaderMaterial({
-      defines: profile === 'blush' ? { BLUSH: 1 } : {},
+      defines:
+        profile === 'blush'
+          ? { BLUSH: 1 }
+          : profile === 'coronary'
+            ? { CORONARY: 1, DETECTOR_PIXELS: CINE_PARAMS.size }
+            : {},
       glslVersion: GLSL3,
       vertexShader: VESSEL_VERTEX,
       fragmentShader: VESSEL_FRAGMENT,

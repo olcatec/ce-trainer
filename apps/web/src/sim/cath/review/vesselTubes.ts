@@ -10,7 +10,10 @@ import { coronaryOf, type CoronaryName } from '../quiz/findings'
 import { segmentRuns } from '../spike/coronaryLayer'
 import { POINT_STRIDE } from '../xray/vesselLayer'
 
-export type TreeLike = Pick<CoronaryTree, 'points' | 'branches' | 'side' | 'segments'>
+export type TreeLike = Pick<CoronaryTree, 'points' | 'branches' | 'side' | 'segments'> & {
+  /** 追加した末梢枝の先頭の番号 → 分岐した元の点の番号 */
+  terminalOrigins?: ReadonlyMap<number, number>
+}
 
 /** 管の周りの頂点の数 */
 export const RADIAL = 10
@@ -43,6 +46,11 @@ export function pointCoronaries(tree: TreeLike): CoronaryName[] {
   })
   const labelled = result.flatMap((name, i) => (name ? [i] : []))
   for (const branch of tree.branches) {
+    const parent = tree.terminalOrigins?.get(branch.first)
+    if (parent !== undefined) {
+      result.fill(result[parent]!, branch.first, branch.first + branch.count)
+      continue
+    }
     const origin = _at(tree, branch.first)
     let nearest: CoronaryName = tree.side[branch.first] === 1 ? 'rca' : 'lad'
     let best = Infinity
@@ -77,6 +85,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
   for (const branch of tree.branches) {
     if (branch.count < 2 || (mainOnly && !isMainBranch(tree, branch))) continue
     const last = branch.first + branch.count - 1
+    const minRadius = tree.terminalOrigins?.has(branch.first) ? 0 : MIN_RADIUS_MM
     let normal: Vector3 | null = null
     for (let i = branch.first; i <= last; i++) {
       const p = _at(tree, i)
@@ -90,7 +99,7 @@ export function buildVesselGeometry(tree: TreeLike, mainOnly = false): BufferGeo
       }
       normal.normalize()
       const binormal = new Vector3().crossVectors(tangent, normal)
-      const r = Math.max(MIN_RADIUS_MM, _radius(tree, i))
+      const r = Math.max(minRadius, _radius(tree, i))
       const group = VESSEL_GROUPS.indexOf(vesselGroup(coronaries[i]!))
       color.setHex(CORONARY_COLORS[coronaries[i]!])
       const ring = positions.length / 3
@@ -150,10 +159,7 @@ export interface SegmentPosition {
   positionPct: number
 }
 
-/**
- * 区域の番号のある点(区域ごとに最初に見つかる枝のもの。コアが病変を置く点と同じ)の、区域と区域の中の位置。
- * 位置は区域の点の並びの割合(コアの anatomy/lesion の center と同じ数え方)
- */
+/** 区域内で最初の枝の点を、病変指定と同じ割合で並べる。 */
 export function segmentPositions(tree: Pick<TreeLike, 'branches' | 'segments'>): SegmentPosition[] {
   const list: SegmentPosition[] = []
   for (const [code, run] of segmentRuns(tree)) {

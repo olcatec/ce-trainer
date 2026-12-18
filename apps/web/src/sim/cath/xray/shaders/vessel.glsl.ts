@@ -17,6 +17,9 @@ flat out vec4 vB;
 flat out vec2 vConc;
 flat out vec3 vN0;
 flat out vec3 vN1;
+#ifdef CORONARY
+flat out float vPixelMm;
+#endif
 
 void main() {
   vec3 axis = iB.xyz - iA.xyz;
@@ -28,6 +31,12 @@ void main() {
   // 継ぎ目の平面が傾く分だけ、箱を軸の向きに半径ぶん延ばす
   float radius = max(iA.w, iB.w) * 1.05 + 0.02;
   vec3 mid = (iA.xyz + iB.xyz) * 0.5;
+  #ifdef CORONARY
+    // 透視投影なので、区間の奥行きから 1 画素に相当する長さを求める。
+    float depth = -(viewMatrix * vec4(mid, 1.0)).z;
+    vPixelMm = (2.0 * depth) / (projectionMatrix[1][1] * float(DETECTOR_PIXELS));
+    if (max(iA.w, iB.w) < 1.7 * vPixelMm) radius += 0.42 * vPixelMm;
+  #endif
   vec3 world = mid
     + u * (position.x * (len + 2.0 * radius))
     + v * (position.y * 2.0 * radius)
@@ -54,16 +63,17 @@ flat in vec4 vB;
 flat in vec2 vConc;
 flat in vec3 vN0;
 flat in vec3 vN1;
+#ifdef CORONARY
+flat in float vPixelMm;
+#endif
 
-void main() {
-  // 起点は箱の面の上の点にとる(線源は 780 mm 先なので、線源を起点にすると桁落ちする)
-  vec3 dir = normalize(vWorld - cameraPosition);
+float integrateRay(vec3 origin, vec3 dir) {
   vec3 axis = vB.xyz - vA.xyz;
   float len = max(length(axis), 1e-4);
   vec3 u = axis / len;
   float slope = (vB.w - vA.w) / len;
 
-  vec3 w0 = vWorld - vA.xyz;
+  vec3 w0 = origin - vA.xyz;
   float du = dot(dir, u);
   float wu = dot(w0, u);
   float rr = vA.w + slope * wu;
@@ -71,7 +81,7 @@ void main() {
   float b = dot(w0, dir) - wu * du - slope * du * rr;
   float c = dot(w0, w0) - wu * wu - rr * rr;
   float disc = b * b - a * c;
-  if (disc <= 0.0 || abs(a) < 1e-6) discard;
+  if (disc <= 0.0 || abs(a) < 1e-6) return 0.0;
   float root = sqrt(disc);
   float t0 = (-b - root) / a;
   float t1 = (-b + root) / a;
@@ -82,17 +92,17 @@ void main() {
   if (abs(d0) > 1e-6) {
     float tp = -e0 / d0;
     if (d0 > 0.0) t0 = max(t0, tp); else t1 = min(t1, tp);
-  } else if (e0 < 0.0) discard;
+  } else if (e0 < 0.0) return 0.0;
 
   float d1 = dot(dir, vN1);
-  float e1 = dot(vWorld - vB.xyz, vN1);
+  float e1 = dot(origin - vB.xyz, vN1);
   if (abs(d1) > 1e-6) {
     float tp = -e1 / d1;
     if (d1 > 0.0) t1 = min(t1, tp); else t0 = max(t0, tp);
-  } else if (e1 > 0.0) discard;
+  } else if (e1 > 0.0) return 0.0;
 
   float chord = t1 - t0;
-  if (chord <= 0.0) discard;
+  if (chord <= 0.0) return 0.0;
   float along = clamp((wu + du * (t0 + t1) * 0.5) / len, 0.0, 1.0);
   float conc = mix(vConc.x, vConc.y, along);
   #ifdef BLUSH
@@ -103,6 +113,30 @@ void main() {
     float radius = mix(vA.w, vB.w, along);
     conc *= clamp(1.0 - meanR2 / max(radius * radius, 1e-6), 0.0, 1.0);
   #endif
-  fragColor = uChannel * (chord * conc);
+  return chord * conc;
+}
+
+void main() {
+  if (vConc.x == 0.0 && vConc.y == 0.0) discard;
+  vec3 dir = normalize(vWorld - cameraPosition);
+  #ifdef CORONARY
+    // 1 画素より細い先端が拍動で点滅しないよう、画素内の 4 本の光線で平均する。
+    // 太い血管は従来の中心線だけ。境界は半径に応じてつなぐ。
+    float coarse = smoothstep(1.0, 1.7, max(vA.w, vB.w) / vPixelMm);
+    float signal = 0.0;
+    if (coarse > 0.0) signal = integrateRay(vWorld, dir) * coarse;
+    if (coarse < 1.0) {
+      vec3 a = vec3(0.375, 0.125, 0.0) * mat3(viewMatrix) * vPixelMm;
+      vec3 b = vec3(-0.125, 0.375, 0.0) * mat3(viewMatrix) * vPixelMm;
+      signal += (1.0 - coarse) * 0.25 * (
+        integrateRay(vWorld+a, dir) + integrateRay(vWorld-a, dir)
+        + integrateRay(vWorld+b, dir) + integrateRay(vWorld-b, dir)
+      );
+    }
+  #else
+    float signal = integrateRay(vWorld, dir);
+  #endif
+  if (signal == 0.0) discard;
+  fragColor = uChannel * signal;
 }
 `
