@@ -41,6 +41,7 @@ import {
 } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CathApproach from '@/components/cath/CathApproach.vue'
+import CinePlaybackButton from '@/components/cath/CinePlaybackButton.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
@@ -484,12 +485,19 @@ const squareClass = computed(() =>
       @pointerup.capture="upgradeFullscreen"
     >
       <div class="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs">
-        <p
-          class="font-num min-w-0 flex-1 text-sm font-bold whitespace-nowrap max-sm:basis-full"
-          data-testid="cath-explore-angle"
-        >
-          {{ angleLabel(shown) }} · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}
-        </p>
+        <div class="flex flex-auto items-center gap-1 max-sm:basis-full">
+          <p
+            class="font-num flex-1 text-sm font-bold whitespace-nowrap"
+            data-testid="cath-explore-angle"
+          >
+            {{ angleLabel(shown) }} · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}
+          </p>
+          <CinePlaybackButton
+            v-model="scene.paused.value"
+            :disabled="sceneState !== 'ready'"
+            data-testid="cath-explore-pause"
+          />
+        </div>
         <div class="flex gap-1" role="radiogroup" :aria-label="t('造影する冠動脈')">
           <button
             v-for="item in ['lca', 'rca'] as const"

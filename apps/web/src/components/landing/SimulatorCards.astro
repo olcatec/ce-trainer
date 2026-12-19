@@ -16,7 +16,7 @@ const STATUS_LABEL = { open: null, dev: '開発中', planned: '予定' } as cons
 >
 ---
 
-<div class:list={['grid gap-6 sm:grid-cols-2 xl:grid-cols-4', className]}>
+<div class:list={['grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:gap-6', className]}>
   {SIMULATORS.map(sim => (
     <article
       class:list={[
@@ -40,21 +40,21 @@ const STATUS_LABEL = { open: null, dev: '開発中', planned: '予定' } as cons
           alt={t(sim.screen.alt)}
           loading="lazy"
           decoding="async"
-          class="aspect-[1232/725] w-full object-cover transition hover:opacity-90"
+          class="aspect-[1232/725] w-full object-contain transition hover:opacity-90"
           data-testid={`sim-image-${sim.id}`}
         />
       </a>
-      <div class="flex flex-1 flex-col p-6">
-        <div class="flex items-center gap-3">
+      <div class="flex flex-1 flex-col p-5 xl:max-2xl:p-4">
+        <div class="flex items-center gap-2">
           <span
             class:list={[
-              'grid size-11 place-items-center rounded-xl',
+              'grid size-11 shrink-0 place-items-center rounded-xl xl:max-2xl:size-9',
               sim.route ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500'
             ]}
           >
             <SvgIcon path={sim.icon} size={24} />
           </span>
-          <h3 class="text-lg font-bold">{t(sim.title)}</h3>
+          <h3 class="text-lg font-bold xl:max-2xl:text-base">{t(sim.title)}</h3>
         </div>
         {STATUS_LABEL[sim.status] && (
           <span

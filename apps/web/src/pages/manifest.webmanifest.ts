@@ -28,7 +28,7 @@ export const GET: APIRoute = () => {
           purpose: 'maskable'
         }
       ],
-      shortcuts: [...shortcuts, { name: t('バーチャル冠動脈'), url: '/cath/explore/' }]
+      shortcuts
     }),
     { headers: { 'Content-Type': 'application/manifest+json' } }
   )

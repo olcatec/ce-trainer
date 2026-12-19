@@ -38,24 +38,14 @@ describe('オフライン学習の配布対象', () => {
 })
 
 describe('更新の切り替え', () => {
-  it.each([
-    '/pacemaker/pm-002/',
-    '/ventilator/vt-001/',
-    '/ventilator/vd-005/',
-    '/cath/random/',
-    '/cath-quick/'
-  ])('%s は起動・練習・解答・記録中に切り替えない', path => {
-    for (const phase of [undefined, 'loading', 'intro', 'playing', 'findings']) {
-      expect(canUpdate(path, phase)).toBe(false)
+  it.each(['playing', 'findings'])('%s の最中は切り替えない', phase => {
+    expect(canUpdate(phase)).toBe(false)
+  })
+  it.each([undefined, 'loading', 'intro', 'result', 'failed'])(
+    '%s は保存中だけ切り替えを保留する',
+    phase => {
+      expect(canUpdate(phase)).toBe(true)
+      expect(canUpdate(phase, true)).toBe(false)
     }
-    expect(canUpdate(path, 'result', true)).toBe(false)
-    expect(canUpdate(path, 'result')).toBe(true)
-  })
-  it('バーチャル冠動脈は閉じるまで使用中とする', () => {
-    expect(canUpdate('/cath/explore/')).toBe(false)
-  })
-  it('ホームと一覧は切り替えられる', () => {
-    expect(canUpdate('/')).toBe(true)
-    expect(canUpdate('/ventilator/cases/')).toBe(true)
-  })
+  )
 })

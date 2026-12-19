@@ -1,5 +1,6 @@
 import { setupInstall } from '@/pwa/install'
-import { askWorker, setupUpdates } from '@/pwa/update'
+import { setupUpdates } from '@/pwa/update'
+import { askWorker } from '@/pwa/workerMessage'
 
 export function startOfflineLearning(): void {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return
@@ -24,7 +25,7 @@ export function startOfflineLearning(): void {
     if (!worker || observed.has(worker)) return
     observed.add(worker)
     worker.addEventListener('statechange', () => {
-      if (worker.state === 'installed' && registration?.waiting) watch(registration.waiting)
+      if (worker.state === 'installed' && registration?.waiting) void watch(registration.waiting)
       if (worker.state === 'activated') void check()
       if (worker.state === 'redundant' && !registration?.active) status('incomplete')
     })
@@ -34,7 +35,7 @@ export function startOfflineLearning(): void {
       registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       registration.addEventListener('updatefound', installing)
       installing()
-      if (registration.waiting) watch(registration.waiting)
+      if (registration.waiting) void watch(registration.waiting)
       if (registration.active) {
         void check()
         // インストールしたアプリの起動時にも、ブラウザの自動確認を待たず更新を調べる。

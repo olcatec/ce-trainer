@@ -38,10 +38,12 @@ export async function serveBuild(directory) {
     if (path === '/sw.js' && state.version !== 'current') {
       const line = original.split('\n', 1)[0]
       const release = JSON.parse(line.slice('const _release = '.length))
+      // バージョン番号が同じまま、Worker の内容だけが変わる配布も再現する。
+      release.id = hash(original + state.version)
       for (const name of state.retired) delete release.files[name]
       const next = original.replace(line, 'const _release = ' + JSON.stringify(release))
       response.end(next.replace(hash(home), hash(updated)) + '\n// ' + state.version)
-    } else if (path === '/' && state.version === 'new') {
+    } else if (path === '/' && !['current', 'broken'].includes(state.version)) {
       response.end(updated)
     } else response.end(readFileSync(file))
   })
