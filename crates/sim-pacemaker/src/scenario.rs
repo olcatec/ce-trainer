@@ -215,6 +215,9 @@ pub struct LeadPatch {
     /// 遠隔 R 波の大きさ(µV。心房リード)。0 で消す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub far_field_uv: Option<u32>,
+    /// 心室の興奮から、心房リードが遠隔 R 波を拾うまでの時間(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub far_field_delay_ms: Option<u32>,
     /// クロストークの大きさ(µV。心室リード)。0 で消す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crosstalk_uv: Option<u32>,
@@ -251,6 +254,9 @@ impl Lead {
         }
         if let Some(value) = patch.far_field_uv {
             self.far_field_uv = nonzero(value);
+        }
+        if let Some(value) = patch.far_field_delay_ms {
+            self.far_field_delay_ms = value;
         }
         if let Some(value) = patch.crosstalk_uv {
             self.crosstalk_uv = nonzero(value);

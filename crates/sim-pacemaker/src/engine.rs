@@ -308,6 +308,7 @@ fn check_lead_patch(patch: &LeadPatch) -> Result<(), SimError> {
         ("r_wave_uv", patch.r_wave_uv, 0, 30_000),
         ("t_wave_uv", patch.t_wave_uv, 0, 30_000),
         ("far_field_uv", patch.far_field_uv, 0, 30_000),
+        ("far_field_delay_ms", patch.far_field_delay_ms, 0, 300),
         ("crosstalk_uv", patch.crosstalk_uv, 0, 30_000),
         (
             "intermittent_failure_percent",
@@ -751,7 +752,7 @@ impl Sim {
                     check_range("escape_cycle_ms", cycle, 200, 5000)?;
                 }
                 if let Some(erp) = patch.av_node_erp_ms {
-                    check_range("av_node_erp_ms", erp, 0, 1000)?;
+                    check_range("av_node_erp_ms", erp, 0, 2000)?;
                 }
                 if let Some([low, high]) = patch.af_cycle_ms {
                     check_range("af_cycle_ms", low, 80, 1000)?;

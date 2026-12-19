@@ -5,7 +5,7 @@
  */
 import type { Rhythm } from './metrics'
 import type { Mode, VpMin } from './modes'
-import type { HeartPatch } from './scenarioDoc'
+import type { HeartPatch, LeadPatch } from './scenarioDoc'
 
 export * from './metrics'
 export * from './modes'
@@ -52,8 +52,10 @@ export type Command =
   | ({ type: 'report_rhythm' } & Rhythm)
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   | { type: 'set_activity'; level: number }
-  /** 心臓の設定の一部を変える(エピソードの保存波形を作るときだけ使う) */
+  /** 心臓の設定の一部を変える(エピソードの保存波形・バーチャルペースメーカーの心臓のパネル) */
   | ({ type: 'patch_heart' } & HeartPatch)
+  /** リードの性質を変える(バーチャルペースメーカーの心臓のパネル。エンジン 0.11.0) */
+  | ({ type: 'patch_lead' } & LeadPatch)
 
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
