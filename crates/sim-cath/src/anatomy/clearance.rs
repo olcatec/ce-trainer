@@ -55,48 +55,60 @@ impl Space {
         name: &'static str,
         paths: impl Iterator<Item = Vec<TreePoint>>,
     ) {
+        self.place_candidates(branches, name, paths.map(|path| (origin, path)));
+    }
+
+    /// 分岐位置も変えて試す場合は、採用した中心線と親の位置を一緒に保存する。
+    pub(super) fn place_candidates(
+        &mut self,
+        branches: &mut Vec<TreeBranch>,
+        name: &'static str,
+        paths: impl Iterator<Item = ((usize, usize), Vec<TreePoint>)>,
+    ) {
         let min_steps = match name {
             "AM" | "CI" => 18,
             "RV" => 13,
-            "twig" => 8,
+            "RI" | "RP" | "RPL3" | "twig" => 8,
             "posterior-septal" => 4,
             _ => 5,
         };
-        let mut best = Vec::new();
-        for mut path in paths {
+        let mut best: Option<TreeBranch> = None;
+        for (origin, mut path) in paths {
             if path.len() <= min_steps {
                 continue;
             }
             let count = self.clear_count(branches, origin, &path);
-            if count <= min_steps || count <= best.len() {
+            if count <= min_steps || best.as_ref().is_some_and(|b| count <= b.points.len()) {
                 continue;
             }
-            if count == path.len() {
-                best = path;
-                break;
+            let complete = count == path.len();
+            if !complete {
+                // 右後対角枝は後室間溝に達する候補だけを残す。
+                if name == "PRDA" {
+                    continue;
+                }
+                let start = path[0].radius_mm;
+                let end = path[path.len() - 1].radius_mm;
+                path.truncate(count);
+                let slope = ((start - end) / (count - 1) as f64).min(0.025);
+                for (i, p) in path.iter_mut().enumerate() {
+                    p.radius_mm = p.radius_mm.min(start - slope * i as f64);
+                    p.normal_radius_mm = p.radius_mm;
+                }
             }
-            // 右後対角枝は後室間溝に達する候補だけを残す。
-            if name == "PRDA" {
-                continue;
-            }
-            let start = path[0].radius_mm;
-            let end = path[path.len() - 1].radius_mm;
-            path.truncate(count);
-            let slope = ((start - end) / (count - 1) as f64).min(0.025);
-            for (i, p) in path.iter_mut().enumerate() {
-                p.radius_mm = p.radius_mm.min(start - slope * i as f64);
-                p.normal_radius_mm = p.radius_mm;
-            }
-            best = path;
-        }
-        if !best.is_empty() {
-            self.insert(branches.len(), &best);
-            branches.push(TreeBranch {
+            best = Some(TreeBranch {
                 name,
                 vessel: branches[origin.0].vessel,
                 parent: Some(origin),
-                points: best,
+                points: path,
             });
+            if complete {
+                break;
+            }
+        }
+        if let Some(branch) = best {
+            self.insert(branches.len(), &branch.points);
+            branches.push(branch);
         }
     }
 

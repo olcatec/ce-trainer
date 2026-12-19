@@ -44,10 +44,11 @@ pub(super) fn descending(
 
 #[derive(Clone, Copy)]
 pub(super) struct Lateral {
+    early: f64,
     origin: f64,
+    latest: f64,
     descent: f64,
     turn: f64,
-    pub caliber: f64,
 }
 
 pub(super) struct Posterior {
@@ -72,27 +73,28 @@ impl Posterior {
         let drop = draw(-0.025, 0.085);
         let branches = std::array::from_fn(|i| {
             // 起始の順を保ち、近位から遠位へ次第に左室側壁に開く。
-            let origin = match (count, i) {
-                (1, _) => draw(0.24, 0.76),
-                (2, 0) => draw(0.20, 0.43),
-                (2, _) => draw(0.59, 0.81),
-                (_, 0) => draw(0.16, 0.28),
-                (_, 1) => draw(0.40, 0.54),
-                _ => draw(0.68, 0.81),
+            let (early, latest) = match (count, i) {
+                (1, _) => (0.34, 0.76),
+                (2, 0) => (0.29, 0.48),
+                (2, _) => (0.62, 0.81),
+                (_, 0) => (0.22, 0.35),
+                (_, 1) => (0.48, 0.59),
+                _ => (0.72, 0.84),
             };
+            let origin = draw(early, latest);
             let descent = if i == leading {
                 draw(0.40, 0.61)
             } else {
                 draw(0.15, 0.49)
             };
-            // 近位の枝が後室間溝を横切らない範囲で、遠位ほど側壁へ開く。
-            let turn = ((origin - 0.31) * 1.18 + draw(-0.14, 0.16)).max(-0.10);
-            let caliber = (0.55 + 0.93 * descent).min(1.06);
+            // 近位でも後室間溝の方へ戻らず、遠位ほど左室側壁へ開く。
+            let turn = (0.08 + (origin - 0.22) * 0.84 + draw(-0.11, 0.13)).max(0.08);
             Lateral {
+                early,
                 origin,
+                latest,
                 descent,
                 turn,
-                caliber,
             }
         });
         Self {
@@ -113,27 +115,53 @@ impl Posterior {
 }
 
 impl Lateral {
-    pub fn course(self, parent: &TreeBranch, axes: &HeartAxes) -> Option<(Vec3, Vec3, Vec3)> {
+    /// 同じ起始で開きを変え、それでも短くなるときだけ、隣の枝の
+    /// 範囲に入らないように起始も動かす。
+    pub fn alternatives(self) -> impl Iterator<Item = Self> {
+        let other = [self.latest, (self.early + self.latest) * 0.5, self.early];
+        std::iter::once(self)
+            .chain(other.map(|origin| Self {
+                origin,
+                latest: origin,
+                ..self
+            }))
+            .flat_map(|course| {
+                [0.0, -0.14, 0.14, -0.28, 0.28, -0.50].map(|delta| Self {
+                    turn: (course.turn + delta).clamp(0.06, 0.75),
+                    ..course
+                })
+            })
+    }
+
+    pub fn course(self, parent: &TreeBranch, axes: &HeartAxes) -> Option<(Vec3, Vec3, Vec3, f64)> {
         let start = parent
             .points
             .iter()
             .position(|p| p.segment == Some(Segment::S4Av))?;
         let tail = &parent.points[start..];
-        let i = ((tail.len() - 1) as f64 * self.origin).round() as usize;
-        let origin = tail[i].position;
+        // 長い枝ほど十字部から離して出す。房室枝が短ければ次の枝の起始を
+        // 追い越さず、下りる距離と径を抑えて第2の後下行枝に見えるのを避ける。
+        let length_mm = tail.last()?.from_ostium_mm - tail[0].from_ostium_mm;
+        let offset_mm =
+            (7.0 + 15.0 * self.descent).clamp(length_mm * self.origin, length_mm * self.latest);
+        let i = tail.partition_point(|p| p.from_ostium_mm - tail[0].from_ostium_mm < offset_mm);
+        let source = tail.get(i)?;
+        let origin = source.position;
+        let descent = self.descent.min(0.036 * distance(origin, tail[0].position));
+        let caliber = (0.55 + 0.93 * descent).min(1.06);
         let (h, angle, d) = axes.local(origin);
-        let toward = -axes.local(tail[0].position).1.signum();
+        let crux = axes.local(tail[0].position).1;
+        let toward = -crux.signum();
+        let separation = toward * libm::atan2(libm::sin(angle - crux), libm::cos(angle - crux));
+        // 短い枝が親の房室溝に沿ったまま、次の枝の起始を塞ぐのを防ぐ。
+        let turn = self.turn.min(1.15 * descent).max(0.32 - separation);
         let at = |k: f64| {
             // surface_tip が m からさらに p〜m の1.5倍を延長する。
             let t = k / 3.5;
-            let hk = h - self.descent.min((h - 0.12).max(0.08)) * t;
-            axes.world(
-                hk,
-                angle + toward * self.turn * t,
-                d * profile(hk) / profile(h),
-            )
+            let hk = h - descent.min((h - 0.12).max(0.08)) * t;
+            axes.world(hk, angle + toward * turn * t, d * profile(hk) / profile(h))
         };
-        Some((origin, at(1.0), at(2.0)))
+        Some((origin, at(1.0), at(2.0), caliber))
     }
 }
 

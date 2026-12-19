@@ -12,8 +12,9 @@ use serde::Deserialize;
 use super::pose::{HeartPose, multiply};
 use sim_common::rng::Rng;
 
+use super::clearance::Space;
 use super::feature::{self, Feature};
-use super::inferior::{self, Posterior};
+use super::inferior::{self, Lateral, Posterior};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
 use super::twigs::HeartAxes;
 use super::{collateral, flow, lesion, tortuosity, twigs, ventricular};
@@ -493,18 +494,17 @@ impl Context<'_> {
 
 /// 通る点を、1 mm ごとの中心線にする。内径は点の間でなめらかに、区域は点と点の中ほどで切り替える
 fn trace(
-    context: &mut Context,
+    context: &Context,
     name: &'static str,
     vessel: Vessel,
     controls: &[Control],
     start_mm: f64,
-    wiggle: bool,
+    phase: Option<[f64; 2]>,
 ) -> TreeBranch {
     let positions: Vec<Vec3> = controls.iter().map(|c| c.position).collect();
     let curve = Curve::through(&positions, 1.0);
     let marks: Vec<f64> = positions.iter().map(|&p| curve.nearest(p).0).collect();
     let size = context.size(name);
-    let phase = context.phases.pop().unwrap_or([0.0, 0.0]);
     let mut points: Vec<TreePoint> = curve
         .points
         .iter()
@@ -540,7 +540,7 @@ fn trace(
             }
         })
         .collect();
-    if wiggle {
+    if let Some(phase) = phase {
         tortuosity::apply(context.spec, name, phase, &curve, &mut points);
     }
     TreeBranch {
@@ -564,6 +564,7 @@ fn main_branch(
     wiggle: bool,
     groove: Option<&HeartAxes>,
 ) -> TreeBranch {
+    let phase = context.phases.pop().filter(|_| wiggle);
     let column = dominance_column(context.spec.dominance);
     let mut controls = vec![];
     for &(code, segment) in parts {
@@ -626,7 +627,7 @@ fn main_branch(
                 segment: Some(Segment::S4Av),
             });
         }
-        return trace(context, name, vessel, &controls, start.1, wiggle);
+        return trace(context, name, vessel, &controls, start.1, phase);
     }
     // 左優位の回旋枝: 論文の C4 は十字の手前で終わり、#15 が後ろの壁を斜めに横切っていた(弧 ÷ 弦 1.9)。
     // 房室間溝に沿って、後室間溝(#15 の m の角度)まで延ばす(#15 はそこから溝を下りる)
@@ -655,7 +656,7 @@ fn main_branch(
                 segment: last.segment,
             });
         }
-        return trace(context, name, vessel, &controls, start.1, wiggle);
+        return trace(context, name, vessel, &controls, start.1, phase);
     }
     let n = controls.len();
     let (last, before) = (controls[n - 1].position, controls[n - 2].position);
@@ -664,7 +665,7 @@ fn main_branch(
         diameter_mm: controls[n - 1].diameter_mm * 0.92,
         segment: controls[n - 1].segment,
     });
-    trace(context, name, vessel, &controls, start.1, wiggle)
+    trace(context, name, vessel, &controls, start.1, phase)
 }
 
 /// 個体差で鋭縁近くの制御点が逆転すると、幹が自分の内腔を横切り、鋭縁枝が出せない。
@@ -820,11 +821,13 @@ fn surface_tip(axes: &HeartAxes, p_at: Vec3, m_at: Vec3, reach: f64) -> Vec<Vec3
 
 /// 側枝: 起始を親の中心線につなぎ、p・m を通って、m の先(遠位 1/3 の終わりの目安)まで心臓の表面に沿う
 fn side_branch(
-    context: &mut Context,
+    context: &Context,
     branch: &SideBranch,
     parent_index: usize,
     parent: &TreeBranch,
     axes: &HeartAxes,
+    lateral: Option<Lateral>,
+    phase: Option<[f64; 2]>,
 ) -> Option<TreeBranch> {
     // 第3後側壁枝は RP の径の列を使い、長さに応じて補正する。
     let code = if branch.name == "RPL3" {
@@ -842,9 +845,9 @@ fn side_branch(
     let (o, p, m) = (row("o")?, row("p")?, row("m")?);
     let (mut o_at, mut p_at, mut m_at) =
         (context.place(&o)?, context.place(&p)?, context.place(&m)?);
-    let lateral = context.posterior.lateral(branch.name);
+    let mut caliber = 1.0;
     if let Some(side) = lateral {
-        (o_at, p_at, m_at) = side.course(parent, axes)?;
+        (o_at, p_at, m_at, caliber) = side.course(parent, axes)?;
     }
     // 房室間溝に沿わせた幹に合わせ、後下行枝も十字から後室間溝を下りる。
     // 元の座標に最も近い点を使うと、#4AV の途中で後側壁枝と重なってしまう。
@@ -869,7 +872,6 @@ fn side_branch(
     let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
         distance(a.position, o_at).total_cmp(&distance(b.position, o_at))
     })?;
-    let caliber = lateral.map_or(1.0, |side| side.caliber);
     let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM].map(|d| d * caliber);
     let parent_limit = if lateral.is_some() || crux.is_some() {
         attach.radius_mm * 1.8 / context.size(branch.name)
@@ -929,7 +931,7 @@ fn side_branch(
         parent.vessel,
         &controls,
         attach.from_ostium_mm + inset,
-        true,
+        phase,
     );
     traced.parent = Some((parent_index, attach_index));
     Some(traced)
@@ -1168,12 +1170,27 @@ impl CoronaryTree {
                 ci_phase = context.phases.pop();
                 continue;
             }
-            let found = branches.iter().position(|b| b.name == side.parent);
-            let made = found.and_then(|p| {
+            let Some(p) = branches.iter().position(|b| b.name == side.parent) else {
+                continue;
+            };
+            let phase = context.phases.last().copied();
+            let lateral = context.posterior.lateral(side.name);
+            let Some(branch) = side_branch(&context, side, p, &branches[p], &axes, lateral, phase)
+            else {
+                continue;
+            };
+            context.phases.pop();
+            if let (Some(course), Some(origin)) = (lateral, branch.parent) {
+                // 先に置いた枝に近すぎるときだけ、蛇行を抑えて別の走行を試す。
+                // 後続の枝の乱数列は進めない。
                 let parent = branches[p].clone();
-                side_branch(&mut context, side, p, &parent, &axes)
-            });
-            if let Some(branch) = made {
+                let retry = course.alternatives().filter_map(|alt| {
+                    let b = side_branch(&context, side, p, &parent, &axes, Some(alt), None)?;
+                    Some((b.parent?, b.points))
+                });
+                let paths = std::iter::once((origin, branch.points)).chain(retry);
+                Space::new(&branches).place_candidates(&mut branches, side.name, paths);
+            } else {
                 branches.push(branch);
             }
         }

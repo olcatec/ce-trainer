@@ -46,7 +46,17 @@ fn small_branches_leave_room_for_existing_vessels_outside_the_junction() {
         for (b, twig) in tree.branches.iter().enumerate() {
             if !matches!(
                 twig.name,
-                "twig" | "twig2" | "septal-twig" | "posterior-septal" | "AM" | "RV" | "PRDA" | "CI"
+                "twig"
+                    | "twig2"
+                    | "septal-twig"
+                    | "posterior-septal"
+                    | "AM"
+                    | "RV"
+                    | "PRDA"
+                    | "CI"
+                    | "RI"
+                    | "RP"
+                    | "RPL3"
             ) {
                 continue;
             }

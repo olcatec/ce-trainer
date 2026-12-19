@@ -453,6 +453,51 @@ fn right_posterolaterals_vary_in_number_length_and_origin() {
 }
 
 #[test]
+fn posterolaterals_leave_the_pda_groove_for_the_left_ventricular_wall() {
+    for seed in 1..=60 {
+        let count = 1 + seed as u32 % 3;
+        let s = TreeSpec {
+            seed,
+            course_pct: 90,
+            variation_pct: 75,
+            branch_tortuosity_pct: Some(60),
+            pd_reach_pct: Some(if seed % 2 == 0 { 30 } else { 90 }),
+            posterolaterals: Some(count),
+            ..spec(Dominance::Right)
+        };
+        let tree = CoronaryTree::build(&s, OSTIA);
+        let frame = tree.heart.frame;
+        let axis = unit_or(sub(frame.base, frame.apex), [0.0, 0.0, 1.0]);
+        let radial = |p| {
+            let v = sub(p, frame.apex);
+            unit_or(sub(v, scale(axis, dot(v, axis))), [0.0; 3])
+        };
+        let pd = tree.branches.iter().find(|b| b.name == "RD").unwrap();
+        let (parent, crux) = pd.parent.unwrap();
+        let trunk = &tree.branches[parent].points;
+        let groove = radial(trunk[crux].position);
+        let mut found = 0;
+        for b in &tree.branches {
+            if b.points.iter().any(|p| p.segment == Some(Segment::S4Pd)) {
+                assert_eq!(b.name, "RD");
+            }
+            if !matches!(b.name, "RI" | "RP" | "RPL3") {
+                continue;
+            }
+            found += 1;
+            let (p, at) = b.parent.unwrap();
+            assert_eq!(p, parent);
+            assert!(at > crux);
+            let tip = radial(b.points.last().unwrap().position);
+            // 後室間溝に沿う2本目の幹を作らない。角度は長軸まわりで測る。
+            assert!(dot(tip, groove) < 0.98, "{seed} {}", b.name);
+            assert!(dot(tip, frame.left) > dot(groove, frame.left));
+        }
+        assert_eq!(found, count, "{seed}");
+    }
+}
+
+#[test]
 fn inferior_septals_penetrate_the_septum_and_inherit_the_parent_flow() {
     for dominance in DOMINANCES {
         let mut s = spec(dominance);
