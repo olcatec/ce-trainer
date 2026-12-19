@@ -252,6 +252,8 @@ onBeforeUnmount(() => {
       <ReviewOverlay
         v-model:approach="scene.approach.value"
         v-model:focus="focus"
+        v-model:paused="scene.paused.value"
+        :ready="state === 'ready'"
         :segments="doc.lesions.map(l => l.segment)"
         :selected="selectedLesion"
         :mode="mode"

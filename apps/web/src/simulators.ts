@@ -1,14 +1,20 @@
-import { mdiHeartPulse, mdiLightningBoltOutline, mdiLungs, mdiRadiologyBox } from '@mdi/js'
+import {
+  mdiCubeOutline,
+  mdiHeartPulse,
+  mdiLightningBoltOutline,
+  mdiLungs,
+  mdiRadiologyBox
+} from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 import unreviewed from '../../../scenarios/unreviewed.json'
 
 export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
 /**
- * ホームのカード・メニューに出すアプリ。シミュレータ(記録の sim)に、独立したアプリとして見せる短縮版を足したもの。
+ * ホームのカード・メニューに出すアプリ。記録の sim に短縮版と採点しない教材を加える。
  * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)
  */
-export type AppId = SimulatorId | 'cath-quick'
+export type AppId = SimulatorId | 'cath-quick' | 'cath-explore'
 
 export interface SimulatorInfo {
   id: AppId
@@ -19,11 +25,11 @@ export interface SimulatorInfo {
   icon: string
   /** 開けるようになったシミュレータだけが持つ */
   route?: string
-  /** ホームのカードに大きく出す画面の画像(入口のページの上の画像と同じ。1232×725。2026-12-16 オーナー指示) */
+  /** ホームのカードに出す画面の画像 */
   screen: { src: string; alt: MessageKey }
 }
 
-/** 画面の画像の大きさ(どのシミュレータも同じ) */
+/** カードの画像枠の大きさ(どのアプリも同じ) */
 export const SCREEN_SIZE = { width: 1232, height: 725 } as const
 
 /**
@@ -77,6 +83,19 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     screen: {
       src: '/images/cath-quick/quick.jpg',
       alt: '心カテクイック判定の画面。病変がよく見える 2 方向の冠動脈造影を並べ、患者と C アームの 3D と角度のボタン'
+    }
+  },
+  {
+    id: 'cath-explore',
+    title: 'バーチャル冠動脈',
+    audience: '冠動脈の走行と造影の重なりを確かめる',
+    summary: '造影と 3D を並べ、好きな場所に病変を置いて見比べます',
+    status: 'open',
+    icon: mdiCubeOutline,
+    route: '/cath/explore/',
+    screen: {
+      src: '/images/cath/explore.jpg',
+      alt: 'バーチャル冠動脈の画面。区域番号を表示した冠動脈の3Dと造影、Cアームの小窓'
     }
   },
   {

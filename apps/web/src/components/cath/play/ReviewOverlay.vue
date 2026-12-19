@@ -31,6 +31,7 @@ import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { CathApproach as Approach } from '@/components/cath/play/useCathApproach'
 import CathApproach from '@/components/cath/CathApproach.vue'
+import CinePlaybackButton from '@/components/cath/CinePlaybackButton.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
@@ -40,6 +41,7 @@ export type ReviewToggle = 'mainOnly' | 'numbers'
 
 const props = defineProps<{
   mode: ReviewMode
+  ready: boolean
   segments: string[]
   selected: number
   angles: CarmAngles
@@ -66,6 +68,7 @@ const emit = defineEmits<{
 }>()
 const approach = defineModel<Approach>('approach', { required: true })
 const focus = defineModel<VesselFocus>('focus', { required: true })
+const paused = defineModel<boolean>('paused', { required: true })
 const t = useT()
 
 const _MODES: { value: ReviewMode; label: MessageKey }[] = [
@@ -101,7 +104,7 @@ const compact = computed(() => !props.wide && !props.full)
 const iconSize = computed(() => (compact.value ? 16 : 18))
 const tool = (on: boolean) => [
   'pointer-events-auto flex flex-col items-center gap-0.5 rounded-lg px-1 font-bold backdrop-blur-sm transition disabled:opacity-40',
-  compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px]',
+  compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px] max-[370px]:w-11',
   on ? 'bg-teal-500/85 text-white' : 'bg-slate-900/60 text-white/85 hover:bg-slate-800/80'
 ]
 const chip = (on: boolean, caseView = false) => [
@@ -122,7 +125,7 @@ const chip = (on: boolean, caseView = false) => [
     <!-- 上下の余白はそれぞれ (高さ − 正方形) / 2。中身が多ければ画像に重なる(正方形は中央のまま) -->
     <div class="absolute inset-x-0 top-0 flex flex-col justify-end" :style="margin">
       <div class="space-y-1.5 p-2" data-testid="cath-review-top">
-        <div class="flex items-start gap-2">
+        <div class="flex items-start gap-2 max-[370px]:gap-1">
           <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
             <button
               v-for="item in modes"
@@ -131,7 +134,7 @@ const chip = (on: boolean, caseView = false) => [
               role="tab"
               :aria-selected="mode === item.value"
               :class="[
-                'rounded-md px-3 py-1 text-xs font-bold transition',
+                'rounded-md px-3 py-1 text-xs font-bold transition max-[370px]:px-2',
                 mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
               ]"
               :data-testid="`cath-review-${item.value}`"
@@ -177,17 +180,26 @@ const chip = (on: boolean, caseView = false) => [
           </button>
         </div>
         <!-- 並べて表示では 1 段: 3D の表示の切り替え(左の画像の上)・角度・左右の冠動脈(右の画像の上) -->
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2 max-[370px]:gap-1">
           <p
             :class="[
-              'font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90',
+              'font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90 max-[370px]:text-xs',
               split ? 'order-2 text-center' : 'order-1'
             ]"
             data-testid="cath-review-angle"
           >
             {{ angleLabel(angles)
-            }}<span v-if="hasXray"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
+            }}<span v-if="hasXray" :class="{ 'max-[370px]:sr-only': !hidden }">
+              · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span
+            >
           </p>
+          <CinePlaybackButton
+            v-if="!hidden && hasXray"
+            v-model="paused"
+            class="order-3"
+            :disabled="!ready"
+            data-testid="cath-review-pause"
+          />
           <div
             v-if="!hidden && hasXray"
             class="order-3 flex shrink-0 gap-1"

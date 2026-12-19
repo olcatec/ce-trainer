@@ -3,7 +3,7 @@
  * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
  * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
  */
-import { mdiChevronDown, mdiCubeOutline, mdiGithub, mdiMenu } from '@mdi/js'
+import { mdiChevronDown, mdiGithub, mdiMenu } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import UpdateNotice from '@/components/pwa/UpdateNotice.astro'
 import { t } from '@/i18n'
@@ -46,18 +46,8 @@ const graph = jsonLd.length
   ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
   : ''
 const path = Astro.url.pathname
-/** ホームのカードはそのまま、メニューからはバーチャル冠動脈にも直接移動できる。 */
-const explore = {
-  id: 'cath-explore',
-  title: 'バーチャル冠動脈',
-  audience: '冠動脈の走行と造影の重なりを確かめる',
-  status: 'open',
-  icon: mdiCubeOutline,
-  route: '/cath/explore/'
-} as const
-const menuSims = SIMULATORS.flatMap(sim => (sim.id === 'cath-quick' ? [sim, explore] : [sim]))
 // /cath/explore/ では親の /cath/ よりも後に並ぶ専用の項目を選ぶ。
-const currentSim = menuSims.findLast(
+const currentSim = SIMULATORS.findLast(
   sim => sim.route && sim.status !== 'planned' && path.startsWith(sim.route)
 )
 const menuItem =
@@ -136,7 +126,7 @@ const menuItem =
               <SvgIcon path={mdiChevronDown} size={18} />
             </summary>
             <div class="absolute mt-2 max-h-[calc(100dvh-3.5rem)] w-80 overflow-y-auto rounded-xl border border-white/10 bg-ink-900 p-1.5 shadow-2xl max-md:left-1/2 max-md:-translate-x-1/2 md:right-0">
-              {menuSims.map(sim =>
+              {SIMULATORS.map(sim =>
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}
@@ -244,7 +234,7 @@ const menuItem =
             </summary>
             <div class="fixed inset-x-0 top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-white/10 bg-ink-900 px-3 pt-2 pb-4 shadow-2xl">
               <p class="px-3 pt-1 pb-1 text-xs text-slate-400">{t('シミュレータ')}</p>
-              {menuSims.map(sim =>
+              {SIMULATORS.map(sim =>
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}

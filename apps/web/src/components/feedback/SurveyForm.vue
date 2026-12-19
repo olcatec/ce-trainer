@@ -81,15 +81,17 @@ async function send(): Promise<void> {
       {{ t('ご回答ありがとうございました。改善に役立てます。') }}
     </p>
     <form v-else class="mt-4 space-y-5" @submit.prevent="send">
-      <fieldset v-for="scale in SCALES" :key="scale.key">
+      <fieldset v-for="scale in SCALES" :key="scale.key" class="min-w-0">
         <legend class="text-sm font-medium">{{ t(scale.label) }}</legend>
-        <div class="mt-2 flex items-center gap-1.5 text-xs text-slate-500 sm:gap-2">
+        <div
+          class="mt-2 flex items-center gap-1.5 text-xs text-slate-500 max-[380px]:gap-1 sm:gap-2"
+        >
           <span class="w-14 text-right text-[11px] sm:w-20 sm:text-xs">{{ t(scale.low) }}</span>
           <label
             v-for="point in POINTS"
             :key="point"
             :class="[
-              'grid size-9 cursor-pointer place-items-center rounded-full border text-sm font-medium',
+              'grid size-9 cursor-pointer place-items-center rounded-full border text-sm font-medium max-[380px]:size-8',
               answers[scale.key] === point
                 ? 'border-teal-600 bg-teal-600 text-white'
                 : 'border-slate-300 text-slate-700 hover:border-teal-500'
