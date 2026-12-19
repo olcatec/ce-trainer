@@ -113,7 +113,7 @@ export function terminalBranches(
     } else {
       // 終点で急に途切れる側枝にだけ、番号の無い細い続きの部分を作る。
       // 前下行枝・後下行枝の到達範囲や、病変のある末端には手を加えない。
-      if (!/^(D[123]|M[123]|RM|RI|RP|CP|CI)$/.test(name) || count < 10) continue
+      if (!/^(D[123]|M[123]|RM|RI|RP|RPL3|CP|CI)$/.test(name) || count < 10) continue
       kind = 'tip'
       origin = first + count - 1
       const label = SEGMENT_LABELS[tree.segments[origin]!]

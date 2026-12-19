@@ -38,7 +38,7 @@ impl Bend {
                 (5.0, at.from_ostium_mm - origin_mm, 0.35)
             }
             "LCx" | "LM" => return None,
-            "RI" | "RP" | "RD" | "CD" => (0.0, length_mm, 0.62),
+            "RI" | "RP" | "RPL3" | "RD" | "CD" => (0.0, length_mm, 0.62),
             "S1" | "S2" | "S3" => (0.0, length_mm, 0.35),
             _ => (0.0, length_mm, 1.0),
         };

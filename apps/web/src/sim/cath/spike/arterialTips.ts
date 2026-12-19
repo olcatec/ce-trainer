@@ -58,7 +58,7 @@ export function taperArterialTips(
     const end = first + count - 1
     if (count < 2 || keep[end]) continue
     // 太い幹は長めに、すでに細くなった小枝は短めに。最後の分岐より先に収める。
-    const lengthMm = Math.min(14, 3 + 10 * base[end * POINT_STRIDE + 3]!)
+    const lengthMm = Math.min(15, 3 + 14 * base[end * POINT_STRIDE + 3]!)
     let span = 0
     let start = end
     while (start > first && !keep[start] && span < lengthMm) {
@@ -69,13 +69,15 @@ export function taperArterialTips(
       start--
     }
     if (span <= 0) continue
+    // 幹や枝の漸減は元の木で作る。分岐の直後に残る短い区間には細りを圧縮しない。
+    // 追加の径変化は最大20%、実長が短ければ1 mmあたり2%までに抑える。
+    const reduction = Math.min(0.2, 0.02 * span)
     let distance = 0
     for (let i = end; i > start; i--) {
       const t = 1 - distance / span
-      // 径は滑らかに絞り始め、濃さは少し遅れて落とす。先端ではどちらもゼロ。
-      base[i * POINT_STRIDE + 3]! *= 1 - t * t * (2 - t)
-      const f = Math.max(0, (t - 0.25) / 0.75)
-      const gain = 1 - f * f * (3 - 2 * f)
+      // 内腔は残したまま、両端で傾きがゼロになるように造影だけを消す。
+      base[i * POINT_STRIDE + 3]! *= 1 - reduction * t * t * (2 - t)
+      const gain = 1 - t * t * (3 - 2 * t)
       density[i]! *= gain
       cross[i * 2 + 1]! *= gain
       distance += _step(base, i)

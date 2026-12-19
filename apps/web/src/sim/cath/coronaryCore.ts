@@ -39,7 +39,7 @@ export interface TreeSpec {
   diagonals?: number
   /** 鈍縁枝の数(1〜3。省くと 3) */
   marginals?: number
-  /** 右冠動脈の後側壁枝の数(0〜2。省くと 2) */
+  /** 右冠動脈の後側壁枝の数(0〜3。省くと 2) */
   posterolaterals?: number
   /** 中間枝の有無(0・1。省くと 0) */
   ramus?: number

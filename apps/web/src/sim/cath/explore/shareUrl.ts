@@ -24,7 +24,7 @@ import {
 } from './state'
 
 /** リンクの形の版 */
-export const SHARE_VERSION = 1
+export const SHARE_VERSION = 2
 
 const _DOMINANCE: Record<string, DominanceChoice> = {
   a: 'auto',

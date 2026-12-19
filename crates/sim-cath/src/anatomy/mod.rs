@@ -3,6 +3,7 @@
 pub mod collateral;
 pub mod feature;
 pub mod flow;
+mod inferior;
 pub mod lesion;
 pub mod pose;
 pub mod tables;

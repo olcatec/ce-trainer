@@ -247,9 +247,9 @@ fn side_branches_follow_the_heart_and_the_pd_runs_toward_the_apex() {
         let length = dot(axis, axis).sqrt();
         let h = |p: Vec3| dot(sub(p, frame.apex), axis) / (length * length);
         let branch = |name: &str| tree.branches.iter().find(|b| b.name == name).expect("枝");
-        // 後下行枝(4PD)は後室間溝を、溝の 3/4 ほど(心尖から房室弁輪までの下 1/4)まで下りる
-        let pd = branch("RD").points.last().unwrap().position;
-        assert!((0.2..0.32).contains(&h(pd)), "{dominance:?} RD {}", h(pd));
+        // 後下行枝は十字から心尖側へ下りる。溝に沿った到達割合は別に確かめる。
+        let pd = branch("RD");
+        assert!(h(pd.points.last().unwrap().position) < h(pd.points[0].position) * 0.4);
         // 対角枝・鈍縁枝の先は心尖を越えない(心尖を回り込むのは前下行枝だけ)
         for name in ["D1", "D2", "D3", "M1", "M2", "M3"] {
             let tip = branch(name).points.last().unwrap().position;
@@ -262,6 +262,129 @@ fn side_branches_follow_the_heart_and_the_pd_runs_toward_the_apex() {
             .map(|p| h(p.position))
             .fold(f64::MAX, f64::min);
         assert!(lowest < 0.02, "{dominance:?} LAD {lowest}");
+    }
+}
+
+#[test]
+fn pd_reach_uses_the_arc_from_its_own_origin() {
+    for dominance in DOMINANCES {
+        let arc = |reach| {
+            let mut s = spec(dominance);
+            s.pd_reach_pct = reach;
+            let tree = CoronaryTree::build(&s, OSTIA);
+            let pd = tree
+                .branches
+                .iter()
+                .find(|b| matches!(b.name, "RD" | "CD"))
+                .unwrap();
+            let (p, i) = pd.parent.unwrap();
+            let start = tree.branches[p].points[i].position;
+            distance(start, pd.points[0].position)
+                + pd.points
+                    .windows(2)
+                    .map(|w| distance(w[0].position, w[1].position))
+                    .sum::<f64>()
+        };
+        let full = arc(Some(100));
+        for pct in [20, 25, 50, 75] {
+            let mm = arc(Some(pct));
+            assert!(mm > 10.0);
+            assert!(
+                (mm / full - f64::from(pct) / 100.0).abs() < 0.025,
+                "{dominance:?} {pct} {mm}/{full}"
+            );
+        }
+        assert_eq!(arc(None), arc(Some(75)));
+    }
+}
+
+#[test]
+fn right_posterolaterals_vary_in_number_length_and_origin() {
+    let mut origins = BTreeSet::new();
+    let mut different_lengths = 0;
+    for seed in 1..=40 {
+        let mut s = spec(Dominance::Right);
+        s.seed = seed;
+        let count = seed as usize % 4;
+        s.posterolaterals = Some(count as u32);
+        let t = CoronaryTree::build(&s, OSTIA);
+        let lateral: Vec<_> = t
+            .branches
+            .iter()
+            .filter(|b| matches!(b.name, "RI" | "RP" | "RPL3"))
+            .collect();
+        assert_eq!(lateral.len(), count);
+        let (parent, crux) = t
+            .branches
+            .iter()
+            .find(|b| b.name == "RD")
+            .unwrap()
+            .parent
+            .unwrap();
+        let end = t.branches[parent].points.len() - 1;
+        let mut previous = crux;
+        for side in &lateral {
+            let (p, at) = side.parent.unwrap();
+            assert!(p == parent && at > previous && at < end);
+            assert!(
+                side.points
+                    .iter()
+                    .all(|pt| pt.segment == Some(Segment::S4Av))
+            );
+            assert!(side.points[0].radius_mm <= t.branches[p].points[at].radius_mm);
+            previous = at;
+        }
+        if count == 2 {
+            let (_, at) = lateral[0].parent.unwrap();
+            origins.insert((at - crux) * 100 / (end - crux));
+            if lateral[0].points.len().abs_diff(lateral[1].points.len()) > 10 {
+                different_lengths += 1;
+            }
+        }
+    }
+    assert!(origins.len() >= 4 && different_lengths >= 3);
+}
+
+#[test]
+fn inferior_septals_penetrate_the_septum_and_inherit_the_parent_flow() {
+    for dominance in DOMINANCES {
+        let mut s = spec(dominance);
+        s.twigs_pct = 90;
+        let tree = CoronaryTree::build(&s, OSTIA);
+        let frame = tree.heart.frame;
+        let axis = sub(frame.base, frame.apex);
+        let radial = |point| {
+            let r = sub(point, frame.apex);
+            let projection = scale(axis, dot(axis, r) / dot(axis, axis));
+            distance(r, projection)
+        };
+        let septals: Vec<_> = tree
+            .branches
+            .iter()
+            .filter(|b| b.name == "posterior-septal")
+            .collect();
+        assert!(septals.len() >= 3);
+        for b in septals {
+            let (p, i) = b.parent.unwrap();
+            let parent = &tree.branches[p];
+            assert_eq!(
+                parent.name,
+                if dominance == Dominance::Left {
+                    "CD"
+                } else {
+                    "RD"
+                }
+            );
+            let start = parent.points[i];
+            assert!(distance(start.position, b.points[0].position) <= start.radius_mm);
+            assert!(b.points[0].radius_mm < start.radius_mm);
+            assert!(
+                b.points
+                    .iter()
+                    .all(|pt| pt.segment.is_none() && pt.arrival_ms >= start.arrival_ms)
+            );
+            assert!(radial(b.points.last().unwrap().position) < radial(start.position) - 2.0);
+        }
     }
 }
 

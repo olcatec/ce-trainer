@@ -9,6 +9,7 @@
 //!   (起始の半径 0.15〜0.3 mm・長さ 5〜14 mm)
 //! - 中隔枝の小枝(`septal-twig`): 中隔枝から 8〜14 mm ごと(多さで変える)に、中隔の面(中隔枝と心臓の軸を含む面)の中で
 //!   35〜65° 開いて、まっすぐに近く 6〜15 mm 伸ばす(中隔枝は心筋の中を走るので、表面には沿わせない)
+//! - 後方中隔穿通枝(`posterior-septal`): 後下行枝から心室中隔内へ向け、心外膜の小枝と別に作る。
 //! - 番号の無い枝(区域は None)。流れは親から受け継ぐ(病変の先の小枝は遅れて染まる)
 //!
 //! 形は表示用で、採点とハッシュには使わない。値は目安(監修の前)。
@@ -16,7 +17,7 @@
 use sim_common::rng::Rng;
 
 use super::tree::{HeartFit, TreeBranch, TreePoint};
-use crate::geom::{Vec3, add_scaled, cross, dot, length, sub, unit_or};
+use crate::geom::{Vec3, add_scaled, cross, dot, length, lerp, sub, unit_or};
 use crate::segment::Segment;
 
 /// 小枝を出す親の、いちばん細い半径(mm)
@@ -173,6 +174,103 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
                 branches.push(child);
             }
         }
+    }
+    // 他の小枝の乱数列は変えない。左優位では #15 から同じように分ける。
+    if let Some(b) = branches[..parents]
+        .iter()
+        .position(|p| matches!(p.name, "RD" | "CD"))
+    {
+        posterior_septals(
+            branches,
+            b,
+            &axes,
+            density,
+            &mut Rng::new(seed ^ 0x5044_5345),
+        );
+    }
+}
+
+fn posterior_septals(
+    branches: &mut Vec<TreeBranch>,
+    b: usize,
+    axes: &HeartAxes,
+    density: f64,
+    rng: &mut Rng,
+) {
+    let parent = &branches[b];
+    let mut offsets = Vec::new();
+    let first_mm = parent.points[0].from_ostium_mm;
+    let end_mm = parent.points[parent.points.len() - 1].from_ostium_mm;
+    let mut next_mm = (3.0 + 3.5 * unit(rng)).min(0.35 * (end_mm - first_mm));
+    for (i, p) in parent.points.iter().enumerate() {
+        if p.from_ostium_mm - first_mm < next_mm
+            || end_mm - p.from_ostium_mm < 5.0
+            || p.radius_mm < 0.42
+        {
+            continue;
+        }
+        // 同じ位置で心表面の小枝と重なるのを避ける。
+        if branches
+            .iter()
+            .any(|w| w.parent.is_some_and(|(id, j)| id == b && i.abs_diff(j) < 2))
+        {
+            continue;
+        }
+        offsets.push(i);
+        next_mm = p.from_ostium_mm - first_mm + (4.5 + 4.0 * unit(rng)) / density;
+    }
+    for i in offsets {
+        let parent = &branches[b];
+        let here = parent.points[i];
+        let (h, angle, depth) = axes.local(here.position);
+        // 後室間溝から同じ高さの前室間溝の側へ。長軸側に寄せ、外膜を走る枝と分ける。
+        let center = axes.world(h, angle, 0.0);
+        let anterior = branches[0]
+            .points
+            .iter()
+            .filter(|p| matches!(p.segment, Some(Segment::S7 | Segment::S8)))
+            .min_by(|a, b| {
+                let gap = |p: &TreePoint| dot(sub(p.position, center), axes.axis).abs();
+                gap(a).total_cmp(&gap(b))
+            })
+            .map_or(center, |p| p.position);
+        let inward = unit_or(sub(lerp(center, anterior, 0.32), here.position), axes.axis);
+        let tilt = (unit(rng) - 0.5) * 0.55;
+        let direction = unit_or(add_scaled(inward, axes.axis, tilt), inward);
+        let radius = (here.radius_mm * (0.30 + 0.19 * unit(rng))).clamp(0.20, 0.49);
+        let length_mm = (5.0 + 10.0 * unit(rng)).min(depth * 0.75);
+        if length_mm < 4.0 {
+            continue;
+        }
+        let inset = here.radius_mm * 0.6;
+        let steps = length_mm.ceil() as usize;
+        let bend = (unit(rng) - 0.5) * 2.0;
+        let points = (0..=steps)
+            .map(|k| {
+                let t = k as f64 / steps as f64;
+                let s = inset + length_mm * t;
+                let position = add_scaled(
+                    add_scaled(here.position, direction, s),
+                    axes.axis,
+                    bend * t * t,
+                );
+                let r = radius * (1.0 - 0.63 * t);
+                TreePoint {
+                    position,
+                    radius_mm: r,
+                    normal_radius_mm: r,
+                    segment: None,
+                    from_ostium_mm: here.from_ostium_mm + s,
+                    ..here
+                }
+            })
+            .collect();
+        branches.push(TreeBranch {
+            name: "posterior-septal",
+            vessel: parent.vessel,
+            parent: Some((b, i)),
+            points,
+        });
     }
 }
 

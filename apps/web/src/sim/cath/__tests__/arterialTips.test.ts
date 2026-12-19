@@ -59,7 +59,10 @@ describe('造影での冠動脈の終わり方', () => {
     for (const { first, count } of cine.branches) {
       const end = first + count - 1
       if (origins.has(end)) continue
-      expect(radius(end)).toBe(0)
+      // 内腔は残す。最後の分岐が近くても短い区間で針状に絞らない。
+      const before = cine.base[end * POINT_STRIDE + 3]!
+      expect(radius(end)).toBeGreaterThanOrEqual(0.8 * before - 1e-6)
+      expect(radius(end)).toBeLessThan(before)
       expect(display.density[end]).toBe(0)
       expect(display.cross[2 * end + 1]).toBe(0)
       expect(filled[end * POINT_STRIDE + 4]).toBe(0)
@@ -97,6 +100,13 @@ describe('造影での冠動脈の終わり方', () => {
       const last = branches.reduce((n, branch) => n + branch.count - 1, 0) - 1
       expect(conc.getX(last)).toBeGreaterThan(0)
       expect(conc.getY(last)).toBe(0)
+      const septals = core.branches.filter((_, b) => core.names[b] === 'posterior-septal')
+      expect(septals.length).toBeGreaterThan(0)
+      for (const { first, count } of septals) {
+        expect(display.base[first * POINT_STRIDE + 4]).toBeGreaterThanOrEqual(1e8)
+        expect(display.cross[2 * first + 1]).toBeGreaterThan(0)
+        expect(display.cross[2 * (first + count - 1) + 1]).toBe(0)
+      }
     } finally {
       layer.dispose()
     }
@@ -113,25 +123,43 @@ describe('造影での冠動脈の終わり方', () => {
     expect(segmentRuns(tree).get(11)).toEqual([0, 1, 2])
   })
 
-  it('ca-015 の全走行で #4PD の狭窄前後の径が戻り、2方向で狭窄が重ならない', () => {
-    for (let k = 0; k < VARIANT_COUNT; k++) {
-      const { core, display, doc } = _prepare('ca-015', k)
-      const lesion = doc.lesions[0]!
-      expect(lesion.segment).toBe('4PD')
-      const pd = core.branches[core.names.indexOf('RD')]!
-      const at = lesionPoint(core, lesion)!.index
-      const radius = (i: number) => display.base[i * POINT_STRIDE + 3]!
-      expect(at - pd.first).toBeGreaterThanOrEqual(8)
-      expect(pd.first + pd.count - 1 - at).toBeGreaterThanOrEqual(12)
-      const ratio = radius(at) / radius(at - 6)
-      expect(ratio).toBeGreaterThan(0.08)
-      expect(ratio).toBeLessThan(0.12)
-      expect(radius(at + 6)).toBeGreaterThan(8 * radius(at))
-      expect(display.density[at + 6]).toBeGreaterThan(0)
-      expect(display.base[(at + 6) * POINT_STRIDE + 4]!).toBeLessThan(1e8)
-      const views = bestViews(core, lesion)
-      expect(views).toHaveLength(2)
-      for (const v of views) expect(v.overlap).toBe(0)
+  it.each([
+    ['ca-015', '4PD', 'RD', 8],
+    ['ca-016', '4AV', 'RCA', 7],
+    ['ca-019', '15', 'CD', 8]
+  ] as const)(
+    '%s の全走行で #%s の狭窄前後の径が戻り、2方向で狭窄が重ならない',
+    (id, segment, name, recovery) => {
+      for (let k = 0; k < VARIANT_COUNT; k++) {
+        const { core, display, doc } = _prepare(id, k)
+        const lesion = doc.lesions[0]!
+        expect(lesion.segment).toBe(segment)
+        const branch = core.branches[core.names.indexOf(name)]!
+        const at = lesionPoint(core, lesion)!.index
+        const radius = (i: number) => display.base[i * POINT_STRIDE + 3]!
+        expect(at - branch.first).toBeGreaterThanOrEqual(8)
+        expect(branch.first + branch.count - 1 - at).toBeGreaterThanOrEqual(12)
+        const ratio = radius(at) / radius(at - 6)
+        expect(ratio).toBeGreaterThan(0.08)
+        expect(ratio).toBeLessThan(0.12)
+        expect(radius(at + 6)).toBeGreaterThan(recovery * radius(at))
+        // 偏心狭窄や狭窄の中心に近い分岐でも、枝の開始点が親の内腔から離れない。
+        for (const [b, origin] of core.branchOrigins.entries()) {
+          if (Math.abs(origin - at) > 3) continue
+          const first = core.branches[b]!.first
+          const gap = Math.hypot(
+            ...[0, 1, 2].map(
+              d => core.points[first * POINT_STRIDE + d]! - core.points[origin * POINT_STRIDE + d]!
+            )
+          )
+          expect(gap).toBeLessThanOrEqual(radius(origin) + 1e-5)
+        }
+        expect(display.density[at + 6]).toBeGreaterThan(0)
+        expect(display.base[(at + 6) * POINT_STRIDE + 4]!).toBeLessThan(1e8)
+        const views = bestViews(core, lesion)
+        expect(views).toHaveLength(2)
+        for (const v of views) expect(v.overlap).toBe(0)
+      }
     }
-  })
+  )
 })

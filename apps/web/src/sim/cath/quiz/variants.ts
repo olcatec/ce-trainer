@@ -76,8 +76,11 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
     required: _requiredSegments(doc),
     allowed: allowedDominances(doc)
   })
-  // #4PD を出題するときは、短い走行でも病変の遠位に比較できる区間を残す。
-  if (doc.lesions.some(l => l.segment === '4PD') && anatomy.pd_reach_pct !== undefined)
+  // 左優位の #15 も後下行枝。病変の遠位に比較できる区間を残す。
+  if (
+    doc.lesions.some(l => l.segment === '4PD' || l.segment === '15') &&
+    anatomy.pd_reach_pct !== undefined
+  )
     anatomy.pd_reach_pct = Math.max(60, anatomy.pd_reach_pct)
   return { ...doc, anatomy, aorta }
 }
@@ -112,8 +115,14 @@ export function variantAnatomy(
     LM_LENGTH_MM.max,
     Math.max(LM_LENGTH_MM.min, normal(next, LM_LENGTH_MM.mean, LM_LENGTH_MM.sd))
   )
-  const [pdLow, pdHigh] = pick(PD_REACH, next)
-  const [ladLow, ladHigh] = pick(LAD_REACH[dominance === 'left' ? 'left' : 'right'], next)
+  // 下壁の分担。後下行枝と LAD の発達を逆順の四分位から取り、四分位内には幅を持たせる。
+  const territory = next()
+  const [pdLow, pdHigh] = pick(PD_REACH, () => territory)
+  const [ladLow, ladHigh] = pick(
+    LAD_REACH[dominance === 'left' ? 'left' : 'right'],
+    () => (3 - Math.floor(territory * 4) + next()) / 4
+  )
+  const ladMin = pdHigh <= 32 ? Math.max(84, ladLow) : ladLow
   const variant: VariantAnatomy = {
     anatomy: {
       ...anatomy,
@@ -143,7 +152,7 @@ export function variantAnatomy(
       posterolaterals: pick(POSTEROLATERALS, next),
       ramus: next() < RAMUS_SHARE ? 1 : 0,
       pd_reach_pct: Math.round(pdLow + (pdHigh - pdLow) * next()),
-      lad_reach_pct: Math.round(ladLow + (ladHigh - ladLow) * next()),
+      lad_reach_pct: Math.round(ladMin + (ladHigh - ladMin) * next()),
       lm_length_pct: _clamp((lmMm / LM_LENGTH_MM.model) * 100, 40, 200),
       heart: {
         size_pct: _clamp(heart.size_pct * normal(next, 1, HEART.sizeSdPct / 100), 80, 130),
