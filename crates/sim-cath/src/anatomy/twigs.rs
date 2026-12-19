@@ -14,6 +14,9 @@
 //!
 //! 形は表示用で、採点とハッシュには使わない。値は目安(監修の前)。
 
+mod clearance;
+
+use clearance::Space;
 use sim_common::rng::Rng;
 
 use super::tree::{HeartFit, TreeBranch, TreePoint};
@@ -30,17 +33,20 @@ const SPACING_MM: (f64, f64) = (6.0, 14.0);
 
 /// 小枝の段ごとの大きさ: 起始の半径(親の半径に対する割合の範囲・mm での範囲)と長さ(mm の範囲)
 struct Size {
+    name: &'static str,
     factor: (f64, f64),
     radius: (f64, f64),
     length: (f64, f64),
 }
 
 const FIRST: Size = Size {
+    name: "twig",
     factor: (0.28, 0.45),
     radius: RADIUS_MM,
     length: (10.0, 40.0),
 };
 const SECOND: Size = Size {
+    name: "twig2",
     factor: (0.55, 0.75),
     radius: (0.15, 0.3),
     length: (7.0, 20.0),
@@ -122,9 +128,21 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
     let mut rng = Rng::new(seed ^ 0x5457_4947);
     let axes = HeartAxes::new(heart);
     let parents = branches.len();
+    let mut space = Space::new(branches);
+    // 後室間溝を出る穿通枝の場所を、心外膜の小枝より先に確保する。
+    if let Some(b) = branches.iter().position(|p| matches!(p.name, "RD" | "CD")) {
+        posterior_septals(
+            branches,
+            b,
+            &axes,
+            density,
+            &mut Rng::new(seed ^ 0x5044_5345),
+            &mut space,
+        );
+    }
     for b in 0..parents {
         if is_septal(&branches[b]) {
-            septal_twigs(branches, b, axes.axis, density, &mut rng);
+            septal_twigs(branches, b, axes.axis, density, &mut rng, &mut space);
             continue; // 中隔枝は心筋の中を走る(表面の小枝は出さない)
         }
         let mut s = SPACING_MM.0 + unit(&mut rng) * (SPACING_MM.1 - SPACING_MM.0);
@@ -139,16 +157,7 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
                 continue;
             }
             s = gap;
-            let parent = branches[b].points[i];
-            if parent.radius_mm < PARENT_MIN_RADIUS_MM || parent.segment == Some(Segment::S5) {
-                i += 1;
-                continue;
-            }
-            let twig = sprout(&axes, &branches[b], i, &FIRST, &mut rng);
-            if let Some(mut twig) = twig {
-                twig.parent = Some((b, i));
-                branches.push(twig);
-            }
+            sprout(&axes, branches, (b, i), &FIRST, &mut rng, &mut space);
             i += 1;
         }
     }
@@ -166,27 +175,15 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
         for _ in 0..count {
             let len = branches[b].points.len();
             let at = ((0.35 + 0.4 * unit(&mut rng)) * len as f64) as usize;
-            if let Some(mut child) =
-                sprout(&axes, &branches[b], at.clamp(2, len - 3), &SECOND, &mut rng)
-            {
-                child.name = "twig2";
-                child.parent = Some((b, at.clamp(2, len - 3)));
-                branches.push(child);
-            }
+            sprout(
+                &axes,
+                branches,
+                (b, at.clamp(2, len - 3)),
+                &SECOND,
+                &mut rng,
+                &mut space,
+            );
         }
-    }
-    // 他の小枝の乱数列は変えない。左優位では #15 から同じように分ける。
-    if let Some(b) = branches[..parents]
-        .iter()
-        .position(|p| matches!(p.name, "RD" | "CD"))
-    {
-        posterior_septals(
-            branches,
-            b,
-            &axes,
-            density,
-            &mut Rng::new(seed ^ 0x5044_5345),
-        );
     }
 }
 
@@ -196,6 +193,7 @@ fn posterior_septals(
     axes: &HeartAxes,
     density: f64,
     rng: &mut Rng,
+    space: &mut Space,
 ) {
     let parent = &branches[b];
     let mut offsets = Vec::new();
@@ -209,19 +207,23 @@ fn posterior_septals(
         {
             continue;
         }
-        // 同じ位置で心表面の小枝と重なるのを避ける。
-        if branches
-            .iter()
-            .any(|w| w.parent.is_some_and(|(id, j)| id == b && i.abs_diff(j) < 2))
-        {
-            continue;
-        }
         offsets.push(i);
         next_mm = p.from_ostium_mm - first_mm + (4.5 + 4.0 * unit(rng)) / density;
     }
-    for i in offsets {
+    // 十字部や後側壁枝が近く、予定位置がすべて塞がっているときは、後下行枝の
+    // 残りの区間から1本分の空き場所を探す。ほかの血管との余白は変えない。
+    let before = branches.len();
+    let planned = offsets.len();
+    let count = parent.points.len();
+    for (k, i) in offsets.into_iter().chain(3..count).enumerate() {
+        if k >= planned && branches.len() > before {
+            break;
+        }
         let parent = &branches[b];
         let here = parent.points[i];
+        if end_mm - here.from_ostium_mm < 5.0 || here.radius_mm < 0.42 {
+            continue;
+        }
         let (h, angle, depth) = axes.local(here.position);
         // 後室間溝から同じ高さの前室間溝の側へ。長軸側に寄せ、外膜を走る枝と分ける。
         let center = axes.world(h, angle, 0.0);
@@ -236,7 +238,6 @@ fn posterior_septals(
             .map_or(center, |p| p.position);
         let inward = unit_or(sub(lerp(center, anterior, 0.32), here.position), axes.axis);
         let tilt = (unit(rng) - 0.5) * 0.55;
-        let direction = unit_or(add_scaled(inward, axes.axis, tilt), inward);
         let radius = (here.radius_mm * (0.30 + 0.19 * unit(rng))).clamp(0.20, 0.49);
         let length_mm = (5.0 + 10.0 * unit(rng)).min(depth * 0.75);
         if length_mm < 4.0 {
@@ -245,32 +246,30 @@ fn posterior_septals(
         let inset = here.radius_mm * 0.6;
         let steps = length_mm.ceil() as usize;
         let bend = (unit(rng) - 0.5) * 2.0;
-        let points = (0..=steps)
-            .map(|k| {
-                let t = k as f64 / steps as f64;
-                let s = inset + length_mm * t;
-                let position = add_scaled(
-                    add_scaled(here.position, direction, s),
-                    axes.axis,
-                    bend * t * t,
-                );
-                let r = radius * (1.0 - 0.63 * t);
-                TreePoint {
-                    position,
-                    radius_mm: r,
-                    normal_radius_mm: r,
-                    segment: None,
-                    from_ostium_mm: here.from_ostium_mm + s,
-                    ..here
-                }
-            })
-            .collect();
-        branches.push(TreeBranch {
-            name: "posterior-septal",
-            vessel: parent.vessel,
-            parent: Some((b, i)),
-            points,
+        let paths = [tilt, -tilt, 0.0].into_iter().map(|slope| {
+            let direction = unit_or(add_scaled(inward, axes.axis, slope), inward);
+            (0..=steps)
+                .map(|k| {
+                    let t = k as f64 / steps as f64;
+                    let s = inset + length_mm * t;
+                    let position = add_scaled(
+                        add_scaled(here.position, direction, s),
+                        axes.axis,
+                        bend * t * t,
+                    );
+                    let r = radius * (1.0 - 0.63 * t);
+                    TreePoint {
+                        position,
+                        radius_mm: r,
+                        normal_radius_mm: r,
+                        segment: None,
+                        from_ostium_mm: here.from_ostium_mm + s,
+                        ..here
+                    }
+                })
+                .collect()
         });
+        space.place(branches, (b, i), "posterior-septal", paths);
     }
 }
 
@@ -279,21 +278,33 @@ fn is_septal(branch: &TreeBranch) -> bool {
 }
 
 /// 中隔枝の小枝: 中隔の面の中で開いて、まっすぐに近く伸ばす
-fn septal_twigs(branches: &mut Vec<TreeBranch>, b: usize, axis: Vec3, density: f64, rng: &mut Rng) {
+fn septal_twigs(
+    branches: &mut Vec<TreeBranch>,
+    b: usize,
+    axis: Vec3,
+    density: f64,
+    rng: &mut Rng,
+    space: &mut Space,
+) {
     let gap = |rng: &mut Rng| {
         (SEPTAL_SPACING_MM.0 + unit(rng) * (SEPTAL_SPACING_MM.1 - SEPTAL_SPACING_MM.0))
             / density.max(0.1)
     };
     let mut i = 4 + gap(rng) as usize / 2;
     while i + 3 < branches[b].points.len() {
-        let mut twig = septal_sprout(&branches[b], i, axis, rng);
-        twig.parent = Some((b, i));
-        branches.push(twig);
+        septal_sprout(branches, (b, i), axis, rng, space);
         i += gap(rng).max(2.0) as usize;
     }
 }
 
-fn septal_sprout(parent: &TreeBranch, at: usize, axis: Vec3, rng: &mut Rng) -> TreeBranch {
+fn septal_sprout(
+    branches: &mut Vec<TreeBranch>,
+    (b, at): (usize, usize),
+    axis: Vec3,
+    rng: &mut Rng,
+    space: &mut Space,
+) {
+    let parent = &branches[b];
     let here = parent.points[at];
     let ahead = parent.points[(at + 2).min(parent.points.len() - 1)].position;
     let behind = parent.points[at.saturating_sub(2)].position;
@@ -302,7 +313,7 @@ fn septal_sprout(parent: &TreeBranch, at: usize, axis: Vec3, rng: &mut Rng) -> T
     let normal = unit_or(cross(tangent, axis), [1.0, 0.0, 0.0]);
     let side = cross(normal, tangent);
     let sign = if rng.below(2) == 0 { 1.0 } else { -1.0 };
-    let mut angle = sign * (35.0 + 30.0 * unit(rng)).to_radians();
+    let open = sign * (35.0 + 30.0 * unit(rng)).to_radians();
     let r0 =
         (here.radius_mm * (0.5 + 0.2 * unit(rng))).clamp(SEPTAL_RADIUS_MM.0, SEPTAL_RADIUS_MM.1);
     let length = SEPTAL_LENGTH_MM.0 + unit(rng) * (SEPTAL_LENGTH_MM.1 - SEPTAL_LENGTH_MM.0);
@@ -319,41 +330,72 @@ fn septal_sprout(parent: &TreeBranch, at: usize, axis: Vec3, rng: &mut Rng) -> T
             libm::sin(angle),
         )
     };
-    let mut position = add_scaled(here.position, direction(angle), inset);
-    let mut points = Vec::with_capacity(steps + 1);
-    for k in 0..=steps {
-        let t = k as f64 / steps as f64;
-        let radius = (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.12);
-        points.push(TreePoint {
-            position,
-            radius_mm: radius,
-            from_ostium_mm: here.from_ostium_mm + inset + k as f64,
-            segment: None,
-            normal_radius_mm: radius,
-            arrival_ms: 0.0,
-            density: 1.0,
-            cross_arrival_ms: f64::INFINITY,
-            cross_density: 0.0,
-            flow_fraction: 1.0,
-        });
-        angle += 0.06 * (unit(rng) - 0.5);
-        position = add_scaled(position, direction(angle), 1.0);
-    }
-    TreeBranch {
-        name: "septal-twig",
-        vessel: parent.vessel,
-        points,
-        parent: None,
-    }
+    let turns: Vec<_> = (0..=steps).map(|_| 0.06 * (unit(rng) - 0.5)).collect();
+    let paths = [open, -open].into_iter().map(|mut angle| {
+        let mut position = add_scaled(here.position, direction(angle), inset);
+        let mut points = Vec::with_capacity(steps + 1);
+        for (k, turn) in turns.iter().enumerate() {
+            let t = k as f64 / steps as f64;
+            let radius = (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.12);
+            points.push(TreePoint {
+                position,
+                radius_mm: radius,
+                from_ostium_mm: here.from_ostium_mm + inset + k as f64,
+                segment: None,
+                normal_radius_mm: radius,
+                arrival_ms: 0.0,
+                density: 1.0,
+                cross_arrival_ms: f64::INFINITY,
+                cross_density: 0.0,
+                flow_fraction: 1.0,
+            });
+            angle += turn;
+            position = add_scaled(position, direction(angle), 1.0);
+        }
+        points
+    });
+    space.place(branches, (b, at), "septal-twig", paths);
 }
 
 fn sprout(
     axes: &HeartAxes,
-    parent: &TreeBranch,
-    at: usize,
+    branches: &mut Vec<TreeBranch>,
+    (b, at): (usize, usize),
     size: &Size,
     rng: &mut Rng,
-) -> Option<TreeBranch> {
+    space: &mut Space,
+) {
+    let len = branches[b].points.len();
+    let first = size.name == "twig";
+    let valid = |p: TreePoint| {
+        !first || (p.radius_mm >= PARENT_MIN_RADIUS_MM && p.segment != Some(Segment::S5))
+    };
+    if !valid(branches[b].points[at]) {
+        return;
+    }
+    let before = branches.len();
+    let initial = rng.clone();
+    surface_sprout(axes, branches, (b, at), size, rng, space);
+    // 大きな分岐と同じ位置に当たったら、同じ乱数で少し先か手前から出す。
+    for i in [at + 3, at.saturating_sub(3)] {
+        if branches.len() != before {
+            break;
+        }
+        if i >= 3 && i + 3 < len && valid(branches[b].points[i]) {
+            surface_sprout(axes, branches, (b, i), size, &mut initial.clone(), space);
+        }
+    }
+}
+
+fn surface_sprout(
+    axes: &HeartAxes,
+    branches: &mut Vec<TreeBranch>,
+    (b, at): (usize, usize),
+    size: &Size,
+    rng: &mut Rng,
+    space: &mut Space,
+) {
+    let parent = &branches[b];
     let here = parent.points[at];
     let ahead = parent.points[(at + 2).min(parent.points.len() - 1)].position;
     let behind = parent.points[at.saturating_sub(2)].position;
@@ -375,7 +417,7 @@ fn sprout(
     let candidates = [parent_dir + open, parent_dir - open];
     let toward_apex = |dir: f64| libm::cos(dir);
     let horizontal = libm::cos(parent_dir).abs() < 0.5;
-    let mut dir = if horizontal {
+    let dir = if horizontal {
         if toward_apex(candidates[0]) < toward_apex(candidates[1]) {
             candidates[0]
         } else {
@@ -391,65 +433,72 @@ fn sprout(
     let length = (size.length.0 + (size.length.1 - size.length.0) * unit(rng))
         * (0.6 + 0.4 * (here.radius_mm / 1.5).min(1.0));
     let steps = length.round().max(4.0) as usize;
-    // 親の壁の少し内側から始める(継ぎ目で造影剤が二重にならないように)
-    let mut h = h0;
-    let mut a = a0;
-    let surface = d0;
-    let mut wander = 0.0;
-    let mut points = Vec::with_capacity(steps + 1);
-    let inset = here.radius_mm * 0.6;
-    for k in 0..=steps {
-        let t = k as f64 / steps as f64;
-        let distance = surface * profile(h) / profile(h0).max(0.2);
-        let mut position = axes.world(h, a, distance);
-        if k == 0 {
-            let first = axes.world(
-                h + libm::cos(dir) * 0.5 / axes.length,
-                a + libm::sin(dir) * 0.5 / distance.max(5.0),
-                distance,
-            );
-            position = add_scaled(
-                here.position,
-                unit_or(sub(first, here.position), [1.0, 0.0, 0.0]),
-                inset,
-            );
-        }
-        points.push(TreePoint {
-            position,
-            radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
-            from_ostium_mm: here.from_ostium_mm + inset + k as f64,
-            segment: None,
-            normal_radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
-            arrival_ms: 0.0,
-            density: 1.0,
-            cross_arrival_ms: f64::INFINITY,
-            cross_density: 0.0,
-            flow_fraction: 1.0,
+    // どの候補でも同じ揺らぎを使い、やり直しの回数で次の枝の種を変えない。
+    let turns: Vec<_> = (0..=steps).map(|_| 0.08 * (unit(rng) - 0.5)).collect();
+    let sign = (dir - parent_dir).signum();
+    let narrow = sign * (0.25 * open + 0.75 * 35.0_f64.to_radians());
+    let wide = sign * (0.25 * open + 0.75 * 75.0_f64.to_radians());
+    let directions = [dir - parent_dir, narrow, wide, -sign * open, -narrow, -wide];
+    // 房室間溝の枝は心尖側を保つ。
+    let paths = directions
+        .into_iter()
+        .take(if horizontal { 3 } else { 6 })
+        .map(|offset| {
+            let mut dir = parent_dir + offset;
+            // 親の壁の少し内側から始める(継ぎ目で造影剤が二重にならないように)
+            let mut h = h0;
+            let mut a = a0;
+            let surface = d0;
+            let mut wander = 0.0;
+            let mut points = Vec::with_capacity(steps + 1);
+            // 最初の1 mmを越えると次の点で親へ折り返してしまう。
+            let inset = (here.radius_mm * 0.6).min(0.8);
+            for (k, turn) in turns.iter().enumerate() {
+                let t = k as f64 / steps as f64;
+                let distance = surface * profile(h) / profile(h0).max(0.2);
+                let mut position = axes.world(h, a, distance);
+                if k == 0 {
+                    let first = axes.world(
+                        h + libm::cos(dir) * 0.5 / axes.length,
+                        a + libm::sin(dir) * 0.5 / distance.max(5.0),
+                        distance,
+                    );
+                    position = add_scaled(
+                        here.position,
+                        unit_or(sub(first, here.position), [1.0, 0.0, 0.0]),
+                        inset,
+                    );
+                }
+                points.push(TreePoint {
+                    position,
+                    radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
+                    from_ostium_mm: here.from_ostium_mm + inset + k as f64,
+                    segment: None,
+                    normal_radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
+                    arrival_ms: 0.0,
+                    density: 1.0,
+                    cross_arrival_ms: f64::INFINITY,
+                    cross_density: 0.0,
+                    flow_fraction: 1.0,
+                });
+                // 1 mm 進む。ゆるく揺れ、心尖の側(向き π)へ少しずつ曲がる
+                wander = 0.8 * wander + turn;
+                let down = core::f64::consts::PI;
+                let mut toward = down - dir;
+                while toward > core::f64::consts::PI {
+                    toward -= core::f64::consts::TAU;
+                }
+                while toward < -core::f64::consts::PI {
+                    toward += core::f64::consts::TAU;
+                }
+                dir += wander + 0.015 * toward;
+                h += libm::cos(dir) / axes.length;
+                a += libm::sin(dir) / distance.max(5.0);
+                if h < 0.03 {
+                    break; // 心尖を越えない
+                }
+            }
+            points
         });
-        // 1 mm 進む。ゆるく揺れ、心尖の側(向き π)へ少しずつ曲がる
-        wander = 0.8 * wander + 0.08 * (unit(rng) - 0.5);
-        let down = core::f64::consts::PI;
-        let mut toward = down - dir;
-        while toward > core::f64::consts::PI {
-            toward -= core::f64::consts::TAU;
-        }
-        while toward < -core::f64::consts::PI {
-            toward += core::f64::consts::TAU;
-        }
-        dir += wander + 0.015 * toward;
-        h += libm::cos(dir) / axes.length;
-        a += libm::sin(dir) / distance.max(5.0);
-        if h < 0.03 {
-            break; // 心尖を越えない
-        }
-    }
-    if points.len() < 5 {
-        return None;
-    }
-    Some(TreeBranch {
-        name: "twig",
-        vessel: parent.vessel,
-        points,
-        parent: None,
-    })
+    space.place(branches, (b, at), size.name, paths);
 }
