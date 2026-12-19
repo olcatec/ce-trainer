@@ -5,7 +5,7 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ disabled: boolean }>()
+defineProps<{ disabled: boolean; iconOnly?: boolean }>()
 const emit = defineEmits<{ step: [direction: -1 | 1] }>()
 const paused = defineModel<boolean>({ required: true })
 const t = useT()
@@ -40,14 +40,15 @@ const label = computed(() => (paused.value ? t('透視を再開') : t('透視を
       :title="label"
       :class="[
         'inline-flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold whitespace-nowrap ring-1 ring-inset backdrop-blur-sm transition disabled:opacity-40',
+        iconOnly ? 'w-9' : paused ? 'w-16 max-[440px]:w-9' : 'w-[5.25rem]',
         paused
-          ? 'w-16 bg-teal-300 text-slate-950 ring-teal-200 hover:bg-teal-200 max-[440px]:w-9'
-          : 'w-[5.25rem] bg-slate-900/75 text-white ring-white/30 hover:bg-slate-800'
+          ? 'bg-teal-300 text-slate-950 ring-teal-200 hover:bg-teal-200'
+          : 'bg-slate-900/75 text-white ring-white/30 hover:bg-slate-800'
       ]"
       @click="paused = !paused"
     >
       <SvgIcon :path="paused ? mdiPlay : mdiPause" :size="18" />
-      <span :class="{ 'max-[440px]:sr-only': paused }">{{
+      <span v-if="!iconOnly" :class="{ 'max-[440px]:sr-only': paused }">{{
         paused ? t('再開') : t('一時停止')
       }}</span>
     </button>

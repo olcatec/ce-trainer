@@ -2,7 +2,7 @@
 /**
  * 結果の画面の見直し: 冠動脈を強調した 3D と、透視(造影)を切り替えて見る。角度は両方で同じ(3D は透視と同じ向き)。
  * PC(幅 1024 px 以上)では、既定で 2 つを左右に並べる(左が 3D・右が透視。2026-12-14 オーナー依頼)。
- * 操作(切り替え・表示・ジョイパッド・角度のボタン・PC のスライダー)は、全部画像の上に重ねる(ReviewOverlay)。
+ * スマホの通常表示では操作を画像の上下に分け、PC と全画面では画像と同じ枠に重ねる(ReviewOverlay)。
  * 全画面にできる。角度: 画像のドラッグ(2 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
  * 3D はピンチと PC のホイールで近づける・離す
  * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視を出したときに作る)。
@@ -173,7 +173,10 @@ onBeforeUnmount(() => {
           ? 'fixed inset-0 z-50 h-[100dvh] w-screen'
           : split
             ? 'relative mx-auto aspect-[20/13] max-h-[88dvh] min-h-[420px] w-full rounded-lg'
-            : 'relative mx-auto h-[75dvh] max-h-[860px] min-h-[420px] w-full max-w-[680px] sm:rounded-lg'
+            : [
+                'relative mx-auto w-full max-w-[680px] sm:rounded-lg',
+                wide ? 'h-[75dvh] max-h-[860px] min-h-[420px]' : 'grid grid-cols-1'
+              ]
       ]"
       tabindex="0"
       role="region"
@@ -183,8 +186,13 @@ onBeforeUnmount(() => {
     >
       <div
         ref="drag"
-        class="absolute inset-0 cursor-grab select-none [container-type:size] active:cursor-grabbing"
-        :class="fullscreen.active.value ? 'touch-none' : 'touch-pan-x touch-pan-y'"
+        class="cursor-grab select-none [container-type:size] active:cursor-grabbing"
+        :class="[
+          wide || fullscreen.active.value
+            ? 'absolute inset-0'
+            : 'relative row-start-2 aspect-square max-h-[calc(100svh-4rem)] w-full',
+          fullscreen.active.value ? 'touch-none' : 'touch-pan-x touch-pan-y'
+        ]"
         data-testid="cath-review-drag"
         @pointerdown="gestures.down"
         @pointermove="gestures.move"
