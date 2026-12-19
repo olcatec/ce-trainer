@@ -1,0 +1,53 @@
+name: 不具合の報告
+description: 画面の表示や操作、オフライン利用などの不具合を報告します。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **ここに書いた内容は公開されます。** 患者データ（匿名化済みを含む）、個人情報、実機の画面、認証情報を投稿しないでください。
+        セキュリティ上の問題は [非公開報告フォーム](https://github.com/olcatec/ce-trainer/security/advisories/new) へお寄せください。
+  - type: dropdown
+    id: app
+    attributes:
+      label: 対象のアプリ
+      options:
+        - ペースメーカーマスター
+        - 人工呼吸器マスター
+        - 心カテマスター
+        - 心カテクイック判定
+        - バーチャル冠動脈
+        - サイト全体・その他
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 利用環境
+      description: 端末、OS、ブラウザ、アプリの版、ホーム画面からの起動かどうかなど、分かる範囲で記載してください。
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 教材の画面や症例 ID、操作の順序、通信状態を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: 実際に起きたこと
+      description: 表示や動作がどうなったかを記載してください。エラーに認証情報があれば除いてください。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動作
+      description: どのように表示・動作すると思いましたか。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公開前の確認
+      options:
+        - label: 本文と添付資料に患者情報、個人情報、実機の画面、認証情報を含めていません。
+          required: true
