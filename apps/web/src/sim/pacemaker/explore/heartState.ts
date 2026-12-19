@@ -134,7 +134,8 @@ function _heartPatch(heart: HeartState): Required<Omit<HeartPatch, 'af_cycle_ms'
   return {
     atrial_rhythm: heart.rhythm,
     sinus_cycle_ms: _cycle(heart.sinusRate),
-    sinus_cycle_active_ms: heart.activeRate > 0 ? _cycle(heart.activeRate) : 0,
+    // 0 は「なし」。スライダーの小さすぎる値は、コアの範囲の端に寄せる
+    sinus_cycle_active_ms: heart.activeRate > 0 ? _cycle(Math.max(20, heart.activeRate)) : 0,
     sinus_pause_every: heart.pauseEvery,
     sinus_pause_ms: heart.pauseMs,
     av_block: heart.avBlock,
@@ -142,8 +143,8 @@ function _heartPatch(heart: HeartState): Required<Omit<HeartPatch, 'af_cycle_ms'
     block_every: heart.blockEvery,
     wenckebach_increment_ms: heart.wenckebachIncrementMs,
     av_node_erp_ms: heart.avNodeErpMs,
-    escape_cycle_ms: heart.escapeRate > 0 ? _cycle(heart.escapeRate) : 0,
-    va_conduction_ms: heart.vaConductionMs,
+    escape_cycle_ms: heart.escapeRate > 0 ? _cycle(Math.max(15, heart.escapeRate)) : 0,
+    va_conduction_ms: heart.vaConductionMs > 0 ? Math.max(50, heart.vaConductionMs) : 0,
     a_erp_ms: heart.aErpMs,
     v_erp_ms: heart.vErpMs,
     overdrive_suppression_ms: BASE_HEART.overdrive_suppression_ms
@@ -181,9 +182,11 @@ export function patchCommands(prev: VirtualState, next: VirtualState): Command[]
   const heart = _changed(_heartPatch(prev.heart), _heartPatch(next.heart))
   if (Object.keys(heart).length > 0) commands.push({ type: 'patch_heart', ...heart })
   for (const chamber of ['a', 'v'] as const) {
-    const { chamber: _, ...before } = _leadPatch(chamber, prev.leads[chamber])
-    const { chamber: __, ...after } = _leadPatch(chamber, next.leads[chamber])
-    const lead = _changed(before, after)
+    // chamber は両方で同じなので、差分には入らない
+    const lead = _changed(
+      _leadPatch(chamber, prev.leads[chamber]),
+      _leadPatch(chamber, next.leads[chamber])
+    )
     if (Object.keys(lead).length > 0) commands.push({ type: 'patch_lead', chamber, ...lead })
   }
   return commands

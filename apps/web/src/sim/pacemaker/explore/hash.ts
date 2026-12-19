@@ -1,0 +1,62 @@
+/**
+ * バーチャルペースメーカーの状態を URL の # に載せる(リンクで共有する。バーチャル冠動脈と同じ考え方)。
+ * プリセットの id と、プリセットから変えた値だけを書く。例: #preset=cavb&heart.sinusRate=40&v.waveUv=1500
+ * 機器の設定(プログラマで変えたもの)は載せない
+ */
+import {
+  clamp,
+  HEART_RANGES,
+  LEAD_RANGES,
+  type AvBlockType,
+  type HeartState,
+  type LeadState,
+  type VirtualState
+} from './heartState'
+import { presetById, presetState, type Preset } from './presets'
+
+const _AV_BLOCKS: readonly AvBlockType[] = ['none', 'wenckebach', 'mobitz2', 'complete']
+
+export function encodeHash(preset: Preset | undefined, state: VirtualState): string {
+  const params = new URLSearchParams()
+  if (preset) params.set('preset', preset.id)
+  const base = presetState(preset)
+  for (const key of Object.keys(state.heart) as (keyof HeartState)[])
+    if (state.heart[key] !== base.heart[key]) params.set(`heart.${key}`, String(state.heart[key]))
+  for (const chamber of ['a', 'v'] as const)
+    for (const key of Object.keys(state.leads[chamber]) as (keyof LeadState)[])
+      if (state.leads[chamber][key] !== base.leads[chamber][key])
+        params.set(`${chamber}.${key}`, String(state.leads[chamber][key]))
+  return params.toString()
+}
+
+/** # から戻す。読めない値・範囲の外の値は、範囲に収めるか捨てる */
+export function decodeHash(hash: string): { preset: Preset | undefined; state: VirtualState } {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  const preset = presetById(params.get('preset') ?? '') ?? presetById('normal')
+  const state = presetState(preset)
+  for (const [name, raw] of params) {
+    const [scope, key] = name.split('.') as [string, string | undefined]
+    if (!key) continue
+    if (scope === 'heart') {
+      if (key === 'rhythm') {
+        if (raw === 'sinus' || raw === 'af') state.heart.rhythm = raw
+      } else if (key === 'avBlock') {
+        if ((_AV_BLOCKS as readonly string[]).includes(raw))
+          state.heart.avBlock = raw as AvBlockType
+      } else if (key in HEART_RANGES) {
+        const range = HEART_RANGES[key as keyof typeof HEART_RANGES]
+        const value = Number(raw)
+        if (Number.isFinite(value))
+          state.heart[key as keyof typeof HEART_RANGES] = clamp(value, range)
+      }
+    } else if ((scope === 'a' || scope === 'v') && key in LEAD_RANGES) {
+      const value = Number(raw)
+      if (Number.isFinite(value))
+        state.leads[scope][key as keyof LeadState] = clamp(
+          value,
+          LEAD_RANGES[key as keyof LeadState]
+        )
+    }
+  }
+  return { preset, state }
+}

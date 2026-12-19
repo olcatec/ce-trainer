@@ -33,6 +33,13 @@ export const CATH_QUICK_OG_IMAGE: OgImage = {
   alt: t('心カテクイック判定の画面。2方向の冠動脈造影とCアームの3D')
 }
 
+export const PACEMAKER_EXPLORE_OG_IMAGE: OgImage = {
+  path: '/images/pacemaker/og-explore.jpg',
+  alt: t(
+    'バーチャルペースメーカーの画面。プログラマの心内心電図とマーカー、心臓の状態を変えるパネル'
+  )
+}
+
 export const CATH_EXPLORE_OG_IMAGE: OgImage = {
   path: '/images/cath/og-explore.jpg',
   alt: t('バーチャル冠動脈の画面。区域番号を表示した冠動脈の3Dと造影、Cアームの小窓')

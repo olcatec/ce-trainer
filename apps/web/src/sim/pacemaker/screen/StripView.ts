@@ -6,7 +6,7 @@
 import { Container, Graphics } from 'pixi.js'
 import type { Chamber, SimEvent } from '../types'
 import { Calipers } from './calipers'
-import { makeStripGrid, StripMarks } from './stripMarks'
+import { makeStripGrid, StripMarks, type TruthLabels } from './stripMarks'
 import { drawTraces } from './stripTraces'
 import { LAYOUT, THEME } from './theme'
 import { makeLabel } from './widgets'
@@ -140,6 +140,11 @@ export class StripView extends Container {
   /** 間隔(ms)を出す部屋を選ぶ */
   setIntervalChamber(chamber: Chamber): void {
     this._marks.setIntervalChamber(chamber)
+  }
+
+  /** 本当に起きていること(捕捉・伝導・誤感知など)の札を出す。null で出さない(バーチャルペースメーカーだけ) */
+  setTruth(labels: TruthLabels | null): void {
+    this._marks.setTruth(labels)
   }
 
   /** フリーズする・解く。フリーズの間はキャリパーを出す */

@@ -9,6 +9,7 @@ describe('オフライン学習の配布対象', () => {
     ['ventilator/vd-001/index.html', '/ventilator/vd-001/'],
     ['cath-quick/index.html', '/cath-quick/'],
     ['cath/explore/index.html', '/cath/explore/'],
+    ['pacemaker/explore/index.html', '/pacemaker/explore/'],
     ['cath/cases.json', '/cath/cases.json'],
     ['scenarios/index.json', '/scenarios/index.json'],
     [

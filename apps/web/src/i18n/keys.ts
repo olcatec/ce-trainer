@@ -7,6 +7,7 @@ import { CATH_EXPLORE_MESSAGE_KEYS } from './keysCathExplore'
 import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
+import { VIRTUAL_PACEMAKER_MESSAGE_KEYS } from './keysVirtualPacemaker'
 
 export const MESSAGE_KEYS = [
   '臨床工学技士',
@@ -638,7 +639,8 @@ export const MESSAGE_KEYS = [
   ...CATH_EXPLORE_MESSAGE_KEYS,
   ...CATH_QUICK_MESSAGE_KEYS,
   ...VENTILATOR_MESSAGE_KEYS,
-  ...PRIVACY_MESSAGE_KEYS
+  ...PRIVACY_MESSAGE_KEYS,
+  ...VIRTUAL_PACEMAKER_MESSAGE_KEYS
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

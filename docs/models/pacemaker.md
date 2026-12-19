@@ -43,8 +43,35 @@
 
 ## 走らせている間の心臓の設定の変更
 
-エピソードの保存波形を作るときだけ、操作 `patch_heart` で心臓の設定の一部を変える(心房細動の始まり・f 波の間隔・洞結節の周期・補充調律の周期・房室結節の不応期・室房伝導)。
-利用者の操作には使わない。作り方は [docs/research/pacemaker-episodes.md](../research/pacemaker-episodes.md)。
+操作 `patch_heart` と `patch_lead` で、走らせたまま心臓とリードを変える(エンジン 0.11.0)。症例の再生(リプレイ)とハッシュは変わらない(操作を足しただけ)。
+
+- **エピソードの保存波形**: 心房細動の始まり・f 波の間隔・洞結節の周期・補充調律の周期・房室結節の不応期・室房伝導を変える。作り方は [docs/research/pacemaker-episodes.md](../research/pacemaker-episodes.md)。
+- **バーチャルペースメーカー**(/pacemaker/explore/。2026-12-19): 心臓のパネルとプリセットから送る。症例の練習では使わない。
+
+`patch_heart` で変えられる項目(書かない項目はそのまま):
+
+| 項目                                                         | 範囲                  | 0 のとき                        |
+| ------------------------------------------------------------ | --------------------- | ------------------------------- |
+| `sinus_cycle_ms`・`sinus_cycle_active_ms`(速歩の周期)        | —                     | 速歩の周期は 0 で「上がらない」 |
+| `sinus_pause_every`・`sinus_pause_ms`(洞停止)                | 0〜20 拍・0〜10000 ms | 洞停止なし                      |
+| `av_block`(なし・Wenckebach・Mobitz II・完全)・`block_every` | 2〜12 拍              | —                               |
+| `av_conduction_ms`・`wenckebach_increment_ms`                | 40〜600・0〜200 ms    | —                               |
+| `a_erp_ms`・`v_erp_ms`(不応期)                               | 100〜500・150〜500 ms | —                               |
+| `av_node_erp_ms`(心房細動の伝導)                             | 0〜2000 ms            | —                               |
+| `escape_cycle_ms`(補充調律)・`va_conduction_ms`(室房伝導)    | —                     | なし                            |
+| `overdrive_suppression_ms`                                   | 0〜5000 ms            | —                               |
+
+ブロックの型・伝導時間・何拍に 1 拍を変えたら、房室結節の数え(Wenckebach の延び・抜ける拍の数え)を初めからやり直す。伝導の途中の興奮はそのまま届ける。
+
+`patch_lead`(`chamber` は `a` か `v`): `rheobase_na`(1000〜5000 万 nA)・`chronaxie_us`(50〜2000)・`impedance_ohm`(100〜5000)・`p_wave_uv`/`r_wave_uv`・`t_wave_uv`・`far_field_uv`・`crosstalk_uv`(0〜30000。T 波・遠隔 R 波・クロストークは 0 で「なし」)・`far_field_delay_ms`(0〜300)・`intermittent_failure_percent`(0〜100)。
+心房リードの無いシナリオに `a` を送るとエラーにする。
+
+### バーチャルペースメーカー
+
+- もとの心臓・リード・機器は `apps/web/src/sim/pacemaker/explore/baseScenario.ts`。パネルの値(/分・ms・V・mV・Ω)とコアの値の換算は `heartState.ts`。閾値は 0.4 ms での電圧で見せ、強さ–時間曲線(下の「捕捉」)で `rheobase_na` に直す。
+- プリセット(病態 13・事象 14)は `presets.ts`。押すと、もとの状態に戻してから、書いた項目だけを当てる(機器の設定と活動も同じ)。臨床の確認表は [docs/review/virtual-pacemaker.md](../review/virtual-pacemaker.md)。
+- 波形の下に、モデルの中で起きたこと(捕捉・捕捉なし・不応期・フュージョン・偽フュージョン・伝導・補充・誤感知)をいつも出す(2026-12-19 オーナー決定)。症例の練習では出さない。
+- 状態は URL の `#` に、プリセットと、プリセットから変えた値だけを書く(`hash.ts`)。
 
 ## 捕捉
 

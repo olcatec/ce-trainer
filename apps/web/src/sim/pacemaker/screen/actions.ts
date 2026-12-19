@@ -24,6 +24,8 @@ export interface ScreenActions {
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
   finish(): void
+  /** ホームの「チェックを終える」のボタンの文言を替える(バーチャルペースメーカーは「心臓を初めに戻す」) */
+  finishLabel?: MessageKey
 }
 
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string

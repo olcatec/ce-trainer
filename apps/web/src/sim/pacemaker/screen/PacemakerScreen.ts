@@ -96,6 +96,20 @@ export class PacemakerScreen implements Navigation {
     this.setView(this._view)
   }
 
+  /** 本当に起きていること(捕捉・捕捉なし・伝導・補充・誤感知)を波形の下に出す(バーチャルペースメーカーだけ) */
+  showTruth(t: Translate): void {
+    this._strips.setTruth({
+      capture: t('捕捉'),
+      noCapture: t('捕捉なし'),
+      refractory: t('不応期'),
+      fusion: t('フュージョン'),
+      pseudofusion: t('偽フュージョン'),
+      conducted: t('伝導'),
+      escape: t('補充'),
+      oversense: t('誤感知')
+    })
+  }
+
   get stage(): Stage {
     return this._stage
   }

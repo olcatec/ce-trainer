@@ -58,7 +58,8 @@ export class StageViews extends Container {
       openSensing: chamber => nav.openSensing(chamber),
       openParams: () => nav.openParams(),
       openEpisodes: index => nav.openEpisodes(index),
-      finish: () => actions.finish()
+      finish: () => actions.finish(),
+      finishLabel: actions.finishLabel
     })
     // 閾値テストと波高テストは、左に「いまの設定」のカードを並べる
     const middle = SCREEN.width - cards.left - cards.right - pad * 4

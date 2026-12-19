@@ -10,6 +10,7 @@ import {
   thresholdCv,
   type VirtualState
 } from '../explore/heartState'
+import { decodeHash, encodeHash } from '../explore/hash'
 import { PRESETS, presetById, presetProgram, presetState, type Preset } from '../explore/presets'
 import type { Command, SimEvent } from '../types'
 
@@ -246,5 +247,32 @@ describe('バーチャルペースメーカーのプリセット', () => {
     expect(engine.view().permanent.mode_switch).toBe(true)
     expect(paces(events, 'a').length + paces(events, 'v').length).toBe(0)
     engine.free()
+  })
+})
+
+describe('バーチャルペースメーカーの URL の #', () => {
+  it('プリセットと変えた値だけを載せ、そのまま戻せる', () => {
+    const preset = presetById('cavb')!
+    const state = presetState(preset)
+    expect(encodeHash(preset, state)).toBe('preset=cavb')
+    state.heart.sinusRate = 40
+    state.heart.avBlock = 'wenckebach'
+    state.leads.v.tWaveUv = 1500
+    const hash = encodeHash(preset, state)
+    expect(hash).toBe('preset=cavb&heart.sinusRate=40&heart.avBlock=wenckebach&v.tWaveUv=1500')
+    const back = decodeHash(`#${hash}`)
+    expect(back.preset?.id).toBe('cavb')
+    expect(back.state).toEqual(state)
+  })
+
+  it('知らないプリセット・範囲の外・読めない値は捨てるか範囲に収める', () => {
+    const { preset, state } = decodeHash(
+      '#preset=nope&heart.sinusRate=999&heart.avBlock=bad&v.waveUv=abc&x.y=1&heart.rhythm=af'
+    )
+    expect(preset?.id).toBe('normal')
+    expect(state.heart.sinusRate).toBe(190)
+    expect(state.heart.avBlock).toBe('none')
+    expect(state.heart.rhythm).toBe('af')
+    expect(state.leads.v.waveUv).toBe(presetState(preset).leads.v.waveUv)
   })
 })

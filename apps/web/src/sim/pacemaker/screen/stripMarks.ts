@@ -15,6 +15,20 @@ interface Mark {
 
 /** 心房から心室までの間隔を出す上限(ms)。これより長ければ、心房に続く心室の拍とみなさない */
 const _MAX_AV_MS = 450
+/** 感知の前のこの時間の中に同じ部屋の興奮が無ければ、心臓の興奮でない信号の感知(誤感知)とみなす */
+const _OVERSENSE_MS = 150
+
+/** 本当に起きていることの札の文言(バーチャルペースメーカーだけ。翻訳した文字列を画面から渡す) */
+export interface TruthLabels {
+  capture: string
+  noCapture: string
+  refractory: string
+  fusion: string
+  pseudofusion: string
+  conducted: string
+  escape: string
+  oversense: string
+}
 
 export class StripMarks extends Container {
   private readonly _ticks = new Graphics()
@@ -29,6 +43,10 @@ export class StripMarks extends Container {
   private _intervalChamber: Chamber = 'v'
   /** いちばん新しい心房のマーカー(不応期の感知を除く)。心室の拍が来たら AV・PV の間隔を出す */
   private _lastAtrial: { tick: number; width: number } | null = null
+  /** 本当に起きていること(捕捉・伝導・誤感知など)の札。null なら出さない(ゲームでは出さない) */
+  private _truth: TruthLabels | null = null
+  /** 部屋ごとの、いちばん新しい興奮の刻み(誤感知を見分ける) */
+  private readonly _lastBeat: Record<Chamber, number | null> = { a: null, v: null }
 
   constructor(width: number, dual: boolean) {
     super()
@@ -44,6 +62,40 @@ export class StripMarks extends Container {
 
   setIntervalChamber(chamber: Chamber): void {
     this._intervalChamber = chamber
+  }
+
+  /** 本当に起きていることの札を出す(labels)か、出さない(null) */
+  setTruth(labels: TruthLabels | null): void {
+    this._truth = labels
+  }
+
+  /** 本当に起きていることの札を、マーカーの下の段に出す */
+  private _addTruth(event: SimEvent): void {
+    const truth = this._truth
+    if (!truth) return
+    const y = this._dual ? 46 : 32
+    if (event.type === 'beat') {
+      this._lastBeat[event.chamber] = event.tick
+      // 刺激で起きた興奮は、刺激の札(捕捉など)で分かるので出さない
+      const text =
+        event.origin === 'conducted'
+          ? truth.conducted
+          : event.origin === 'escape'
+            ? truth.escape
+            : null
+      if (text) this._add(event.tick, makeLabel(text, 11, THEME.ecg, true), y, false)
+      return
+    }
+    if (event.type === 'pace') {
+      const [text, color] = _paceTruth(event.outcome, truth)
+      this._add(event.tick, makeLabel(text, 11, color, true), y, false)
+      return
+    }
+    if (event.type === 'sense') {
+      const last = this._lastBeat[event.chamber]
+      if (last === null || event.tick - last > _OVERSENSE_MS)
+        this._add(event.tick, makeLabel(truth.oversense, 11, THEME.danger, true), y, false)
+    }
   }
 
   private _add(tick: number, text: Text, y: number, line: boolean, dx = 0): void {
@@ -67,8 +119,9 @@ export class StripMarks extends Container {
     this._add(atrial.tick, label, 11, false, atrial.width / 2 + 3 + label.width / 2)
   }
 
-  /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は出さない */
+  /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は、setTruth で札を渡したときだけ出す */
   add(event: SimEvent): void {
+    this._addTruth(event)
     if (event.type === 'test_started' || event.type === 'test_step') {
       const volts = `${(event.amplitude_cv / 100).toFixed(2)} V`
       const text = this._dual ? `${event.chamber.toUpperCase()} ${volts}` : volts
@@ -153,6 +206,25 @@ export function makeStripGrid(
     g.stroke({ width: 1, color: THEME.border })
   }
   return g
+}
+
+/** 刺激の結果の札と色 */
+function _paceTruth(
+  outcome: Extract<SimEvent, { type: 'pace' }>['outcome'],
+  truth: TruthLabels
+): [string, number] {
+  switch (outcome) {
+    case 'capture':
+      return [truth.capture, THEME.ecg]
+    case 'fusion':
+      return [truth.fusion, THEME.egm]
+    case 'pseudofusion':
+      return [truth.pseudofusion, THEME.egm]
+    case 'no_capture_refractory':
+      return [truth.refractory, THEME.warn]
+    case 'no_capture_subthreshold':
+      return [truth.noCapture, THEME.danger]
+  }
 }
 
 /** モードスイッチと心室ペーシング抑制の状態の変化の印 */

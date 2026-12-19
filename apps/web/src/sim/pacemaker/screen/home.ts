@@ -8,6 +8,7 @@ import { Container, type Text } from 'pixi.js'
 import { formatPulseWidth, formatVolts } from '../format'
 import type { DeviceHistory } from '../scenarioDoc'
 import { isDual, modeLabel, type Chamber, type View } from '../types'
+import type { MessageKey } from '@/i18n'
 import type { Translate } from './actions'
 import { buildBatteryCard } from './homeBattery'
 import { buildEventsCard } from './homeEvents'
@@ -20,6 +21,7 @@ export interface HomeActions extends LeadsActions {
   /** エピソードの一覧と保存波形を、index 番目を選んで開く */
   openEpisodes(index: number): void
   finish(): void
+  finishLabel?: MessageKey
 }
 
 export class HomeView extends Container {
@@ -73,7 +75,7 @@ export class HomeView extends Container {
     const finishButton = new Button({
       width: width - 24,
       height: 48,
-      text: t('チェックを終える'),
+      text: t(actions.finishLabel ?? 'チェックを終える'),
       variant: 'primary',
       fontSize: 16,
       onRelease: () => actions.finish()

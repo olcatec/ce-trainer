@@ -3,7 +3,8 @@ import {
   mdiHeartPulse,
   mdiLightningBoltOutline,
   mdiLungs,
-  mdiRadiologyBox
+  mdiRadiologyBox,
+  mdiTuneVertical
 } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 import unreviewed from '../../../scenarios/unreviewed.json'
@@ -13,8 +14,9 @@ export type SimulatorStatus = 'open' | 'dev' | 'planned'
 /**
  * ホームのカード・メニューに出すアプリ。記録の sim に短縮版と採点しない教材を加える。
  * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)
+ * バーチャルペースメーカーは点数・記録の無い教材(2026-12-19)
  */
-export type AppId = SimulatorId | 'cath-quick' | 'cath-explore'
+export type AppId = SimulatorId | 'pacemaker-explore' | 'cath-quick' | 'cath-explore'
 
 export interface SimulatorInfo {
   id: AppId
@@ -55,6 +57,19 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     screen: {
       src: '/images/pacemaker/programmer.jpg',
       alt: 'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+    }
+  },
+  {
+    id: 'pacemaker-explore',
+    title: 'バーチャルペースメーカー',
+    audience: '心臓の状態とペースメーカーの動きを確かめる',
+    summary: '心臓のブロック・自己調律・不応期・閾値を変えて、波形とマーカーがどう変わるか見ます',
+    status: 'open',
+    icon: mdiTuneVertical,
+    route: '/pacemaker/explore/',
+    screen: {
+      src: '/images/pacemaker/explore.jpg',
+      alt: 'バーチャルペースメーカーの画面。プログラマの心内心電図とマーカー、心臓の状態を変えるパネル'
     }
   },
   {
