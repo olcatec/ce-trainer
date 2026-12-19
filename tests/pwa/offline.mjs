@@ -129,8 +129,26 @@ try {
     return (await cache.keys()).filter(key => new URL(key.url).pathname === '/').length
   })
   assert.equal(homeKeys, 1)
-  assert.deepEqual(errors, [])
   console.log('rollback, incremental update, multi-tab deferral and activation OK')
+
+  // 次の配布で元の版に戻す。更新ボタンに触れず、最後のタブを閉じたときに切り替わること。
+  state.version = 'current'
+  assert.equal(await update(), true)
+  await home.locator('[data-update-later]').click()
+  assert.equal(await home.locator('#new-version').count(), 1)
+  await context.setOffline(true)
+  state.offline = true
+  await home.close()
+  assert.equal(
+    await lesson.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
+    true
+  )
+  await lesson.close()
+  const reopened = await open('/')
+  await reopened.locator('[data-cache-state="ready"]').waitFor()
+  assert.equal(await reopened.locator('#new-version').count(), 0)
+  assert.deepEqual(errors, [])
+  console.log('automatic activation after the last tab closes OK')
 } finally {
   await browser.close()
   close()
