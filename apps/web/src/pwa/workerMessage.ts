@@ -21,13 +21,16 @@ export function askWorker(
 }
 
 /** 一時的な読み込みや応答待ちだけを再試行する。演習や保存の終了は待ち続けない。 */
-export async function tryUpdate(worker: ServiceWorker, safe: () => boolean): Promise<boolean> {
+export async function tryUpdate(
+  worker: ServiceWorker,
+  safe: () => boolean
+): Promise<'busy' | 'retry' | 'updating'> {
   for (const delay of [0, 500, 1500]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay))
-    if (!safe() || worker.state !== 'installed') return false
+    if (!safe() || worker.state !== 'installed') return 'busy'
     const result = await askWorker(worker, 'ce:try-update', 10000)
-    if (result === 'updating') return true
-    if (result !== 'retry' && result !== null) return false
+    if (result === 'updating') return result
+    if (result !== 'retry' && result !== null) return 'busy'
   }
-  return false
+  return 'retry'
 }

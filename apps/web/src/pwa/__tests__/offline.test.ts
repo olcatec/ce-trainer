@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { offlinePath } from '@/pwa/build'
-import { canUpdate } from '@/pwa/update'
+import { canUpdate } from '@/pwa/updateSafety'
 
 describe('オフライン学習の配布対象', () => {
   it.each([
@@ -40,6 +40,9 @@ describe('オフライン学習の配布対象', () => {
 describe('更新の切り替え', () => {
   it.each(['playing', 'findings'])('%s の最中は切り替えない', phase => {
     expect(canUpdate(phase)).toBe(false)
+    expect(canUpdate(phase, false, 30 * 60 * 1000 - 1)).toBe(false)
+    expect(canUpdate(phase, false, 30 * 60 * 1000)).toBe(true)
+    expect(canUpdate(phase, true, 60 * 60 * 1000)).toBe(false)
   })
   it.each([undefined, 'loading', 'intro', 'result', 'failed'])(
     '%s は保存中だけ切り替えを保留する',
