@@ -13,7 +13,7 @@ use crate::hash::Fnv;
 use crate::heart::{AOrigin, Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
-use crate::scenario::{HeartPatch, Lead, Mode, Scenario};
+use crate::scenario::{HeartPatch, Lead, LeadPatch, Mode, Scenario};
 use crate::wave::{Shape, WaveSynth};
 
 /// クロストーク: 心房の刺激のアーチファクトが消えるまでの時間(ms)と、`crosstalk_uv` の基準の出力
@@ -50,8 +50,10 @@ pub enum Command {
     SetActivity {
         level: u32,
     },
-    /// 心臓の設定の一部を変える(利用者の操作ではなく、エピソードの保存波形を作るときに使う)
+    /// 心臓の設定の一部を変える(エピソードの保存波形を作るとき・バーチャルペースメーカーの心臓のパネル)
     PatchHeart(HeartPatch),
+    /// リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカーの心臓のパネル)
+    PatchLead(LeadPatch),
 }
 
 /// コアが出す出来事。`Pace` の `outcome` は正解なので、プレイ中の画面には出さない。
@@ -259,6 +261,67 @@ pub struct Sim {
 
 fn reject<T>(message: &str) -> Result<T, SimError> {
     Err(SimError::Command(message.to_string()))
+}
+
+/// 心臓の設定の変更(エンジン 0.11.0 で足した項目)の範囲
+fn check_heart_patch(patch: &HeartPatch) -> Result<(), SimError> {
+    let checks = [
+        ("av_conduction_ms", patch.av_conduction_ms, 40, 600),
+        ("block_every", patch.block_every, 2, 12),
+        (
+            "wenckebach_increment_ms",
+            patch.wenckebach_increment_ms,
+            0,
+            200,
+        ),
+        ("a_erp_ms", patch.a_erp_ms, 100, 500),
+        ("v_erp_ms", patch.v_erp_ms, 150, 500),
+        ("sinus_pause_every", patch.sinus_pause_every, 0, 20),
+        ("sinus_pause_ms", patch.sinus_pause_ms, 0, 10_000),
+        (
+            "overdrive_suppression_ms",
+            patch.overdrive_suppression_ms,
+            0,
+            5000,
+        ),
+    ];
+    for (name, value, min, max) in checks {
+        if let Some(value) = value {
+            check_range(name, value, min, max)?;
+        }
+    }
+    if let Some(active) = patch.sinus_cycle_active_ms
+        && active > 0
+    {
+        check_range("sinus_cycle_active_ms", active, 200, 3000)?;
+    }
+    Ok(())
+}
+
+/// リードの変更の範囲
+fn check_lead_patch(patch: &LeadPatch) -> Result<(), SimError> {
+    let checks = [
+        ("rheobase_na", patch.rheobase_na, 1_000, 50_000_000),
+        ("chronaxie_us", patch.chronaxie_us, 50, 2000),
+        ("impedance_ohm", patch.impedance_ohm, 100, 5000),
+        ("p_wave_uv", patch.p_wave_uv, 0, 30_000),
+        ("r_wave_uv", patch.r_wave_uv, 0, 30_000),
+        ("t_wave_uv", patch.t_wave_uv, 0, 30_000),
+        ("far_field_uv", patch.far_field_uv, 0, 30_000),
+        ("crosstalk_uv", patch.crosstalk_uv, 0, 30_000),
+        (
+            "intermittent_failure_percent",
+            patch.intermittent_failure_percent,
+            0,
+            100,
+        ),
+    ];
+    for (name, value, min, max) in checks {
+        if let Some(value) = value {
+            check_range(name, value, min, max)?;
+        }
+    }
+    Ok(())
 }
 
 fn check_range(name: &str, value: u32, min: u32, max: u32) -> Result<(), SimError> {
@@ -682,7 +745,9 @@ impl Sim {
                 if let Some(cycle) = patch.sinus_cycle_ms {
                     check_range("sinus_cycle_ms", cycle, 200, 3000)?;
                 }
-                if let Some(cycle) = patch.escape_cycle_ms {
+                if let Some(cycle) = patch.escape_cycle_ms
+                    && cycle > 0
+                {
                     check_range("escape_cycle_ms", cycle, 200, 5000)?;
                 }
                 if let Some(erp) = patch.av_node_erp_ms {
@@ -692,10 +757,25 @@ impl Sim {
                     check_range("af_cycle_ms", low, 80, 1000)?;
                     check_range("af_cycle_ms", high, low, 1000)?;
                 }
-                if let Some(va) = patch.va_conduction_ms {
+                if let Some(va) = patch.va_conduction_ms
+                    && va > 0
+                {
                     check_range("va_conduction_ms", va, 50, 5000)?;
                 }
+                check_heart_patch(patch)?;
                 self.heart.patch(self.tick, patch);
+                Ok(())
+            }
+            Command::PatchLead(patch) => {
+                check_lead_patch(patch)?;
+                let lead = match patch.chamber {
+                    Chamber::A => self.scenario.leads.a.as_mut(),
+                    Chamber::V => Some(&mut self.scenario.leads.v),
+                };
+                let Some(lead) = lead else {
+                    return reject("心房リードがありません");
+                };
+                lead.patch(patch);
                 Ok(())
             }
         }

@@ -128,13 +128,53 @@ impl Heart {
             self.cfg.af_cycle_ms = cycle;
         }
         if let Some(va) = patch.va_conduction_ms {
-            self.cfg.va_conduction_ms = Some(va);
+            // 0 は室房伝導なし(エンジン 0.11.0)
+            self.cfg.va_conduction_ms = (va > 0).then_some(va);
             self.retro_due = None;
         }
         if let Some(cycle) = patch.escape_cycle_ms {
-            self.cfg.escape_cycle_ms = Some(cycle);
-            // 速くした補充調律は、すぐに次の周期から出す
-            self.escape_due = Some(t + u64::from(cycle));
+            // 0 は補充調律なし(エンジン 0.11.0)。速くした補充調律は、すぐに次の周期から出す
+            self.cfg.escape_cycle_ms = (cycle > 0).then_some(cycle);
+            self.escape_due = self.cfg.escape_cycle_ms.map(|c| t + u64::from(c));
+        }
+        // ここから下はエンジン 0.11.0(バーチャルペースメーカー)
+        let conduction_changed = patch.av_block.is_some()
+            || patch.block_every.is_some()
+            || patch.wenckebach_increment_ms.is_some()
+            || patch.av_conduction_ms.is_some();
+        if let Some(block) = patch.av_block {
+            self.cfg.av_block = block;
+        }
+        if let Some(conduction) = patch.av_conduction_ms {
+            self.cfg.av_conduction_ms = Some(conduction);
+        }
+        if let Some(every) = patch.block_every {
+            self.cfg.block_every = Some(every);
+        }
+        if let Some(increment) = patch.wenckebach_increment_ms {
+            self.cfg.wenckebach_increment_ms = increment;
+        }
+        if conduction_changed {
+            // 抜ける拍の数えと Wenckebach の延びをやり直す。いま伝わっている興奮はそのまま届ける
+            self.av_node.restart_block();
+        }
+        if let Some(erp) = patch.a_erp_ms {
+            self.cfg.a_erp_ms = erp;
+        }
+        if let Some(erp) = patch.v_erp_ms {
+            self.cfg.v_erp_ms = erp;
+        }
+        if let Some(every) = patch.sinus_pause_every {
+            self.cfg.sinus_pause_every = (every > 0).then_some(every);
+        }
+        if let Some(pause) = patch.sinus_pause_ms {
+            self.cfg.sinus_pause_ms = pause;
+        }
+        if let Some(active) = patch.sinus_cycle_active_ms {
+            self.cfg.sinus_cycle_active_ms = (active > 0).then_some(active);
+        }
+        if let Some(suppression) = patch.overdrive_suppression_ms {
+            self.cfg.overdrive_suppression_ms = suppression;
         }
     }
 

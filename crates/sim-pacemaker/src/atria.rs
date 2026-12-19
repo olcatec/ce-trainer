@@ -134,6 +134,12 @@ impl AvNode {
         Some(t + delay)
     }
 
+    /// 房室ブロックの型や伝導時間を変えたとき、抜ける拍の数えと Wenckebach の延びを初めに戻す
+    pub fn restart_block(&mut self) {
+        self.count = 0;
+        self.extra = 0;
+    }
+
     pub fn hash_into(&self, h: &mut Fnv) {
         h.write_u64(self.ready);
         h.write_u64(u64::from(self.count));
