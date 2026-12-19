@@ -84,7 +84,13 @@ try {
   await context.setOffline(false)
   state.offline = false
   const lesson = await open('/pacemaker/random/')
+  const started = lesson.waitForEvent('worker')
   await lesson.getByTestId('pm-start').click()
+  state.retired = [
+    new URL((await started).url()).pathname,
+    cached.find(path => path.endsWith('.wasm') && path.includes('sim_pacemaker'))
+  ]
+  assert(state.retired.every(path => path && cached.includes(path)))
   await lesson.locator('[data-sim-phase="playing"]').waitFor()
   const update = () =>
     home.evaluate(async () => {
@@ -130,6 +136,18 @@ try {
   })
   assert.equal(homeKeys, 1)
   console.log('rollback, incremental update, multi-tab deferral and activation OK')
+
+  // 結果を残したタブの「もう一度」は、新版から外れた Worker と WASM を使う。
+  await session.send('Network.clearBrowserCache')
+  state.offline = true
+  await context.setOffline(true)
+  for (const step of ['pm-retry', 'pm-finish-html', 'pm-findings-skip']) {
+    await lesson.getByTestId(step).click()
+  }
+  await lesson.locator('[data-sim-phase="result"]').waitFor()
+  console.log('offline retry in the previous version OK')
+  state.offline = false
+  await context.setOffline(false)
 
   // 次の配布で元の版に戻す。更新ボタンに触れず、最後のタブを閉じたときに切り替わること。
   state.version = 'current'

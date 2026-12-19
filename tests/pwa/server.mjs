@@ -24,7 +24,7 @@ export async function serveBuild(directory) {
   const home = readFileSync(resolve(root, 'index.html'), 'utf8')
   const updated = home.replace('</body>', '<div id="new-version"></div></body>')
   const hash = body => createHash('sha256').update(body).digest('base64')
-  const state = { version: 'current', offline: false, requests: [] }
+  const state = { version: 'current', offline: false, requests: [], retired: [] }
   const server = createServer((request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname
     const file = resolve(root, '.' + path + (path.endsWith('/') ? 'index.html' : ''))
@@ -36,7 +36,11 @@ export async function serveBuild(directory) {
     response.setHeader('Content-Type', types[extname(file)] ?? 'application/octet-stream')
     response.setHeader('Cache-Control', 'no-store')
     if (path === '/sw.js' && state.version !== 'current') {
-      response.end(original.replace(hash(home), hash(updated)) + '\n// ' + state.version)
+      const line = original.split('\n', 1)[0]
+      const release = JSON.parse(line.slice('const _release = '.length))
+      for (const name of state.retired) delete release.files[name]
+      const next = original.replace(line, 'const _release = ' + JSON.stringify(release))
+      response.end(next.replace(hash(home), hash(updated)) + '\n// ' + state.version)
     } else if (path === '/' && state.version === 'new') {
       response.end(updated)
     } else response.end(readFileSync(file))

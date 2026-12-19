@@ -71,10 +71,21 @@ _sw.addEventListener('install', event => {
   event.waitUntil(_prepare())
 })
 
+// 別タブの結果画面は、再挑戦時に旧版の Worker と WASM を読み直す。
+// 内容ごとに URL が変わる素材だけを残し、HTML や症例一覧は常に新版を使う。
+function _immutable(path: string): boolean {
+  return path.startsWith('/_astro/') || (path.startsWith('/scenarios/') && path.includes('@'))
+}
+
 async function _activate(): Promise<void> {
   const cache = await caches.open(_cacheName)
   const keep = new Set(_paths.map(_key))
-  const old = (await cache.keys()).filter(request => !keep.has(request.url))
+  const shared = (await _tabs()).length > 1
+  const old = (await cache.keys()).filter(request => {
+    const path = new URL(request.url).pathname
+    if (shared && _immutable(path) && !Object.hasOwn(_release.files, path)) return false
+    return !keep.has(request.url)
+  })
   await Promise.all(old.map(request => cache.delete(request)))
   await _sw.clients.claim()
 }
@@ -92,6 +103,12 @@ async function _serve(path: string): Promise<Response> {
   return response
 }
 
+async function _previous(request: Request): Promise<Response> {
+  const cache = await caches.open(_cacheName).catch(() => null)
+  const saved = await cache?.match(request, { ignoreSearch: true, ignoreVary: true })
+  return saved ?? fetch(request)
+}
+
 _sw.addEventListener('fetch', event => {
   _lastRead = performance.now()
   const request = event.request
@@ -106,6 +123,8 @@ _sw.addEventListener('fetch', event => {
   const path = url.pathname
   if (Object.hasOwn(_release.files, path)) {
     event.respondWith(_track(_serve(path)))
+  } else if (request.mode !== 'navigate' && _immutable(path)) {
+    event.respondWith(_track(_previous(request)))
   } else if (request.mode === 'navigate' && Object.hasOwn(_release.files, path + '/')) {
     url.pathname += '/'
     event.respondWith(Response.redirect(url.href, 308))
