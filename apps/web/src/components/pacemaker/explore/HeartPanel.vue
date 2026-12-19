@@ -7,6 +7,7 @@
 import LabSlider from '@/components/cath/lab/LabSlider.vue'
 import { useT, type MessageKey } from '@/i18n'
 import {
+  baseState,
   HEART_RANGES,
   LEAD_RANGES,
   rheobaseFor,
@@ -129,6 +130,19 @@ const leads = {
     impedance: leadModel('v', 'impedanceOhm'),
     intermittent: leadModel('v', 'intermittentPercent')
   }
+}
+
+/**
+ * リードの閾値以外(波高・遠隔 R 波・T 波・クロストーク・抵抗・届かない割合)が、正常の値と違うか。
+ * 閾値以外は畳んでおくので、プリセットなどで変わっていれば見出しで知らせる(2026-12-20 オーナー決定)
+ */
+const _BASE_LEADS = baseState().leads
+const leadOthersChanged = (chamber: 'a' | 'v') => {
+  const current = state.value.leads[chamber]
+  const base = _BASE_LEADS[chamber]
+  return (Object.keys(base) as (keyof LeadState)[]).some(
+    key => key !== 'rheobaseNa' && current[key] !== base[key]
+  )
 }
 
 const range = (key: keyof typeof HEART_RANGES) => HEART_RANGES[key]
@@ -359,48 +373,64 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         :step="THRESHOLD_RANGE[2]"
         unit=" V"
       />
-      <LabSlider
-        v-model="leads.a.wave.value"
-        :label="t('P 波の波高')"
-        :min="mv('waveUv')[0]!"
-        :max="mv('waveUv')[1]!"
-        :step="0.05"
-        unit=" mV"
-      />
-      <LabSlider
-        v-model="leads.a.farField.value"
-        :label="t('遠隔 R 波')"
-        :min="0"
-        :max="mv('farFieldUv')[1]!"
-        :step="0.1"
-        unit=" mV"
-        :display="none(leads.a.farField.value)"
-      />
-      <LabSlider
-        v-if="leads.a.farField.value > 0"
-        v-model="leads.a.farFieldDelay.value"
-        :label="t('遠隔 R 波を拾うまで')"
-        :min="LEAD_RANGES.farFieldDelayMs[0]"
-        :max="LEAD_RANGES.farFieldDelayMs[1]"
-        :step="LEAD_RANGES.farFieldDelayMs[2]"
-        unit=" ms"
-      />
-      <LabSlider
-        v-model="leads.a.impedance.value"
-        :label="t('リード抵抗')"
-        :min="LEAD_RANGES.impedanceOhm[0]"
-        :max="LEAD_RANGES.impedanceOhm[1]"
-        :step="LEAD_RANGES.impedanceOhm[2]"
-        unit=" Ω"
-      />
-      <LabSlider
-        v-model="leads.a.intermittent.value"
-        :label="t('刺激が届かない割合')"
-        :min="0"
-        :max="100"
-        :step="5"
-        unit=" %"
-      />
+      <details class="group rounded-lg border border-slate-200" data-testid="vpm-lead-a-more">
+        <summary
+          class="flex cursor-pointer list-none flex-wrap items-center gap-x-2 px-3 py-2 text-sm text-teal-700 hover:bg-teal-50"
+        >
+          <span class="font-bold">{{ t('P 波・遠隔 R 波・リード抵抗など') }}</span>
+          <span v-if="leadOthersChanged('a')" class="text-xs font-bold text-amber-700">
+            {{ t('正常と違う値あり') }}
+          </span>
+          <span class="ml-auto text-xs text-slate-500 group-open:hidden">{{ t('開く') }}</span>
+          <span class="ml-auto hidden text-xs text-slate-500 group-open:inline">{{
+            t('閉じる')
+          }}</span>
+        </summary>
+        <div class="space-y-1.5 border-t border-slate-200 px-3 py-2">
+          <LabSlider
+            v-model="leads.a.wave.value"
+            :label="t('P 波の波高')"
+            :min="mv('waveUv')[0]!"
+            :max="mv('waveUv')[1]!"
+            :step="0.05"
+            unit=" mV"
+          />
+          <LabSlider
+            v-model="leads.a.farField.value"
+            :label="t('遠隔 R 波')"
+            :min="0"
+            :max="mv('farFieldUv')[1]!"
+            :step="0.1"
+            unit=" mV"
+            :display="none(leads.a.farField.value)"
+          />
+          <LabSlider
+            v-if="leads.a.farField.value > 0"
+            v-model="leads.a.farFieldDelay.value"
+            :label="t('遠隔 R 波を拾うまで')"
+            :min="LEAD_RANGES.farFieldDelayMs[0]"
+            :max="LEAD_RANGES.farFieldDelayMs[1]"
+            :step="LEAD_RANGES.farFieldDelayMs[2]"
+            unit=" ms"
+          />
+          <LabSlider
+            v-model="leads.a.impedance.value"
+            :label="t('リード抵抗')"
+            :min="LEAD_RANGES.impedanceOhm[0]"
+            :max="LEAD_RANGES.impedanceOhm[1]"
+            :step="LEAD_RANGES.impedanceOhm[2]"
+            unit=" Ω"
+          />
+          <LabSlider
+            v-model="leads.a.intermittent.value"
+            :label="t('刺激が届かない割合')"
+            :min="0"
+            :max="100"
+            :step="5"
+            unit=" %"
+          />
+        </div>
+      </details>
     </section>
 
     <section class="space-y-1.5">
@@ -414,48 +444,64 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         unit=" V"
         data-testid="vpm-v-threshold"
       />
-      <LabSlider
-        v-model="leads.v.wave.value"
-        :label="t('R 波の波高')"
-        :min="mv('waveUv')[0]!"
-        :max="mv('waveUv')[1]!"
-        :step="0.1"
-        unit=" mV"
-      />
-      <LabSlider
-        v-model="leads.v.tWave.value"
-        :label="t('T 波')"
-        :min="0"
-        :max="mv('tWaveUv')[1]!"
-        :step="0.1"
-        unit=" mV"
-        :display="none(leads.v.tWave.value)"
-      />
-      <LabSlider
-        v-model="leads.v.crosstalk.value"
-        :label="t('クロストーク')"
-        :min="0"
-        :max="mv('crosstalkUv')[1]!"
-        :step="0.1"
-        unit=" mV"
-        :display="none(leads.v.crosstalk.value)"
-      />
-      <LabSlider
-        v-model="leads.v.impedance.value"
-        :label="t('リード抵抗')"
-        :min="LEAD_RANGES.impedanceOhm[0]"
-        :max="LEAD_RANGES.impedanceOhm[1]"
-        :step="LEAD_RANGES.impedanceOhm[2]"
-        unit=" Ω"
-      />
-      <LabSlider
-        v-model="leads.v.intermittent.value"
-        :label="t('刺激が届かない割合')"
-        :min="0"
-        :max="100"
-        :step="5"
-        unit=" %"
-      />
+      <details class="group rounded-lg border border-slate-200" data-testid="vpm-lead-v-more">
+        <summary
+          class="flex cursor-pointer list-none flex-wrap items-center gap-x-2 px-3 py-2 text-sm text-teal-700 hover:bg-teal-50"
+        >
+          <span class="font-bold">{{ t('R 波・T 波・クロストーク・リード抵抗など') }}</span>
+          <span v-if="leadOthersChanged('v')" class="text-xs font-bold text-amber-700">
+            {{ t('正常と違う値あり') }}
+          </span>
+          <span class="ml-auto text-xs text-slate-500 group-open:hidden">{{ t('開く') }}</span>
+          <span class="ml-auto hidden text-xs text-slate-500 group-open:inline">{{
+            t('閉じる')
+          }}</span>
+        </summary>
+        <div class="space-y-1.5 border-t border-slate-200 px-3 py-2">
+          <LabSlider
+            v-model="leads.v.wave.value"
+            :label="t('R 波の波高')"
+            :min="mv('waveUv')[0]!"
+            :max="mv('waveUv')[1]!"
+            :step="0.1"
+            unit=" mV"
+          />
+          <LabSlider
+            v-model="leads.v.tWave.value"
+            :label="t('T 波')"
+            :min="0"
+            :max="mv('tWaveUv')[1]!"
+            :step="0.1"
+            unit=" mV"
+            :display="none(leads.v.tWave.value)"
+          />
+          <LabSlider
+            v-model="leads.v.crosstalk.value"
+            :label="t('クロストーク')"
+            :min="0"
+            :max="mv('crosstalkUv')[1]!"
+            :step="0.1"
+            unit=" mV"
+            :display="none(leads.v.crosstalk.value)"
+          />
+          <LabSlider
+            v-model="leads.v.impedance.value"
+            :label="t('リード抵抗')"
+            :min="LEAD_RANGES.impedanceOhm[0]"
+            :max="LEAD_RANGES.impedanceOhm[1]"
+            :step="LEAD_RANGES.impedanceOhm[2]"
+            unit=" Ω"
+          />
+          <LabSlider
+            v-model="leads.v.intermittent.value"
+            :label="t('刺激が届かない割合')"
+            :min="0"
+            :max="100"
+            :step="5"
+            unit=" %"
+          />
+        </div>
+      </details>
       <p class="text-xs text-slate-500">
         {{
           t(

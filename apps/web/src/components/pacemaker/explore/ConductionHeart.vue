@@ -21,7 +21,7 @@ const props = defineProps<{
   /** シミュレーションの速さ(0 は一時停止) */
   speed: number
   context: ConductionContext
-  /** 縦画面の「心臓の動き」: 波形の下を広く使う */
+  /** 縦画面の「心臓」: 波形の下を広く使う */
   tall?: boolean
 }>()
 

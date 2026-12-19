@@ -6,7 +6,8 @@
  * PC は並べ、スマホは「プログラマ / 心臓」を切り替える(シミュレーションは止めない)。点数・記録は無い。状態は URL の #
  *
  * 縦画面(縦長で幅 1024px 未満。2026-12-19 オーナー決定)は専用の形: 上に小さな帯と幅いっぱいの波形(StripScreen)、
- * その下を「心臓の動き(刺激伝導系の絵)/ 設定(機器の設定をその場で変える)/ 心臓の設定」で切り替える。
+ * その下を「設定(プログラマの設定の画面。「プログラム」で送る)/ 心臓(刺激伝導系の絵)/ 心臓の状態」で切り替える。
+ * 縦画面の全画面は、向きを変えずに帯・波形・タブ・中身を画面いっぱいに出す(2026-12-20 オーナー決定)。
  * プログラマの画面は横向きにしたときだけ作り、隠している方のキャンバスは描かない
  */
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
@@ -42,7 +43,7 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
-import { mdiFullscreen } from '@mdi/js'
+import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
 import HeartPanel from './HeartPanel.vue'
@@ -55,7 +56,7 @@ const paused = ref(false)
 /** シミュレーションの速さ(刺激伝導系の絵の時計に使う) */
 const speed = ref(1)
 type ConductionView = { push(tick: number, events: readonly SimEvent[]): void } | null
-/** 刺激伝導系の絵(横画面のパネルの上・縦画面の「心臓の動き」) */
+/** 刺激伝導系の絵(横画面のパネルの上・縦画面の「心臓」) */
 const conductionWide = ref<ConductionView>(null)
 const conductionTall = ref<ConductionView>(null)
 
@@ -85,6 +86,9 @@ const failed = ref(false)
 /** スマホで出している側 */
 const tab = ref<'programmer' | 'heart'>('programmer')
 const immersive = useImmersive(_fit)
+/** 縦画面の全画面(向きは変えない) */
+const portraitImmersive = useImmersive(_fit, { landscape: false })
+const portraitFullscreenButton = ref<HTMLButtonElement | null>(null)
 const status = computed(() => statusText(view.value, t))
 const enterButton = ref<HTMLButtonElement | null>(null)
 const exitButton = ref<{ focus: () => void } | null>(null)
@@ -475,8 +479,9 @@ watch([portrait, pane], () => {
   void nextTick(() => _ensureParams().catch((error: unknown) => _fail(String(error))))
 })
 watch(portrait, value => {
-  // 縦にしたら全画面をやめる(全画面は横画面のプログラマだけ)
+  // 向きを変えたら、その向きの全画面をやめる(縦と横で広げる物が違う)
   if (value && immersive.active.value) void immersive.exit()
+  if (!value && portraitImmersive.active.value) void portraitImmersive.exit()
   void nextTick(() => _ensureScreen().catch((error: unknown) => _fail(String(error))))
 })
 function _onPortraitChange(event: MediaQueryListEvent): void {
@@ -485,6 +490,13 @@ function _onPortraitChange(event: MediaQueryListEvent): void {
 watch(immersive.active, active => {
   void nextTick(() => (active ? exitButton.value : enterButton.value)?.focus())
 })
+watch(portraitImmersive.active, () => {
+  void nextTick(() => portraitFullscreenButton.value?.focus())
+})
+function togglePortraitFullscreen(): void {
+  if (portraitImmersive.active.value) void portraitImmersive.exit()
+  else void portraitImmersive.enter()
+}
 
 let _resize: ResizeObserver | null = null
 onMounted(() => {
@@ -507,9 +519,9 @@ onBeforeUnmount(() => {
 })
 
 const PANES: { id: 'heart' | 'device' | 'panel'; label: MessageKey }[] = [
-  { id: 'heart', label: '心臓の動き' },
   { id: 'device', label: '設定' },
-  { id: 'panel', label: '心臓の設定' }
+  { id: 'heart', label: '心臓' },
+  { id: 'panel', label: '心臓の状態' }
 ]
 const ACTIVITY_LABELS: MessageKey[] = ['安静', '歩行', '速歩']
 /** 縦画面の帯: いまのモードとレート・心拍(マーカーの間隔から) */
@@ -544,10 +556,22 @@ const tabClass = (active: boolean) =>
       {{ t('シミュレーションを始められませんでした。ページを読み込み直してください。') }}
     </p>
 
-    <!-- 縦画面: 上に帯と幅いっぱいの波形、下を「心臓の動き / 設定 / 心臓の設定」で切り替える -->
-    <div v-show="portrait" data-testid="vpm-portrait">
+    <!-- 縦画面: 上に帯と幅いっぱいの波形、下を「設定 / 心臓 / 心臓の状態」で切り替える。
+         全画面では、ページの上に重ねた層の中でスクロールする -->
+    <div
+      v-show="portrait"
+      :class="
+        portraitImmersive.active.value
+          ? 'fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-white px-2 pb-6 sm:px-4'
+          : ''
+      "
+      data-testid="vpm-portrait"
+    >
       <div
-        class="sticky top-14 z-20 -mx-2 space-y-2 bg-white/95 px-2 pt-1 pb-2 backdrop-blur sm:-mx-4 sm:px-4"
+        :class="[
+          'sticky z-20 -mx-2 space-y-2 bg-white/95 px-2 pt-1 pb-2 backdrop-blur sm:-mx-4 sm:px-4',
+          portraitImmersive.active.value ? 'top-0' : 'top-14'
+        ]"
       >
         <div class="overflow-hidden rounded-lg bg-ink-950">
           <div
@@ -593,6 +617,22 @@ const tabClass = (active: boolean) =>
                 @click="toggleFreeze"
               >
                 {{ frozen ? t('フリーズ解除') : t('フリーズ') }}
+              </button>
+              <button
+                ref="portraitFullscreenButton"
+                type="button"
+                :class="[barButton, 'inline-flex items-center']"
+                :aria-label="
+                  portraitImmersive.active.value ? t('全画面を終える') : t('全画面で表示')
+                "
+                :title="portraitImmersive.active.value ? t('全画面を終える') : t('全画面で表示')"
+                data-testid="vpm-portrait-fullscreen"
+                @click="togglePortraitFullscreen"
+              >
+                <SvgIcon
+                  :path="portraitImmersive.active.value ? mdiFullscreenExit : mdiFullscreen"
+                  :size="16"
+                />
               </button>
             </div>
           </div>
