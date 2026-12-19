@@ -1,5 +1,6 @@
 //! 冠動脈の形(論文の計測値から作る)。
 
+mod clearance;
 pub mod collateral;
 pub mod feature;
 pub mod flow;
@@ -11,6 +12,7 @@ mod tortuosity;
 pub mod tree;
 pub mod twigs;
 pub mod veins;
+mod ventricular;
 pub mod wall;
 
 pub use feature::{Feature, FeatureKind, FeaturePoint};

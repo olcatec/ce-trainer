@@ -1,4 +1,4 @@
-//! 小枝がほかの血管に入り込んだり、先端で再び合流したように見えたりするのを防ぐ。
+//! 側枝や小枝がほかの血管に入り込んだり、先端で再び合流したように見えたりするのを防ぐ。
 //! 拡張末期の3次元座標だけを使い、造影の向き・病変・拍動には依存させない。
 
 use super::{TreeBranch, TreePoint};
@@ -56,12 +56,17 @@ impl Space {
         paths: impl Iterator<Item = Vec<TreePoint>>,
     ) {
         let min_steps = match name {
+            "AM" | "CI" => 18,
+            "RV" => 13,
             "twig" => 8,
             "posterior-septal" => 4,
             _ => 5,
         };
         let mut best = Vec::new();
         for mut path in paths {
+            if path.len() <= min_steps {
+                continue;
+            }
             let count = self.clear_count(branches, origin, &path);
             if count <= min_steps || count <= best.len() {
                 continue;
@@ -69,6 +74,10 @@ impl Space {
             if count == path.len() {
                 best = path;
                 break;
+            }
+            // 右後対角枝は後室間溝に達する候補だけを残す。
+            if name == "PRDA" {
+                continue;
             }
             let start = path[0].radius_mm;
             let end = path[path.len() - 1].radius_mm;

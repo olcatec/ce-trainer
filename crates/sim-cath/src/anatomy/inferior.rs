@@ -145,10 +145,12 @@ pub(super) fn connect_origins(branches: &mut [TreeBranch]) {
             continue;
         };
         let source = branches[parent].points[at];
-        if !matches!(
+        let inferior = matches!(
             source.segment,
             Some(Segment::S4Av | Segment::S4Pd | Segment::S15)
-        ) || source.radius_mm <= 0.0
+        );
+        if (!inferior && !matches!(branches[b].name, "RV" | "AM" | "PRDA" | "CP" | "CI"))
+            || source.radius_mm <= 0.0
             || source.radius_mm >= source.normal_radius_mm
         {
             continue;

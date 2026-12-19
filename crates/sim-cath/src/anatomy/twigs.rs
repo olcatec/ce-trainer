@@ -14,11 +14,9 @@
 //!
 //! 形は表示用で、採点とハッシュには使わない。値は目安(監修の前)。
 
-mod clearance;
-
-use clearance::Space;
 use sim_common::rng::Rng;
 
+use super::clearance::Space;
 use super::tree::{HeartFit, TreeBranch, TreePoint};
 use crate::geom::{Vec3, add_scaled, cross, dot, length, lerp, sub, unit_or};
 use crate::segment::Segment;

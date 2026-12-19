@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AortaModel } from '@/sim/cath/aortaCore'
-import { loadCathCoreSync } from '@/sim/cath/core'
+import { HeartMotion, loadCathCoreSync } from '@/sim/cath/core'
 import { DEFAULT_TREE, SEGMENT_LABELS, type TreeSpec } from '@/sim/cath/coronaryCore'
 import { exploreAnatomy, exploreDoc, INITIAL_VIEW } from '@/sim/cath/explore/state'
 import { posedAorta } from '@/sim/cath/heartPose'
-import { caseAorta, caseTree } from '@/sim/cath/quiz/caseDoc'
+import { caseAorta, caseRhythm, caseTree } from '@/sim/cath/quiz/caseDoc'
 import {
   buildVesselGeometry,
   pointCoronaries,
@@ -49,35 +49,44 @@ describe('透視と 3D の末梢枝', () => {
     expect(core.branchOrigins[septal]).toBeLessThan(pd.first + pd.count)
   })
 
-  it('追加した末梢枝は起点から他の血管と離れ、親とも分岐後に再合流しない', () => {
-    for (const seed of [1, 7, 13]) {
-      const { cine, tree } = _prepare({ seed, twigs_pct: 100 })
-      const p = cine.base
-      let minGap = Infinity
-      for (const { first, count } of cine.branches.slice(tree.branches.length)) {
-        const origin = cine.terminalOrigins!.get(first)!
-        const parent = tree.branches.find(b => origin >= b.first && origin < b.first + b.count)!
-        for (let i = first; i < first + count; i++) {
-          const a = i * POINT_STRIDE
-          for (let j = 0; j < first; j++) {
-            if (
-              i - first <= 3 &&
-              j >= parent.first &&
-              j < parent.first + parent.count &&
-              Math.abs(j - origin) <= 5
-            )
-              continue
-            const b = j * POINT_STRIDE
-            const dx = p[a]! - p[b]!
-            if (Math.abs(dx) > 8) continue
-            const d = Math.hypot(dx, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
-            minGap = Math.min(minGap, d - p[a + 3]! - p[b + 3]!)
-          }
+  it.each([1, 7, 13, 181])('末梢枝が他の血管や分岐後の親と離れている（種%i）', seed => {
+    // 種181では右冠動脈の近くを通る末梢枝が、収縮でさらに幹に近づく。
+    const doc =
+      seed === 181 ? exploreDoc(seed, exploreAnatomy(seed, 'auto'), [], INITIAL_VIEW) : null
+    const { cine, tree, core } = doc
+      ? _prepare(caseTree(doc), posedAorta(caseAorta(doc), doc.anatomy.heart))
+      : _prepare({ seed, twigs_pct: 100 })
+    const p = cine.base.slice()
+    if (doc) {
+      const motion = new HeartMotion(core.heart.frame, caseRhythm(doc))
+      motion.setWall(core.wall.map)
+      motion.displace(cine.base, POINT_STRIDE, Math.round(motion.cycleMs / 2), p)
+      motion.dispose()
+    }
+    let minGap = Infinity
+    for (const { first, count } of cine.branches.slice(tree.branches.length)) {
+      const origin = cine.terminalOrigins!.get(first)!
+      const parent = tree.branches.find(b => origin >= b.first && origin < b.first + b.count)!
+      for (let i = first; i < first + count; i++) {
+        const a = i * POINT_STRIDE
+        for (let j = 0; j < first; j++) {
+          if (
+            i - first <= 3 &&
+            j >= parent.first &&
+            j < parent.first + parent.count &&
+            Math.abs(j - origin) <= 5
+          )
+            continue
+          const b = j * POINT_STRIDE
+          const dx = p[a]! - p[b]!
+          if (Math.abs(dx) > 8) continue
+          const d = Math.hypot(dx, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
+          minGap = Math.min(minGap, d - p[a + 3]! - p[b + 3]!)
         }
       }
-      expect(Number.isFinite(minGap)).toBe(true)
-      expect(minGap).toBeGreaterThanOrEqual(1.19)
     }
+    expect(Number.isFinite(minGap)).toBe(true)
+    expect(minGap).toBeGreaterThanOrEqual(doc ? 0.8 : 1.19)
   })
 
   it('既存の走行と到達時刻を保ち、心膜内で親から先へ連続して細くなる', () => {

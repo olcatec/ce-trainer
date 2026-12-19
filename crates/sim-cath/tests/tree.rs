@@ -6,7 +6,7 @@ use sim_cath::anatomy::pose::STANDARD_SCALE;
 use sim_cath::anatomy::tables::{main_rows, polar_to_patient};
 use sim_cath::anatomy::{CoronaryTree, HeartPose, TreeSpec};
 use sim_cath::case::VesselSizes;
-use sim_cath::geom::{Vec3, add, distance, dot, scale, sub};
+use sim_cath::geom::{Vec3, add, distance, dot, scale, sub, unit_or};
 use sim_cath::segment::{Dominance, Segment, Vessel};
 
 /// 仮の場面の入口部(コアのテストの大動脈と同じ値)
@@ -208,6 +208,113 @@ fn the_shape_is_anatomical() {
     assert!(axis[0] > 0.0 && axis[1] < 0.0 && axis[2] < 0.0);
     assert!((30.0..60.0).contains(&heart.girth_mm), "{}", heart.girth_mm);
     assert!(dot(heart.frame.left, axis).abs() < 1e-6);
+}
+
+#[test]
+fn right_ventricular_branches_mark_the_ends_of_segments_one_and_two() {
+    for dominance in DOMINANCES {
+        let tree = build(dominance);
+        for (name, proximal, distal) in [
+            ("RV", Segment::S1, Segment::S2),
+            ("AM", Segment::S2, Segment::S3),
+        ] {
+            let branch = tree.branches.iter().find(|b| b.name == name).unwrap();
+            let (p, i) = branch.parent.unwrap();
+            let parent = &tree.branches[p];
+            assert_eq!(parent.name, "RCA");
+            assert_eq!(parent.points[i].segment, Some(proximal));
+            assert_eq!(parent.points[i + 1].segment, Some(distal));
+            let origin = parent.points[i];
+            assert!(distance(branch.points[0].position, origin.position) < origin.radius_mm);
+            assert!(branch.points[0].radius_mm < origin.radius_mm);
+            assert_eq!(branch.points[0].arrival_ms, origin.arrival_ms);
+            assert!(branch.points.iter().all(|p| p.segment.is_none()));
+            for pair in branch.points.windows(2) {
+                assert!(pair[0].radius_mm > pair[1].radius_mm);
+                assert!(pair[0].arrival_ms < pair[1].arrival_ms);
+            }
+            let tip = branch.points.last().unwrap();
+            assert!(
+                distance(tip.position, tree.heart.frame.apex)
+                    < distance(origin.position, tree.heart.frame.apex)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_short_right_pda_can_share_the_inferior_groove_with_a_diagonal_branch() {
+    let mut found = 0;
+    for seed in 1..=24 {
+        for (dominance, reach) in [
+            (Dominance::Right, 30),
+            (Dominance::Right, 75),
+            (Dominance::Left, 30),
+            (Dominance::Balanced, 30),
+        ] {
+            let s = TreeSpec {
+                seed,
+                pd_reach_pct: Some(reach),
+                ..spec(dominance)
+            };
+            let tree = CoronaryTree::build(&s, OSTIA);
+            let Some(diagonal) = tree.branches.iter().find(|b| b.name == "PRDA") else {
+                continue;
+            };
+            assert_eq!((dominance, reach), (Dominance::Right, 30));
+            let (p, i) = diagonal.parent.unwrap();
+            assert_eq!(tree.branches[p].points[i].segment, Some(Segment::S3));
+            let pd = tree.branches.iter().find(|b| b.name == "RD").unwrap();
+            let (r, j) = pd.parent.unwrap();
+            assert!(p == r && i < j);
+            let frame = tree.heart.frame;
+            let axis = unit_or(sub(frame.base, frame.apex), [0.0, 0.0, 1.0]);
+            let end = |b: &sim_cath::anatomy::TreeBranch| {
+                sub(b.points.last().unwrap().position, frame.apex)
+            };
+            let (a, b) = (end(diagonal), end(pd));
+            assert!(dot(a, axis) < dot(b, axis));
+            let radial = |p| unit_or(sub(p, scale(axis, dot(p, axis))), [0.0; 3]);
+            assert!(dot(radial(a), radial(b)) > 0.99);
+            assert!(
+                diagonal
+                    .points
+                    .iter()
+                    .all(|p| p.segment.is_none() && p.cross_density == 0.0)
+            );
+            found += 1;
+        }
+    }
+    assert!((1..24).contains(&found));
+}
+
+#[test]
+fn second_left_posterolateral_branch_needs_room_downstream_of_cp() {
+    for dominance in [Dominance::Balanced, Dominance::Left] {
+        let mut second = 0;
+        for seed in 1..=36 {
+            let s = TreeSpec {
+                seed,
+                course_pct: 80,
+                marginals: Some(2),
+                ..spec(dominance)
+            };
+            let tree = CoronaryTree::build(&s, OSTIA);
+            let cp = tree.branches.iter().find(|b| b.name == "CP").unwrap();
+            assert!(cp.points.iter().all(|p| p.segment == Some(Segment::S14)));
+            let Some(ci) = tree.branches.iter().find(|b| b.name == "CI") else {
+                continue;
+            };
+            let (p, start) = cp.parent.unwrap();
+            let (q, next) = ci.parent.unwrap();
+            assert_eq!(p, q);
+            assert!(next >= start + 7);
+            assert_eq!(tree.branches[p].name, "LCx");
+            assert!(ci.points.iter().all(|p| p.segment == Some(Segment::S14)));
+            second += 1;
+        }
+        assert!((1..36).contains(&second), "{dominance:?}: {second}");
+    }
 }
 
 #[test]

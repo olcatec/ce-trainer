@@ -47,7 +47,9 @@ function _space(tree: TestTree) {
       if (step <= 3 && at >= 0 && parent[at] === parent[origin] && Math.abs(at - origin) <= 4)
         return
       // 1 mm刻みの候補の両端を検査。中点で最接近する場合の半歩分も見込む。
-      const limit = radius + radiusMm + 1.2
+      // 収縮で中心線の間隔が縮んでも太い幹に接しないよう、幹の半径に応じて余白を増やす。
+      const gapMm = Math.min(1.8, Math.max(1.2, 1 + 0.45 * radius))
+      const limit = radius + radiusMm + gapMm
       if (p.distanceToSquared(line.closestPointToPoint(p, true, nearest)) < limit ** 2 + 0.25)
         ok = false
     })

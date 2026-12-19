@@ -16,7 +16,7 @@ use super::feature::{self, Feature};
 use super::inferior::{self, Posterior};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
 use super::twigs::HeartAxes;
-use super::{collateral, flow, lesion, tortuosity, twigs};
+use super::{collateral, flow, lesion, tortuosity, twigs, ventricular};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
     Curve, Vec3, add, add_scaled, distance, dot, length, lerp, perpendicular, scale, sub, unit_or,
@@ -602,6 +602,9 @@ fn main_branch(
         segment: controls.first().and_then(|c| c.segment),
     };
     controls.insert(0, first);
+    if name == "RCA" {
+        round_margin(&mut controls);
+    }
     // 右冠動脈の房室枝(R4): 論文の R4 の中・遠位の点は、十字(R4 の近位)から房室弁輪の側・右へ戻り、U 字に折れて見える
     // (実際の #4AV の弧 ÷ 弦は 1.11、自前は 1.84 だった。ARCADE)。十字から先は論文の点を使わず、房室間溝に沿って、
     // 後ろを回って左室の側壁の向き(角度 0)へ延ばす
@@ -662,6 +665,31 @@ fn main_branch(
         segment: controls[n - 1].segment,
     });
     trace(context, name, vessel, &controls, start.1, wiggle)
+}
+
+/// 個体差で鋭縁近くの制御点が逆転すると、幹が自分の内腔を横切り、鋭縁枝が出せない。
+/// 前後の向きが 110° 以上折り返す箇所だけを、弧長・区域の計算より前に丸める。
+fn round_margin(controls: &mut [Control]) {
+    let Some(margin) = controls.iter().position(|c| c.segment == Some(Segment::S3)) else {
+        return;
+    };
+    for i in margin.saturating_sub(1).max(2)..=(margin + 1).min(controls.len().saturating_sub(3)) {
+        let (a, b, c) = (
+            controls[i - 1].position,
+            controls[i].position,
+            controls[i + 1].position,
+        );
+        let (u, v) = (sub(b, a), sub(c, b));
+        if dot(u, v) < -0.342 * length(u) * length(v) {
+            let start = controls[i - 2].position;
+            let end = controls[i + 2].position;
+            for (j, p) in controls[i - 1..=i + 1].iter_mut().enumerate() {
+                let target = lerp(start, end, (j + 1) as f64 * 0.25);
+                p.position = lerp(p.position, target, 0.68);
+            }
+            break;
+        }
+    }
 }
 
 /// 房室枝(R4)を十字から房室間溝に沿って延ばす 1 歩の角度(rad。最大約 13°)
@@ -841,15 +869,6 @@ fn side_branch(
     let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
         distance(a.position, o_at).total_cmp(&distance(b.position, o_at))
     })?;
-    // 均衡型で最後の後側壁枝が回旋枝の先端に近いときは、ごく短い盲端を残さず連続させる。
-    let (attach_index, attach) = if branch.name == "CI"
-        && context.spec.dominance == Dominance::Balanced
-        && parent.points.last()?.from_ostium_mm - attach.from_ostium_mm < 5.0
-    {
-        (parent.points.len() - 1, parent.points.last()?)
-    } else {
-        (attach_index, attach)
-    };
     let caliber = lateral.map_or(1.0, |side| side.caliber);
     let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM].map(|d| d * caliber);
     let parent_limit = if lateral.is_some() || crux.is_some() {
@@ -1137,11 +1156,18 @@ impl CoronaryTree {
             context.side.extend(rows);
         }
         let ramus = with_ramus.then_some(&RAMUS);
+        let mut ci_phase = None;
         for side in SIDE_BRANCHES
             .iter()
             .filter(|b| (b.present)(dominance) && keep_side(spec, b.name))
             .chain(ramus)
         {
+            // 第2後側壁枝は CP と後下行枝を配置してから空き範囲を求める。
+            // 分岐ごとの揺らぎの割り当ては、後続の CD・RD・RM も含めて維持する。
+            if side.name == "CI" {
+                ci_phase = context.phases.pop();
+                continue;
+            }
             let found = branches.iter().position(|b| b.name == side.parent);
             let made = found.and_then(|p| {
                 let parent = branches[p].clone();
@@ -1151,6 +1177,7 @@ impl CoronaryTree {
                 branches.push(branch);
             }
         }
+        ventricular::grow(&mut branches, &axes, spec, ci_phase);
         align_segments(&mut branches);
         let (mains, sides) = branches.split_at_mut(3);
         for (index, main) in mains.iter_mut().enumerate() {
