@@ -302,7 +302,7 @@ onBeforeUnmount(_cleanup)
 </script>
 
 <template>
-  <div>
+  <div :data-sim-phase="phase">
     <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
       <div class="h-full w-1/3 animate-pulse bg-teal-600" />
     </div>

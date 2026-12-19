@@ -29,6 +29,8 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 
 ビルドには Node.js 24・Rust(`rust-toolchain.toml`)・wasm-pack が要ります。
 
+PWA の配布では `sw.js`・`manifest.webmanifest`・アイコンも同じビルドから Hosting に配る。ビルド後の `node tests/pwa/offline.mjs` で通信断と更新を確認する。再配布やロールバック後も、既に開いているタブでは更新を選ぶか全タブを閉じるまで前の版が動く。詳しくは [オフライン学習](../specs/offline-learning.md) を参照。
+
 ### 監修の前の sim
 
 監修が済んでいない sim(いまは無い。人工呼吸器マスター `ventilator` は 2026-12-16 に監修が済み、0.10.0 で外した)は、本番のビルド(`PUBLIC_DEPLOY_ENV=production`)に出しません。

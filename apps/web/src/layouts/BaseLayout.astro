@@ -3,8 +3,9 @@
  * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
  * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
  */
-import { mdiChevronDown, mdiCubeOutline, mdiGithub, mdiHeartPulse, mdiMenu } from '@mdi/js'
+import { mdiChevronDown, mdiCubeOutline, mdiGithub, mdiMenu } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
+import UpdateNotice from '@/components/pwa/UpdateNotice.astro'
 import { t } from '@/i18n'
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd, type OgImage } from '@/seo'
 import { CE_SITE_URL, OPERATOR, REPOSITORY_URL } from '@/site'
@@ -93,6 +94,8 @@ const menuItem =
     <meta name="theme-color" content="#111a2e" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/ce-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     {indexable && <link rel="sitemap" href="/sitemap-index.xml" />}
     {graph && <script type="application/ld+json" set:html={graph} />}
   </head>
@@ -109,9 +112,13 @@ const menuItem =
           class="flex min-w-0 shrink items-center gap-2 font-bold tracking-tight"
           data-testid="home-link"
         >
-          <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
-            <SvgIcon path={mdiHeartPulse} size={20} />
-          </span>
+          <img
+            src="/icons/ce-192.png"
+            width="32"
+            height="32"
+            alt=""
+            class="size-8 shrink-0 rounded-lg"
+          />
           <span class="truncate max-[360px]:text-sm sm:hidden">{t('CE学習シュミレータ')}</span>
           <span class="hidden truncate sm:inline">{SITE_NAME}</span>
         </a>
@@ -169,7 +176,11 @@ const menuItem =
             {t('このサイトについて')}
           </a>
           <!-- ログイン・記録・ログアウト(scripts/userMenu.ts が出す。登録前は隠したまま) -->
-          <span data-user-menu hidden class="flex items-center gap-1">
+          <span
+            data-user-menu
+            hidden
+            class="flex items-center gap-1 group-data-offline/site:hidden"
+          >
             <button
               type="button"
               data-when="out"
@@ -256,10 +267,13 @@ const menuItem =
               <a href="/about/" class:list={[menuItem, 'text-slate-100']}>
                 {t('このサイトについて')}
               </a>
-              <a href="/contact/" class:list={[menuItem, 'text-slate-100']}>
+              <a
+                href="/contact/"
+                class:list={[menuItem, 'text-slate-100 group-data-offline/site:hidden']}
+              >
                 {t('お問い合わせ')}
               </a>
-              <span data-user-menu hidden>
+              <span data-user-menu hidden class="group-data-offline/site:hidden">
                 <button
                   type="button"
                   data-when="in"
@@ -275,6 +289,8 @@ const menuItem =
         </nav>
       </div>
     </header>
+
+    <UpdateNotice />
 
     <main
       class:list={[
@@ -308,7 +324,11 @@ const menuItem =
             </a>
           </li>
           <li>
-            <a href="/contact/" class="hover:text-teal-700" data-testid="contact-link">
+            <a
+              href="/contact/"
+              class="hover:text-teal-700 group-data-offline/site:hidden"
+              data-testid="contact-link"
+            >
               {t('お問い合わせ')}
             </a>
           </li>
@@ -336,10 +356,12 @@ const menuItem =
     <script>
       import { startAnalytics } from '@/scripts/analytics'
       import { startHeaderMenu } from '@/scripts/headerMenu'
+      import { startOfflineLearning } from '@/pwa/register'
       import { startUserMenu } from '@/scripts/userMenu'
       startAnalytics()
       startUserMenu()
       startHeaderMenu()
+      if (import.meta.env.PROD) startOfflineLearning()
     </script>
   </body>
 </html>

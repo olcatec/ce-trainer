@@ -14,6 +14,10 @@ export function useSaveAttempt(summary: () => AttemptSummary) {
   const outcome = shallowRef<ProgressOutcome | null>(null)
   onMounted(async () => {
     if (!maybeSignedIn()) return
+    if (!navigator.onLine) {
+      state.value = 'failed'
+      return
+    }
     state.value = 'saving'
     try {
       // ログインの状態を確かめる間に、Firestore と App Check の準備を並べて始める

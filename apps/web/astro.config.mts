@@ -3,6 +3,7 @@ import vue from '@astrojs/vue'
 import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
+import { offlineLearning } from './src/pwa/build'
 
 /** 本番の URL。canonical・OGP・サイトマップの基点 */
 export const SITE_URL = 'https://apps.clinicalengineer.jp'
@@ -65,6 +66,7 @@ export default defineConfig({
   build: { format: 'directory' },
   integrations: [
     vue(),
+    offlineLearning(),
     // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/・/dev/monitor/・/dev/chest-xray/)は検索に載せない
     // 人工呼吸器マスターは症例を遊ぶページ(/ventilator/vt-001/・/ventilator/vd-001/・/ventilator/random/)を載せず、監修の前の間(scenarios/unreviewed.json)は本番のビルドで /ventilator/ の下を全部載せない
     sitemap({

@@ -254,7 +254,12 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
               </ul>
             </ResultItem>
           </template>
-          <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="cath-result-saved">
+          <p
+            v-if="saved !== 'idle'"
+            :aria-busy="saved === 'saving'"
+            class="text-xs text-slate-500"
+            data-testid="cath-result-saved"
+          >
             {{
               saved === 'saved'
                 ? t('この結果を記録しました。')

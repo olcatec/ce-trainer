@@ -53,7 +53,7 @@ async function login(): Promise<void> {
 // ログインして戻ったページは、この結果を記録するのに App Check(reCAPTCHA)のトークンが要る。
 // 準備に数秒かかるので、この欄を出している間に取っておく(トークンは次のページでも使える。firebase/app.ts)
 onMounted(() => {
-  if (props.compact) return
+  if (props.compact || !navigator.onLine) return
   const warm = () =>
     void import('@/firebase/app').then(module => module.warmAppCheck()).catch(() => {})
   if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 3000 })
@@ -70,7 +70,7 @@ const BENEFITS = [
   <button
     v-if="compact"
     type="button"
-    class="rounded-xl px-4 py-2 font-medium text-teal-700 underline-offset-2 hover:underline disabled:opacity-60"
+    class="rounded-xl px-4 py-2 font-medium text-teal-700 underline-offset-2 hover:underline disabled:opacity-60 group-data-offline/site:hidden"
     :disabled="loading"
     data-testid="pm-login-prompt-link"
     @click="login"
@@ -79,7 +79,7 @@ const BENEFITS = [
   </button>
   <div
     v-else
-    class="mx-6 mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5"
+    class="mx-6 mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5 group-data-offline/site:hidden"
     data-testid="pm-login-prompt"
   >
     <ul class="space-y-1.5">
