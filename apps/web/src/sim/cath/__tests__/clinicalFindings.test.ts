@@ -20,7 +20,10 @@ beforeAll(() => {
 })
 
 function _case(id: number) {
-  const url = new URL('../../../../../../scenarios/cath/ca-0' + id + '.yaml', import.meta.url)
+  const url = new URL(
+    '../../../../../../scenarios/cath/ca-' + String(id).padStart(3, '0') + '.yaml',
+    import.meta.url
+  )
   return parseCathCase(JSON.stringify(parse(readFileSync(url, 'utf8'))))
 }
 
@@ -35,6 +38,51 @@ function _generate(base: ReturnType<typeof _case>, k: number) {
 }
 
 describe('造影で区域を決める目印と病変の位置', () => {
+  it.each([2, 11, 30])('ca-%i の全走行で右室枝と鋭縁枝を目印に病変をたどれる', id => {
+    const base = _case(id)
+    for (let k = 0; k < VARIANT_COUNT; k++) {
+      const { tree, doc } = _generate(base, k)
+      const origin = (name: string) => tree.branchOrigins[tree.names.indexOf(name)]!
+      const rv = origin('RV')
+      const am = origin('AM')
+      const at = lesionPoint(tree, doc.lesions[0]!)!.index
+      const labels = [rv, rv + 1, am, am + 1].map(i => SEGMENT_LABELS[tree.segments[i]!])
+      expect(labels).toEqual(['1', '2', '2', '3'])
+      if (id === 2) {
+        expect(at).toBeGreaterThan(rv)
+        expect(at).toBeLessThan(am)
+      } else expect(at).toBeGreaterThan(am)
+    }
+  })
+
+  it('ca-005 の走行4で鋭縁の幹が折り返さず、閉塞より先の枝に順行性の造影を足さない', () => {
+    const { tree } = _generate(_case(5), 4)
+    const am = tree.names.indexOf('AM')
+    const at = tree.branchOrigins[am]!
+    const delta = [0, 1, 2].map(
+      d => tree.points[(at + 7) * POINT_STRIDE + d]! - tree.points[at * POINT_STRIDE + d]!
+    )
+    expect(Math.hypot(...delta)).toBeGreaterThan(5)
+    for (const name of ['RV', 'AM']) {
+      const { first } = tree.branches[tree.names.indexOf(name)]!
+      expect(tree.points[first * POINT_STRIDE + 4]).toBeGreaterThanOrEqual(1e8)
+    }
+  })
+
+  it.each([
+    [3, 20],
+    [30, 22]
+  ])('ca-%i の走行%iで #13 の狭窄部から出る後側壁枝が内腔につながる', (id, k) => {
+    const { tree } = _generate(_case(id), k)
+    const cp = tree.names.indexOf('CP')
+    const at = tree.branchOrigins[cp]!
+    const { first } = tree.branches[cp]!
+    const delta = [0, 1, 2].map(
+      d => tree.points[first * POINT_STRIDE + d]! - tree.points[at * POINT_STRIDE + d]!
+    )
+    expect(Math.hypot(...delta)).toBeLessThanOrEqual(tree.points[at * POINT_STRIDE + 3]!)
+  })
+
   it.each([12, 18, 21, 27, 28])('ca-0%i の全走行で、分岐・病変・3Dの印が一致する', id => {
     const base = _case(id)
     for (let k = 0; k < VARIANT_COUNT; k++) {
@@ -68,7 +116,8 @@ describe('造影で区域を決める目印と病変の位置', () => {
   })
 
   it.each([
-    [23, 27, 0, 30],
+    // 下壁の分担を連動させた後は、走行1で頭側30°の寝台移動が比較部にかかる。
+    [23, 1, 0, 30],
     [29, 7, -30, 30]
   ] as const)(
     'ca-0%i の走行 %i で寝台移動後も比較できる角度を選ぶ',

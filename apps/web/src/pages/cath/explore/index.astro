@@ -12,10 +12,11 @@ import { breadcrumbLd, CATH_EXPLORE_OG_IMAGE, webApplicationLd } from '@/seo'
 
 const site = Astro.site!
 const title = t('バーチャル冠動脈')
+const tagline = t('100万通りの冠動脈走行をシミュレーション')
 const screenshot = '/images/cath/explore.jpg'
-const description = t(
+const description = `${tagline}。${t(
   '冠動脈造影と冠動脈の 3D を並べて、同じ角度で回しながら見比べる学習用の画面。AHA の区域を選んで狭窄・CTO・血栓・解離などの病変を置けます。冠動脈の走行と優位の型も切り替えられます。無料・登録不要。'
-)
+)}`
 ---
 
 <BaseLayout
@@ -44,10 +45,14 @@ const description = t(
       </a>
     </p>
     <h1 class="mt-1 text-xl font-bold text-slate-900">{title}</h1>
-    <p class="mt-1 text-sm text-slate-600 max-sm:hidden">
-      {t(
-        '造影と 3D は同じ角度で回ります。3D の左上の「病変」で区域と種類を選んで病変を置き、造影でどう見えるか確かめましょう。'
-      )}
+    <p class="mt-1 text-sm text-slate-600">
+      {tagline}
+      <span class="max-sm:hidden">
+        。
+        {t(
+          '造影と 3D は同じ角度で回ります。3D の左上の「病変」で区域と種類を選んで病変を置き、造影でどう見えるか確かめましょう。'
+        )}
+      </span>
     </p>
   </div>
   <!-- 読み込みで下の説明が大きく動かないよう、練習画面の高さを確保する。 -->

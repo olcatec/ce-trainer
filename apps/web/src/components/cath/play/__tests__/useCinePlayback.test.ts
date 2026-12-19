@@ -1,6 +1,6 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useCinePlayback } from '@/components/cath/play/useCinePlayback'
+import { cineSeconds, useCinePlayback } from '@/components/cath/play/useCinePlayback'
 
 function _player() {
   const scope = effectScope()
@@ -27,6 +27,69 @@ afterEach(() => {
 })
 
 describe('透視の一時停止', () => {
+  it('停止中に前後へ 1 コマずつ移動し、回転後も選んだコマの次から再開する', async () => {
+    const player = _player()
+    player.tick(0)
+    player.tick(70)
+    player.paused.value = true
+    await nextTick()
+    player.stepFrame(1)
+    player.tick(140)
+    player.stepFrame(-1)
+    player.tick(210)
+    player.stepFrame(-1)
+    player.tick(280)
+    player.invalidate()
+    player.tick(350)
+    expect(player.frames).toEqual([1, 2, 3, 2, 1, 1])
+    expect(player.paused.value).toBe(true)
+    expect(player.queue.size).toBe(0)
+
+    player.paused.value = false
+    await nextTick()
+    player.tick(420)
+    expect(player.frames.at(-1)).toBe(2)
+    player.scope.stop()
+  })
+
+  it('先頭のコマで止められ、先頭からは末尾に戻り、末尾からは先頭へ進む', () => {
+    const player = _player()
+    player.tick(0)
+    player.paused.value = true
+    player.stepFrame(-1)
+    player.tick(70)
+    player.stepFrame(-1)
+    player.tick(140)
+    player.stepFrame(1)
+    player.tick(210)
+    expect(player.frames.map(frame => cineSeconds(frame, 10))).toEqual([1 / 15, 0, 149 / 15, 0])
+    expect(cineSeconds(150, 10)).toBe(0)
+    expect(cineSeconds(-151, 10)).toBe(149 / 15)
+    player.scope.stop()
+  })
+
+  it('連打を加算し、再生中や非表示の操作ではコマをずらさない', async () => {
+    const player = _player()
+    player.tick(0)
+    player.stepFrame(-1)
+    player.tick(70)
+    player.paused.value = true
+    player.stepFrame(1)
+    player.tick(80)
+    player.stepFrame(1)
+    player.stepFrame(1)
+    player.tick(140)
+    expect(player.frames).toEqual([1, 2, 5])
+    player.active.value = false
+    await nextTick()
+    player.stepFrame(-1)
+    player.active.value = true
+    await nextTick()
+    player.tick(210)
+    expect(player.frames.at(-1)).toBe(5)
+    player.scope.stop()
+  })
+
   it('操作しない間は描かず、回転しても同じコマを描き、次のコマから再開する', async () => {
     const player = _player()
     player.tick(0)
