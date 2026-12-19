@@ -10,6 +10,7 @@ import {
   thresholdCv,
   type VirtualState
 } from '../explore/heartState'
+import { mergeOverrides, parseDeviceValue, presetDevice } from '../explore/device'
 import { decodeHash, encodeHash } from '../explore/hash'
 import { PRESETS, presetById, presetProgram, presetState, type Preset } from '../explore/presets'
 import type { Command, SimEvent } from '../types'
@@ -26,8 +27,7 @@ function transition(
   to: Preset | undefined
 ): Command[] {
   const commands: Command[] = []
-  const program = presetProgram(from.preset, to)
-  if (program) commands.push({ type: 'program', ...program })
+  commands.push({ type: 'program', ...presetProgram(to) })
   commands.push(...patchCommands(from.state, presetState(to)))
   commands.push({ type: 'set_activity', level: to?.activity ?? 0 })
   return commands
@@ -274,5 +274,48 @@ describe('バーチャルペースメーカーの URL の #', () => {
     expect(state.heart.avBlock).toBe('none')
     expect(state.heart.rhythm).toBe('af')
     expect(state.leads.v.waveUv).toBe(presetState(preset).leads.v.waveUv)
+  })
+
+  it('変えた機器の設定も載せ、そのまま戻せる', () => {
+    const preset = presetById('slow-af')!
+    const state = presetState(preset)
+    const device = { lower_rate_bpm: 80, v_amplitude_cv: 150, rate_response: true }
+    const hash = encodeHash(preset, state, device)
+    expect(hash).toBe(
+      'preset=slow-af&device.lower_rate_bpm=80&device.v_amplitude_cv=150&device.rate_response=true'
+    )
+    const back = decodeHash(`#${hash}`)
+    expect(back.preset?.id).toBe('slow-af')
+    expect(back.device).toEqual(device)
+  })
+
+  it('機器の設定の読めない値・範囲の外は捨てるか範囲に収める', () => {
+    expect(parseDeviceValue('lower_rate_bpm', '999')).toEqual(['lower_rate_bpm', 150])
+    expect(parseDeviceValue('lower_rate_bpm', '63')).toEqual(['lower_rate_bpm', 65])
+    expect(parseDeviceValue('mode', 'DDD')).toEqual(['mode', 'DDD'])
+    expect(parseDeviceValue('mode', 'XYZ')).toBeNull()
+    expect(parseDeviceValue('mode_switch', 'yes')).toBeNull()
+    expect(parseDeviceValue('v_blank_ms', '50')).toBeNull()
+    expect(parseDeviceValue('av_delay_ms', 'abc')).toBeNull()
+  })
+})
+
+describe('バーチャルペースメーカーの機器の設定', () => {
+  it('プリセットは機器の設定をすべて、もと + プリセットの値に戻す', () => {
+    const program = presetProgram(presetById('slow-af'))
+    const device: Record<string, unknown> = { ...BASE_DEVICE, mode: 'VVI' }
+    delete device.v_blank_ms
+    expect(program).toEqual(device)
+    expect('v_blank_ms' in program).toBe(false)
+    expect(presetProgram(presetById('normal')).mode).toBe(BASE_DEVICE.mode)
+    expect(presetDevice(presetById('slow-af')).mode).toBe('VVI')
+  })
+
+  it('プリセットと同じ値に戻した項目は差分から消す', () => {
+    const preset = presetById('slow-af')
+    let overrides = mergeOverrides(preset, {}, { mode: 'DDD', lower_rate_bpm: 80 })
+    expect(overrides).toEqual({ mode: 'DDD', lower_rate_bpm: 80 })
+    overrides = mergeOverrides(preset, overrides, { mode: 'VVI' })
+    expect(overrides).toEqual({ lower_rate_bpm: 80 })
   })
 })

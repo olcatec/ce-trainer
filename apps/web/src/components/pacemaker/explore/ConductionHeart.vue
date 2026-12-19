@@ -21,6 +21,8 @@ const props = defineProps<{
   /** シミュレーションの速さ(0 は一時停止) */
   speed: number
   context: ConductionContext
+  /** 縦画面の「心臓の動き」: 波形の下を広く使う */
+  tall?: boolean
 }>()
 
 const timeline = new ConductionTimeline(() => props.context)
@@ -104,7 +106,7 @@ const LEGEND = [
   <div ref="root" data-testid="vpm-conduction">
     <svg
       viewBox="0 0 320 300"
-      class="mx-auto block h-auto max-h-[30svh] w-full lg:max-h-64"
+      :class="['mx-auto block h-auto w-full', tall ? 'max-h-[44svh]' : 'max-h-[30svh] lg:max-h-64']"
       role="img"
       :aria-label="t('刺激伝導系を興奮が伝わる様子の図')"
     >

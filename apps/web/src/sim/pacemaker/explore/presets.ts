@@ -311,19 +311,11 @@ export function presetState(preset: Preset | undefined): VirtualState {
 }
 
 /**
- * 前のプリセットから次のプリセットへ移るときの機器の設定の変更。
- * 前のプリセットが変えた項目はもとに戻し、次のプリセットの項目を当てる。変わらなければ null
+ * プリセットを押したときの機器の設定。もとの設定(BASE_DEVICE)にすべて戻し、プリセットの項目を当てる
+ * (前のプリセットや利用者が変えた項目を残さない)。ブランキング(v_blank_ms)は送らない
  */
-export function presetProgram(
-  previous: Preset | undefined,
-  next: Preset | undefined
-): SettingsChange | null {
-  const keys = new Set<BaseDeviceKey>([
-    ...(Object.keys(previous?.device ?? {}) as BaseDeviceKey[]),
-    ...(Object.keys(next?.device ?? {}) as BaseDeviceKey[])
-  ])
-  if (keys.size === 0) return null
-  const change: Record<string, unknown> = {}
-  for (const key of keys) change[key] = next?.device?.[key] ?? BASE_DEVICE[key]
+export function presetProgram(next: Preset | undefined): SettingsChange {
+  const change: Record<string, unknown> = { ...BASE_DEVICE, ...next?.device }
+  delete change.v_blank_ms
   return change
 }

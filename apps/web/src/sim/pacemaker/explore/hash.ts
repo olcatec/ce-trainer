@@ -1,7 +1,7 @@
 /**
  * バーチャルペースメーカーの状態を URL の # に載せる(リンクで共有する。バーチャル冠動脈と同じ考え方)。
  * プリセットの id と、プリセットから変えた値だけを書く。例: #preset=cavb&heart.sinusRate=40&v.waveUv=1500
- * 機器の設定(プログラマで変えたもの)は載せない
+ * 機器の設定は、プリセットから変えた項目だけを device.〜 で載せる(device.ts)
  */
 import {
   clamp,
@@ -12,11 +12,16 @@ import {
   type LeadState,
   type VirtualState
 } from './heartState'
+import { parseDeviceValue, type DeviceOverrides } from './device'
 import { presetById, presetState, type Preset } from './presets'
 
 const _AV_BLOCKS: readonly AvBlockType[] = ['none', 'wenckebach', 'mobitz2', 'complete']
 
-export function encodeHash(preset: Preset | undefined, state: VirtualState): string {
+export function encodeHash(
+  preset: Preset | undefined,
+  state: VirtualState,
+  device: DeviceOverrides = {}
+): string {
   const params = new URLSearchParams()
   if (preset) params.set('preset', preset.id)
   const base = presetState(preset)
@@ -26,14 +31,20 @@ export function encodeHash(preset: Preset | undefined, state: VirtualState): str
     for (const key of Object.keys(state.leads[chamber]) as (keyof LeadState)[])
       if (state.leads[chamber][key] !== base.leads[chamber][key])
         params.set(`${chamber}.${key}`, String(state.leads[chamber][key]))
+  for (const [key, value] of Object.entries(device)) params.set(`device.${key}`, String(value))
   return params.toString()
 }
 
 /** # から戻す。読めない値・範囲の外の値は、範囲に収めるか捨てる */
-export function decodeHash(hash: string): { preset: Preset | undefined; state: VirtualState } {
+export function decodeHash(hash: string): {
+  preset: Preset | undefined
+  state: VirtualState
+  device: DeviceOverrides
+} {
   const params = new URLSearchParams(hash.replace(/^#/, ''))
   const preset = presetById(params.get('preset') ?? '') ?? presetById('normal')
   const state = presetState(preset)
+  const device: Record<string, unknown> = {}
   for (const [name, raw] of params) {
     const [scope, key] = name.split('.') as [string, string | undefined]
     if (!key) continue
@@ -49,6 +60,9 @@ export function decodeHash(hash: string): { preset: Preset | undefined; state: V
         if (Number.isFinite(value))
           state.heart[key as keyof typeof HEART_RANGES] = clamp(value, range)
       }
+    } else if (scope === 'device') {
+      const parsed = parseDeviceValue(key, raw)
+      if (parsed) device[parsed[0]] = parsed[1]
     } else if ((scope === 'a' || scope === 'v') && key in LEAD_RANGES) {
       const value = Number(raw)
       if (Number.isFinite(value))
@@ -58,5 +72,5 @@ export function decodeHash(hash: string): { preset: Preset | undefined; state: V
         )
     }
   }
-  return { preset, state }
+  return { preset, state, device: device }
 }

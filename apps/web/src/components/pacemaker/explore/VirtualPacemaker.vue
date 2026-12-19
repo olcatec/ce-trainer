@@ -4,6 +4,10 @@
  * 心臓のパネル・プリセットで変えた項目だけを、走らせたままコアへ送る(patch_heart・patch_lead・program。エンジン 0.11.0)。
  * 刺激が捕捉したかなど、本当に起きていることは波形の下にいつも出す(ゲームでは出さない)。
  * PC は並べ、スマホは「プログラマ / 心臓」を切り替える(シミュレーションは止めない)。点数・記録は無い。状態は URL の #
+ *
+ * 縦画面(縦長で幅 1024px 未満。2026-12-19 オーナー決定)は専用の形: 上に小さな帯と幅いっぱいの波形(StripScreen)、
+ * その下を「心臓の動き(刺激伝導系の絵)/ 設定(機器の設定をその場で変える)/ 心臓の設定」で切り替える。
+ * プログラマの画面は横向きにしたときだけ作り、隠している方のキャンバスは描かない
  */
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
@@ -12,7 +16,7 @@ import { statusText } from '@/components/pacemaker/status'
 import { useImmersive } from '@/components/pacemaker/useImmersive'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
-import { useT } from '@/i18n'
+import { useT, type MessageKey } from '@/i18n'
 import { track } from '@/scripts/analytics'
 import { baseScenarioJson } from '@/sim/pacemaker/explore/baseScenario'
 import { decodeHash, encodeHash } from '@/sim/pacemaker/explore/hash'
@@ -26,12 +30,21 @@ import {
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
+import { StripScreen } from '@/sim/pacemaker/screen/StripScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
-import type { Command, SimEvent, View } from '@/sim/pacemaker/types'
+import {
+  modeLabel,
+  type Command,
+  type SettingsChange,
+  type SimEvent,
+  type View
+} from '@/sim/pacemaker/types'
+import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
 import { mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
+import DevicePanel from './DevicePanel.vue'
 import HeartPanel from './HeartPanel.vue'
 
 const t = useT()
@@ -41,7 +54,23 @@ const view = shallowRef<View | null>(null)
 const paused = ref(false)
 /** シミュレーションの速さ(刺激伝導系の絵の時計に使う) */
 const speed = ref(1)
-const conduction = ref<{ push(tick: number, events: readonly SimEvent[]): void } | null>(null)
+type ConductionView = { push(tick: number, events: readonly SimEvent[]): void } | null
+/** 刺激伝導系の絵(横画面のパネルの上・縦画面の「心臓の動き」) */
+const conductionWide = ref<ConductionView>(null)
+const conductionTall = ref<ConductionView>(null)
+
+/** 縦画面(縦長で幅 1024px 未満)は専用の形にする */
+const _PORTRAIT_QUERY = '(orientation: portrait) and (max-width: 1023px)'
+const _portraitMedia = window.matchMedia(_PORTRAIT_QUERY)
+const portrait = ref(_portraitMedia.matches)
+/** 縦画面で波形の下に出しているもの */
+const pane = ref<'heart' | 'device' | 'panel'>('heart')
+const stripCanvas = ref<HTMLCanvasElement | null>(null)
+/** 縦画面の帯に出す心拍の間隔(ms)と、フリーズしているか */
+const intervalMs = ref<number | null>(null)
+const frozen = ref(false)
+/** 一時停止を解いたときに戻す速さ */
+let _resumeSpeed = 1
 /** 刺激伝導系の絵が不応期・室房伝導の長さに使う */
 const conductionContext = computed(() => ({
   aErpMs: state.value.heart.aErpMs,
@@ -60,15 +89,20 @@ const exitButton = ref<{ focus: () => void } | null>(null)
 const _initial = decodeHash(location.hash)
 const preset = shallowRef<Preset | undefined>(_initial.preset)
 const state = ref<VirtualState>(_initial.state)
+/** プリセットから変えた機器の設定(URL に載せる。device.ts) */
+const device = ref<DeviceOverrides>(_initial.device)
 
 let _session: PacemakerSession | null = null
 let _screen: PacemakerScreen | null = null
+let _strip: StripScreen | null = null
+/** 作っている途中の画面(2 度作らない) */
+let _creating: Promise<void> | null = null
+let _channels = 0
 let _queued: FrameMessage[] = []
 let _testStart: Promise<boolean> | null = null
 let _ready = false
 /** コアに当て終えた心臓の状態と、機器の設定を変えたプリセット(次に変えるときの差分のもと) */
 let _applied: VirtualState = baseState()
-let _appliedPreset: Preset | undefined
 /** コマンドは順に送る(前の変更が当たってから次を送る) */
 let _chain: Promise<unknown> = Promise.resolve()
 let _debounce: ReturnType<typeof setTimeout> | null = null
@@ -78,7 +112,7 @@ const _clone = (value: VirtualState): VirtualState =>
 
 /** プリセットが変えた機器の設定の説明(パネルに出す) */
 const deviceNote = computed(() => {
-  const change = presetProgram(undefined, preset.value)
+  const change = preset.value?.device
   if (!change) return ''
   const parts = Object.entries(change).map(([key, raw]) => {
     const value = Number(raw)
@@ -128,20 +162,27 @@ function _enqueue(commands: Command[]): void {
   })
 }
 
-/** プリセットと心臓の状態を、まとめてコアへ当てる(前のプリセットの機器の設定はもとに戻す) */
+/** プリセットと心臓の状態を、まとめてコアへ当てる(機器の設定はもと + プリセット + 利用者が変えた項目にする) */
 function _applyTarget(
   next: Preset | undefined,
   target: VirtualState,
-  activity: number | null
+  activity: number | null,
+  overrides: DeviceOverrides = {}
 ): void {
-  const commands: Command[] = []
-  const program = presetProgram(_appliedPreset, next)
-  if (program) commands.push({ type: 'program', ...program })
-  commands.push(...patchCommands(_applied, target))
+  const commands: Command[] = [
+    { type: 'program', ...presetProgram(next), ...overrides },
+    ...patchCommands(_applied, target)
+  ]
   if (activity !== null) commands.push({ type: 'set_activity', level: activity })
-  _appliedPreset = next
   _applied = _clone(target)
   _enqueue(commands)
+}
+
+/** 機器の設定を変える(縦画面の「設定」・プログラマの「設定を変える」)。送れたら URL に載せる */
+async function _program(change: SettingsChange): Promise<void> {
+  if (!(await _send({ type: 'program', ...change }))) return
+  device.value = mergeOverrides(preset.value, device.value, change)
+  _writeHash()
 }
 
 function selectPreset(id: string): void {
@@ -150,6 +191,7 @@ function selectPreset(id: string): void {
   if (_debounce) clearTimeout(_debounce)
   preset.value = next
   state.value = presetState(next)
+  device.value = {}
   if (_ready) _applyTarget(next, state.value, next.activity ?? 0)
   _writeHash()
   track('explore_preset', { sim: 'pacemaker', preset: id })
@@ -177,21 +219,25 @@ watch(
 )
 
 function _writeHash(): void {
-  history.replaceState(history.state, '', `#${encodeHash(preset.value, state.value)}`)
+  history.replaceState(history.state, '', `#${encodeHash(preset.value, state.value, device.value)}`)
 }
 
 /** 共有のリンクを開き直したとき・戻ったとき */
 function _onHashChange(): void {
   const next = decodeHash(location.hash)
-  if (encodeHash(next.preset, next.state) === encodeHash(preset.value, state.value)) return
+  const same =
+    encodeHash(next.preset, next.state, next.device) ===
+    encodeHash(preset.value, state.value, device.value)
+  if (same) return
   if (_debounce) clearTimeout(_debounce)
   preset.value = next.preset
   state.value = next.state
-  if (_ready) _applyTarget(next.preset, next.state, next.preset?.activity ?? 0)
+  device.value = next.device
+  if (_ready) _applyTarget(next.preset, next.state, next.preset?.activity ?? 0, next.device)
 }
 
 const actions: ScreenActions = {
-  program: change => void _send({ type: 'program', ...change }),
+  program: change => void _program(change),
   startTest: params => {
     _testStart = _send({ type: 'start_threshold_test', ...params })
   },
@@ -210,6 +256,7 @@ const actions: ScreenActions = {
   setSpeed: value => {
     speed.value = value
     paused.value = value === 0
+    if (value > 0) _resumeSpeed = value
     _session?.setSpeed(value)
   },
   openPatient: () => (patientOpen.value = true),
@@ -225,7 +272,21 @@ async function _emergency(): Promise<void> {
   _testStart = null
   if (started && (await started)) await _send({ type: 'stop_threshold_test' })
   if (view.value?.sensing) await _send({ type: 'stop_sensing_test' })
-  await _send({ type: 'program', ...EMERGENCY })
+  await _program(EMERGENCY)
+}
+
+/** 縦画面の帯の速さ・一時停止(プログラマの帯のボタンにも映す) */
+function setSpeed(value: number): void {
+  actions.setSpeed(value)
+  _screen?.syncSpeed(value)
+}
+
+function togglePause(): void {
+  setSpeed(paused.value ? _resumeSpeed : 0)
+}
+
+function toggleFreeze(): void {
+  if (_strip) frozen.value = _strip.toggleFreeze()
 }
 
 function _fail(message: string): void {
@@ -237,6 +298,8 @@ function _fail(message: string): void {
 function _cleanup(): void {
   _screen?.destroy()
   _screen = null
+  _strip?.destroy()
+  _strip = null
   _session?.dispose()
   _session = null
   _queued = []
@@ -245,18 +308,48 @@ function _cleanup(): void {
 
 async function _onReady(initial: View, channels: number): Promise<void> {
   view.value = initial
-  if (!canvas.value) return
-  _screen = await PacemakerScreen.create(canvas.value, initial, channels, t, actions, null)
-  _screen.showTruth(t)
-  // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
-  _screen.interrogate()
-  for (const frame of _queued) _screen.pushFrame(frame)
-  _queued = []
+  _channels = channels
+  await _ensureScreen()
   _ready = true
   _applied = baseState()
-  _appliedPreset = undefined
-  _applyTarget(preset.value, state.value, preset.value?.activity ?? 0)
+  _applyTarget(preset.value, state.value, preset.value?.activity ?? 0, device.value)
+}
+
+/** いまの向きの画面が無ければ作る。作った後は、隠している方を止める */
+async function _ensureScreen(): Promise<void> {
+  if (_creating) await _creating
+  const initial = view.value
+  if (!initial || !_session) return
+  if (portrait.value && !_strip && stripCanvas.value) {
+    _creating = StripScreen.create(stripCanvas.value, initial, _channels, t).then(strip => {
+      _strip = strip
+    })
+  } else if (!portrait.value && !_screen && canvas.value) {
+    _creating = PacemakerScreen.create(canvas.value, initial, _channels, t, actions, null, {
+      virtual: true
+    }).then(screen => {
+      _screen = screen
+      screen.showTruth(t)
+      // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
+      screen.interrogate()
+      screen.syncSpeed(paused.value ? 0 : speed.value)
+    })
+  }
+  if (_creating) {
+    await _creating
+    _creating = null
+    for (const frame of _queued) _push(frame)
+    _queued = []
+  }
+  _screen?.setActive(!portrait.value)
+  _strip?.setActive(portrait.value)
   _fit()
+}
+
+function _push(frame: FrameMessage): void {
+  _screen?.pushFrame(frame)
+  _strip?.pushFrame(frame)
+  if (_strip && portrait.value) intervalMs.value = _strip.intervalMs
 }
 
 function _start(): void {
@@ -267,8 +360,9 @@ function _start(): void {
     },
     onFrame: frame => {
       view.value = frame.view
-      conduction.value?.push(frame.tick, frame.events)
-      if (_screen) _screen.pushFrame(frame)
+      conductionWide.value?.push(frame.tick, frame.events)
+      conductionTall.value?.push(frame.tick, frame.events)
+      if (_screen || _strip) _push(frame)
       else _queued.push(frame)
     },
     onView: next => {
@@ -286,11 +380,21 @@ function _fit(): void {
     requestAnimationFrame(() => {
       if (canvas.value && canvas.value.clientWidth > 0)
         _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
+      if (stripCanvas.value && stripCanvas.value.clientWidth > 0)
+        _strip?.fitTo(stripCanvas.value.clientWidth)
     })
   )
 }
 
 watch(tab, () => _fit())
+watch(portrait, value => {
+  // 縦にしたら全画面をやめる(全画面は横画面のプログラマだけ)
+  if (value && immersive.active.value) void immersive.exit()
+  void nextTick(() => void _ensureScreen())
+})
+function _onPortraitChange(event: MediaQueryListEvent): void {
+  portrait.value = event.matches
+}
 watch(immersive.active, active => {
   void nextTick(() => (active ? exitButton.value : enterButton.value)?.focus())
 })
@@ -300,18 +404,44 @@ onMounted(() => {
   _writeHash()
   _start()
   window.addEventListener('hashchange', _onHashChange)
-  if (canvas.value) {
-    _resize = new ResizeObserver(() => _fit())
-    _resize.observe(canvas.value)
-  }
+  _portraitMedia.addEventListener('change', _onPortraitChange)
+  _resize = new ResizeObserver(() => _fit())
+  if (canvas.value) _resize.observe(canvas.value)
+  if (stripCanvas.value) _resize.observe(stripCanvas.value)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', _onHashChange)
+  _portraitMedia.removeEventListener('change', _onPortraitChange)
   _resize?.disconnect()
   if (_debounce) clearTimeout(_debounce)
   _cleanup()
 })
+
+const PANES: { id: 'heart' | 'device' | 'panel'; label: MessageKey }[] = [
+  { id: 'heart', label: '心臓の動き' },
+  { id: 'device', label: '設定' },
+  { id: 'panel', label: '心臓の設定' }
+]
+const ACTIVITY_LABELS: MessageKey[] = ['安静', '歩行', '速歩']
+/** 縦画面の帯: いまのモードとレート・心拍(マーカーの間隔から) */
+const modeText = computed(() => {
+  const output = view.value?.output
+  if (!output) return '—'
+  const switched = output.mode_switched ? ' ⇄' : ''
+  return `${modeLabel(output.mode, output.rate_response)}${switched}  ${t('{value} /分', { value: output.rate_bpm })}`
+})
+const rateText = computed(() =>
+  intervalMs.value
+    ? `${t('心拍')} ${t('{value} /分', { value: Math.round(60_000 / intervalMs.value) })}`
+    : `${t('心拍')} —`
+)
+const stripAspect = computed(() => {
+  const size = StripScreen.sizeFor(view.value?.has_a_lead ?? true)
+  return `${size.width} / ${size.height}`
+})
+const barButton = 'rounded-md bg-slate-800 px-2 py-1 text-white hover:bg-slate-700'
+const barActive = 'ring-2 ring-amber-400'
 
 const tabClass = (active: boolean) =>
   [
@@ -322,129 +452,248 @@ const tabClass = (active: boolean) =>
 
 <template>
   <div data-testid="vpm-root">
-    <div
-      class="sticky top-0 z-20 -mx-2 mb-2 flex gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 lg:hidden"
-      role="tablist"
-    >
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="tab === 'programmer'"
-        :class="tabClass(tab === 'programmer')"
-        data-testid="vpm-tab-programmer"
-        @click="tab = 'programmer'"
-      >
-        {{ t('プログラマ') }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="tab === 'heart'"
-        :class="tabClass(tab === 'heart')"
-        data-testid="vpm-tab-heart"
-        @click="tab = 'heart'"
-      >
-        {{ t('心臓') }}
-      </button>
-    </div>
-
     <p v-if="failed" class="rounded-xl bg-rose-50 px-4 py-3 text-rose-900" role="alert">
       {{ t('シミュレーションを始められませんでした。ページを読み込み直してください。') }}
     </p>
 
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-      <!-- プログラマ(スマホでは「心臓」を選んでいる間は隠す。シミュレーションは止めない) -->
+    <!-- 縦画面: 上に帯と幅いっぱいの波形、下を「心臓の動き / 設定 / 心臓の設定」で切り替える -->
+    <div v-show="portrait" data-testid="vpm-portrait">
       <div
-        :class="[
-          tab === 'programmer' ? '' : 'max-lg:hidden',
-          immersive.active.value
-            ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
-            : ''
-        ]"
-        data-testid="vpm-programmer"
+        class="sticky top-14 z-20 -mx-2 space-y-2 bg-white/95 px-2 pt-1 pb-2 backdrop-blur sm:-mx-4 sm:px-4"
       >
-        <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-between gap-2">
-          <p class="text-xs text-slate-500">
-            {{ t('波形の下に、捕捉・伝導・誤感知など心臓で本当に起きていることを出しています。') }}
-          </p>
-          <button
-            ref="enterButton"
-            type="button"
-            class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            data-testid="vpm-fullscreen"
-            @click="immersive.enter()"
+        <div class="overflow-hidden rounded-lg bg-ink-950">
+          <div
+            class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-xs text-slate-300"
+            data-testid="vpm-bar"
           >
-            <SvgIcon :path="mdiFullscreen" :size="20" />
-            {{ t('全画面で表示') }}
+            <span class="font-bold text-white">{{ modeText }}</span>
+            <span class="font-bold text-emerald-400" data-testid="vpm-rate">{{ rateText }}</span>
+            <button
+              type="button"
+              class="rounded-md bg-slate-800 px-2 py-1 text-white hover:bg-slate-700"
+              data-testid="vpm-patient"
+              @click="patientOpen = true"
+            >
+              {{ t('患者: {level}', { level: t(ACTIVITY_LABELS[view?.activity ?? 0] ?? '安静') }) }}
+            </button>
+            <div class="ml-auto flex gap-1">
+              <button
+                v-for="value in [1, 2, 4]"
+                :key="value"
+                type="button"
+                :class="[barButton, !paused && speed === value ? barActive : '']"
+                :aria-pressed="!paused && speed === value"
+                :data-testid="`vpm-speed-${value}`"
+                @click="setSpeed(value)"
+              >
+                ×{{ value }}
+              </button>
+              <button
+                type="button"
+                :class="[barButton, paused ? barActive : '']"
+                :aria-pressed="paused"
+                data-testid="vpm-pause"
+                @click="togglePause"
+              >
+                {{ paused ? t('再開') : t('一時停止') }}
+              </button>
+              <button
+                type="button"
+                :class="[barButton, frozen ? barActive : '']"
+                :aria-pressed="frozen"
+                data-testid="vpm-freeze"
+                @click="toggleFreeze"
+              >
+                {{ frozen ? t('フリーズ解除') : t('フリーズ') }}
+              </button>
+            </div>
+          </div>
+          <div class="relative">
+            <canvas
+              ref="stripCanvas"
+              class="block w-full touch-none"
+              :style="{ aspectRatio: stripAspect }"
+              data-testid="vpm-strip-canvas"
+            />
+            <PatientDialog
+              v-if="patientOpen && portrait"
+              :level="view?.activity ?? 0"
+              @select="level => setActivity(level)"
+              @close="patientOpen = false"
+            />
+          </div>
+        </div>
+        <div class="flex gap-1" role="tablist">
+          <button
+            v-for="item in PANES"
+            :key="item.id"
+            type="button"
+            role="tab"
+            :aria-selected="pane === item.id"
+            :class="tabClass(pane === item.id)"
+            :data-testid="`vpm-pane-${item.id}`"
+            @click="pane = item.id"
+          >
+            {{ t(item.label) }}
           </button>
         </div>
-        <div
-          :class="[
-            'relative flex shrink-0 flex-col items-end',
-            immersive.rotated.value ? 'rotate-90' : ''
-          ]"
-        >
-          <FullscreenBar
-            v-if="immersive.active.value"
-            ref="exitButton"
-            no-finish
-            @exit="immersive.exit()"
-          />
-          <canvas
-            ref="canvas"
-            :class="[
-              'block touch-none rounded-lg',
-              immersive.active.value ? '' : 'aspect-[1280/760] w-full'
-            ]"
-            :style="immersive.canvasStyle.value"
-            data-testid="vpm-canvas"
-          />
-          <PatientDialog
-            v-if="patientOpen"
-            :level="view?.activity ?? 0"
-            @select="level => setActivity(level)"
-            @close="patientOpen = false"
-          />
-        </div>
-        <p class="sr-only" aria-live="polite">{{ status }}</p>
-        <PacemakerDomControls
-          :class="
-            immersive.active.value
-              ? 'absolute bottom-2 left-2 z-10 max-w-[90vw] bg-white p-2 text-sm'
-              : ''
-          "
-          :screen="() => _screen"
-          :actions="actions"
-          :view="view"
-          :paused="paused"
+      </div>
+      <div class="pt-2">
+        <ConductionHeart
+          v-if="portrait && pane === 'heart'"
+          ref="conductionTall"
+          tall
+          :speed="speed"
+          :context="conductionContext"
+        />
+        <DevicePanel
+          v-else-if="portrait && pane === 'device' && view"
+          :settings="view.permanent"
+          :has-a-lead="view.has_a_lead"
+          @program="change => void _program(change)"
+        />
+        <HeartPanel
+          v-else-if="portrait && pane === 'panel'"
+          v-model:state="state"
+          :preset="preset"
+          :activity="view?.activity ?? 0"
+          :device-note="deviceNote"
+          @preset="selectPreset"
+          @activity="setActivity"
         />
       </div>
+    </div>
 
-      <!-- 心臓のパネル -->
-      <aside
-        :class="[
-          'rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col',
-          tab === 'heart' ? '' : 'max-lg:hidden'
-        ]"
-        data-testid="vpm-panel"
+    <!-- 横画面(PC・タブレットの横・スマホの横): プログラマと心臓のパネル -->
+    <div v-show="!portrait" data-testid="vpm-landscape">
+      <div
+        class="sticky top-14 z-20 -mx-2 mb-2 flex gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 lg:hidden"
+        role="tablist"
       >
-        <!-- 刺激伝導系の絵(PC は列の上に固定してパネルだけを送る・スマホはタブの下に固定) -->
-        <div
-          class="sticky top-12 z-10 rounded-t-xl border-b border-slate-200 bg-white/95 px-3 pt-2 pb-1.5 backdrop-blur lg:static lg:shrink-0"
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'programmer'"
+          :class="tabClass(tab === 'programmer')"
+          data-testid="vpm-tab-programmer"
+          @click="tab = 'programmer'"
         >
-          <ConductionHeart ref="conduction" :speed="speed" :context="conductionContext" />
-        </div>
-        <div class="p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <HeartPanel
-            v-model:state="state"
-            :preset="preset"
-            :activity="view?.activity ?? 0"
-            :device-note="deviceNote"
-            @preset="selectPreset"
-            @activity="setActivity"
+          {{ t('プログラマ') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'heart'"
+          :class="tabClass(tab === 'heart')"
+          data-testid="vpm-tab-heart"
+          @click="tab = 'heart'"
+        >
+          {{ t('心臓') }}
+        </button>
+      </div>
+
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <!-- プログラマ(スマホでは「心臓」を選んでいる間は隠す。シミュレーションは止めない) -->
+        <div
+          :class="[
+            tab === 'programmer' ? '' : 'max-lg:hidden',
+            immersive.active.value
+              ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
+              : ''
+          ]"
+          data-testid="vpm-programmer"
+        >
+          <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-between gap-2">
+            <p class="text-xs text-slate-500">
+              {{
+                t('波形の下に、捕捉・伝導・誤感知など心臓で本当に起きていることを出しています。')
+              }}
+            </p>
+            <button
+              ref="enterButton"
+              type="button"
+              class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              data-testid="vpm-fullscreen"
+              @click="immersive.enter()"
+            >
+              <SvgIcon :path="mdiFullscreen" :size="20" />
+              {{ t('全画面で表示') }}
+            </button>
+          </div>
+          <div
+            :class="[
+              'relative flex shrink-0 flex-col items-end',
+              immersive.rotated.value ? 'rotate-90' : ''
+            ]"
+          >
+            <FullscreenBar
+              v-if="immersive.active.value"
+              ref="exitButton"
+              no-finish
+              @exit="immersive.exit()"
+            />
+            <canvas
+              ref="canvas"
+              :class="[
+                'block touch-none rounded-lg',
+                immersive.active.value ? '' : 'aspect-[1280/760] w-full'
+              ]"
+              :style="immersive.canvasStyle.value"
+              data-testid="vpm-canvas"
+            />
+            <PatientDialog
+              v-if="patientOpen && !portrait"
+              :level="view?.activity ?? 0"
+              @select="level => setActivity(level)"
+              @close="patientOpen = false"
+            />
+          </div>
+          <p class="sr-only" aria-live="polite">{{ status }}</p>
+          <PacemakerDomControls
+            :class="
+              immersive.active.value
+                ? 'absolute bottom-2 left-2 z-10 max-w-[90vw] bg-white p-2 text-sm'
+                : ''
+            "
+            :screen="() => _screen"
+            :actions="actions"
+            :view="view"
+            :paused="paused"
           />
         </div>
-      </aside>
+
+        <!-- 心臓のパネル -->
+        <aside
+          :class="[
+            'rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col',
+            tab === 'heart' ? '' : 'max-lg:hidden'
+          ]"
+          data-testid="vpm-panel"
+        >
+          <!-- 刺激伝導系の絵(PC は列の上に固定してパネルだけを送る・スマホはタブの下に固定) -->
+          <div
+            class="sticky top-[6.5rem] z-10 rounded-t-xl border-b border-slate-200 bg-white/95 px-3 pt-2 pb-1.5 backdrop-blur lg:static lg:shrink-0"
+          >
+            <ConductionHeart
+              v-if="!portrait"
+              ref="conductionWide"
+              :speed="speed"
+              :context="conductionContext"
+            />
+          </div>
+          <div class="p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <HeartPanel
+              v-if="!portrait"
+              v-model:state="state"
+              :preset="preset"
+              :activity="view?.activity ?? 0"
+              :device-note="deviceNote"
+              @preset="selectPreset"
+              @activity="setActivity"
+            />
+          </div>
+        </aside>
+      </div>
     </div>
     <ErrorToast ref="toast" />
   </div>

@@ -1,6 +1,7 @@
 /** 波形の下のマーカー(AP・AS・VP・VS・VR など)と、拍の間隔(ms) */
 import { Container, Graphics, type Text } from 'pixi.js'
 import type { Chamber, SimEvent } from '../types'
+import type { Translate } from './actions'
 import { THEME } from './theme'
 import { makeLabel } from './widgets'
 
@@ -18,7 +19,20 @@ const _MAX_AV_MS = 450
 /** 感知の前のこの時間の中に同じ部屋の興奮が無ければ、心臓の興奮でない信号の感知(誤感知)とみなす */
 const _OVERSENSE_MS = 150
 
-/** 本当に起きていることの札の文言(バーチャルペースメーカーだけ。翻訳した文字列を画面から渡す) */
+/** 本当に起きていることの札の文言 */
+export function truthLabels(t: Translate): TruthLabels {
+  return {
+    capture: t('捕捉'),
+    noCapture: t('捕捉なし'),
+    refractory: t('不応期'),
+    fusion: t('フュージョン'),
+    pseudofusion: t('偽フュージョン'),
+    conducted: t('伝導'),
+    escape: t('補充'),
+    oversense: t('誤感知')
+  }
+}
+
 export interface TruthLabels {
   capture: string
   noCapture: string
@@ -48,10 +62,14 @@ export class StripMarks extends Container {
   /** 部屋ごとの、いちばん新しい興奮の刻み(誤感知を見分ける) */
   private readonly _lastBeat: Record<Chamber, number | null> = { a: null, v: null }
 
-  constructor(width: number, dual: boolean) {
+  /** 札を心房と心室で別の段に出す(縦画面の幅の狭い波形) */
+  private readonly _splitTruth: boolean
+
+  constructor(width: number, dual: boolean, splitTruth = false) {
     super()
     this._width = width
     this._dual = dual
+    this._splitTruth = dual && splitTruth
     this.addChild(this._ticks)
   }
 
@@ -73,7 +91,8 @@ export class StripMarks extends Container {
   private _addTruth(event: SimEvent): void {
     const truth = this._truth
     if (!truth) return
-    const y = this._dual ? 46 : 32
+    const chamber = 'chamber' in event ? event.chamber : 'v'
+    const y = !this._dual ? 32 : this._splitTruth && chamber === 'v' ? 60 : 46
     if (event.type === 'beat') {
       this._lastBeat[event.chamber] = event.tick
       // 刺激で起きた興奮は、刺激の札(捕捉など)で分かるので出さない

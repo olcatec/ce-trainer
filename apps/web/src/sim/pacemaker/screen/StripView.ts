@@ -5,6 +5,7 @@
  */
 import { Container, Graphics } from 'pixi.js'
 import type { Chamber, SimEvent } from '../types'
+import type { Translate } from './actions'
 import { Calipers } from './calipers'
 import { makeStripGrid, StripMarks, type TruthLabels } from './stripMarks'
 import { drawTraces } from './stripTraces'
@@ -20,6 +21,15 @@ export interface StripChannel {
   scaleMv: number
 }
 
+/** プログラマの波形(体表心電図・心房と心室の心内心電図。心房リードが無ければ心房は出さない) */
+export function programmerChannels(hasALead: boolean, t: Translate): StripChannel[] {
+  return [
+    { index: 0, label: t('体表心電図'), color: THEME.ecg, scaleMv: 2 },
+    ...(hasALead ? [{ index: 1, label: t('心房 心内心電図'), color: THEME.egm, scaleMv: 6 }] : []),
+    { index: 2, label: t('心室 心内心電図'), color: THEME.egm, scaleMv: 12 }
+  ]
+}
+
 const _MARKER_LANE = 68
 /** 画面の幅に当たる時間 */
 const _WINDOW = LAYOUT.windowMs
@@ -27,6 +37,14 @@ const _WINDOW = LAYOUT.windowMs
 const _GAP = LAYOUT.eraseGapMs
 /** これより古い波形は、帯か次の周の波形で消えている */
 const _VISIBLE = _WINDOW - _GAP
+
+/** 波形の見せ方の違い(縦画面の幅の狭い波形) */
+export interface StripOptions {
+  /** マーカーと札の段の高さ(既定 68) */
+  markerLane?: number
+  /** 本当に起きていることの札を、心房と心室で別の段に出す(幅が狭いと AV の間で重なる) */
+  splitTruth?: boolean
+}
 
 export class StripView extends Container {
   private readonly _width: number
@@ -49,6 +67,8 @@ export class StripView extends Container {
   private readonly _marks: StripMarks
   private readonly _calipers: Calipers
   private _latest = 0
+  /** 波形の下の、マーカーと札の段の高さ */
+  private readonly _markerLane: number
   /** フリーズした時点の刻みと波形。フリーズしていなければ null */
   private _frozen: { latest: number; buffers: Float32Array[] } | null = null
   /** インテロゲートの前は false。体表心電図だけを出し、心内心電図とマーカーは出さない */
@@ -59,9 +79,11 @@ export class StripView extends Container {
     height: number,
     channels: StripChannel[],
     perMinute: (bpm: number) => string,
-    frozenLabel: string
+    frozenLabel: string,
+    options: StripOptions = {}
   ) {
     super()
+    this._markerLane = options.markerLane ?? _MARKER_LANE
     this._width = width
     this.fullHeight = height
     this.laneCount = channels.length
@@ -71,7 +93,8 @@ export class StripView extends Container {
     this._buffers = channels.map(() => new Float32Array(_WINDOW))
     this._marks = new StripMarks(
       width,
-      channels.some(channel => channel.index === 1)
+      channels.some(channel => channel.index === 1),
+      options.splitTruth ?? false
     )
     this._calipers = new Calipers(width, height, _WINDOW, perMinute, frozenLabel)
     this._calipers.visible = false
@@ -85,7 +108,7 @@ export class StripView extends Container {
   private _layout(): void {
     const { _width: width, _height: height } = this
     for (const child of this._back.removeChildren()) child.destroy()
-    this._laneHeight = (height - _MARKER_LANE) / this._lanes
+    this._laneHeight = (height - this._markerLane) / this._lanes
     const bg = new Graphics().roundRect(0, 0, width, height, LAYOUT.radius).fill(THEME.stripBg)
     this._back.addChild(bg, makeStripGrid(width, this._laneHeight, this._lanes, _WINDOW))
     this._channels.slice(0, this._lanes).forEach((channel, lane) => {

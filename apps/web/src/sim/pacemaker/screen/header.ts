@@ -17,6 +17,7 @@ export class Header extends Container {
   private readonly _patient: PatientButton
   private readonly _t: Translate
   private _togglePause: () => void = () => {}
+  private _syncSpeed: (value: number) => void = () => {}
 
   constructor(t: Translate, actions: ScreenActions, onFreeze: () => void) {
     super()
@@ -57,11 +58,20 @@ export class Header extends Container {
       text: t('一時停止'),
       onRelease: () => this._togglePause()
     })
-    const apply = () => {
-      actions.setSpeed(paused ? 0 : speed)
+    const render = () => {
       pause.setText(paused ? t('再開') : t('一時停止'))
       pause.setActive(paused)
       for (const item of speedButtons) item.button.setActive(!paused && item.value === speed)
+    }
+    const apply = () => {
+      actions.setSpeed(paused ? 0 : speed)
+      render()
+    }
+    // 画面の外(縦画面の帯)で変えた速さを、ボタンの見た目にだけ映す
+    this._syncSpeed = value => {
+      paused = value === 0
+      if (value > 0) speed = value
+      render()
     }
     this._togglePause = () => {
       paused = !paused
@@ -88,6 +98,11 @@ export class Header extends Container {
 
   togglePause(): void {
     this._togglePause()
+  }
+
+  /** 速さ(0 は一時停止)をボタンに映す。コアへは送らない */
+  syncSpeed(value: number): void {
+    this._syncSpeed(value)
   }
 
   setFrozen(frozen: boolean): void {

@@ -10,10 +10,16 @@ import type { ScreenActions, Translate } from './actions'
 import { Header, intervalChamber } from './header'
 import { StageViews, type Navigation, type Stage } from './stages'
 import { createPixiApp, fitResolution, installRotatedPointer } from './viewportFit'
-import { StripView } from './StripView'
-import { LAYOUT, THEME } from './theme'
+import { programmerChannels, StripView } from './StripView'
+import { truthLabels } from './stripMarks'
+import { LAYOUT } from './theme'
 
 export type { Stage } from './stages'
+
+export interface ScreenOptions {
+  /** バーチャルペースメーカー: ホームに電池・トレンド・イベントを出さず、波形を高くする */
+  virtual?: boolean
+}
 
 export class PacemakerScreen implements Navigation {
   private readonly _app: Application
@@ -25,6 +31,7 @@ export class PacemakerScreen implements Navigation {
   private _dirty = true
   private _rotated = false
   private _view: View
+  private readonly _virtual: boolean
 
   private constructor(
     app: Application,
@@ -32,9 +39,11 @@ export class PacemakerScreen implements Navigation {
     channels: number,
     t: Translate,
     actions: ScreenActions,
-    history: DeviceHistory | null
+    history: DeviceHistory | null,
+    options: ScreenOptions
   ) {
     this._app = app
+    this._virtual = options.virtual ?? false
     this._channels = channels
     this._view = view
     const { strip, cards, pad } = LAYOUT
@@ -42,20 +51,14 @@ export class PacemakerScreen implements Navigation {
     this._strips = new StripView(
       strip.width,
       strip.height,
-      [
-        { index: 0, label: t('体表心電図'), color: THEME.ecg, scaleMv: 2 },
-        ...(view.has_a_lead
-          ? [{ index: 1, label: t('心房 心内心電図'), color: THEME.egm, scaleMv: 6 }]
-          : []),
-        { index: 2, label: t('心室 心内心電図'), color: THEME.egm, scaleMv: 12 }
-      ],
+      programmerChannels(view.has_a_lead, t),
       perMinute,
       t('フリーズ中')
     )
     this._strips.position.set(strip.x, strip.y)
     this._strips.setConnected(false)
     this._header = new Header(t, actions, () => this.toggleFreeze())
-    this._stages = new StageViews(view, history, t, actions, this)
+    this._stages = new StageViews(view, history, t, actions, this, this._virtual)
     this._stages.position.set(pad, cards.y)
     app.stage.addChild(this._header, this._strips, this._stages)
     this._show('before')
@@ -76,10 +79,11 @@ export class PacemakerScreen implements Navigation {
     channels: number,
     t: Translate,
     actions: ScreenActions,
-    history: DeviceHistory | null
+    history: DeviceHistory | null,
+    options: ScreenOptions = {}
   ): Promise<PacemakerScreen> {
     const app = await createPixiApp(canvas)
-    const screen = new PacemakerScreen(app, view, channels, t, actions, history)
+    const screen = new PacemakerScreen(app, view, channels, t, actions, history, options)
     installRotatedPointer(app, () => screen._rotated)
     return screen
   }
@@ -90,7 +94,11 @@ export class PacemakerScreen implements Navigation {
     // 設定とエピソードの画面は波形を 1 つに、ホームは 3 つのまま少し低くして、下を広く使う
     const compact = stage === 'params' || stage === 'episodes'
     if (compact) this._strips.setSize(1, LAYOUT.compact.stripHeight)
-    else if (stage === 'home') this._strips.setSize(this._strips.laneCount, LAYOUT.home.stripHeight)
+    else if (stage === 'home')
+      this._strips.setSize(
+        this._strips.laneCount,
+        this._virtual ? LAYOUT.virtualHome.stripHeight : LAYOUT.home.stripHeight
+      )
     else this._strips.setSize(this._strips.laneCount, this._strips.fullHeight)
     if (compact) this._header.setFrozen(false)
     this.setView(this._view)
@@ -98,16 +106,18 @@ export class PacemakerScreen implements Navigation {
 
   /** 本当に起きていること(捕捉・捕捉なし・伝導・補充・誤感知)を波形の下に出す(バーチャルペースメーカーだけ) */
   showTruth(t: Translate): void {
-    this._strips.setTruth({
-      capture: t('捕捉'),
-      noCapture: t('捕捉なし'),
-      refractory: t('不応期'),
-      fusion: t('フュージョン'),
-      pseudofusion: t('偽フュージョン'),
-      conducted: t('伝導'),
-      escape: t('補充'),
-      oversense: t('誤感知')
-    })
+    this._strips.setTruth(truthLabels(t))
+  }
+
+  /** 画面の外(縦画面の帯)で変えた速さを、上の帯のボタンに映す */
+  syncSpeed(value: number): void {
+    this._header.syncSpeed(value)
+  }
+
+  /** 隠している間は描かない(縦画面と横画面の切り替え) */
+  setActive(active: boolean): void {
+    if (active) this._app.ticker.start()
+    else this._app.ticker.stop()
   }
 
   get stage(): Stage {

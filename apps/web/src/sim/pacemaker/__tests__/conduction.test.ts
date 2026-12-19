@@ -110,8 +110,7 @@ describe('コアの出来事(エンジン 0.11.0)', () => {
     const engine = new PacemakerEngine(baseScenarioJson(), '7')
     engine.step(3000)
     const preset = presetById(id)
-    const program = presetProgram(undefined, preset)
-    if (program) engine.apply({ type: 'program', ...program })
+    engine.apply({ type: 'program', ...presetProgram(preset) })
     for (const command of patchCommands(baseState(), presetState(preset))) engine.apply(command)
     engine.step(3000)
     const events = engine.step(seconds * 1000).events

@@ -14,6 +14,7 @@ import { HomeView } from './home'
 import { OutputCard } from './outputCard'
 import { ParamsView } from './paramsView'
 import { SensingView } from './sensingView'
+import { VirtualHomeView } from './virtualHome'
 import { LAYOUT, SCREEN } from './theme'
 import { WorkCard } from './workCard'
 
@@ -35,7 +36,7 @@ export class StageViews extends Container {
   readonly action: ActionCard
   readonly sensing: SensingView
   readonly episodes: EpisodesView
-  private readonly _home: HomeView
+  private readonly _home: HomeView | VirtualHomeView
   private readonly _output: OutputCard
   private readonly _test = new Container()
   private readonly _params: ParamsView
@@ -46,21 +47,26 @@ export class StageViews extends Container {
     history: DeviceHistory | null,
     t: Translate,
     actions: ScreenActions,
-    nav: Navigation
+    nav: Navigation,
+    /** バーチャルペースメーカー: ホームに電池・トレンド・イベントを出さない(virtualHome.ts) */
+    virtual = false
   ) {
     super()
     this._view = view
     const { cards, pad } = LAYOUT
     const right = cards.left + pad
     this.gate = new InterrogateGate(t, () => nav.interrogate())
-    this._home = new HomeView(view, history, t, {
-      openTest: chamber => nav.openTest(chamber),
-      openSensing: chamber => nav.openSensing(chamber),
+    const homeActions = {
+      openTest: (chamber: Chamber) => nav.openTest(chamber),
+      openSensing: (chamber: Chamber) => nav.openSensing(chamber),
       openParams: () => nav.openParams(),
-      openEpisodes: index => nav.openEpisodes(index),
+      openEpisodes: (index: number) => nav.openEpisodes(index),
       finish: () => actions.finish(),
       finishLabel: actions.finishLabel
-    })
+    }
+    this._home = virtual
+      ? new VirtualHomeView(view, t, homeActions)
+      : new HomeView(view, history, t, homeActions)
     // 閾値テストと波高テストは、左に「いまの設定」のカードを並べる
     const middle = SCREEN.width - cards.left - cards.right - pad * 4
     this._output = new OutputCard(cards.left, cards.height, view, t)
@@ -90,7 +96,7 @@ export class StageViews extends Container {
     this._params = new ParamsView(view, t, actions, () => nav.goHome())
     this._params.y = LAYOUT.compact.y - cards.y
     // ホームは波形を少し低くし、エピソードの画面は波形を 1 つにして、下を広く使う
-    this._home.y = LAYOUT.home.y - cards.y
+    this._home.y = (virtual ? LAYOUT.virtualHome.y : LAYOUT.home.y) - cards.y
     this.episodes = new EpisodesView(history, view.has_a_lead, t, {
       recordEpisode: index => actions.recordEpisode(index),
       goHome: () => nav.goHome()
