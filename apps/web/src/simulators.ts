@@ -88,7 +88,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   {
     id: 'cath-explore',
     title: 'バーチャル冠動脈',
-    audience: '冠動脈の走行と造影の重なりを確かめる',
+    audience: '100万通りの冠動脈走行をシミュレーション',
     summary: '造影と 3D を並べ、好きな場所に病変を置いて見比べます',
     status: 'open',
     icon: mdiCubeOutline,
