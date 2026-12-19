@@ -1,11 +1,18 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 
-export const CINE_FPS = 15
+const _CINE_FPS = 15
 
-/** 透視の再生。停止中は角度などが変わったときだけ同じコマを描き直す。 */
+/** 1 コマ戻して先頭を越えたときも、ループ内の時刻(秒)に直す。 */
+export function cineSeconds(frame: number, loopSeconds: number): number {
+  const count = Math.round(loopSeconds * _CINE_FPS)
+  return (((frame % count) + count) % count) / _CINE_FPS
+}
+
+/** 透視の再生。停止中はコマや角度などが変わったときだけ描き直す。 */
 export function useCinePlayback(active: Ref<boolean>, draw: (frame: number, now: number) => void) {
   const paused = ref(false)
-  let _frame = 0
+  // 0 は造影開始のコマ。まだ描いていない状態とは区別する。
+  let _frame: number | null = null
   let _lastAt = -Infinity
   let _raf: number | null = null
   let _dirty = false
@@ -17,13 +24,14 @@ export function useCinePlayback(active: Ref<boolean>, draw: (frame: number, now:
   function _tick(now: number): void {
     _raf = null
     if (!active.value || (paused.value && !_dirty)) return
-    if (now - _lastAt < 1000 / CINE_FPS - 1) {
+    if (now - _lastAt < 1000 / _CINE_FPS - 1) {
       _queue()
       return
     }
     _lastAt = now
     _dirty = false
-    if (!paused.value || _frame === 0) _frame++
+    if (_frame === null) _frame = 1
+    else if (!paused.value) _frame++
     draw(_frame, now)
     if (!paused.value) _queue()
   }
@@ -33,9 +41,16 @@ export function useCinePlayback(active: Ref<boolean>, draw: (frame: number, now:
     _queue()
   }
 
+  /** 描画待ちの間に連打しても、押した回数だけ移動する。 */
+  function stepFrame(direction: -1 | 1): void {
+    if (!paused.value || !active.value) return
+    _frame = (_frame ?? 1) + direction
+    invalidate()
+  }
+
   /** カテーテルを替えたとき、再生中だけ造影を初めに戻す。 */
   function restartInjection(): void {
-    if (!paused.value) _frame = 0
+    if (!paused.value) _frame = null
     invalidate()
   }
 
@@ -53,5 +68,5 @@ export function useCinePlayback(active: Ref<boolean>, draw: (frame: number, now:
     if (_raf !== null) cancelAnimationFrame(_raf)
   })
 
-  return { paused, invalidate, restartInjection }
+  return { paused, stepFrame, invalidate, restartInjection }
 }

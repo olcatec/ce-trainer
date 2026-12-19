@@ -31,7 +31,7 @@ import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { CathApproach as Approach } from '@/components/cath/play/useCathApproach'
 import CathApproach from '@/components/cath/CathApproach.vue'
-import CinePlaybackButton from '@/components/cath/CinePlaybackButton.vue'
+import CinePlaybackControls from '@/components/cath/CinePlaybackControls.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
@@ -56,6 +56,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   mode: [mode: ReviewMode]
+  step: [direction: -1 | 1]
   lesion: [index: number]
   vessel: [vessel: VesselName]
   zoom: [delta: number]
@@ -189,17 +190,21 @@ const chip = (on: boolean, caseView = false) => [
             data-testid="cath-review-angle"
           >
             {{ angleLabel(angles)
-            }}<span v-if="hasXray" :class="{ 'max-[370px]:sr-only': !hidden }">
+            }}<span
+              v-if="hasXray"
+              :class="{ 'max-[440px]:sr-only': !hidden && paused, 'max-[370px]:sr-only': !hidden }"
+            >
               · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span
             >
           </p>
-          <CinePlaybackButton
-            v-if="!hidden && hasXray"
-            v-model="paused"
-            class="order-3"
-            :disabled="!ready"
-            data-testid="cath-review-pause"
-          />
+          <div v-if="!hidden && hasXray" class="order-3 flex shrink-0">
+            <CinePlaybackControls
+              v-model="paused"
+              :disabled="!ready"
+              data-testid="cath-review-pause"
+              @step="direction => emit('step', direction)"
+            />
+          </div>
           <div
             v-if="!hidden && hasXray"
             class="order-3 flex shrink-0 gap-1"
@@ -212,7 +217,7 @@ const chip = (on: boolean, caseView = false) => [
               type="button"
               role="radio"
               :aria-checked="vessel === item"
-              :class="[tool(vessel === item), 'font-num text-xs']"
+              :class="[tool(vessel === item), 'font-num text-xs max-[370px]:max-w-9']"
               :data-testid="`cath-review-vessel-${item}`"
               @click="emit('vessel', item)"
             >

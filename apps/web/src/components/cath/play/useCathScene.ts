@@ -25,7 +25,7 @@ import { TableTransition } from '@/sim/cath/spike/tablePan'
 import type { WebGLRenderer } from 'three'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
 import { useCathApproach } from '@/components/cath/play/useCathApproach'
-import { CINE_FPS, useCinePlayback } from '@/components/cath/play/useCinePlayback'
+import { cineSeconds, useCinePlayback } from '@/components/cath/play/useCinePlayback'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import {
   caseAorta,
@@ -147,8 +147,11 @@ export function useCathScene(
   function _draw(frame: number, now: number): void {
     const scene = _scene!
     const stopped = playback.paused.value
-    // 静止画では前の角度の残像が消えないため、混ぜない。
-    if (stopped) scene.xray.resetTemporal()
+    // コマを往復しても、前に見た角度の残像や寝台の補間を持ち越さない。
+    if (stopped) {
+      scene.xray.resetTemporal()
+      _table.reset()
+    }
     const view = roundAngles(angles)
     const key = `${vessel.value}:${view.lao},${view.cranial}`
     if (key !== _calibratedView && (stopped || now - _calibratedAt >= CALIBRATE_EVERY_MS)) {
@@ -157,8 +160,7 @@ export function useCathScene(
       _calibratedView = key
     }
     _calibrateSecond(scene, now)
-    const loopFrames = Math.round(scene.loopSeconds * CINE_FPS)
-    const seconds = (frame % loopFrames) / CINE_FPS
+    const seconds = cineSeconds(frame, scene.loopSeconds)
     const context2 = _secondContext(now, frame)
     if (context2 && _channel2) {
       const { xray } = scene
@@ -320,6 +322,7 @@ export function useCathScene(
   return {
     angles,
     paused: playback.paused,
+    stepFrame: playback.stepFrame,
     approach,
     vessel,
     state,

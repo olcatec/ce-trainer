@@ -267,6 +267,7 @@ onBeforeUnmount(() => {
         :wide="wide"
         :hidden="hidden"
         @mode="next => (selectedMode = next)"
+        @step="scene.stepFrame"
         @vessel="next => scene.setVessel(next)"
         @zoom="step"
         @toggle="key => (toggles[key] = !toggles[key])"
