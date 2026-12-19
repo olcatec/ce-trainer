@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --port 9000",
     "lint": "eslint -c ./eslint.config.js \"./src/**/*.{ts,js,mjs,vue}\"",
-    "typecheck": "astro check && vue-tsc --noEmit -p tsconfig.json",
+    "typecheck": "astro check && vue-tsc --noEmit -p tsconfig.json && tsc -p src/pwa/sw",
     "test": "vitest run"
   },
   "dependencies": {

@@ -46,7 +46,10 @@ const answers = reactive<SurveyAnswers>({
 const state = ref<'idle' | 'sending' | 'sent' | 'failed'>('idle')
 
 // 結果を開いたときに App Check(reCAPTCHA)を始めておく
-onMounted(() => void import('@/firebase/client').then(module => module.getDb()).catch(() => {}))
+onMounted(() => {
+  if (navigator.onLine)
+    void import('@/firebase/client').then(module => module.getDb()).catch(() => {})
+})
 
 async function send(): Promise<void> {
   if (state.value === 'sending' || !validateSurvey(answers, props.context)) return
@@ -63,7 +66,11 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <section class="rounded-2xl border border-slate-200 p-6" data-testid="pm-survey">
+  <section
+    :aria-busy="state === 'sending'"
+    class="rounded-2xl border border-slate-200 p-6 group-data-offline/site:hidden"
+    data-testid="pm-survey"
+  >
     <h2 class="text-lg font-bold">{{ t('アンケート(任意・匿名)') }}</h2>
     <p
       v-if="state === 'sent'"

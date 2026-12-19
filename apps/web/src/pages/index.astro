@@ -11,6 +11,8 @@ import cathImage from '@/assets/cath-screen.jpg'
 import screenImage from '@/assets/pacemaker-screen.png'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import SimulatorCards from '@/components/landing/SimulatorCards.astro'
+import InstallTip from '@/components/pwa/InstallTip.astro'
+import OfflineLearning from '@/components/pwa/OfflineLearning.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { FAQ, FEATURES, HIGHLIGHTS } from '@/landing'
@@ -30,10 +32,11 @@ const faqLd = {
 ---
 
 <BaseLayout jsonLd={[organizationLd(site), websiteLd(site), faqLd]}>
-  <section class="relative overflow-hidden bg-ink-950 text-white">
+  <section data-install-intro class="relative overflow-hidden bg-ink-950 text-white">
     <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(45,212,191,0.18),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.12),transparent_50%)]"></div>
     <div class="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 lg:grid-cols-[1fr_1.15fr] lg:py-24">
       <div>
+        <InstallTip />
         <p class="text-sm font-medium tracking-wide text-teal-300">
           {t('臨床工学技士のための学習シミュレータ')}
         </p>
@@ -128,6 +131,7 @@ const faqLd = {
       <!-- 見出しは見せない(2026-12-16 オーナー指示)。読み上げのために残す -->
       <h2 class="sr-only">{t('シミュレータ')}</h2>
       <SimulatorCards />
+      <OfflineLearning />
     </div>
   </section>
 
