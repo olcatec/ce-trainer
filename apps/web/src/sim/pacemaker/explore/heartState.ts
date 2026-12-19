@@ -76,10 +76,12 @@ export function thresholdCv(
 /** 0.4 ms での閾値を volts にする基電流(nA) */
 export function rheobaseFor(volts: number, impedanceOhm: number): number {
   const cv = Math.round(volts * 100)
-  return Math.floor(
+  const rheobase = Math.floor(
     (cv * THRESHOLD_PULSE_WIDTH_US * _NANOVOLTS_PER_CV) /
       ((THRESHOLD_PULSE_WIDTH_US + _CHRONAXIE_US) * impedanceOhm)
   )
+  // 抵抗が低いまま閾値を高くすると、コアの基電流の上限を超える(超えた分は上限で止める)
+  return clamp(rheobase, LEAD_RANGES.rheobaseNa)
 }
 
 const _rate = (cycleMs: number) => Math.round(60_000 / cycleMs)
@@ -93,7 +95,7 @@ export function baseState(): VirtualState {
       sinusRate: _rate(BASE_HEART.sinus_cycle_ms),
       activeRate: _rate(BASE_HEART.sinus_cycle_active_ms),
       pauseEvery: 0,
-      pauseMs: 3000,
+      pauseMs: BASE_HEART.sinus_pause_ms,
       avBlock: BASE_HEART.av_block,
       avConductionMs: BASE_HEART.av_conduction_ms,
       blockEvery: BASE_HEART.block_every,
@@ -227,3 +229,9 @@ export const THRESHOLD_RANGE: [number, number, number] = [0.1, 10, 0.1]
 
 export const clamp = (value: number, [min, max]: readonly [number, number, number]) =>
   Math.min(max, Math.max(min, value))
+
+/** 範囲に収め、刻みに丸める(URL から読んだ値。コアは整数しか受け付けない) */
+export function snap(value: number, range: readonly [number, number, number]): number {
+  const [min, , step] = range
+  return clamp(min + Math.round((value - min) / step) * step, range)
+}

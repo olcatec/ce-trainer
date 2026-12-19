@@ -284,13 +284,13 @@ export class ConductionTimeline {
       return
     }
     if (origin === 'paced') {
-      // 刺激の興奮が先に心室を占めたので、下りてくる興奮は心室の筋へ出られない
-      for (const item of this._descending.splice(0)) if (item.due > t + 4) this._collide(item, t)
+      this._occupy(t, vErpMs)
       front(ANCHORS.vLead, 170)
     } else if (origin === 'fusion') {
       this._descending.splice(0)
       front(ANCHORS.vLead, 120)
     } else if (origin === 'escape') {
+      this._occupy(t, vErpMs)
       this._segment('rbb', t - 18, t)
       this._segment('lbb', t - 18, t)
       this._segment('purkinjeR', t, t + 22)
@@ -303,6 +303,18 @@ export class ConductionTimeline {
       this._segment('his', t + 10, t + 10 + hisUp, true)
       this._glows.push({ node: 'avn', start: t + 10 + hisUp, end: t + vaConductionMs })
     }
+  }
+
+  /**
+   * 刺激・補充収縮の興奮が先に心室を占めた。不応期の中に着くはずだった下りてくる興奮は、心室の筋へ出られない
+   * (コアも捨てる)。不応期の後に着く興奮は、そのまま描く
+   */
+  private _occupy(t: number, vErpMs: number): void {
+    this._descending = this._descending.filter(item => {
+      if (item.due >= t + vErpMs) return true
+      if (item.due > t + 4) this._collide(item, t)
+      return false
+    })
   }
 
   private _collide(item: Descending, t: number): void {

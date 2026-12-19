@@ -5,7 +5,7 @@
  * (実機のプログラマの「送信」は省く。閾値テスト・波高テストは横向きのプログラマで行う)。
  * 範囲と刻みはプログラマの設定の画面と同じ表(settingRanges.ts)
  */
-import { computed, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 import LabSlider from '@/components/cath/lab/LabSlider.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { formatMillivolts, formatPulseWidth, formatVolts } from '@/sim/pacemaker/format'
@@ -25,30 +25,61 @@ const t = useT()
 /** 画面で動かしている値(止まったら、機器の値と違う項目だけを送る) */
 const draft = reactive({} as DeviceValues)
 let _timer: ReturnType<typeof setTimeout> | null = null
+/**
+ * 送ったが、まだ機器の値に映っていない項目と送った時刻。映るまでは、送る前に出ていた古い値で上書きしない
+ * (受け付けられなかったときに戻せるよう、少し待ったら諦める)
+ */
+let _sent: { values: Partial<DeviceValues>; at: number } | null = null
+const _SENT_WAIT_MS = 1500
 
 function _copy(settings: Settings): void {
   for (const key of DEVICE_KEYS) (draft as Record<string, unknown>)[key] = settings[key]
 }
 _copy(props.settings)
-// 動かしている間は機器の値で上書きしない
 watch(
   () => props.settings,
   settings => {
-    if (!_timer) _copy(settings)
+    // 動かしている間は機器の値で上書きしない
+    if (_timer) return
+    if (_sent) {
+      const values = _sent.values
+      const pending = Object.keys(values).filter(
+        key => values[key as keyof DeviceValues] !== settings[key as keyof DeviceValues]
+      )
+      if (pending.length > 0 && performance.now() - _sent.at < _SENT_WAIT_MS) {
+        _copy(settings)
+        Object.assign(draft, values)
+        return
+      }
+      _sent = null
+    }
+    _copy(settings)
   }
 )
+
+/** 機器の値と違う項目を送る */
+function _flush(): void {
+  if (_timer) clearTimeout(_timer)
+  _timer = null
+  const change: Partial<DeviceValues> = {}
+  for (const name of DEVICE_KEYS)
+    if (draft[name] !== props.settings[name])
+      (change as Record<string, unknown>)[name] = draft[name]
+  if (Object.keys(change).length === 0) return
+  _sent = { values: { ..._sent?.values, ...change }, at: performance.now() }
+  emit('program', change)
+}
 
 function set<K extends keyof DeviceValues>(key: K, value: DeviceValues[K]): void {
   draft[key] = value
   if (_timer) clearTimeout(_timer)
-  _timer = setTimeout(() => {
-    _timer = null
-    const change: Record<string, unknown> = {}
-    for (const name of DEVICE_KEYS)
-      if (draft[name] !== props.settings[name]) change[name] = draft[name]
-    if (Object.keys(change).length > 0) emit('program', change)
-  }, 250)
+  _timer = setTimeout(_flush, 250)
 }
+
+// 動かしてすぐタブを替えた・横にしたときも、送ってから外す
+onBeforeUnmount(() => {
+  if (_timer) _flush()
+})
 
 const modes = computed<readonly Mode[]>(() => (props.hasALead ? MODES : SINGLE_CHAMBER_MODES))
 const dual = computed(() => isDual(draft.mode))

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadCore, PacemakerEngine } from '../engine'
-import { BASE_DEVICE, baseScenarioJson } from '../explore/baseScenario'
+import { BASE_DEVICE, PROGRAM_DEFAULTS, baseScenarioJson } from '../explore/baseScenario'
 import {
   baseState,
   patchCommands,
@@ -78,6 +78,24 @@ describe('バーチャルペースメーカーのもとのシナリオ', () => {
       expect(thresholdCv({ rheobaseNa: rheobaseFor(volts, 600), impedanceOhm: 600 })).toBe(
         Math.round(volts * 100)
       )
+  })
+
+  it('洞停止は「何拍ごと」を動かすだけで起きる(止まる長さは初めの値)', () => {
+    const engine = new PacemakerEngine(baseScenarioJson(), '1')
+    engine.step(2000)
+    const next = baseState()
+    next.heart.pauseEvery = 3
+    const commands = patchCommands(baseState(), next)
+    expect(commands).toEqual([{ type: 'patch_heart', sinus_pause_every: 3 }])
+    for (const command of commands) engine.apply(command)
+    // 洞が止まると、DDD 60 の機器が心房を刺激して補う(止まらなければ AP は出ない)
+    expect(paces(engine.step(15_000).events, 'a').length).toBeGreaterThan(0)
+    engine.free()
+  })
+
+  it('閾値を高くしても、基電流はコアの範囲に収まる', () => {
+    expect(rheobaseFor(9.5, 100)).toBeLessThanOrEqual(50_000_000)
+    expect(rheobaseFor(10, 100)).toBe(50_000_000)
   })
 
   it('変えなければコマンドは無い・変えた項目だけ送る', () => {
@@ -276,6 +294,15 @@ describe('バーチャルペースメーカーの URL の #', () => {
     expect(state.leads.v.waveUv).toBe(presetState(preset).leads.v.waveUv)
   })
 
+  it('小数は刻みに丸め、プロトタイプの名前は読まない', () => {
+    const { state } = decodeHash(
+      '#preset=normal&heart.pauseEvery=2.5&v.waveUv=1234.5&heart.toString=1&a.constructor=3&heart.__proto__=1'
+    )
+    expect(state.heart.pauseEvery).toBe(3)
+    expect(state.leads.v.waveUv).toBe(1200)
+    expect(Object.hasOwn(state.heart, 'toString')).toBe(false)
+  })
+
   it('変えた機器の設定も載せ、そのまま戻せる', () => {
     const preset = presetById('slow-af')!
     const state = presetState(preset)
@@ -303,12 +330,28 @@ describe('バーチャルペースメーカーの URL の #', () => {
 describe('バーチャルペースメーカーの機器の設定', () => {
   it('プリセットは機器の設定をすべて、もと + プリセットの値に戻す', () => {
     const program = presetProgram(presetById('slow-af'))
-    const device: Record<string, unknown> = { ...BASE_DEVICE, mode: 'VVI' }
+    const device: Record<string, unknown> = { ...BASE_DEVICE, ...PROGRAM_DEFAULTS, mode: 'VVI' }
     delete device.v_blank_ms
     expect(program).toEqual(device)
     expect('v_blank_ms' in program).toBe(false)
     expect(presetProgram(presetById('normal')).mode).toBe(BASE_DEVICE.mode)
     expect(presetDevice(presetById('slow-af')).mode).toBe('VVI')
+  })
+
+  it('戻し先は、コアの初めの機器の設定(ブランキングを除く)と同じ', () => {
+    const engine = new PacemakerEngine(baseScenarioJson(), '1')
+    const initial: Record<string, unknown> = { ...engine.view().permanent }
+    delete initial.v_blank_ms
+    delete initial.a_blank_ms
+    expect(presetProgram(undefined)).toEqual(initial)
+    // プログラマの「設定を変える」でだけ変えられる項目も、プリセットで戻る
+    engine.apply({ type: 'program', arp_ms: 300, ams_detect_rate_bpm: 200, response_factor: 12 })
+    engine.apply({ type: 'program', ...presetProgram(presetById('normal')) })
+    const after: Record<string, unknown> = { ...engine.view().permanent }
+    delete after.v_blank_ms
+    delete after.a_blank_ms
+    expect(after).toEqual(initial)
+    engine.free()
   })
 
   it('プリセットと同じ値に戻した項目は差分から消す', () => {

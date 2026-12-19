@@ -4,7 +4,7 @@
  * 機器の設定は、プリセットから変えた項目だけを device.〜 で載せる(device.ts)
  */
 import {
-  clamp,
+  snap,
   HEART_RANGES,
   LEAD_RANGES,
   type AvBlockType,
@@ -54,19 +54,19 @@ export function decodeHash(hash: string): {
       } else if (key === 'avBlock') {
         if ((_AV_BLOCKS as readonly string[]).includes(raw))
           state.heart.avBlock = raw as AvBlockType
-      } else if (key in HEART_RANGES) {
+      } else if (Object.hasOwn(HEART_RANGES, key)) {
         const range = HEART_RANGES[key as keyof typeof HEART_RANGES]
         const value = Number(raw)
         if (Number.isFinite(value))
-          state.heart[key as keyof typeof HEART_RANGES] = clamp(value, range)
+          state.heart[key as keyof typeof HEART_RANGES] = snap(value, range)
       }
     } else if (scope === 'device') {
       const parsed = parseDeviceValue(key, raw)
       if (parsed) device[parsed[0]] = parsed[1]
-    } else if ((scope === 'a' || scope === 'v') && key in LEAD_RANGES) {
+    } else if ((scope === 'a' || scope === 'v') && Object.hasOwn(LEAD_RANGES, key)) {
       const value = Number(raw)
       if (Number.isFinite(value))
-        state.leads[scope][key as keyof LeadState] = clamp(
+        state.leads[scope][key as keyof LeadState] = snap(
           value,
           LEAD_RANGES[key as keyof LeadState]
         )

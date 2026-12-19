@@ -69,6 +69,18 @@ describe('刺激伝導系の絵の時間割', () => {
     expect(line.frame(1181).marks.some(m => m.kind === 'pace' && m.at === 'v')).toBe(true)
   })
 
+  it('補充収縮の不応期に着く伝導は心室へ出ず、不応期の後に着く伝導は描く', () => {
+    const line = timeline([
+      { type: 'atrial_activation', tick: 1000, source: 'sinus', av: 'conducted', av_due: 1300 },
+      { type: 'atrial_activation', tick: 1100, source: 'sinus', av: 'conducted', av_due: 1500 },
+      { type: 'beat', tick: 1200, chamber: 'v', origin: 'escape' }
+    ])
+    // 1300 に着くはずの興奮は補充収縮(1200)の不応期の中なので消え、心室の波は補充収縮の 1 つだけ
+    expect(line.frame(1320).fronts.filter(f => f.region === 'ventricles')).toHaveLength(1)
+    // 1500 に着く興奮は不応期(250 ms)の後なので描く
+    expect(line.frame(1510).fronts.filter(f => f.region === 'ventricles')).toHaveLength(2)
+  })
+
   it('捕捉しない刺激・不応期の刺激には印が出る', () => {
     const pace = (tick: number, outcome: 'no_capture_subthreshold' | 'no_capture_refractory') =>
       ({

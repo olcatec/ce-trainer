@@ -28,6 +28,25 @@ export const BASE_DEVICE = {
 
 export type BaseDeviceKey = keyof typeof BASE_DEVICE
 
+/**
+ * シナリオに書かず、コアの既定の値で始まる機器の設定。プログラマの「設定を変える」で変えられるので、
+ * プリセットを押したときはここに戻す(コアの初めの値と同じことをテストで確かめる)
+ */
+export const PROGRAM_DEFAULTS = {
+  arp_ms: 250,
+  max_sensor_rate_bpm: 120,
+  activity_threshold: 3,
+  response_factor: 8,
+  reaction_time_s: 30,
+  recovery_time_min: 5,
+  ams_detect_rate_bpm: 170,
+  ams_base_rate_bpm: 70,
+  vp_min: 'off',
+  av_search_extended_ms: 300,
+  av_search_interval_beats: 32,
+  ap_check_interval_s: 60
+} as const
+
 /** もとの心臓(コアの単位) */
 export const BASE_HEART = {
   sinus_cycle_ms: 857,
@@ -44,7 +63,8 @@ export const BASE_HEART = {
   av_node_erp_ms: 400,
   block_every: 2,
   wenckebach_increment_ms: 40,
-  sinus_pause_ms: 0,
+  // 何拍ごとに止まるかは書かない(止まらない)。止まる長さは、パネルの初めの値と同じにしておく
+  sinus_pause_ms: 3000,
   sinus_cycle_active_ms: 500
 } as const
 

@@ -155,11 +155,22 @@ async function _send(command: Command): Promise<boolean> {
   }
 }
 
-function _enqueue(commands: Command[]): void {
+/** 順に送る。stopTests なら、先に閾値テスト・波高テストを止める(テスト中は機器の設定を変えられない) */
+function _enqueue(commands: Command[], stopTests = false): void {
   if (commands.length === 0) return
   _chain = _chain.then(async () => {
+    if (stopTests) await _stopTests()
     for (const command of commands) await _send(command)
   })
+}
+
+/** 閾値テスト・波高テストを止める。始めている途中なら、始まるのを待ってから */
+async function _stopTests(): Promise<void> {
+  const started = _testStart
+  _testStart = null
+  if (started) await started
+  if (view.value?.test) await _send({ type: 'stop_threshold_test' })
+  if (view.value?.sensing) await _send({ type: 'stop_sensing_test' })
 }
 
 /** プリセットと心臓の状態を、まとめてコアへ当てる(機器の設定はもと + プリセット + 利用者が変えた項目にする) */
@@ -169,13 +180,12 @@ function _applyTarget(
   activity: number | null,
   overrides: DeviceOverrides = {}
 ): void {
-  const commands: Command[] = [
-    { type: 'program', ...presetProgram(next), ...overrides },
-    ...patchCommands(_applied, target)
-  ]
+  // 活動は心臓より先に当てる(洞の周期を決め直すときに、新しい活動を使う)
+  const commands: Command[] = [{ type: 'program', ...presetProgram(next), ...overrides }]
   if (activity !== null) commands.push({ type: 'set_activity', level: activity })
+  commands.push(...patchCommands(_applied, target))
   _applied = _clone(target)
-  _enqueue(commands)
+  _enqueue(commands, true)
 }
 
 /** 機器の設定を変える(縦画面の「設定」・プログラマの「設定を変える」)。送れたら URL に載せる */
@@ -208,11 +218,12 @@ watch(
     if (_debounce) clearTimeout(_debounce)
     _debounce = setTimeout(() => {
       _debounce = null
+      // 準備の前に動かした値も URL に載せる(コアへは _onReady でまとめて当てる)
+      _writeHash()
       if (!_ready) return
       const commands = patchCommands(_applied, state.value)
       _applied = _clone(state.value)
       _enqueue(commands)
-      _writeHash()
     }, 200)
   },
   { deep: true }
@@ -268,10 +279,7 @@ const actions: ScreenActions = {
 }
 
 async function _emergency(): Promise<void> {
-  const started = _testStart
-  _testStart = null
-  if (started && (await started)) await _send({ type: 'stop_threshold_test' })
-  if (view.value?.sensing) await _send({ type: 'stop_sensing_test' })
+  await _stopTests()
   await _program(EMERGENCY)
 }
 
@@ -304,6 +312,7 @@ function _cleanup(): void {
   _session = null
   _queued = []
   _ready = false
+  _creating = null
 }
 
 async function _onReady(initial: View, channels: number): Promise<void> {
@@ -315,19 +324,28 @@ async function _onReady(initial: View, channels: number): Promise<void> {
   _applyTarget(preset.value, state.value, preset.value?.activity ?? 0, device.value)
 }
 
-/** いまの向きの画面が無ければ作る。作った後は、隠している方を止める */
+/**
+ * いまの向きの画面が無ければ作る。作った後は、隠している方を止める。
+ * 作っている間に向きが何度変わっても、同じ画面を 2 度作らない(待った後に、もう一度確かめる)
+ */
 async function _ensureScreen(): Promise<void> {
-  if (_creating) await _creating
+  while (_creating) await _creating.catch(() => undefined)
   const initial = view.value
-  if (!initial || !_session) return
+  const session = _session
+  if (!initial || !session) return
+  // 作っている間に止めた(失敗した)ら、できた画面はすぐ片付ける
+  const stale = () => _session !== session
+  let creating: Promise<void> | null = null
   if (portrait.value && !_strip && stripCanvas.value) {
-    _creating = StripScreen.create(stripCanvas.value, initial, _channels, t).then(strip => {
+    creating = StripScreen.create(stripCanvas.value, initial, _channels, t).then(strip => {
+      if (stale()) return strip.destroy()
       _strip = strip
     })
   } else if (!portrait.value && !_screen && canvas.value) {
-    _creating = PacemakerScreen.create(canvas.value, initial, _channels, t, actions, null, {
+    creating = PacemakerScreen.create(canvas.value, initial, _channels, t, actions, null, {
       virtual: true
     }).then(screen => {
+      if (stale()) return screen.destroy()
       _screen = screen
       screen.showTruth(t)
       // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
@@ -335,9 +353,14 @@ async function _ensureScreen(): Promise<void> {
       screen.syncSpeed(paused.value ? 0 : speed.value)
     })
   }
-  if (_creating) {
-    await _creating
-    _creating = null
+  if (creating) {
+    _creating = creating
+    try {
+      await creating
+    } finally {
+      if (_creating === creating) _creating = null
+    }
+    if (stale()) return
     for (const frame of _queued) _push(frame)
     _queued = []
   }
@@ -390,7 +413,7 @@ watch(tab, () => _fit())
 watch(portrait, value => {
   // 縦にしたら全画面をやめる(全画面は横画面のプログラマだけ)
   if (value && immersive.active.value) void immersive.exit()
-  void nextTick(() => void _ensureScreen())
+  void nextTick(() => _ensureScreen().catch((error: unknown) => _fail(String(error))))
 })
 function _onPortraitChange(event: MediaQueryListEvent): void {
   portrait.value = event.matches

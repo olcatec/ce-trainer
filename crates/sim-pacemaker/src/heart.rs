@@ -6,7 +6,7 @@ use serde::Serialize;
 pub use crate::atria::AOrigin;
 use crate::atria::{Atria, AvNode};
 use crate::hash::Fnv;
-use crate::scenario::{HeartConfig, HeartPatch};
+use crate::scenario::{AvBlock, HeartConfig, HeartPatch};
 
 /// 心房細動の f 波のあとの、心房の局所の不応期
 const AF_REFRACTORY_MS: u32 = 80;
@@ -148,14 +148,37 @@ impl Heart {
         self.activity = activity;
     }
 
-    /// 走らせている間に、設定の一部を変える(書いた項目だけ)
-    pub fn patch(&mut self, t: u64, patch: &HeartPatch) {
+    /// 変えた後の設定が、シナリオを読むときと同じ組み合わせの決まりを満たすか(エンジン 0.11.0)
+    pub fn check_patch(&self, patch: &HeartPatch) -> Result<(), &'static str> {
+        let block = patch.av_block.unwrap_or(self.cfg.av_block);
+        let conduction = patch.av_conduction_ms.or(self.cfg.av_conduction_ms);
+        if block != AvBlock::Complete && conduction.is_none() {
+            return Err("房室伝導があるときは av_conduction_ms が要ります");
+        }
+        let every = patch.block_every.or(self.cfg.block_every);
+        if matches!(block, AvBlock::Wenckebach | AvBlock::Mobitz2) && every.is_none_or(|n| n < 2) {
+            return Err("2 度房室ブロックには 2 以上の block_every が要ります");
+        }
+        let escape = match patch.escape_cycle_ms {
+            Some(cycle) => (cycle > 0).then_some(cycle),
+            None => self.cfg.escape_cycle_ms,
+        };
+        let v_erp = patch.v_erp_ms.unwrap_or(self.cfg.v_erp_ms);
+        if escape.is_some_and(|cycle| cycle <= v_erp) {
+            return Err("escape_cycle_ms は v_erp_ms より長くしてください");
+        }
+        Ok(())
+    }
+
+    /// 走らせている間に、設定の一部を変える(書いた項目だけ。先に `check_patch` で確かめる)。
+    /// `activity` はいまの患者の活動(洞の周期を決め直すのに使う)
+    pub fn patch(&mut self, t: u64, patch: &HeartPatch, activity: u32) {
+        self.activity = activity;
         if let Some(rhythm) = patch.atrial_rhythm {
             self.cfg.atrial_rhythm = rhythm;
         }
         if let Some(cycle) = patch.sinus_cycle_ms {
             self.cfg.sinus_cycle_ms = cycle;
-            self.atria.reset_sinus(t, &self.cfg, self.activity);
         }
         if let Some(erp) = patch.av_node_erp_ms {
             self.cfg.av_node_erp_ms = erp;
@@ -208,6 +231,11 @@ impl Heart {
         }
         if let Some(active) = patch.sinus_cycle_active_ms {
             self.cfg.sinus_cycle_active_ms = (active > 0).then_some(active);
+        }
+        // 洞の次の興奮は、周期の項目をすべて当ててから決め直す(歩行・速歩の周期を変えたのは、動いているときだけ)
+        let active_changed = patch.sinus_cycle_active_ms.is_some() && activity > 0;
+        if patch.sinus_cycle_ms.is_some() || active_changed {
+            self.atria.reset_sinus(t, &self.cfg, activity);
         }
         if let Some(suppression) = patch.overdrive_suppression_ms {
             self.cfg.overdrive_suppression_ms = suppression;
@@ -589,6 +617,7 @@ mod tests {
                 atrial_rhythm: Some(AtrialRhythm::Af),
                 ..HeartPatch::default()
             },
+            0,
         );
         let after = (4000..8000)
             .filter(|&t| heart.tick(t).atrial == Some(AOrigin::Fibrillation))
@@ -605,6 +634,7 @@ mod tests {
                 escape_cycle_ms: Some(340),
                 ..HeartPatch::default()
             },
+            0,
         );
         let fast = (3000..6400)
             .filter(|&t| heart.tick(t).ventricular == Some(VOrigin::Escape))

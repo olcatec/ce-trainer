@@ -6,7 +6,7 @@
  */
 import type { MessageKey } from '@/i18n'
 import type { SettingsChange } from '../types'
-import { BASE_DEVICE, type BaseDeviceKey } from './baseScenario'
+import { BASE_DEVICE, PROGRAM_DEFAULTS, type BaseDeviceKey } from './baseScenario'
 import {
   baseState,
   rheobaseFor,
@@ -311,11 +311,15 @@ export function presetState(preset: Preset | undefined): VirtualState {
 }
 
 /**
- * プリセットを押したときの機器の設定。もとの設定(BASE_DEVICE)にすべて戻し、プリセットの項目を当てる
- * (前のプリセットや利用者が変えた項目を残さない)。ブランキング(v_blank_ms)は送らない
+ * プリセットを押したときの機器の設定。もとの設定(BASE_DEVICE と PROGRAM_DEFAULTS)にすべて戻し、
+ * プリセットの項目を当てる(前のプリセットや利用者が変えた項目を残さない)。ブランキング(v_blank_ms)は送らない
  */
 export function presetProgram(next: Preset | undefined): SettingsChange {
-  const change: Record<string, unknown> = { ...BASE_DEVICE, ...next?.device }
+  const change: Record<string, unknown> = {
+    ...BASE_DEVICE,
+    ...PROGRAM_DEFAULTS,
+    ...next?.device
+  }
   delete change.v_blank_ms
   return change
 }

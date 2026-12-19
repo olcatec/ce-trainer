@@ -374,3 +374,96 @@ fn atrial_activation_reports_av_outcome() {
             .all(|&(_, _, av, due)| av == AvOutcome::Blocked && due.is_none())
     );
 }
+
+/// 変えた後の組み合わせも、シナリオを読むときと同じ決まりで確かめる(レビューの直し)
+#[test]
+fn patch_heart_rejects_invalid_combinations() {
+    // 伝導時間の無い完全房室ブロックから、伝導時間を書かずに伝導ありにはできない
+    let mut sim = sim(
+        r#""sinus_cycle_ms": 800, "av_block": "complete", "escape_cycle_ms": 1500"#,
+        "DDD",
+        60,
+    );
+    assert!(
+        sim.apply(patch_heart(HeartPatch {
+            av_block: Some(AvBlock::None),
+            ..HeartPatch::default()
+        }))
+        .is_err()
+    );
+    assert!(
+        sim.apply(patch_heart(HeartPatch {
+            av_block: Some(AvBlock::None),
+            av_conduction_ms: Some(160),
+            ..HeartPatch::default()
+        }))
+        .is_ok()
+    );
+    // 2 度房室ブロックには数えが要る
+    assert!(
+        sim.apply(patch_heart(HeartPatch {
+            av_block: Some(AvBlock::Mobitz2),
+            ..HeartPatch::default()
+        }))
+        .is_err()
+    );
+    // 補充調律の周期は、心室の不応期より長くなければならない(不応期を延ばす側でも)
+    assert!(
+        sim.apply(patch_heart(HeartPatch {
+            v_erp_ms: Some(500),
+            escape_cycle_ms: Some(400),
+            ..HeartPatch::default()
+        }))
+        .is_err()
+    );
+    assert!(
+        sim.apply(patch_heart(HeartPatch {
+            escape_cycle_ms: Some(0),
+            v_erp_ms: Some(500),
+            ..HeartPatch::default()
+        }))
+        .is_ok()
+    );
+}
+
+/// その部屋のリードが拾わない信号は受け付けない
+#[test]
+fn patch_lead_rejects_signals_of_the_other_chamber() {
+    let mut sim = sim(
+        r#""sinus_cycle_ms": 800, "av_block": "complete""#,
+        "DDD",
+        60,
+    );
+    for patch in [
+        LeadPatch {
+            t_wave_uv: Some(1000),
+            ..lead(Chamber::A)
+        },
+        LeadPatch {
+            crosstalk_uv: Some(1000),
+            ..lead(Chamber::A)
+        },
+        LeadPatch {
+            r_wave_uv: Some(1000),
+            ..lead(Chamber::A)
+        },
+        LeadPatch {
+            far_field_uv: Some(1000),
+            ..lead(Chamber::V)
+        },
+        LeadPatch {
+            p_wave_uv: Some(1000),
+            ..lead(Chamber::V)
+        },
+    ] {
+        assert!(sim.apply(patch_v(patch)).is_err(), "{patch:?}");
+    }
+    assert!(
+        sim.apply(patch_v(LeadPatch {
+            t_wave_uv: Some(1000),
+            crosstalk_uv: Some(0),
+            ..lead(Chamber::V)
+        }))
+        .is_ok()
+    );
+}

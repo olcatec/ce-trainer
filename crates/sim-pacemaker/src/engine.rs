@@ -781,7 +781,8 @@ impl Sim {
                     check_range("va_conduction_ms", va, 50, 5000)?;
                 }
                 check_heart_patch(patch)?;
-                self.heart.patch(self.tick, patch);
+                self.heart.check_patch(patch).or_else(reject)?;
+                self.heart.patch(self.tick, patch, self.device.activity);
                 Ok(())
             }
             Command::PatchLead(patch) => {
@@ -793,6 +794,22 @@ impl Sim {
                 let Some(lead) = lead else {
                     return reject("心房リードがありません");
                 };
+                // その部屋のリードが拾わない信号は受け付けない(送っても何も変わらないため)
+                let wrong = match patch.chamber {
+                    Chamber::A => [
+                        ("r_wave_uv", patch.r_wave_uv),
+                        ("t_wave_uv", patch.t_wave_uv),
+                        ("crosstalk_uv", patch.crosstalk_uv),
+                    ],
+                    Chamber::V => [
+                        ("p_wave_uv", patch.p_wave_uv),
+                        ("far_field_uv", patch.far_field_uv),
+                        ("far_field_delay_ms", patch.far_field_delay_ms),
+                    ],
+                };
+                if let Some((name, _)) = wrong.iter().find(|(_, value)| value.is_some()) {
+                    return reject(&format!("{name} はこの部屋のリードでは変えられません"));
+                }
                 lead.patch(patch);
                 Ok(())
             }
