@@ -1,6 +1,6 @@
 # リリースの手順
 
-状態: 0.1.0(最初の公開)に合わせた版。CI/CD は Cloud Build で組む予定で、まだない(2026-12-11 オーナー決定)
+Firebase Hosting への配布は手動で行う。CI/CD は Google Cloud Build で構成する予定。
 
 ## 環境
 
@@ -11,8 +11,7 @@
 
 - 本番のプロジェクトにはサイト `ce-trainer-01`(Web アプリの登録のときにできたもの)もありますが、使いません。
   独自ドメイン `apps.clinicalengineer.jp` は既定のサイト `ce-trainer-prod` につなぎます。
-- 配るのは Hosting だけです。ログインと記録の保存がまだないので、Firestore・Authentication は使いません
-  (`firestore.rules` はすべて断る)。
+- Web アプリの配布対象は Hosting です。Firestore ルールや Functions の更新は [Firebase の手順](firebase.md) で別に扱います。
 - **`PUBLIC_DEPLOY_ENV=production` を付けずにビルドすると、全ページが noindex・`robots.txt` がすべて拒否になります。**
   本番のビルドで付け忘れると検索に載らないので、本番のビルドの設定に必ず入れます。
 - GA4(臨床工学技士.com と同じ測定 ID `G-MWNZH033HM`)は、ホストが `apps.clinicalengineer.jp` のときだけ送ります。
@@ -65,11 +64,10 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## 最初の 1 回だけの準備
 
-1. **Cloud Build**: テスト系は `main` への push、本番は `v*` タグで動くトリガーを作る。
-   配布するサービス アカウントには Hosting へ配る権限(Firebase Hosting 管理者)だけを付ける。
+1. **Google Cloud Build の導入時** は PR の検査と配布のトリガーを分ける。PR 用のサービスアカウントにはデプロイ権限や配布用の秘密情報へのアクセスを与えない。外部 PR の実行には管理者の確認を挟む。テスト系は `main` への push、本番はリリース用の `v*` タグを対象とし、配布先ごとに権限を分ける。GitHub の `main` 保護ルールには、PR で検査結果が届くことを確認してから実際のチェック名を登録する。
 2. **独自ドメイン**(2026-12-11 に設定済み。下の「DNS」)。
 3. **Search Console**: `apps.clinicalengineer.jp` を登録し、`https://apps.clinicalengineer.jp/sitemap-index.xml` を送る。
-4. **CLA Assistant** を入れる(外部の PR を取り込む前に)。
+4. **外部の PR を取り込む前に** CLA の本文・同意方法・記録先を確定し、同意を確認する。CLA Assistant を導入する場合は外部 PR での案内と記録を検証する。
 
 ## DNS
 
