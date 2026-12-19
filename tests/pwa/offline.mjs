@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { checkInstallIcons, checkInstallTip } from './install.mjs'
+import { checkUpdates } from './updates.mjs'
 import { serveBuild } from './server.mjs'
 
 const { state, url, close } = await serveBuild(process.argv[2] ?? 'apps/web/dist')
@@ -81,92 +82,10 @@ try {
     await page.close()
     console.log(path, 'OK')
   }
-  await context.setOffline(false)
-  state.offline = false
-  const lesson = await open('/pacemaker/random/')
-  const started = lesson.waitForEvent('worker')
-  await lesson.getByTestId('pm-start').click()
-  state.retired = [
-    new URL((await started).url()).pathname,
-    cached.find(path => path.endsWith('.wasm') && path.includes('sim_pacemaker'))
-  ]
-  assert(state.retired.every(path => path && cached.includes(path)))
-  await lesson.locator('[data-sim-phase="playing"]').waitFor()
-  const update = () =>
-    home.evaluate(async () => {
-      const reg = await navigator.serviceWorker.ready
-      await reg.update()
-      const worker = reg.installing
-      if (worker)
-        await new Promise(resolve => {
-          worker.onstatechange = () => {
-            if (['installed', 'redundant'].includes(worker.state)) resolve()
-          }
-        })
-      return !!reg.waiting
-    })
-  state.version = 'broken'
-  assert.equal(await update(), false)
-  assert.equal(await home.locator('[data-update-notice]').isVisible(), false)
-  state.requests.length = 0
-  state.version = 'new'
-  assert.equal(await update(), true)
-  const apply = home.locator('[data-update-apply]')
-  await apply.waitFor()
-  assert.deepEqual(
-    state.requests.filter(path => path !== '/sw.js'),
-    ['/']
-  )
-  await apply.click()
-  await home.locator('[data-update-busy]').waitFor()
-  assert.equal(await lesson.locator('[data-update-notice]').isVisible(), false)
-  await lesson.getByTestId('pm-finish-html').click()
-  await apply.click()
-  await home.locator('[data-update-busy]').waitFor()
-  assert.equal(await lesson.locator('[data-update-notice]').isVisible(), false)
-  await lesson.getByTestId('pm-findings-skip').click()
-  await lesson.locator('[data-update-notice]').waitFor()
-  await lesson.locator('[data-update-later]').click()
-  await apply.click()
-  await home.locator('#new-version').waitFor({ state: 'attached' })
-  await home.locator('[data-cache-state="ready"]').waitFor()
-  const homeKeys = await home.evaluate(async () => {
-    const cache = await caches.open('ce-learning-v1')
-    return (await cache.keys()).filter(key => new URL(key.url).pathname === '/').length
-  })
-  assert.equal(homeKeys, 1)
-  console.log('rollback, incremental update, multi-tab deferral and activation OK')
-
-  // 結果を残したタブの「もう一度」は、新版から外れた Worker と WASM を使う。
-  await session.send('Network.clearBrowserCache')
-  state.offline = true
-  await context.setOffline(true)
-  for (const step of ['pm-retry', 'pm-finish-html', 'pm-findings-skip']) {
-    await lesson.getByTestId(step).click()
-  }
-  await lesson.locator('[data-sim-phase="result"]').waitFor()
-  console.log('offline retry in the previous version OK')
   state.offline = false
   await context.setOffline(false)
-
-  // 次の配布で元の版に戻す。更新ボタンに触れず、最後のタブを閉じたときに切り替わること。
-  state.version = 'current'
-  assert.equal(await update(), true)
-  await home.locator('[data-update-later]').click()
-  assert.equal(await home.locator('#new-version').count(), 1)
-  await context.setOffline(true)
-  state.offline = true
-  await home.close()
-  assert.equal(
-    await lesson.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
-    true
-  )
-  await lesson.close()
-  const reopened = await open('/')
-  await reopened.locator('[data-cache-state="ready"]').waitFor()
-  assert.equal(await reopened.locator('#new-version').count(), 0)
+  await checkUpdates({ home, context, open, state, session, cached })
   assert.deepEqual(errors, [])
-  console.log('automatic activation after the last tab closes OK')
 } finally {
   await browser.close()
   close()

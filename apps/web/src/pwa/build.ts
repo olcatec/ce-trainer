@@ -75,7 +75,9 @@ export function offlineLearning(): AstroIntegration {
         }
         _checkLessons(root, files)
         // sw.js 自体に一覧を含める。教材だけを更新した場合もブラウザが差分を検出する。
-        const source = readFileSync(new URL('./sw/worker.ts', import.meta.url), 'utf8')
+        const source = ['worker', 'activation']
+          .map(name => readFileSync(new URL(`./sw/${name}.ts`, import.meta.url), 'utf8'))
+          .join('\n')
         const { outputText } = ts.transpileModule(source, {
           compilerOptions: {
             target: ts.ScriptTarget.ES2022,
@@ -83,9 +85,14 @@ export function offlineLearning(): AstroIntegration {
             removeComments: true
           }
         })
+        // 版番号を据え置いた配布でも、教材や更新処理が変われば別の通知として扱う。
+        const id = createHash('sha256')
+          .update(JSON.stringify({ version, files }))
+          .update(outputText)
+          .digest('hex')
         writeFileSync(
           join(root, 'sw.js'),
-          `const _release = ${JSON.stringify({ version, files })}\n${outputText}`
+          `const _release = ${JSON.stringify({ id, version, files })}\n${outputText}`
         )
         logger.info(`オフライン学習 v${version} (${Object.keys(files).length} ファイル)`)
       }

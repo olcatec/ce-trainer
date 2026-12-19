@@ -1,78 +1,90 @@
-/** Astro の画面が出てから Vue が起動するまでの時間も、実習ページでは切り替えない。 */
-export function canUpdate(path: string, phase?: string, saving = false): boolean {
-  if (saving || path === '/cath/explore/') return false
-  if (phase) return phase === 'result' || phase === 'failed'
-  return !/^\/(?:cath-quick|(?:cath|pacemaker|ventilator)\/(?:random|(?:ca|pm|vt|vd)-\d+))\/$/.test(
-    path
-  )
+import { askWorker, tryUpdate } from '@/pwa/workerMessage'
+
+const _deferredKey = 'cet:deferred-update'
+
+export function canUpdate(phase?: string, saving = false): boolean {
+  return !saving && phase !== 'playing' && phase !== 'findings'
 }
 
 function _safe(): boolean {
   return canUpdate(
-    location.pathname,
     document.querySelector<HTMLElement>('[data-sim-phase]')?.dataset.simPhase,
     !!document.querySelector('[data-sim-phase] [aria-busy="true"]')
   )
 }
 
-export function askWorker(
-  worker: ServiceWorker,
-  request: string,
-  timeout = 5000
-): Promise<unknown> {
-  return new Promise(resolve => {
-    const channel = new MessageChannel()
-    const finish = (value: unknown) => {
-      clearTimeout(timer)
-      channel.port1.close()
-      resolve(value)
-    }
-    const timer = setTimeout(() => finish(null), timeout)
-    channel.port1.onmessage = (event: MessageEvent<unknown>) => finish(event.data)
-    try {
-      worker.postMessage(request, [channel.port2])
-    } catch {
-      finish(null)
-    }
-  })
+function _deferred(): string | null {
+  try {
+    return localStorage.getItem(_deferredKey)
+  } catch {
+    return null
+  }
 }
 
 export function setupUpdates() {
   const notice = document.querySelector<HTMLElement>('[data-update-notice]')!
   const apply = notice.querySelector<HTMLButtonElement>('[data-update-apply]')!
-  const busy = notice.querySelector<HTMLElement>('[data-update-busy]')!
-  const failed = notice.querySelector<HTMLElement>('[data-update-failed]')!
+  const versions = notice.querySelector<HTMLElement>('[data-versions]')!
   let waiting: ServiceWorker | null = null
-  let dismissed: ServiceWorker | null = null
-  let applying = false
-  let locked = false
+  let releaseId = ''
+  let applying: ServiceWorker | null = null
   let timer: number | undefined
 
   const show = () => {
     const home = location.pathname === '/'
     const result = document.querySelector('[data-sim-phase="result"]')
-    notice.hidden = !waiting || dismissed === waiting || (!home && !result) || !_safe()
+    notice.hidden = !releaseId || (!home && !result) || !_safe()
   }
-
-  // 結果→再挑戦・結果の保存中など、更新できる時間だけ案内する。
   const observer = new MutationObserver(show)
-  const watch = (worker: ServiceWorker) => {
+  const hide = () => {
+    releaseId = ''
+    observer.disconnect()
+    notice.hidden = true
+  }
+  const defer = () => {
+    if (!releaseId) return
+    try {
+      localStorage.setItem(_deferredKey, releaseId)
+    } catch {
+      // 保存できない環境でもこの画面では再表示しない。
+    }
+    hide()
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === _deferredKey && event.newValue === releaseId) hide()
+  })
+  window.addEventListener('pageshow', () => {
+    if (releaseId && _deferred() === releaseId) hide()
+  })
+
+  const watch = async (worker: ServiceWorker) => {
     if (worker === waiting) return
+    hide()
+    applying = null
     waiting = worker
-    busy.hidden = failed.hidden = true
-    const versions = notice.querySelector<HTMLElement>('[data-versions]')!
-    versions.hidden = true
-    // 版を HTML に書き込むと、版だけを変えた場合にも全ページを再取得してしまう。
     const current = navigator.serviceWorker.controller
-    if (current) {
-      void Promise.all([askWorker(current, 'ce:version'), askWorker(worker, 'ce:version')]).then(
-        ([now, next]) => {
-          if (waiting !== worker || typeof now !== 'string' || typeof next !== 'string') return
-          notice.querySelector<HTMLElement>('[data-current-version]')!.textContent = now
-          notice.querySelector<HTMLElement>('[data-next-version]')!.textContent = next
-          versions.hidden = now === next
-        }
-      )
+    const [now, next] = await Promise.all([
+      current && askWorker(current, 'ce:version'),
+      askWorker(worker, 'ce:release')
+    ])
+    if (
+      waiting !== worker ||
+      worker.state !== 'installed' ||
+      !next ||
+      typeof next !== 'object' ||
+      !('id' in next) ||
+      typeof next.id !== 'string' ||
+      !('version' in next) ||
+      typeof next.version !== 'string' ||
+      next.id === _deferred()
+    )
+      return
+    releaseId = next.id
+    versions.hidden = true
+    if (typeof now === 'string' && now !== next.version) {
+      notice.querySelector<HTMLElement>('[data-current-version]')!.textContent = now
+      notice.querySelector<HTMLElement>('[data-next-version]')!.textContent = next.version
+      versions.hidden = false
     }
     observer.observe(document.querySelector('main')!, {
       subtree: true,
@@ -83,17 +95,17 @@ export function setupUpdates() {
   }
 
   const unlock = () => {
+    if (timer === undefined) return
     clearTimeout(timer)
-    if (locked) document.body.inert = false
-    locked = false
+    timer = undefined
+    document.body.inert = false
   }
-  // 全タブの回答を待つ間に別の実習が始まらないよう、一時的に操作を止める。
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (event.data === 'ce:cancel-update') unlock()
+    if (event.data === 'ce:probe') event.ports[0]?.postMessage(_safe())
     if (event.data !== 'ce:prepare-update') return
     const ready = _safe() && !document.body.inert
     if (ready) {
-      locked = true
       document.body.inert = true
       timer = window.setTimeout(unlock, 8000)
     }
@@ -101,26 +113,21 @@ export function setupUpdates() {
   })
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     unlock()
-    waiting = null
-    observer.disconnect()
-    notice.hidden = true
-    if (applying && _safe()) location.replace('/')
+    const requested = applying && applying === waiting
+    waiting = applying = null
+    hide()
+    if (requested && _safe()) location.replace('/')
   })
 
-  notice.querySelector('[data-update-later]')!.addEventListener('click', () => {
-    dismissed = waiting
-    notice.hidden = true
-  })
+  notice.querySelector('[data-update-later]')!.addEventListener('click', defer)
   const requestUpdate = async () => {
-    if (!waiting || !_safe() || applying) return
-    applying = apply.disabled = true
-    busy.hidden = failed.hidden = true
-    const result = await askWorker(waiting, 'ce:apply', 7500)
-    if (!waiting || result === 'updating') return
-    applying = apply.disabled = false
-    unlock()
-    busy.hidden = result !== 'busy'
-    failed.hidden = result === 'busy'
+    if (!waiting || !releaseId || !_safe() || applying) return
+    const worker = waiting
+    applying = worker
+    // 更新を依頼した時点で全タブの通知を閉じる。保留時は通常の自動更新に任せる。
+    defer()
+    const accepted = await tryUpdate(worker, () => waiting === worker && _safe())
+    if (!accepted && applying === worker) applying = null
   }
   apply.addEventListener('click', () => void requestUpdate())
   return watch
