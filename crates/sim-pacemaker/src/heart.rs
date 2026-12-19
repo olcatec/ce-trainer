@@ -57,6 +57,39 @@ impl PaceOutcome {
     }
 }
 
+/// 心房の興奮のもと(バーチャルペースメーカーの絵のため)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtrialSource {
+    Sinus,
+    Paced,
+    Fibrillation,
+    Retrograde,
+}
+
+/// 心房の興奮が房室結節でどうなったか
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AvOutcome {
+    /// 心室へ伝わる(着く刻みは `AtrialActivation::av_due`)
+    Conducted,
+    /// 房室結節で止まる(ブロック・房室結節の不応期)
+    Blocked,
+    /// 前の興奮がまだ房室結節を通っている
+    Busy,
+    /// 逆行性の興奮なので房室結節へは下りない
+    None,
+}
+
+/// 心房の興奮 1 つ(エンジンが出来事にして出す。状態の比較には入れない)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AtrialActivation {
+    pub tick: u64,
+    pub source: AtrialSource,
+    pub av: AvOutcome,
+    pub av_due: Option<u64>,
+}
+
 /// 1 刻みの間に起きた自己の興奮
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HeartTick {
@@ -80,6 +113,8 @@ pub struct Heart {
     /// テストが差し込む自己の拍(昇順)
     scheduled_v: Vec<u64>,
     last_v: Option<(u64, VOrigin)>,
+    /// まだ出来事にしていない心房の興奮(取り出すまでの一時置き)
+    activations: Vec<AtrialActivation>,
 }
 
 impl Heart {
@@ -96,6 +131,7 @@ impl Heart {
             conducted_due: None,
             escape_due,
             scheduled_v: Vec::new(),
+            activations: Vec::new(),
             last_v: None,
         }
     }
@@ -183,7 +219,7 @@ impl Heart {
         if self.retro_due.is_some_and(|due| due <= t) {
             self.retro_due = None;
             if t >= self.a_refractory_until {
-                self.depolarize_a(t, AOrigin::Retrograde);
+                self.depolarize_a(t, AOrigin::Retrograde, false);
                 self.atria.reset_sinus(t, &self.cfg, self.activity);
                 return Some(AOrigin::Retrograde);
             }
@@ -192,19 +228,37 @@ impl Heart {
         if t < self.a_refractory_until {
             return None;
         }
-        self.depolarize_a(t, origin);
+        self.depolarize_a(t, origin, false);
         Some(origin)
     }
 
     /// 心房が興奮する。逆行性の興奮でなければ、房室結節を通って心室へ伝わりうる
-    fn depolarize_a(&mut self, t: u64, origin: AOrigin) {
+    fn depolarize_a(&mut self, t: u64, origin: AOrigin, paced: bool) {
         let erp = if origin == AOrigin::Fibrillation {
             self.cfg.a_erp_ms.min(AF_REFRACTORY_MS)
         } else {
             self.cfg.a_erp_ms
         };
         self.a_refractory_until = t + u64::from(erp);
-        if origin == AOrigin::Retrograde || self.conducted_due.is_some() {
+        let source = match origin {
+            _ if paced => AtrialSource::Paced,
+            AOrigin::Sinus => AtrialSource::Sinus,
+            AOrigin::Fibrillation => AtrialSource::Fibrillation,
+            AOrigin::Retrograde => AtrialSource::Retrograde,
+        };
+        let mut activation = AtrialActivation {
+            tick: t,
+            source,
+            av: AvOutcome::None,
+            av_due: None,
+        };
+        if origin == AOrigin::Retrograde {
+            self.activations.push(activation);
+            return;
+        }
+        if self.conducted_due.is_some() {
+            activation.av = AvOutcome::Busy;
+            self.activations.push(activation);
             return;
         }
         let jitter = if origin == AOrigin::Fibrillation {
@@ -213,6 +267,18 @@ impl Heart {
             0
         };
         self.conducted_due = self.av_node.conduct(t, &self.cfg, jitter);
+        activation.av = if self.conducted_due.is_some() {
+            AvOutcome::Conducted
+        } else {
+            AvOutcome::Blocked
+        };
+        activation.av_due = self.conducted_due;
+        self.activations.push(activation);
+    }
+
+    /// 前に取り出してから後の心房の興奮
+    pub fn take_activations(&mut self) -> Vec<AtrialActivation> {
+        std::mem::take(&mut self.activations)
     }
 
     /// 心房へ刺激する。捕捉すると洞結節をリセットし、房室伝導があれば心室へ伝わる。
@@ -223,7 +289,7 @@ impl Heart {
         if !suprathreshold {
             return PaceOutcome::NoCaptureSubthreshold;
         }
-        self.depolarize_a(t, AOrigin::Sinus);
+        self.depolarize_a(t, AOrigin::Sinus, true);
         self.atria.reset_sinus(t, &self.cfg, self.activity);
         PaceOutcome::Capture
     }

@@ -325,5 +325,5 @@ export function presetProgram(
   if (keys.size === 0) return null
   const change: Record<string, unknown> = {}
   for (const key of keys) change[key] = next?.device?.[key] ?? BASE_DEVICE[key]
-  return change as SettingsChange
+  return change
 }

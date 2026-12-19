@@ -1,6 +1,6 @@
 //! 走らせたまま心臓とリードを変える(エンジン 0.11.0。バーチャルペースメーカーの心臓のパネル)。
 
-use sim_pacemaker::heart::{PaceOutcome, VOrigin};
+use sim_pacemaker::heart::{AtrialSource, AvOutcome, PaceOutcome, VOrigin};
 use sim_pacemaker::scenario::{AvBlock, HeartPatch, LeadPatch};
 use sim_pacemaker::{Chamber, Command, Event, Sim};
 
@@ -328,5 +328,49 @@ fn patch_commands_parse_from_json() {
     assert!(
         sim.apply_json(r#"{"type":"patch_lead","chamber":"v","unknown":1}"#)
             .is_err()
+    );
+}
+
+/// 心房の興奮の行方(エンジン 0.11.0): 伝わるときは心室へ着く刻み、完全房室ブロックでは止まる
+#[test]
+fn atrial_activation_reports_av_outcome() {
+    let mut sim = sim(
+        r#""sinus_cycle_ms": 800, "av_block": "none", "av_conduction_ms": 160, "escape_cycle_ms": 1500"#,
+        "VVI",
+        30,
+    );
+    let activations = |events: &[Event]| -> Vec<(u64, AtrialSource, AvOutcome, Option<u64>)> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Event::AtrialActivation {
+                    tick,
+                    source,
+                    av,
+                    av_due,
+                } => Some((*tick, *source, *av, *av_due)),
+                _ => None,
+            })
+            .collect()
+    };
+    let before = sim.step(8000);
+    let conducted = activations(&before);
+    assert_eq!(conducted.len(), a_beats(&before));
+    for (tick, source, av, due) in conducted {
+        assert_eq!(source, AtrialSource::Sinus);
+        assert_eq!(av, AvOutcome::Conducted);
+        assert_eq!(due.map(|due| due - tick), Some(160));
+    }
+    sim.apply(patch_heart(HeartPatch {
+        av_block: Some(AvBlock::Complete),
+        ..HeartPatch::default()
+    }))
+    .expect("変えられる");
+    let after = activations(&sim.step(8000));
+    assert!(after.len() >= 8);
+    assert!(
+        after
+            .iter()
+            .all(|&(_, _, av, due)| av == AvOutcome::Blocked && due.is_none())
     );
 }

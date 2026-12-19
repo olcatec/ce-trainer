@@ -10,7 +10,7 @@ use crate::device::{
 use crate::error::SimError;
 use crate::findings::Rhythm;
 use crate::hash::Fnv;
-use crate::heart::{AOrigin, Heart, PaceOutcome, VOrigin};
+use crate::heart::{AOrigin, AtrialSource, AvOutcome, Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
 use crate::scenario::{HeartPatch, Lead, LeadPatch, Mode, Scenario};
@@ -60,6 +60,15 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
+    /// 心房の興奮のもとと、房室結節での行方(エンジン 0.11.0。バーチャルペースメーカーの刺激伝導系の絵のため)。
+    /// 同じ刻みの `Beat`(心房)と対になる。`av_due` は心室へ着く刻み(伝わるときだけ)
+    AtrialActivation {
+        tick: u64,
+        source: AtrialSource,
+        av: AvOutcome,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        av_due: Option<u64>,
+    },
     /// 興奮。心室のときだけ `origin` を持つ
     Beat {
         tick: u64,
@@ -427,6 +436,14 @@ impl Sim {
                 tick: t,
                 av_extended: after.0,
                 atrial_priority: after.1,
+            });
+        }
+        for activation in self.heart.take_activations() {
+            self.events.push(Event::AtrialActivation {
+                tick: activation.tick,
+                source: activation.source,
+                av: activation.av,
+                av_due: activation.av_due,
             });
         }
         self.wave.render(t);

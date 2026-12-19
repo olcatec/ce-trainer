@@ -28,9 +28,10 @@ import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
-import type { Command, View } from '@/sim/pacemaker/types'
+import type { Command, SimEvent, View } from '@/sim/pacemaker/types'
 import { mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import ConductionHeart from './ConductionHeart.vue'
 import HeartPanel from './HeartPanel.vue'
 
 const t = useT()
@@ -38,6 +39,15 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const view = shallowRef<View | null>(null)
 const paused = ref(false)
+/** シミュレーションの速さ(刺激伝導系の絵の時計に使う) */
+const speed = ref(1)
+const conduction = ref<{ push(tick: number, events: readonly SimEvent[]): void } | null>(null)
+/** 刺激伝導系の絵が不応期・室房伝導の長さに使う */
+const conductionContext = computed(() => ({
+  aErpMs: state.value.heart.aErpMs,
+  vErpMs: state.value.heart.vErpMs,
+  vaConductionMs: state.value.heart.vaConductionMs
+}))
 const patientOpen = ref(false)
 const failed = ref(false)
 /** スマホで出している側 */
@@ -197,9 +207,10 @@ const actions: ScreenActions = {
   reportRhythm: rhythm => void _send({ type: 'report_rhythm', ...rhythm }),
   setActivity,
   emergency: () => void _emergency(),
-  setSpeed: speed => {
-    paused.value = speed === 0
-    _session?.setSpeed(speed)
+  setSpeed: value => {
+    speed.value = value
+    paused.value = value === 0
+    _session?.setSpeed(value)
   },
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
@@ -256,6 +267,7 @@ function _start(): void {
     },
     onFrame: frame => {
       view.value = frame.view
+      conduction.value?.push(frame.tick, frame.events)
       if (_screen) _screen.pushFrame(frame)
       else _queued.push(frame)
     },
@@ -411,19 +423,27 @@ const tabClass = (active: boolean) =>
       <!-- 心臓のパネル -->
       <aside
         :class="[
-          'rounded-xl border border-slate-200 bg-white p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto',
+          'rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col',
           tab === 'heart' ? '' : 'max-lg:hidden'
         ]"
         data-testid="vpm-panel"
       >
-        <HeartPanel
-          v-model:state="state"
-          :preset="preset"
-          :activity="view?.activity ?? 0"
-          :device-note="deviceNote"
-          @preset="selectPreset"
-          @activity="setActivity"
-        />
+        <!-- 刺激伝導系の絵(PC は列の上に固定してパネルだけを送る・スマホはタブの下に固定) -->
+        <div
+          class="sticky top-12 z-10 rounded-t-xl border-b border-slate-200 bg-white/95 px-3 pt-2 pb-1.5 backdrop-blur lg:static lg:shrink-0"
+        >
+          <ConductionHeart ref="conduction" :speed="speed" :context="conductionContext" />
+        </div>
+        <div class="p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <HeartPanel
+            v-model:state="state"
+            :preset="preset"
+            :activity="view?.activity ?? 0"
+            :device-note="deviceNote"
+            @preset="selectPreset"
+            @activity="setActivity"
+          />
+        </div>
       </aside>
     </div>
     <ErrorToast ref="toast" />

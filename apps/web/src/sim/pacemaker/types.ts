@@ -57,8 +57,22 @@ export type Command =
   /** リードの性質を変える(バーチャルペースメーカーの心臓のパネル。エンジン 0.11.0) */
   | ({ type: 'patch_lead' } & LeadPatch)
 
+/** 心房の興奮のもと(エンジン 0.11.0) */
+export type AtrialSource = 'sinus' | 'paced' | 'fibrillation' | 'retrograde'
+/** 心房の興奮が房室結節でどうなったか(エンジン 0.11.0。busy は前の興奮がまだ通っている・none は逆行性) */
+export type AvOutcome = 'conducted' | 'blocked' | 'busy' | 'none'
+
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
+  /** 心房の興奮と房室結節での行方(バーチャルペースメーカーの刺激伝導系の絵だけが使う) */
+  | {
+      type: 'atrial_activation'
+      tick: number
+      source: AtrialSource
+      av: AvOutcome
+      /** 心室へ着く刻み(伝わるときだけ) */
+      av_due?: number
+    }
   | { type: 'beat'; tick: number; chamber: Chamber; origin?: VOrigin }
   | {
       type: 'pace'
