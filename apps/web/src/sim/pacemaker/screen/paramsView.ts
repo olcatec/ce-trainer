@@ -9,13 +9,25 @@ import type { ScreenActions, Translate } from './actions'
 import { buildExtras, type Extra } from './paramsExtras'
 import type { Category, Field } from './fieldKit'
 import { buildFields } from './paramsFields'
-import { categorySummary, categoryTitles, ParamsNav } from './paramsNav'
+import { categorySummary, categoryTitles, navHeight, ParamsNav } from './paramsNav'
 import { LAYOUT, SCREEN, THEME } from './theme'
 import { Button, makeCard, makeLabel } from './widgets'
 
 const _NAV = 210
 const _SIDE = 330
 const _MAX_LINES = 12
+
+/** 縦画面(バーチャルペースメーカーの「設定」)の並べ方。幅は論理の px */
+export interface PortraitLayout {
+  width: number
+  /** 分類を選び直して高さが変わったとき(キャンバスの高さを合わせる) */
+  onResize(height: number): void
+}
+
+const _GAP = 12
+const _PORTRAIT_LINES = 6
+/** 縦画面の「まだ送っていない変更」の高さ: 見出し・行・ボタン */
+const _PORTRAIT_SIDE = 52 + _PORTRAIT_LINES * 22 + 12 + 44 + 16
 
 export class ParamsView extends Container {
   private readonly _fields: Field[]
@@ -25,39 +37,78 @@ export class ParamsView extends Container {
   private readonly _lines: Text[]
   private readonly _program: Button
   private readonly _cancel: Button
-  private readonly _back: Button
+  private readonly _back: Button | null
+  private readonly _side: Container
   private readonly _t: Translate
+  private readonly _portrait: PortraitLayout | null
+  /** 縦画面: 分類ごとのページの高さと地(説明の行数が変わったら敷き直す) */
+  private readonly _pageHeights = new Map<Category, number>()
+  private readonly _cards = new Map<Category, Container>()
+  /** 縦画面: ページの幅と、ページを置く高さ(分類の一覧の下) */
+  private _pageWidth = 0
+  private _pageTop = 0
+  private _selected: Category | null = null
   private _permanent: Settings
   private _view: View
 
-  constructor(view: View, t: Translate, actions: ScreenActions, onBack: () => void) {
+  /**
+   * onBack が null なら「ホームへ戻る」を出さない。portrait を渡すと縦画面の並べ方にする:
+   * 上に分類(2 列)、その下に項目と説明・図、いちばん下に「まだ送っていない変更」と取り消し・プログラム
+   */
+  constructor(
+    view: View,
+    t: Translate,
+    actions: Pick<ScreenActions, 'program'>,
+    onBack: (() => void) | null,
+    portrait: PortraitLayout | null = null
+  ) {
     super()
     this._t = t
     this._view = view
     this._permanent = view.permanent
+    this._portrait = portrait
     const { pad, compact } = LAYOUT
-    const height = compact.height
-    const width = SCREEN.width - pad * 2 - _NAV - _SIDE - pad * 2
-    this._fields = buildFields(view, t, () => this._refresh(false))
-    this._extras = buildExtras(width - 40, height - 250, t)
+    const height = portrait ? 0 : compact.height
+    const width = portrait ? portrait.width : SCREEN.width - pad * 2 - _NAV - _SIDE - pad * 2
+    this._fields = buildFields(
+      view,
+      t,
+      () => this._refresh(false),
+      portrait ? { modeTabWidth: 60 } : {}
+    )
+    this._extras = buildExtras(width - 40, portrait ? 260 : height - 250, t, portrait !== null)
     const titles = categoryTitles(t, view.has_a_lead)
     const shown = titles.filter(([category]) =>
       this._fields.some(field => field.category === category)
     )
-    this._nav = new ParamsNav(_NAV, height, shown, category => this._select(category))
+    const navLayout = portrait ? { columns: 2, itemHeight: 60 } : undefined
+    const navH = portrait && navLayout ? navHeight(shown.length, navLayout) : height
+    this._pageWidth = width
+    this._pageTop = navH + _GAP
+    this._nav = new ParamsNav(
+      portrait ? portrait.width : _NAV,
+      navH,
+      shown,
+      category => this._select(category),
+      navLayout
+    )
     for (const [category, title] of shown)
       this._pages.set(category, this._page(category, title, width, height))
 
     const side = new Container()
-    side.x = _NAV + width + pad * 2
+    this._side = side
+    const sideWidth = portrait ? portrait.width : _SIDE
+    const sideHeight = portrait ? _PORTRAIT_SIDE : height
+    if (!portrait) side.x = _NAV + width + pad * 2
     const sideTitle = makeLabel(t('まだ送っていない変更'), 15, THEME.text, true)
     sideTitle.position.set(20, 18)
-    this._lines = Array.from({ length: _MAX_LINES }, (_, index) => {
+    const maxLines = portrait ? _PORTRAIT_LINES : _MAX_LINES
+    this._lines = Array.from({ length: maxLines }, (_, index) => {
       const line = makeLabel('', 13, THEME.warn, true)
-      line.position.set(20, 52 + index * 24)
+      line.position.set(20, 52 + index * (portrait ? 22 : 24))
       return line
     })
-    const inner = _SIDE - 24
+    const inner = sideWidth - 24
     this._cancel = new Button({
       width: 110,
       height: 44,
@@ -67,7 +118,6 @@ export class ParamsView extends Container {
         this._refresh(false)
       }
     })
-    this._cancel.position.set(12, height - 112)
     this._program = new Button({
       width: inner - 122,
       height: 44,
@@ -75,35 +125,32 @@ export class ParamsView extends Container {
       variant: 'primary',
       onRelease: () => actions.program(this._changes())
     })
-    this._program.position.set(134, height - 112)
-    this._back = new Button({
-      width: inner,
-      height: 44,
-      text: t('ホームへ戻る'),
-      onRelease: onBack
-    })
-    this._back.position.set(12, height - 56)
-    side.addChild(
-      makeCard(_SIDE, height),
-      sideTitle,
-      ...this._lines,
-      this._cancel,
-      this._program,
-      this._back
-    )
+    // 縦画面は「ホームへ戻る」が無いので、取り消し・プログラムをいちばん下に置く
+    const buttonsY = portrait ? sideHeight - 56 : height - 112
+    this._cancel.position.set(12, buttonsY)
+    this._program.position.set(134, buttonsY)
+    this._back = onBack
+      ? new Button({ width: inner, height: 44, text: t('ホームへ戻る'), onRelease: onBack })
+      : null
+    this._back?.position.set(12, height - 56)
+    side.addChild(makeCard(sideWidth, sideHeight), sideTitle, ...this._lines, this._cancel)
+    side.addChild(this._program)
+    if (this._back) side.addChild(this._back)
 
     this.addChild(this._nav, ...this._pages.values(), side)
-    this._select(shown[0]?.[0] ?? 'mode')
     this._refresh(false)
+    this._select(shown[0]?.[0] ?? 'mode')
   }
 
   /** 分類の項目を左から並べ、入りきらなければ次の行へ。下に説明・図を置く */
   private _page(category: Category, title: string, width: number, height: number): Container {
     const page = new Container()
-    page.x = _NAV + LAYOUT.pad
+    if (!this._portrait) page.x = _NAV + LAYOUT.pad
     const heading = makeLabel(title, 17, THEME.text, true)
     heading.position.set(20, 18)
-    page.addChild(makeCard(width, height), heading)
+    // 縦画面は、中身を並べてから高さを測って地を敷く(_measure)
+    if (!this._portrait) page.addChild(makeCard(width, height))
+    page.addChild(heading)
     let x = 20
     let y = 56
     for (const field of this._fields.filter(item => item.category === category)) {
@@ -121,9 +168,41 @@ export class ParamsView extends Container {
     return page
   }
 
+  /**
+   * 縦画面: ページごとに、説明・図の下端まで測って地を敷き、ページを分類の下に置く。
+   * 値を変えると説明の行数が変わるので、そのたびに測り直す(図は上が空いているので、大きさではなく下端で測る)
+   */
+  private _measure(): void {
+    let changed = false
+    for (const [category, page] of this._pages) {
+      const extra = this._extras[category].node
+      const pageHeight = Math.ceil(extra.y + extra.getLocalBounds().maxY + 24)
+      page.y = this._pageTop
+      if (this._pageHeights.get(category) === pageHeight) continue
+      this._pageHeights.set(category, pageHeight)
+      this._cards.get(category)?.destroy()
+      const card = makeCard(this._pageWidth, pageHeight)
+      this._cards.set(category, card)
+      page.addChildAt(card, 0)
+      changed = true
+    }
+    if (changed) this._placeSide()
+  }
+
+  /** 縦画面: 「まだ送っていない変更」を、いま出しているページの下に置き、キャンバスの高さを合わせる */
+  private _placeSide(): void {
+    const portrait = this._portrait
+    const category = this._selected
+    if (!portrait || !category) return
+    this._side.y = this._pageTop + (this._pageHeights.get(category) ?? 0) + _GAP
+    portrait.onResize(this._side.y + _PORTRAIT_SIDE)
+  }
+
   private _select(category: Category): void {
     for (const [key, page] of this._pages) page.visible = key === category
     this._nav.select(category)
+    this._selected = category
+    this._placeSide()
   }
 
   /** まだ送っていない値を当てた設定 */
@@ -159,11 +238,12 @@ export class ParamsView extends Container {
       field =>
         `${field.title}   ${field.format(field.read(this._permanent))} → ${field.format(field.control.value)}`
     )
-    if (texts.length > _MAX_LINES) {
+    const maxLines = this._lines.length
+    if (texts.length > maxLines) {
       texts.splice(
-        _MAX_LINES - 1,
+        maxLines - 1,
         texts.length,
-        this._t('ほか {count} 件', { count: texts.length - _MAX_LINES + 1 })
+        this._t('ほか {count} 件', { count: texts.length - maxLines + 1 })
       )
     }
     this._lines.forEach((line, index) => {
@@ -183,6 +263,7 @@ export class ParamsView extends Container {
       )
       this._extras[category].update(pending, this._view)
     }
+    if (this._portrait) this._measure()
   }
 
   update(view: View): void {

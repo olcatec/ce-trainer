@@ -324,6 +324,12 @@ describe('バーチャルペースメーカーの URL の #', () => {
     expect(parseDeviceValue('mode_switch', 'yes')).toBeNull()
     expect(parseDeviceValue('v_blank_ms', '50')).toBeNull()
     expect(parseDeviceValue('av_delay_ms', 'abc')).toBeNull()
+    // プログラマでだけ変えられた項目も載せられる
+    expect(parseDeviceValue('arp_ms', '305')).toEqual(['arp_ms', 310])
+    expect(parseDeviceValue('vp_min', 'av_search')).toEqual(['vp_min', 'av_search'])
+    expect(parseDeviceValue('vp_min', 'bad')).toBeNull()
+    expect(parseDeviceValue('activity_threshold', '9')).toEqual(['activity_threshold', 5])
+    expect(parseDeviceValue('toString', '1')).toBeNull()
   })
 })
 

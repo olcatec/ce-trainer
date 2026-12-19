@@ -30,6 +30,7 @@ import {
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
+import { ParamsScreen } from '@/sim/pacemaker/screen/ParamsScreen'
 import { StripScreen } from '@/sim/pacemaker/screen/StripScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
@@ -44,7 +45,6 @@ import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/de
 import { mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
-import DevicePanel from './DevicePanel.vue'
 import HeartPanel from './HeartPanel.vue'
 
 const t = useT()
@@ -66,6 +66,9 @@ const portrait = ref(_portraitMedia.matches)
 /** 縦画面で波形の下に出しているもの */
 const pane = ref<'heart' | 'device' | 'panel'>('heart')
 const stripCanvas = ref<HTMLCanvasElement | null>(null)
+/** 縦画面の「設定」: プログラマの設定の画面を縦に組み直したもの(ParamsScreen) */
+const paramsCanvas = ref<HTMLCanvasElement | null>(null)
+const paramsAspect = ref('480 / 900')
 /** 縦画面の帯に出す心拍の間隔(ms)と、フリーズしているか */
 const intervalMs = ref<number | null>(null)
 const frozen = ref(false)
@@ -95,6 +98,10 @@ const device = ref<DeviceOverrides>(_initial.device)
 let _session: PacemakerSession | null = null
 let _screen: PacemakerScreen | null = null
 let _strip: StripScreen | null = null
+let _params: ParamsScreen | null = null
+let _paramsCreating: Promise<void> | null = null
+/** 「設定」へ最後に渡した機器の値(同じなら描き直さない) */
+let _paramsKey = ''
 /** 作っている途中の画面(2 度作らない) */
 let _creating: Promise<void> | null = null
 let _channels = 0
@@ -308,6 +315,10 @@ function _cleanup(): void {
   _screen = null
   _strip?.destroy()
   _strip = null
+  _params?.destroy()
+  _params = null
+  _paramsCreating = null
+  _paramsKey = ''
   _session?.dispose()
   _session = null
   _queued = []
@@ -322,6 +333,7 @@ async function _onReady(initial: View, channels: number): Promise<void> {
   _ready = true
   _applied = baseState()
   _applyTarget(preset.value, state.value, preset.value?.activity ?? 0, device.value)
+  await _ensureParams()
 }
 
 /**
@@ -375,6 +387,51 @@ function _push(frame: FrameMessage): void {
   if (_strip && portrait.value) intervalMs.value = _strip.intervalMs
 }
 
+const _paramsShown = () => portrait.value && pane.value === 'device'
+
+/** 縦画面の「設定」を、初めて開いたときに作る。作った後は、見えている間だけ描く */
+async function _ensureParams(): Promise<void> {
+  if (_paramsCreating) await _paramsCreating.catch(() => undefined)
+  const session = _session
+  if (!_paramsShown() || _params || !view.value || !session || !paramsCanvas.value) {
+    _params?.setActive(_paramsShown())
+    _syncParams(true)
+    return
+  }
+  const creating = ParamsScreen.create(
+    paramsCanvas.value,
+    view.value,
+    t,
+    { program: change => void _program(change) },
+    size => (paramsAspect.value = `${size.width} / ${size.height}`)
+  ).then(screen => {
+    if (_session !== session) return screen.destroy()
+    _params = screen
+  })
+  _paramsCreating = creating
+  try {
+    await creating
+  } finally {
+    if (_paramsCreating === creating) _paramsCreating = null
+  }
+  // 待っている間に代入されている(TypeScript は上の return で null と決めてしまうので、型を戻す)
+  const created = _params as ParamsScreen | null
+  created?.setActive(_paramsShown())
+  _syncParams(true)
+  _fit()
+}
+
+/** 機器の値・状態が変わったときだけ「設定」を描き直す */
+function _syncParams(force = false): void {
+  const current = view.value
+  if (!_params || !current || !_paramsShown()) return
+  const { mode_switched, av_extended, atrial_priority } = current.output
+  const key = JSON.stringify([current.permanent, mode_switched, av_extended, atrial_priority])
+  if (!force && key === _paramsKey) return
+  _paramsKey = key
+  _params.update(current)
+}
+
 function _start(): void {
   const seed = crypto.getRandomValues(new BigUint64Array(1))[0]?.toString() ?? '1'
   _session = new PacemakerSession(baseScenarioJson(), seed, {
@@ -387,10 +444,12 @@ function _start(): void {
       conductionTall.value?.push(frame.tick, frame.events)
       if (_screen || _strip) _push(frame)
       else _queued.push(frame)
+      _syncParams()
     },
     onView: next => {
       view.value = next
       _screen?.setView(next)
+      _syncParams()
     },
     onError: _fail
   })
@@ -405,11 +464,16 @@ function _fit(): void {
         _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
       if (stripCanvas.value && stripCanvas.value.clientWidth > 0)
         _strip?.fitTo(stripCanvas.value.clientWidth)
+      if (paramsCanvas.value && paramsCanvas.value.clientWidth > 0)
+        _params?.fitTo(paramsCanvas.value.clientWidth)
     })
   )
 }
 
 watch(tab, () => _fit())
+watch([portrait, pane], () => {
+  void nextTick(() => _ensureParams().catch((error: unknown) => _fail(String(error))))
+})
 watch(portrait, value => {
   // 縦にしたら全画面をやめる(全画面は横画面のプログラマだけ)
   if (value && immersive.active.value) void immersive.exit()
@@ -431,6 +495,7 @@ onMounted(() => {
   _resize = new ResizeObserver(() => _fit())
   if (canvas.value) _resize.observe(canvas.value)
   if (stripCanvas.value) _resize.observe(stripCanvas.value)
+  if (paramsCanvas.value) _resize.observe(paramsCanvas.value)
 })
 
 onBeforeUnmount(() => {
@@ -562,18 +627,28 @@ const tabClass = (active: boolean) =>
         </div>
       </div>
       <div class="pt-2">
+        <!-- 「設定」のキャンバスは一度作ったら残す(まだ送っていない変更を、タブを替えても残す) -->
+        <div v-show="pane === 'device'" data-testid="vpm-device">
+          <p class="mb-2 text-xs text-slate-500">
+            {{
+              t(
+                '値を変えて「プログラム」で機器に送ります。閾値テスト・波高テストは、画面を横向きにしたプログラマで行えます。'
+              )
+            }}
+          </p>
+          <canvas
+            ref="paramsCanvas"
+            class="block w-full rounded-lg"
+            :style="{ aspectRatio: paramsAspect }"
+            data-testid="vpm-params-canvas"
+          />
+        </div>
         <ConductionHeart
           v-if="portrait && pane === 'heart'"
           ref="conductionTall"
           tall
           :speed="speed"
           :context="conductionContext"
-        />
-        <DevicePanel
-          v-else-if="portrait && pane === 'device' && view"
-          :settings="view.permanent"
-          :has-a-lead="view.has_a_lead"
-          @program="change => void _program(change)"
         />
         <HeartPanel
           v-else-if="portrait && pane === 'panel'"

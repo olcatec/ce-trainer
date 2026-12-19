@@ -1,6 +1,6 @@
 /**
  * 恒久の設定の値の範囲と刻み([最小, 最大, 刻み])。プログラマの設定の画面(screen/paramsFields.ts)と、
- * バーチャルペースメーカーの縦画面の「設定」(components/pacemaker/explore/DevicePanel.vue)が同じ表を使う
+ * バーチャルペースメーカーの URL の機器の設定(explore/device.ts)が同じ表を使う
  */
 import type { SettingsChange } from './types'
 

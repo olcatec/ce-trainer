@@ -17,7 +17,13 @@ import { fieldKit, type Field } from './fieldKit'
 
 const _VP_MIN: readonly VpMin[] = ['off', 'av_search', 'atrial_priority']
 
-export function buildFields(view: View, t: Translate, onChange: () => void): Field[] {
+/** modeTabWidth: モードの選択肢 1 つの幅(縦画面では 7 つを狭い幅に収める) */
+export function buildFields(
+  view: View,
+  t: Translate,
+  onChange: () => void,
+  options: { modeTabWidth?: number } = {}
+): Field[] {
   const modes: readonly Mode[] = view.has_a_lead ? MODES : SINGLE_CHAMBER_MODES
   const perMinute = (value: number) => t('{value} /分', { value })
   const millis = (value: number) => `${value} ms`
@@ -32,7 +38,7 @@ export function buildFields(view: View, t: Translate, onChange: () => void): Fie
       [...modes],
       x => Math.max(0, modes.indexOf(x.mode)),
       i => modes[i],
-      84
+      options.modeTabWidth ?? 84
     ),
     number('lower_rate_bpm', 'mode', t('下限レート'), SETTING_RANGES.lower_rate_bpm, perMinute),
     number(

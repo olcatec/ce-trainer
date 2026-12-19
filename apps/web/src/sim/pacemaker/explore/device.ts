@@ -1,48 +1,45 @@
 /**
- * バーチャルペースメーカーの機器の設定(2026-12-19 オーナー決定: 縦画面の「設定」でその場で変える)。
- * プリセットを押すと、機器の設定はもと(BASE_DEVICE)+ プリセットの値にすべて戻す。
- * そこから利用者が変えた項目(縦画面の「設定」・プログラマの「設定を変える」・緊急 VVI)を、URL の # に載せる
+ * バーチャルペースメーカーの機器の設定(2026-12-19 オーナー決定: 縦画面の「設定」はプログラマと同じ項目を全部、
+ * 「プログラム」で送る)。プリセットを押すと、機器の設定はもと(BASE_DEVICE と PROGRAM_DEFAULTS)+ プリセットの値に
+ * すべて戻す。そこから利用者が変えた項目(縦画面の「設定」・プログラマの「設定を変える」・緊急 VVI)を、URL の # に載せる
  */
 import { MODES } from '../modes'
 import { SETTING_RANGES, type RangedSetting } from '../settingRanges'
-import type { Mode, SettingsChange } from '../types'
-import { BASE_DEVICE } from './baseScenario'
+import type { Mode, SettingsChange, VpMin } from '../types'
+import { BASE_DEVICE, PROGRAM_DEFAULTS } from './baseScenario'
 import type { Preset } from './presets'
 
-/** 利用者が変えられて、URL に載せる項目(ブランキングなど、ここに無い項目は変えても載せない) */
-export const DEVICE_KEYS = [
-  'mode',
-  'lower_rate_bpm',
-  'upper_rate_bpm',
-  'av_delay_ms',
-  'pv_delay_ms',
-  'pvarp_ms',
-  'vrp_ms',
-  'a_amplitude_cv',
-  'a_pulse_width_us',
-  'a_sensitivity_uv',
-  'v_amplitude_cv',
-  'v_pulse_width_us',
-  'v_sensitivity_uv',
-  'mode_switch',
-  'rate_response'
-] as const satisfies readonly (keyof typeof BASE_DEVICE)[]
+/** プリセットで戻す先の、機器の設定のすべて(ブランキングは送らないので除く) */
+const _BASE = (() => {
+  const device: Partial<Record<string, unknown>> = { ...BASE_DEVICE, ...PROGRAM_DEFAULTS }
+  delete device.v_blank_ms
+  return device as Omit<typeof BASE_DEVICE, 'v_blank_ms'> & typeof PROGRAM_DEFAULTS
+})()
 
-export type DeviceKey = (typeof DEVICE_KEYS)[number]
+type _Base = typeof _BASE
+/** 利用者が変えられて、URL に載せる項目(プログラマの「設定を変える」と同じ) */
+export type DeviceKey = keyof _Base
+export const DEVICE_KEYS = Object.keys(_BASE) as DeviceKey[]
+
 export type DeviceValues = {
-  -readonly [K in DeviceKey]: (typeof BASE_DEVICE)[K] extends string
+  -readonly [K in DeviceKey]: K extends 'mode'
     ? Mode
-    : (typeof BASE_DEVICE)[K] extends boolean
-      ? boolean
-      : number
+    : K extends 'vp_min'
+      ? VpMin
+      : _Base[K] extends boolean
+        ? boolean
+        : number
 }
 export type DeviceOverrides = Partial<DeviceValues>
 
+const _VP_MIN: readonly VpMin[] = ['off', 'av_search', 'atrial_priority']
+const _BOOLEAN_KEYS: readonly DeviceKey[] = ['mode_switch', 'rate_response']
+/** 選択肢で選ぶ数(1: 低い〜5: 高い) */
+const _ACTIVITY_THRESHOLD: readonly [number, number, number] = [1, 5, 1]
+
 /** プリセットを押した直後の機器の設定(もと + プリセット) */
 export function presetDevice(preset: Preset | undefined): DeviceValues {
-  const values = {} as Record<DeviceKey, unknown>
-  for (const key of DEVICE_KEYS) values[key] = preset?.device?.[key] ?? BASE_DEVICE[key]
-  return values as DeviceValues
+  return { ..._BASE, ...preset?.device } as DeviceValues
 }
 
 /** 変更を、プリセットからの差分に重ねる(プリセットと同じ値になった項目は消す) */
@@ -55,29 +52,36 @@ export function mergeOverrides(
   const next: Record<string, unknown> = { ...overrides }
   for (const key of DEVICE_KEYS) {
     if (!(key in change)) continue
-    const value = change[key]
+    const value = (change as Record<string, unknown>)[key]
     if (value === base[key]) delete next[key]
     else next[key] = value
   }
   return next
 }
 
+const _clampStep = (value: number, [min, max, step]: readonly [number, number, number]) =>
+  Math.min(max, Math.max(min, min + Math.round((value - min) / step) * step))
+
 /** URL から読んだ値を確かめる。読めない値・範囲の外は捨てるか範囲に収める */
 export function parseDeviceValue(
   key: string,
   raw: string
 ): [DeviceKey, DeviceValues[DeviceKey]] | null {
-  if (!(DEVICE_KEYS as readonly string[]).includes(key)) return null
+  if (!Object.hasOwn(_BASE, key)) return null
   const deviceKey = key as DeviceKey
   if (deviceKey === 'mode')
     return (MODES as readonly string[]).includes(raw) ? [deviceKey, raw as Mode] : null
-  if (deviceKey === 'mode_switch' || deviceKey === 'rate_response') {
+  if (deviceKey === 'vp_min')
+    return (_VP_MIN as readonly string[]).includes(raw) ? [deviceKey, raw as VpMin] : null
+  if (_BOOLEAN_KEYS.includes(deviceKey)) {
     if (raw === 'true' || raw === 'false') return [deviceKey, raw === 'true']
     return null
   }
   const value = Number(raw)
   if (!Number.isFinite(value)) return null
-  const [min, max, step] = SETTING_RANGES[deviceKey as RangedSetting]
-  const stepped = min + Math.round((value - min) / step) * step
-  return [deviceKey, Math.min(max, Math.max(min, stepped))]
+  const range =
+    deviceKey === 'activity_threshold'
+      ? _ACTIVITY_THRESHOLD
+      : SETTING_RANGES[deviceKey as RangedSetting]
+  return [deviceKey, _clampStep(value, range)]
 }

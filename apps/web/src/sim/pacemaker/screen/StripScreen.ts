@@ -65,7 +65,8 @@ export class StripScreen {
     t: Translate
   ): Promise<StripScreen> {
     const size = StripScreen.sizeFor(view.has_a_lead)
-    const app = await createPixiApp(canvas, size)
+    // 縦向きの波形は canvas(2D)で描く。WebGL のコンテキストは横向きのプログラマの 1 つだけにする
+    const app = await createPixiApp(canvas, size, 'canvas')
     return new StripScreen(app, size, view, channels, t)
   }
 
