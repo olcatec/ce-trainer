@@ -29,7 +29,7 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 
 ビルドには Node.js 24・Rust(`rust-toolchain.toml`)・wasm-pack が要ります。
 
-PWA の配布では `sw.js`・`manifest.webmanifest`・アイコンも同じビルドから Hosting に配る。ビルド後の `node tests/pwa/offline.mjs` で通信断と更新を確認する。再配布やロールバック後も、既に開いているタブでは更新を選ぶか全タブを閉じるまで前の版が動く。詳しくは [オフライン学習](../specs/offline-learning.md) を参照。
+PWA の配布では `sw.js`・`manifest.webmanifest`・アイコンも同じビルドから Hosting に配る。ビルド後の `node tests/pwa/offline.mjs` で通信断と更新を確認する。再配布やロールバック後は、各タブの状態を確認して自動で切り替える。旧版（0.20.0）のページから初めて移行するときは、従来の更新ボタンを使うか、アプリと関連タブをすべて閉じてから開き直す。詳しくは [オフライン学習](../specs/offline-learning.md) を参照。
 
 ### 監修の前の sim
 
