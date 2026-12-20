@@ -41,7 +41,7 @@ import {
 } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CathApproach from '@/components/cath/CathApproach.vue'
-import CinePlaybackButton from '@/components/cath/CinePlaybackButton.vue'
+import CinePlaybackControls from '@/components/cath/CinePlaybackControls.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
@@ -492,10 +492,11 @@ const squareClass = computed(() =>
           >
             {{ angleLabel(shown) }} · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}
           </p>
-          <CinePlaybackButton
+          <CinePlaybackControls
             v-model="scene.paused.value"
             :disabled="sceneState !== 'ready'"
             data-testid="cath-explore-pause"
+            @step="scene.stepFrame"
           />
         </div>
         <div class="flex gap-1" role="radiogroup" :aria-label="t('造影する冠動脈')">

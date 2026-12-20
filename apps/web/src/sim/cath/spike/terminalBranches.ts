@@ -1,5 +1,5 @@
 /** 心外膜の小枝から出る短い末梢枝。拡張末期の座標で 1 回だけ作る。 */
-import { Vector3 } from 'three'
+import { Line3, Vector3 } from 'three'
 import { SEGMENT_LABELS, type TreeSpec } from '@/sim/cath/coronaryCore'
 import { seededRandom, SpatialHash } from '@/sim/cath/anatomy/treeTools'
 import type { HeartShape } from '@/sim/cath/spike/heartShape'
@@ -17,24 +17,41 @@ function _point(tree: TestTree, index: number) {
   return new Vector3().fromArray(tree.base, index * POINT_STRIDE)
 }
 
-/** 中心線どうしの近接を避ける。親への接合部だけは親枝と重なってよい。 */
+/** 親への接合部を除き、手前の枝・追加済みの末梢枝との間に余白を残す。 */
 function _space(tree: TestTree) {
-  const grid = new SpatialHash(4)
+  const grid = new SpatialHash(6)
   const parent = new Int32Array(tree.points)
-  for (const { first, count } of tree.branches) parent.fill(first, first, first + count)
-  const centers: Vector3[] = []
-  const radii: number[] = []
-  function insert(p: Vector3, radius: number) {
-    grid.add(centers.length, p.x, p.y, p.z)
-    centers.push(p)
-    radii.push(radius)
+  const lines: { line: Line3; radius: number; at: number }[] = []
+  const nearest = new Vector3()
+  function insert(a: Vector3, b: Vector3, radius: number, at = -1) {
+    const line = new Line3(a, b)
+    const center = line.getCenter(nearest)
+    grid.add(lines.length, center.x, center.y, center.z)
+    lines.push({ line, radius, at })
   }
-  for (let i = 0; i < tree.points; i++) insert(_point(tree, i), tree.base[i * POINT_STRIDE + 3]!)
-  function clear(p: Vector3, origin: number, step: number) {
+  for (const { first, count } of tree.branches) {
+    parent.fill(first, first, first + count)
+    let a = _point(tree, first)
+    for (let i = first + 1; i < first + count; i++) {
+      const b = _point(tree, i)
+      const r = i * POINT_STRIDE + 3
+      insert(a, b, Math.max(tree.base[r - POINT_STRIDE]!, tree.base[r]!), i - 1)
+      a = b
+    }
+  }
+  function clear(p: Vector3, origin: number, step: number, radiusMm: number) {
     let ok = true
     grid.near(p.x, p.y, p.z, i => {
-      if (step <= 2 && parent[i] === parent[origin] && Math.abs(i - origin) <= 3) return
-      if (p.distanceToSquared(centers[i]!) < (radii[i]! + 0.88) ** 2) ok = false
+      if (!ok) return
+      const { line, radius, at } = lines[i]!
+      if (step <= 3 && at >= 0 && parent[at] === parent[origin] && Math.abs(at - origin) <= 4)
+        return
+      // 1 mm刻みの候補の両端を検査。中点で最接近する場合の半歩分も見込む。
+      // 収縮で中心線の間隔が縮んでも太い幹に接しないよう、幹の半径に応じて余白を増やす。
+      const gapMm = Math.min(1.8, Math.max(1.2, 1 + 0.45 * radius))
+      const limit = radius + radiusMm + gapMm
+      if (p.distanceToSquared(line.closestPointToPoint(p, true, nearest)) < limit ** 2 + 0.25)
+        ok = false
     })
     return ok
   }
@@ -53,6 +70,7 @@ function _sprout(
   const r = tree.base[origin * POINT_STRIDE + 3]!
   const tip = kind === 'tip'
   const radiusMm = tip ? r : Math.min(0.22, r * (0.68 + 0.13 * next()))
+  if (!space.clear(start, origin, 0, radiusMm)) return null
   const tangent = _point(tree, origin + (tip ? 0 : 2))
     .sub(_point(tree, origin - 2))
     .normalize()
@@ -79,14 +97,14 @@ function _sprout(
       const p = path[i - 1]!.clone()
         .addScaledVector(tangent, Math.cos(angle))
         .addScaledVector(side, Math.sin(angle))
-      if (!shape.contains(p.toArray(), radiusMm) || !space.clear(p, origin, i)) break
+      if (!shape.contains(p.toArray(), radiusMm) || !space.clear(p, origin, i, radiusMm)) break
       path.push(p)
     }
     if (path.length > best.length) best = path
     if (path.length > steps) break
   }
   if (best.length < 6) return null
-  for (const p of best) space.insert(p, radiusMm)
+  for (let i = 1; i < best.length; i++) space.insert(best[i - 1]!, best[i]!, radiusMm)
   return { origin, points: best, radiusMm }
 }
 
@@ -109,11 +127,10 @@ export function terminalBranches(
       if (count < (name === 'twig2' ? 9 : 16)) continue
       const fraction = name === 'twig2' ? 0.33 + 0.18 * next() : 0.63 + 0.19 * next()
       origin = first + Math.round(fraction * (count - 1))
-      if (tree.base[origin * POINT_STRIDE + 3]! < (name === 'twig2' ? 0.17 : 0.2)) continue
     } else {
       // 終点で急に途切れる側枝にだけ、番号の無い細い続きの部分を作る。
       // 前下行枝・後下行枝の到達範囲や、病変のある末端には手を加えない。
-      if (!/^(D[123]|M[123]|RM|RI|RP|CP|CI)$/.test(name) || count < 10) continue
+      if (!/^(D[123]|M[123]|RM|RI|RP|RPL3|CP|CI)$/.test(name) || count < 10) continue
       kind = 'tip'
       origin = first + count - 1
       const label = SEGMENT_LABELS[tree.segments[origin]!]
@@ -121,8 +138,18 @@ export function terminalBranches(
       const r = tree.base[origin * POINT_STRIDE + 3]!
       if (r < 0.2 || r > 0.55) continue
     }
-    const sprout = _sprout(tree, shape, origin, kind, next, space)
-    if (sprout) result.push(sprout)
+    // 分岐が集中していれば起点を少し移す。側枝の延長は終点に固定する。
+    for (const at of kind === 'tip' ? [origin] : [origin, origin - 3, origin + 3]) {
+      if (kind !== 'tip') {
+        if (at < first + 3 || at > first + count - 3) continue
+        if (tree.base[at * POINT_STRIDE + 3]! < (kind === 'twig2' ? 0.17 : 0.2)) continue
+      }
+      const sprout = _sprout(tree, shape, at, kind, next, space)
+      if (sprout) {
+        result.push(sprout)
+        break
+      }
+    }
   }
   return result
 }

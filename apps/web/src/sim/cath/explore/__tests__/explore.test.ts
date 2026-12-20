@@ -58,6 +58,21 @@ describe('種からの走行', () => {
     expect([...drawn].sort()).toEqual(['balanced', 'left', 'right'])
   })
 
+  it('短い後下行枝を LAD の回り込みで補い、右優位で後側壁枝が0〜3本に分かれる', () => {
+    const counts = new Set<number>()
+    let short = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      const { anatomy } = exploreAnatomy(seed, 'auto')
+      if (anatomy.pd_reach_pct! <= 32) {
+        short++
+        expect(anatomy.lad_reach_pct).toBeGreaterThanOrEqual(84)
+      }
+      if (anatomy.dominance === 'right') counts.add(anatomy.posterolaterals!)
+    }
+    expect(short).toBeGreaterThan(0)
+    expect([...counts].sort()).toEqual([0, 1, 2, 3])
+  })
+
   it('どの種でもコアが木を作れる', () => {
     for (const seed of [1, 4, 9, 77, 500, 999_999]) {
       const tree = treeOf(seed)

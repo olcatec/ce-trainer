@@ -40,6 +40,45 @@ fn twigs(tree: &CoronaryTree) -> Vec<&sim_cath::anatomy::TreeBranch> {
 }
 
 #[test]
+fn small_branches_leave_room_for_existing_vessels_outside_the_junction() {
+    for seed in [3, 13, 43] {
+        let tree = build(100, seed, vec![]);
+        for (b, twig) in tree.branches.iter().enumerate() {
+            if !matches!(
+                twig.name,
+                "twig"
+                    | "twig2"
+                    | "septal-twig"
+                    | "posterior-septal"
+                    | "AM"
+                    | "RV"
+                    | "PRDA"
+                    | "CI"
+                    | "RI"
+                    | "RP"
+                    | "RPL3"
+            ) {
+                continue;
+            }
+            let (parent, origin) = twig.parent.unwrap();
+            assert!(parent < b && twig.points.len() >= 5);
+            for (i, p) in twig.points.iter().enumerate() {
+                assert_eq!(p.radius_mm, p.normal_radius_mm);
+                for (other, branch) in tree.branches[..b].iter().enumerate() {
+                    for (j, q) in branch.points.iter().enumerate() {
+                        if parent == other && i < 5 && j.abs_diff(origin) <= 7 {
+                            continue;
+                        }
+                        let gap = distance(p.position, q.position) - p.radius_mm - q.radius_mm;
+                        assert!(gap >= 1.49, "{seed}: {b}/{i} -> {other}/{j}, {gap} mm");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn twigs_grow_from_epicardial_vessels_and_stay_thin() {
     let tree = build(60, 3, vec![]);
     let list = twigs(&tree);

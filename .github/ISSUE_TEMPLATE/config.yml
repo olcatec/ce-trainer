@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: セキュリティ上の問題を非公開で報告する
+    url: https://github.com/olcatec/ce-trainer/security/advisories/new
+    about: 脆弱性や情報漏えいの可能性はこちらから運営者にお知らせください。
+  - name: 運営者へのお問い合わせ
+    url: https://apps.clinicalengineer.jp/contact/
+    about: 公開の Issue に書けないお問い合わせや行動規範に関する相談はこちらへ。
