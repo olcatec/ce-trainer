@@ -5,6 +5,7 @@
  * 症例を足したら、ここにも足す(単体テストが、すべての YAML が表にあることを確かめる)。
  * 文言は各症例の debrief.explanation から起こした(公開の前にオーナーが監修する)。
  * 2026-12-17 に医学的レビューで直した(用語・対処の重なり・症例で同じく正しい不正解を NOT_WRONG で外す)
+ * 2026-12-20 に main の症例 pm-030〜037 を足した(オーナー決定: 答えを作って出題する)
  */
 import type { Difficulty } from '@/gamification/difficulty'
 import type { MessageKey } from '@/i18n'
@@ -56,7 +57,20 @@ export const PHENOMENA = {
     label: 'AAI⇄DDD 切り替え型の心室ペーシング抑制(MVP など)の動作',
     group: 'function'
   },
-  af_tracking: { label: 'モードスイッチ OFF での心房細動の追従', group: 'function' }
+  af_tracking: { label: 'モードスイッチ OFF での心房細動の追従', group: 'function' },
+  rnrvas: { label: 'RNRVAS(反復性非リエントリー性室房同期)', group: 'function' },
+  safety_pacing: {
+    label: '心室期外収縮によるセーフティペーシング(正常の動作)',
+    group: 'function'
+  },
+  tarp_2to1: {
+    label: 'TARP による 2:1 ブロック(上限レートの手前で 2:1 になる)',
+    group: 'function'
+  },
+  flutter_lock_in: {
+    label: '心房粗動の 2:1 lock-in(F 波が 1 つおきにブランキングに入り、モードスイッチが働かない)',
+    group: 'function'
+  }
 } as const satisfies Record<string, { label: MessageKey; group: PacemakerCategory }>
 
 export type PhenomenonId = keyof typeof PHENOMENA
@@ -79,7 +93,12 @@ export const ACTIONS = {
   extend_av_delay: '捕捉不全ではない。医師と AV ディレイの延長を検討する',
   lower_rate: '医師の指示で下限レートを下げて自己の調律を出し、二腔への変更も検討する',
   rate_response_on: '医師の指示でレート応答を入れる',
-  mode_switch_on: '医師の指示でオートモードスイッチを入れる(または DDI に変える)'
+  mode_switch_on: '医師の指示でオートモードスイッチを入れる(または DDI に変える)',
+  pvc_response_on: '医師の指示で PVC 応答(PVC の後だけ PVARP を延ばす)を入れる',
+  program_ddi: '医師へ報告し、医師の指示で DDI に変える',
+  shorten_av_delay: '医師の指示で下限レートを下げるか、心房の刺激の後の AV ディレイを短くする',
+  treat_cause:
+    '機器は正しく動いている。心拍数が半分になったことを医師へ急いで報告し、出血など原因の治療を急いでもらう'
 } as const satisfies Record<string, MessageKey>
 
 export type ActionId = keyof typeof ACTIONS
@@ -119,7 +138,15 @@ export const QUICK_ANSWERS: Readonly<Record<string, QuickAnswer>> = {
   'pm-026': { phenomenon: 'aai_av_block', action: 'program_ddd' },
   'pm-027': { phenomenon: 'mobitz2', action: 'report_progression' },
   'pm-028': { phenomenon: 'af_tracking', action: 'mode_switch_on' },
-  'pm-029': { phenomenon: 'crosstalk', action: 'lower_a_output' }
+  'pm-029': { phenomenon: 'crosstalk', action: 'lower_a_output' },
+  'pm-030': { phenomenon: 'rnrvas', action: 'shorten_av_delay' },
+  'pm-031': { phenomenon: 'v_undersensing', action: 'raise_sensitivity' },
+  'pm-032': { phenomenon: 'pmt', action: 'pvc_response_on' },
+  'pm-033': { phenomenon: 'safety_pacing', action: 'keep_settings' },
+  'pm-034': { phenomenon: 'tarp_2to1', action: 'treat_cause' },
+  'pm-035': { phenomenon: 'flutter_lock_in', action: 'program_ddi' },
+  'pm-036': { phenomenon: 'threshold_rise', action: 'raise_output' },
+  'pm-037': { phenomenon: 'pmt', action: 'program_ddi' }
 }
 
 export interface NotWrong {
@@ -151,8 +178,11 @@ export const NOT_WRONG: Readonly<Record<string, NotWrong>> = {
   'pm-011': { phenomena: ['threshold_rise', 'complete_av_block'], actions: ['raise_output'] },
   'pm-014': { phenomena: ['complete_av_block'] },
   'pm-015': { phenomena: ['complete_av_block'] },
-  'pm-016': { phenomena: ['sick_sinus'] },
+  // PVC の後に PVARP を延ばす機能も解説の対処
+  'pm-016': { phenomena: ['sick_sinus'], actions: ['pvc_response_on'] },
   'pm-017': { phenomena: ['complete_av_block'] },
+  // 下限レートを下げるのは shorten_av_delay の文言にもある
+  'pm-018': { actions: ['shorten_av_delay'] },
   'pm-019': { phenomena: ['complete_av_block'], actions: ['brief_threshold_test'] },
   'pm-020': { phenomena: ['sick_sinus'] },
   'pm-021': { phenomena: ['sick_sinus'] },
@@ -162,9 +192,36 @@ export const NOT_WRONG: Readonly<Record<string, NotWrong>> = {
   // もとの調律は Wenckebach(5:4)で、AAI+ の区間ではそのまま見える
   'pm-025': { phenomena: ['wenckebach', 'aai_av_block'] },
   'pm-026': { phenomena: ['wenckebach', 'sick_sinus'] },
-  'pm-028': { phenomena: ['complete_av_block'] },
+  // 解説の対処は「オートモードスイッチを入れるか、DDI に変える」
+  'pm-028': { phenomena: ['complete_av_block'], actions: ['program_ddi'] },
   // 心室の感度を鈍くしてもクロストークは止まる(答えは心房の出力)
-  'pm-029': { phenomena: ['complete_av_block', 'sick_sinus'], actions: ['lower_sensitivity'] }
+  // セーフティペーシングも起きている(AP から 110 ms で心室を刺激)
+  'pm-029': {
+    phenomena: ['complete_av_block', 'sick_sinus', 'safety_pacing'],
+    actions: ['lower_sensitivity']
+  },
+  // もとは洞徐脈(約 50 /分)。下限レートを下げるのも答え(解説)
+  'pm-030': { phenomena: ['sick_sinus'], actions: ['lower_rate'] },
+  // PVARP を延ばしても防げる(ただし 120 /分を超えると 2:1。解説)。もとは洞調律(約 57 /分)
+  'pm-032': { phenomena: ['sick_sinus'], actions: ['extend_pvarp'] },
+  // 洞徐脈(約 45 /分)。刺激は PVC の QRS に重なる(偽フュージョン)
+  'pm-033': { phenomena: ['sick_sinus', 'fusion'] },
+  // もとは完全房室ブロック
+  'pm-034': { phenomena: ['complete_av_block'] },
+  // もとは完全房室ブロック。オートモードスイッチの対処にも DDI がある
+  // もとは完全房室ブロック。オートモードスイッチの対処にも DDI がある。
+  // 数える心房の間隔(480 ms)は上限レートの間隔(500 ms)より短く、上限レートの動作も混ざる
+  'pm-035': {
+    phenomena: ['complete_av_block', 'upper_rate_behavior'],
+    actions: ['mode_switch_on']
+  },
+  // R 波も下がっていて、感度を上げるのも解説の対処。もとは完全房室ブロック
+  'pm-036': {
+    phenomena: ['complete_av_block', 'v_undersensing'],
+    actions: ['raise_sensitivity']
+  },
+  // オートモードスイッチの対処にも DDI がある。もとは洞調律(約 55 /分)
+  'pm-037': { phenomena: ['sick_sinus'], actions: ['mode_switch_on'] }
 }
 
 /** まぎらわしい現象の組み(不正解はまずここから取る) */
@@ -178,7 +235,11 @@ export const SIMILAR_PHENOMENA: readonly (readonly PhenomenonId[])[] = [
   ['fusion', 'threshold_rise', 'v_undersensing'],
   ['av_search', 'atrial_priority', 'wenckebach', 'mobitz2', 'fusion'],
   ['pacemaker_syndrome', 'pmt', 'complete_av_block'],
-  ['far_field_oversensing', 'mode_switch', 'af_tracking']
+  ['far_field_oversensing', 'mode_switch', 'af_tracking'],
+  ['rnrvas', 'pmt', 'pacemaker_syndrome', 'crosstalk'],
+  ['safety_pacing', 'crosstalk', 'fusion', 'v_undersensing'],
+  ['tarp_2to1', 'upper_rate_behavior', 'av_block_2to1', 'mode_switch'],
+  ['flutter_lock_in', 'mode_switch', 'af_tracking', 'far_field_oversensing', 'upper_rate_behavior']
 ]
 
 /** まぎらわしい対処の組み */
@@ -187,7 +248,10 @@ export const SIMILAR_ACTIONS: readonly (readonly ActionId[])[] = [
   ['raise_sensitivity', 'lower_sensitivity', 'extend_pvab', 'lower_a_output'],
   ['extend_pvarp', 'mode_switch_on', 'rate_response_on', 'lower_rate', 'keep_settings'],
   ['extend_av_delay', 'keep_settings', 'raise_output', 'lower_rate'],
-  ['keep_settings', 'brief_threshold_test', 'report_progression', 'program_ddd']
+  ['keep_settings', 'brief_threshold_test', 'report_progression', 'program_ddd'],
+  ['pvc_response_on', 'extend_pvarp', 'program_ddi', 'mode_switch_on', 'lower_rate'],
+  ['shorten_av_delay', 'lower_rate', 'extend_pvarp', 'extend_av_delay', 'pvc_response_on'],
+  ['treat_cause', 'keep_settings', 'report_progression', 'program_ddi']
 ]
 
 /** 難易度ごとの選択肢の数(初級 3・中級 4・上級 6) */
