@@ -9,6 +9,7 @@ import type { Translate } from './actions'
 import { Calipers } from './calipers'
 import { makeStripGrid, StripMarks, type TruthLabels } from './stripMarks'
 import { drawTraces } from './stripTraces'
+import { MAX_WINDOW_MS } from './speeds'
 import { LAYOUT, THEME } from './theme'
 import { makeLabel } from './widgets'
 
@@ -31,12 +32,15 @@ export function programmerChannels(hasALead: boolean, t: Translate): StripChanne
 }
 
 const _MARKER_LANE = 68
-/** 画面の幅に当たる時間 */
+/** 画面の幅に当たる時間(既定。25 mm/s) */
 const _WINDOW = LAYOUT.windowMs
-/** 消去の帯の幅に当たる時間 */
-const _GAP = LAYOUT.eraseGapMs
-/** これより古い波形は、帯か次の周の波形で消えている */
-const _VISIBLE = _WINDOW - _GAP
+/** 消去の帯の、画面の幅に対する割合 */
+const _GAP_RATIO = LAYOUT.eraseGapMs / LAYOUT.windowMs
+/**
+ * 波形をためておく長さ。ペーパースピードを遅くしたときに、前の波形をそのまま出せるように、
+ * いちばん遅いペーパースピードの幅だけためる(刻みをこの長さで割った余りの位置に入れる)
+ */
+const _BUFFER = MAX_WINDOW_MS
 
 /** 波形の見せ方の違い(縦画面の幅の狭い波形) */
 export interface StripOptions {
@@ -44,6 +48,8 @@ export interface StripOptions {
   markerLane?: number
   /** 本当に起きていることの札を、心房と心室で別の段に出す(幅が狭いと AV の間で重なる) */
   splitTruth?: boolean
+  /** 重なる文字を隠す(バーチャルペースメーカー。ペーパースピードを遅くすると拍の間が狭くなる) */
+  avoidOverlap?: boolean
 }
 
 export class StripView extends Container {
@@ -73,6 +79,10 @@ export class StripView extends Container {
   private _frozen: { latest: number; buffers: Float32Array[] } | null = null
   /** インテロゲートの前は false。体表心電図だけを出し、心内心電図とマーカーは出さない */
   private _connected = true
+  /** 画面の幅に当たる時間(ペーパースピードで変わる)と、消去の帯の幅・描く長さ */
+  private _window: number = _WINDOW
+  private _gap: number = LAYOUT.eraseGapMs
+  private _visible = _WINDOW - LAYOUT.eraseGapMs
 
   constructor(
     width: number,
@@ -90,11 +100,12 @@ export class StripView extends Container {
     this._height = height
     this._channels = channels
     this._lanes = channels.length
-    this._buffers = channels.map(() => new Float32Array(_WINDOW))
+    this._buffers = channels.map(() => new Float32Array(_BUFFER))
     this._marks = new StripMarks(
       width,
       channels.some(channel => channel.index === 1),
-      options.splitTruth ?? false
+      options.splitTruth ?? false,
+      options.avoidOverlap ?? false
     )
     this._calipers = new Calipers(width, height, _WINDOW, perMinute, frozenLabel)
     this._calipers.visible = false
@@ -110,7 +121,7 @@ export class StripView extends Container {
     for (const child of this._back.removeChildren()) child.destroy()
     this._laneHeight = (height - this._markerLane) / this._lanes
     const bg = new Graphics().roundRect(0, 0, width, height, LAYOUT.radius).fill(THEME.stripBg)
-    this._back.addChild(bg, makeStripGrid(width, this._laneHeight, this._lanes, _WINDOW))
+    this._back.addChild(bg, makeStripGrid(width, this._laneHeight, this._lanes, this._window))
     this._channels.slice(0, this._lanes).forEach((channel, lane) => {
       // 波形と重なっても読めるように、名前の下に地を敷く
       const label = makeLabel(channel.label, 12, channel.color, true)
@@ -180,15 +191,31 @@ export class StripView extends Container {
     this.redraw()
   }
 
-  /** 刻みの、画面の中の横の位置。1 周(`_WINDOW`)ごとに左端へ戻る */
-  private _x = (tick: number): number => ((tick % _WINDOW) * this._width) / _WINDOW
+  /**
+   * ペーパースピード(画面の幅に当たる時間 ms)を変える。ためてある波形とマーカーで、すぐ描き直す。
+   * マーカーの文字は、拍の間が狭くなると重なるので、間隔の数字・札・マーカーの順に省く(StripMarks.setDensity)
+   */
+  setWindow(windowMs: number): void {
+    const next = Math.max(500, Math.min(_BUFFER, windowMs))
+    if (next === this._window) return
+    this._window = next
+    this._gap = Math.round(next * _GAP_RATIO)
+    this._visible = next - this._gap
+    this._calipers.setWindow(next)
+    this._marks.setDensity(next / this._width)
+    this._layout()
+    this.redraw()
+  }
+
+  /** 刻みの、画面の中の横の位置。1 周(画面の幅に当たる時間)ごとに左端へ戻る */
+  private _x = (tick: number): number => ((tick % this._window) * this._width) / this._window
 
   /** コアから届いた波形と出来事をためる。`channelCount` は 1 刻みあたりの値の数。 */
   push(tick: number, samples: Float32Array, channelCount: number, events: SimEvent[]): void {
     const count = samples.length / channelCount
     const first = tick - count
     for (let i = 0; i < count; i++) {
-      const slot = (first + i) % _WINDOW
+      const slot = (first + i) % _BUFFER
       this._channels.forEach((channel, lane) => {
         const buffer = this._buffers[lane]
         if (buffer) buffer[slot] = samples[i * channelCount + channel.index] ?? 0
@@ -207,10 +234,23 @@ export class StripView extends Container {
         .slice(0, this._lanes)
         // インテロゲートの前は、体表心電図だけ
         .filter(channel => this._connected || channel.index === 0)
-      drawTraces(this._traces, channels, buffers, this._laneHeight, latest, this._x, this._channels)
+      drawTraces(
+        this._traces,
+        channels,
+        buffers,
+        this._laneHeight,
+        latest,
+        this._x,
+        this._channels,
+        {
+          window: this._window,
+          visible: this._visible
+        }
+      )
     }
     this._drawBand(latest)
-    this._marks.layout(latest, _VISIBLE, this._x, this._frozen === null)
+    // マーカーは、いちばん遅いペーパースピードの幅だけ残す(遅くしたときに前のマーカーも出す)
+    this._marks.layout(latest, this._visible, this._x, this._frozen === null, _BUFFER)
   }
 
   /** 消去の帯。描いている位置から先を隠す。右端をまたぐときは左端へ回り込む */
@@ -218,7 +258,7 @@ export class StripView extends Container {
     const g = this._band.clear()
     if (latest === 0) return
     const x = this._x(latest)
-    const width = (_GAP * this._width) / _WINDOW
+    const width = (this._gap * this._width) / this._window
     const overflow = x + width - this._width
     g.rect(x, 0, Math.min(width, this._width - x), this._height)
     if (overflow > 0) g.rect(0, 0, overflow, this._height)

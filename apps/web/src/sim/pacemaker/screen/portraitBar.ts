@@ -1,16 +1,18 @@
 /**
  * バーチャルペースメーカーの縦画面の上の帯(2026-12-20 オーナー決定: 帯・波形・タブを 1 枚の 2D に描く)。
- * 1 段目にモードとレート・心拍・患者、2 段目に速さ・一時停止・フリーズ・全画面。
+ * 1 段目にモードとレート・心拍・患者、2 段目に速さ(×1/4〜×2)とペーパースピードのドロップダウン・
+ * 一時停止(印だけ)・フリーズ・全画面(2026-12-20 オーナー指示)。
  * 見た目はプログラマの帯(header.ts)に合わせる。押した後の状態は外(VirtualPacemaker)から sync で戻す
  */
 import { Container, Graphics, type Text } from 'pixi.js'
 import { modeLabel, type View } from '../types'
 import type { Translate } from './actions'
+import { Dropdown } from './dropdown'
 import { PatientButton } from './patientButton'
+import { BASE_PAPER_SPEED, PAPER_SPEEDS, VIRTUAL_SPEEDS } from './speeds'
 import { THEME } from './theme'
 import { Button, makeLabel } from './widgets'
 
-const _SPEEDS = [1, 2, 4] as const
 const _ROW = 36
 const _GAP = 8
 /** 帯の高さ(2 段) */
@@ -22,6 +24,14 @@ export interface PortraitBarActions {
   toggleFreeze(): void
   openPatient(): void
   toggleFullscreen(): void
+  setPaperSpeed(mmPerSecond: number): void
+}
+
+/** 一時停止(2 本の棒)と再開(右向きの三角)の印 */
+function _pauseIcon(playing: boolean): Graphics {
+  const g = new Graphics()
+  if (playing) return g.rect(2, 0, 5, 16).rect(11, 0, 5, 16).fill(THEME.text)
+  return g.poly([3, 0, 17, 8, 3, 16]).fill(THEME.text)
 }
 
 /** 全画面の印(四隅のかぎ) */
@@ -53,8 +63,10 @@ export class PortraitBar extends Container {
   private readonly _mode: Text
   private readonly _rate: Text
   private readonly _patient: PatientButton
-  private readonly _speeds: { value: number; button: Button }[]
+  private readonly _speed: Dropdown<number>
+  private readonly _paper: Dropdown<number>
   private readonly _pause: Button
+  private readonly _pauseIcons: [Graphics, Graphics]
   private readonly _freeze: Button
   private readonly _icons: [Graphics, Graphics]
 
@@ -74,26 +86,42 @@ export class PortraitBar extends Container {
 
     const second = top + _ROW + _GAP
     let x = pad
-    this._speeds = _SPEEDS.map(value => {
-      const button = new Button({
-        width: 46,
-        height: _ROW,
-        text: `×${value}`,
-        onRelease: () => actions.setSpeed(value)
-      })
-      button.position.set(x, second)
-      x += 46 + 6
-      return { value, button }
-    })
-    x += 6
-    this._pause = new Button({
-      width: 84,
+    this._speed = new Dropdown<number>({
+      width: 76,
       height: _ROW,
-      text: t('一時停止'),
+      options: VIRTUAL_SPEEDS,
+      value: 1,
+      fontSize: 14,
+      onChange: value => actions.setSpeed(value)
+    })
+    this._speed.position.set(x, second)
+    x += 76 + 6
+    this._paper = new Dropdown<number>({
+      width: 108,
+      height: _ROW,
+      options: PAPER_SPEEDS,
+      value: BASE_PAPER_SPEED,
+      fontSize: 14,
+      onChange: value => actions.setPaperSpeed(value)
+    })
+    this._paper.position.set(x, second)
+    x += 108 + 6
+    // 一時停止は印だけのボタン(止めている間は再開の印)
+    const pause = new Container()
+    this._pause = new Button({
+      width: 48,
+      height: _ROW,
+      text: '',
       onRelease: () => actions.togglePause()
     })
-    this._pause.position.set(x, second)
-    x += 84 + 6
+    this._pauseIcons = [_pauseIcon(true), _pauseIcon(false)]
+    for (const icon of this._pauseIcons) {
+      icon.position.set(15, (_ROW - 16) / 2)
+      icon.eventMode = 'none'
+    }
+    pause.addChild(this._pause, ...this._pauseIcons)
+    pause.position.set(x, second)
+    x += 48 + 6
     this._freeze = new Button({
       width: 112,
       height: _ROW,
@@ -121,7 +149,7 @@ export class PortraitBar extends Container {
     fullscreen.position.set(width - pad - 48, second)
 
     this.addChild(this._mode, this._rate, this._patient)
-    this.addChild(...this._speeds.map(item => item.button), this._pause, this._freeze, fullscreen)
+    this.addChild(this._speed, this._paper, pause, this._freeze, fullscreen)
     this.syncSpeed(1)
   }
 
@@ -149,9 +177,14 @@ export class PortraitBar extends Container {
   /** 速さ(0 は一時停止)をボタンに映す */
   syncSpeed(value: number): void {
     const paused = value === 0
-    for (const item of this._speeds) item.button.setActive(!paused && item.value === value)
-    this._pause.setText(paused ? this._t('再開') : this._t('一時停止'))
+    if (!paused) this._speed.setValue(value)
+    this._pauseIcons[0].visible = !paused
+    this._pauseIcons[1].visible = paused
     this._pause.setActive(paused)
+  }
+
+  syncPaperSpeed(mmPerSecond: number): void {
+    this._paper.setValue(mmPerSecond)
   }
 
   setFrozen(frozen: boolean): void {

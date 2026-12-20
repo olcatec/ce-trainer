@@ -13,6 +13,7 @@ import { createPixiApp, fitResolution, installRotatedPointer } from './viewportF
 import { programmerChannels, StripView } from './StripView'
 import { truthLabels } from './stripMarks'
 import { LAYOUT } from './theme'
+import { windowForPaperSpeed } from './speeds'
 
 export type { Stage } from './stages'
 
@@ -53,11 +54,12 @@ export class PacemakerScreen implements Navigation {
       strip.height,
       programmerChannels(view.has_a_lead, t),
       perMinute,
-      t('フリーズ中')
+      t('フリーズ中'),
+      { avoidOverlap: this._virtual }
     )
     this._strips.position.set(strip.x, strip.y)
     this._strips.setConnected(false)
-    this._header = new Header(t, actions, () => this.toggleFreeze())
+    this._header = new Header(t, actions, () => this.toggleFreeze(), this._virtual)
     this._stages = new StageViews(view, history, t, actions, this, this._virtual)
     this._stages.position.set(pad, cards.y)
     app.stage.addChild(this._header, this._strips, this._stages)
@@ -112,6 +114,12 @@ export class PacemakerScreen implements Navigation {
   /** 画面の外(縦画面の帯)で変えた速さを、上の帯のボタンに映す */
   syncSpeed(value: number): void {
     this._header.syncSpeed(value)
+  }
+
+  /** ペーパースピード(mm/s)を波形に当て、上の帯のドロップダウンに映す(バーチャルペースメーカー) */
+  setPaperSpeed(mmPerSecond: number): void {
+    this._strips.setWindow(windowForPaperSpeed(mmPerSecond))
+    this._header.syncPaperSpeed(mmPerSecond)
   }
 
   /** 隠している間は描かない(縦画面と横画面の切り替え) */

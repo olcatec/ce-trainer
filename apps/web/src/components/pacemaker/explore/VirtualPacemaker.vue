@@ -35,6 +35,7 @@ import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { ParamsScreen } from '@/sim/pacemaker/screen/ParamsScreen'
 import { PORTRAIT_PANES, StripScreen, type PortraitPane } from '@/sim/pacemaker/screen/StripScreen'
+import { BASE_PAPER_SPEED, PAPER_SPEEDS, VIRTUAL_SPEEDS } from '@/sim/pacemaker/screen/speeds'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import {
@@ -57,6 +58,8 @@ const view = shallowRef<View | null>(null)
 const paused = ref(false)
 /** シミュレーションの速さ(刺激伝導系の絵の時計に使う) */
 const speed = ref(1)
+/** ペーパースピード(mm/s。縦と横の波形で共通。2026-12-20 オーナー指示) */
+const paperSpeed = ref<number>(BASE_PAPER_SPEED)
 type ConductionView = { push(tick: number, events: readonly SimEvent[]): void } | null
 /** 刺激伝導系の絵(横画面のパネルの上・縦画面の「心臓」) */
 const conductionWide = ref<ConductionView>(null)
@@ -81,6 +84,8 @@ const intervalMs = ref<number | null>(null)
 const frozen = ref(false)
 /** 一時停止を解いたときに戻す速さ */
 let _resumeSpeed = 1
+/** 一時停止の間も、見えない速さの選択に戻す速さを出す */
+const _resumeSpeedRef = ref(1)
 /** 刺激伝導系の絵が不応期・室房伝導の長さに使う */
 const conductionContext = computed(() => ({
   aErpMs: state.value.heart.aErpMs,
@@ -287,10 +292,11 @@ const actions: ScreenActions = {
   setSpeed: value => {
     speed.value = value
     paused.value = value === 0
-    if (value > 0) _resumeSpeed = value
+    if (value > 0) _resumeSpeed = _resumeSpeedRef.value = value
     _session?.setSpeed(value)
     _strip?.syncSpeed(value)
   },
+  setPaperSpeed: value => setPaperSpeed(value),
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
   recordEpisode: () => Promise.reject(new Error('no episodes')),
@@ -314,6 +320,13 @@ function togglePause(): void {
   setSpeed(paused.value ? _resumeSpeed : 0)
 }
 
+/** ペーパースピードを、縦と横の両方の波形に当てる */
+function setPaperSpeed(value: number): void {
+  paperSpeed.value = value
+  _screen?.setPaperSpeed(value)
+  _strip?.setPaperSpeed(value)
+}
+
 function toggleFreeze(): void {
   if (_strip) frozen.value = _strip.toggleFreeze()
 }
@@ -325,6 +338,7 @@ const _stripActions = {
   toggleFreeze,
   openPatient: () => (patientOpen.value = true),
   toggleFullscreen: () => togglePortraitFullscreen(),
+  setPaperSpeed,
   selectPane: (next: PortraitPane) => (pane.value = next)
 }
 
@@ -380,6 +394,7 @@ async function _ensureScreen(): Promise<void> {
         strip.setPane(pane.value)
         strip.syncSpeed(paused.value ? 0 : speed.value)
         strip.setFullscreen(portraitImmersive.active.value)
+        strip.setPaperSpeed(paperSpeed.value)
       }
     )
   } else if (!portrait.value && !_screen && canvas.value) {
@@ -392,6 +407,7 @@ async function _ensureScreen(): Promise<void> {
       // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
       screen.interrogate()
       screen.syncSpeed(paused.value ? 0 : speed.value)
+      screen.setPaperSpeed(paperSpeed.value)
     })
   }
   if (creating) {
@@ -509,8 +525,13 @@ function _measureLower(): void {
   const top = portraitTop.value
   if (!portrait.value || !top || top.offsetHeight === 0) return
   // サイトのヘッダー(3.5rem)の下に固定する。全画面ではいちばん上
-  const stuckAt = portraitImmersive.active.value ? 0 : 56
-  lowerHeight.value = Math.max(240, window.innerHeight - stuckAt - top.offsetHeight - 16)
+  // 全画面では余白を置かない(いちばん上に固定し、下の余白も無い)
+  const full = portraitImmersive.active.value
+  const stuckAt = full ? 0 : 56
+  lowerHeight.value = Math.max(
+    240,
+    window.innerHeight - stuckAt - top.offsetHeight - (full ? 0 : 16)
+  )
 }
 
 watch(tab, () => _fit())
@@ -583,7 +604,12 @@ const rateText = computed(() =>
 )
 /** 縦画面の読み上げ: モード・心拍・速さ */
 const portraitStatus = computed(() =>
-  [modeText.value, rateText.value, paused.value ? t('一時停止') : `×${speed.value}`].join('  ')
+  [
+    modeText.value,
+    rateText.value,
+    paused.value ? t('一時停止') : `×${speed.value}`,
+    `${paperSpeed.value} mm/s`
+  ].join('  ')
 )
 const stripAspect = computed(() => {
   const size = StripScreen.sizeFor(view.value?.has_a_lead ?? true)
@@ -611,7 +637,7 @@ const tabClass = (active: boolean) =>
       v-show="portrait"
       :class="
         portraitImmersive.active.value
-          ? 'fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-white px-2 pb-6 sm:px-4'
+          ? 'fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950'
           : ''
       "
       data-testid="vpm-portrait"
@@ -619,8 +645,10 @@ const tabClass = (active: boolean) =>
       <div
         ref="portraitTop"
         :class="[
-          'sticky z-20 -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur sm:-mx-4 sm:px-4',
-          portraitImmersive.active.value ? 'top-0' : 'top-14'
+          'sticky z-20',
+          portraitImmersive.active.value
+            ? 'top-0 bg-ink-950'
+            : 'top-14 -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur sm:-mx-4 sm:px-4'
         ]"
       >
         <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
@@ -636,17 +664,28 @@ const tabClass = (active: boolean) =>
           >
             {{ t('患者: {level}', { level: t(ACTIVITY_LABELS[view?.activity ?? 0] ?? '安静') }) }}
           </button>
-          <button
-            v-for="value in [1, 2, 4]"
-            :key="value"
-            type="button"
-            :class="[barButton, !paused && speed === value ? barActive : '']"
-            :aria-pressed="!paused && speed === value"
-            :data-testid="`vpm-speed-${value}`"
-            @click="setSpeed(value)"
+          <select
+            :value="speed || _resumeSpeedRef"
+            :class="barButton"
+            :aria-label="t('速さ')"
+            data-testid="vpm-speed"
+            @change="setSpeed(Number(($event.target as HTMLSelectElement).value))"
           >
-            ×{{ value }}
-          </button>
+            <option v-for="item in VIRTUAL_SPEEDS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
+          <select
+            :value="paperSpeed"
+            :class="barButton"
+            :aria-label="t('ペーパースピード')"
+            data-testid="vpm-paper-speed"
+            @change="setPaperSpeed(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="item in PAPER_SPEEDS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
           <button
             type="button"
             :class="[barButton, paused ? barActive : '']"
@@ -689,7 +728,12 @@ const tabClass = (active: boolean) =>
           </div>
         </div>
         <p class="sr-only" aria-live="polite" data-testid="vpm-rate">{{ portraitStatus }}</p>
-        <div class="relative overflow-hidden rounded-lg bg-ink-950">
+        <div
+          :class="[
+            'relative overflow-hidden bg-ink-950',
+            portraitImmersive.active.value ? '' : 'rounded-lg'
+          ]"
+        >
           <canvas
             ref="stripCanvas"
             class="block w-full touch-none"
@@ -704,16 +748,29 @@ const tabClass = (active: boolean) =>
           />
         </div>
       </div>
-      <div class="pt-2">
+      <div
+        :class="
+          portraitImmersive.active.value
+            ? pane === 'device'
+              ? ''
+              : 'min-h-full bg-white px-3 py-2'
+            : 'pt-2'
+        "
+      >
         <!-- 「設定」のキャンバスは一度作ったら残す(まだ送っていない変更と、開いている分類を、タブを替えても残す) -->
         <div v-show="pane === 'device'" data-testid="vpm-device">
           <canvas
             ref="paramsCanvas"
-            class="block w-full rounded-lg"
+            :class="['block w-full', portraitImmersive.active.value ? '' : 'rounded-lg']"
             :style="{ aspectRatio: paramsAspect }"
             data-testid="vpm-params-canvas"
           />
-          <p class="mt-2 text-xs text-slate-500">
+          <p
+            :class="[
+              'mt-2 text-xs',
+              portraitImmersive.active.value ? 'px-3 pb-3 text-slate-400' : 'text-slate-500'
+            ]"
+          >
             {{
               t(
                 '値を変えて「プログラム」で機器に送ります。閾値テスト・波高テストは、画面を横向きにしたプログラマで行えます。'

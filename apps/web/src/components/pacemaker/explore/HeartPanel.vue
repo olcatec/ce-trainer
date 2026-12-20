@@ -187,23 +187,42 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
     :style="fillHeight ? { minHeight: `${fillHeight}px` } : undefined"
     data-testid="vpm-heart"
   >
-    <!-- 分類の一覧: いまの値の要約と、正常と違う印 -->
-    <div v-if="open === null" class="space-y-2" data-testid="vpm-heart-menu">
-      <div class="flex items-center gap-2">
-        <p class="min-w-0 flex-1 text-xs text-slate-500">
-          {{ t('分類を選ぶと、その値だけを出します。') }}
+    <!-- 分類の一覧。いちばん使うプリセットは、上に目立たせて置く(2026-12-20 オーナー指示)。
+         ほかの分類は、いまの値の要約と、正常と違う印 -->
+    <div v-if="open === null" class="space-y-3" data-testid="vpm-heart-menu">
+      <section
+        class="rounded-xl border-2 border-teal-600 bg-teal-50 p-3"
+        data-testid="vpm-preset-card"
+      >
+        <div class="flex items-center gap-2">
+          <h2 class="min-w-0 flex-1 font-bold text-teal-900">{{ t('プリセット') }}</h2>
+          <button
+            type="button"
+            :class="['shrink-0 rounded-lg border bg-white px-2.5 py-1 text-xs', idle]"
+            data-testid="vpm-reset"
+            @click="emit('preset', 'normal')"
+          >
+            {{ t('初めに戻す') }}
+          </button>
+        </div>
+        <p class="mt-1 text-base font-bold text-slate-900" data-testid="vpm-preset-current">
+          {{ preset ? t(preset.label) : t('なし') }}
+          <span v-if="preset && edited" class="ml-1 text-xs font-normal text-amber-700">{{
+            t('(値を変えています)')
+          }}</span>
         </p>
         <button
           type="button"
-          :class="['shrink-0 rounded-lg border px-2.5 py-1 text-xs', idle]"
-          data-testid="vpm-reset"
-          @click="emit('preset', 'normal')"
+          class="mt-2 w-full rounded-lg bg-teal-700 px-3 py-2 font-bold text-white hover:bg-teal-800"
+          data-testid="vpm-group-preset"
+          @click="open = 'preset'"
         >
-          {{ t('初めに戻す') }}
+          {{ t('病態・事象のプリセットを選ぶ') }}
         </button>
-      </div>
+      </section>
+      <h2 class="text-xs font-bold text-slate-500">{{ t('心臓・リードの値を細かく変える') }}</h2>
       <ul class="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200">
-        <li v-for="group in groups" :key="group.id">
+        <li v-for="group in groups.filter(item => item.id !== 'preset')" :key="group.id">
           <button
             type="button"
             class="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-teal-50"

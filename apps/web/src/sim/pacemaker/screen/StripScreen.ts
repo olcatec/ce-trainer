@@ -11,6 +11,7 @@ import type { Translate } from './actions'
 import { intervalChamber } from './header'
 import { truthLabels } from './stripMarks'
 import { PORTRAIT_BAR_HEIGHT, PortraitBar, type PortraitBarActions } from './portraitBar'
+import { windowForPaperSpeed } from './speeds'
 import { programmerChannels, StripView } from './StripView'
 import { Tabs } from './tabs'
 import { createPixiApp, fitResolution, type ScreenSize } from './viewportFit'
@@ -65,7 +66,7 @@ export class StripScreen {
       programmerChannels(view.has_a_lead, t),
       value => t('{value} /分', { value }),
       t('フリーズ中'),
-      { markerLane: _MARKER_LANE, splitTruth: true }
+      { markerLane: _MARKER_LANE, splitTruth: true, avoidOverlap: true }
     )
     this._strips.setTruth(truthLabels(t))
     this._strips.y = PORTRAIT_BAR_HEIGHT
@@ -121,6 +122,13 @@ export class StripScreen {
 
   syncSpeed(value: number): void {
     this._bar.syncSpeed(value)
+  }
+
+  /** ペーパースピード(mm/s)を波形に当て、帯のドロップダウンに映す */
+  setPaperSpeed(mmPerSecond: number): void {
+    this._strips.setWindow(windowForPaperSpeed(mmPerSecond))
+    this._bar.syncPaperSpeed(mmPerSecond)
+    this._dirty = true
   }
 
   setFullscreen(active: boolean): void {

@@ -3,7 +3,9 @@ import { Container, type Text } from 'pixi.js'
 import { formatClock } from '../format'
 import { modeLabel, pacesChamber, type View } from '../types'
 import type { ScreenActions, Translate } from './actions'
+import { Dropdown } from './dropdown'
 import { PatientButton } from './patientButton'
+import { BASE_PAPER_SPEED, PAPER_SPEEDS, VIRTUAL_SPEEDS } from './speeds'
 import { LAYOUT, SCREEN, THEME } from './theme'
 import { Button, makeLabel } from './widgets'
 
@@ -18,8 +20,14 @@ export class Header extends Container {
   private readonly _t: Translate
   private _togglePause: () => void = () => {}
   private _syncSpeed: (value: number) => void = () => {}
+  /** バーチャルペースメーカーのペーパースピードのドロップダウン */
+  private readonly _paper: Dropdown<number> | null = null
 
-  constructor(t: Translate, actions: ScreenActions, onFreeze: () => void) {
+  /**
+   * virtual(バーチャルペースメーカー)では、速さを ×1/4・×1/2・×1・×2 のドロップダウンにし、
+   * 隣にペーパースピードのドロップダウンを置く(2026-12-20 オーナー指示)
+   */
+  constructor(t: Translate, actions: ScreenActions, onFreeze: () => void, virtual = false) {
     super()
     this._t = t
     this._mode = makeLabel('', 22, THEME.text, true)
@@ -39,7 +47,7 @@ export class Header extends Container {
 
     let paused = false
     let speed = 1
-    const speedButtons = _SPEEDS.map(value => {
+    const speedButtons = (virtual ? [] : _SPEEDS).map(value => {
       const button = new Button({
         width: 50,
         height: 36,
@@ -58,10 +66,25 @@ export class Header extends Container {
       text: t('一時停止'),
       onRelease: () => this._togglePause()
     })
+    const speedDropdown = virtual
+      ? new Dropdown<number>({
+          width: 80,
+          height: 36,
+          options: VIRTUAL_SPEEDS,
+          value: 1,
+          fontSize: 14,
+          onChange: value => {
+            speed = value
+            paused = false
+            apply()
+          }
+        })
+      : null
     const render = () => {
       pause.setText(paused ? t('再開') : t('一時停止'))
       pause.setActive(paused)
       for (const item of speedButtons) item.button.setActive(!paused && item.value === speed)
+      speedDropdown?.setValue(speed)
     }
     const apply = () => {
       actions.setSpeed(paused ? 0 : speed)
@@ -80,6 +103,19 @@ export class Header extends Container {
     pause.position.set(846, 10)
     speedButtons.forEach((item, index) => item.button.position.set(958 + index * 56, 10))
     speedButtons[0]?.button.setActive(true)
+    speedDropdown?.position.set(958, 10)
+    if (virtual) {
+      this._paper = new Dropdown<number>({
+        width: 92,
+        height: 36,
+        options: PAPER_SPEEDS,
+        value: BASE_PAPER_SPEED,
+        fontSize: 13,
+        listWidth: 112,
+        onChange: value => actions.setPaperSpeed?.(value)
+      })
+      this._paper.position.set(1044, 10)
+    }
 
     // 緊急 VVI は、どの状態からも押せる場所に置く(インテロゲートの前でも押せる)
     const emergency = new Button({
@@ -93,7 +129,15 @@ export class Header extends Container {
 
     this.addChild(this._mode, rateTitle, this._rate, this._clock, this._patient)
     this.addChild(this._freeze, pause, emergency)
-    this.addChild(...speedButtons.map(item => item.button))
+    // PixiJS の addChild は、引数が無いと落ちる(バーチャルペースメーカーでは速さのボタンが無い)
+    if (speedButtons.length > 0) this.addChild(...speedButtons.map(item => item.button))
+    if (speedDropdown) this.addChild(speedDropdown)
+    if (this._paper) this.addChild(this._paper)
+  }
+
+  /** 画面の外で変えたペーパースピードを、ドロップダウンに映す */
+  syncPaperSpeed(mmPerSecond: number): void {
+    this._paper?.setValue(mmPerSecond)
   }
 
   togglePause(): void {

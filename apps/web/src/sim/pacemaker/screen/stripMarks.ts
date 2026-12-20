@@ -5,8 +5,12 @@ import type { Translate } from './actions'
 import { THEME } from './theme'
 import { makeLabel } from './widgets'
 
+/** マーカーの文字の種類(拍の間が狭いと、数字・札から省く) */
+type MarkKind = 'marker' | 'number' | 'truth' | 'state'
+
 interface Mark {
   tick: number
+  kind: MarkKind
   text: Text
   /** マーカーの位置に短い線を引くか */
   line: boolean
@@ -66,10 +70,16 @@ export class StripMarks extends Container {
 
   /** 札を心房と心室で別の段に出す(縦画面の幅の狭い波形) */
   private readonly _splitTruth: boolean
+  /** 出す文字の種類(ペーパースピードを遅くして拍の間が狭くなると減らす) */
+  private _shown: ReadonlySet<MarkKind> = new Set<MarkKind>(['marker', 'number', 'truth', 'state'])
 
-  constructor(width: number, dual: boolean, splitTruth = false) {
+  /** 文字が重なるときは、後から並べる方の文字を出さない(バーチャルペースメーカー。ペーパースピードを変えられる) */
+  private readonly _avoidOverlap: boolean
+
+  constructor(width: number, dual: boolean, splitTruth = false, avoidOverlap = false) {
     super()
     this._width = width
+    this._avoidOverlap = avoidOverlap
     this._dual = dual
     this._splitTruth = dual && splitTruth
     this.addChild(this._ticks)
@@ -82,6 +92,16 @@ export class StripMarks extends Container {
 
   setIntervalChamber(chamber: Chamber): void {
     this._intervalChamber = chamber
+  }
+
+  /**
+   * 1 px あたりの時間(ms)から、出す文字を決める。13 ms までは全部、26 ms までは数字と札を省いてマーカーだけ、
+   * それより遅ければ文字を出さず、マーカーの位置の短い線だけにする
+   */
+  setDensity(msPerPx: number): void {
+    const kinds: MarkKind[] =
+      msPerPx <= 13 ? ['marker', 'number', 'truth', 'state'] : msPerPx <= 26 ? ['marker'] : []
+    this._shown = new Set(kinds)
   }
 
   /** 本当に起きていることの札を出す(labels)か、出さない(null) */
@@ -106,26 +126,40 @@ export class StripMarks extends Container {
             : event.origin === 'premature'
               ? truth.premature
               : null
-      if (text) this._add(event.tick, makeLabel(text, 11, THEME.ecg, true), y, false)
+      if (text) this._add(event.tick, makeLabel(text, 11, THEME.ecg, true), y, false, 0, 'truth')
       return
     }
     if (event.type === 'pace') {
       const [text, color] = _paceTruth(event.outcome, truth)
-      this._add(event.tick, makeLabel(text, 11, color, true), y, false)
+      this._add(event.tick, makeLabel(text, 11, color, true), y, false, 0, 'truth')
       return
     }
     if (event.type === 'sense') {
       const last = this._lastBeat[event.chamber]
       if (last === null || event.tick - last > _OVERSENSE_MS)
-        this._add(event.tick, makeLabel(truth.oversense, 11, THEME.danger, true), y, false)
+        this._add(
+          event.tick,
+          makeLabel(truth.oversense, 11, THEME.danger, true),
+          y,
+          false,
+          0,
+          'truth'
+        )
     }
   }
 
-  private _add(tick: number, text: Text, y: number, line: boolean, dx = 0): void {
+  private _add(
+    tick: number,
+    text: Text,
+    y: number,
+    line: boolean,
+    dx = 0,
+    kind: MarkKind = 'marker'
+  ): void {
     text.anchor.set(0.5, 0)
     text.y = y
     this.addChild(text)
-    this._marks.push({ tick, text, line, dx })
+    this._marks.push({ tick, kind, text, line, dx })
   }
 
   /**
@@ -139,7 +173,7 @@ export class StripMarks extends Container {
     const delay = vTick - atrial.tick
     if (delay < 0 || delay > _MAX_AV_MS) return
     const label = makeLabel(String(delay), 10, THEME.accentText)
-    this._add(atrial.tick, label, 11, false, atrial.width / 2 + 3 + label.width / 2)
+    this._add(atrial.tick, label, 11, false, atrial.width / 2 + 3 + label.width / 2, 'number')
   }
 
   /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は、setTruth で札を渡したときだけ出す */
@@ -148,11 +182,12 @@ export class StripMarks extends Container {
     if (event.type === 'test_started' || event.type === 'test_step') {
       const volts = `${(event.amplitude_cv / 100).toFixed(2)} V`
       const text = this._dual ? `${event.chamber.toUpperCase()} ${volts}` : volts
-      this._add(event.tick, makeLabel(text, 12, THEME.warn, true), 50, false)
+      this._add(event.tick, makeLabel(text, 12, THEME.warn, true), 50, false, 0, 'state')
       return
     }
     if (event.type === 'mode_switch' || event.type === 'vp_min_state') {
-      this._add(event.tick, makeLabel(_stateText(event), 11, THEME.accentText, true), 50, false)
+      const label = makeLabel(_stateText(event), 11, THEME.accentText, true)
+      this._add(event.tick, label, 50, false, 0, 'state')
       return
     }
     if (event.type !== 'pace' && event.type !== 'sense') return
@@ -178,7 +213,7 @@ export class StripMarks extends Container {
       this._lastInterval[event.chamber] = interval
       if (event.chamber === this._intervalChamber) {
         const middle = Math.round((event.tick + last) / 2)
-        this._add(middle, makeLabel(String(interval), 11, THEME.faint), y + 4, false)
+        this._add(middle, makeLabel(String(interval), 11, THEME.faint), y + 4, false, 0, 'number')
       }
     }
     this._lastTick[event.chamber] = event.tick
@@ -186,26 +221,77 @@ export class StripMarks extends Container {
 
   /**
    * マーカーを並べ直す。`latest` は画面に出している最後の刻み、`visible` は画面に残る長さ。
-   * `prune` が true なら、画面から消えたマーカーを捨てる(フリーズの間は捨てない)
+   * `prune` が true なら、`keep`(既定は visible)より古いマーカーを捨てる(フリーズの間は捨てない)
    */
-  layout(latest: number, visible: number, x: (tick: number) => number, prune: boolean): void {
+  layout(
+    latest: number,
+    visible: number,
+    x: (tick: number) => number,
+    prune: boolean,
+    keep = visible
+  ): void {
     if (prune) {
       this._marks = this._marks.filter(mark => {
-        if (latest - mark.tick < visible) return true
+        if (latest - mark.tick < keep) return true
         mark.text.destroy()
         return false
       })
     }
     const g = this._ticks.clear()
+    /** 文字の代わりに、マーカーの位置へ短い線を引く(刺激は刺激の色) */
+    const tick = (mark: Mark) => {
+      const at = x(mark.tick)
+      const top = mark.text.y
+      g.moveTo(at, top)
+        .lineTo(at, top + 14)
+        .stroke({ width: 2, color: mark.text.style.fill as number })
+    }
+    const shownMarks: Mark[] = []
     for (const mark of this._marks) {
-      const shown = mark.tick <= latest && latest - mark.tick < visible
+      const inside = mark.tick <= latest && latest - mark.tick < visible
+      const shown = inside && this._shown.has(mark.kind)
       mark.text.visible = shown
+      if (inside && !shown && mark.kind === 'marker' && this._shown.size === 0) tick(mark)
       if (!shown) continue
       const at = x(mark.tick)
       const half = mark.text.width / 2
       // 文字が左右の端で切れないようにする
       mark.text.x = Math.max(half + 6, Math.min(this._width - half - 6, at + mark.dx))
       if (mark.line) g.moveTo(at, 0).lineTo(at, 9).stroke({ width: 1.5, color: THEME.dim })
+      shownMarks.push(mark)
+    }
+    if (this._avoidOverlap) this._hideOverlaps(shownMarks, tick)
+  }
+
+  /**
+   * 重なる文字を隠す。マーカー・札・状態・数字の順に置いていき、先に置いた文字と重なるものは出さない
+   * (隠したマーカーは短い線にする)
+   */
+  private _hideOverlaps(marks: Mark[], tick: (mark: Mark) => void): void {
+    const rank: Record<MarkKind, number> = { marker: 0, truth: 1, state: 2, number: 3 }
+    const ordered = [...marks].sort((a, b) => rank[a.kind] - rank[b.kind] || a.tick - b.tick)
+    const placed: { left: number; right: number; top: number; bottom: number }[] = []
+    for (const mark of ordered) {
+      const half = mark.text.width / 2
+      const box = {
+        left: mark.text.x - half - 1,
+        right: mark.text.x + half + 1,
+        top: mark.text.y,
+        bottom: mark.text.y + mark.text.height
+      }
+      const hit = placed.some(
+        other =>
+          box.left < other.right &&
+          other.left < box.right &&
+          box.top < other.bottom &&
+          other.top < box.bottom
+      )
+      if (!hit) {
+        placed.push(box)
+        continue
+      }
+      mark.text.visible = false
+      if (mark.kind === 'marker') tick(mark)
     }
   }
 }
@@ -219,7 +305,9 @@ export function makeStripGrid(
 ): Graphics {
   const bottom = lanes * laneHeight
   const g = new Graphics()
-  for (let tick = 200; tick < windowMs; tick += 200) {
+  // 200 ms の線が詰まりすぎるペーパースピードでは、1 秒の線だけにする
+  const step = (200 * width) / windowMs >= 5 ? 200 : 1000
+  for (let tick = step; tick < windowMs; tick += step) {
     const x = (tick * width) / windowMs
     g.moveTo(x, 0).lineTo(x, bottom)
     g.stroke({ width: 1, color: tick % 1000 === 0 ? THEME.gridMajor : THEME.gridMinor })

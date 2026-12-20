@@ -23,6 +23,8 @@ export interface ScreenActions {
   recordEpisode(index: number): Promise<EpisodeTrace>
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
+  /** ペーパースピード(mm/s)を変えた(バーチャルペースメーカーだけ。縦と横の波形をそろえる) */
+  setPaperSpeed?(mmPerSecond: number): void
   finish(): void
   /** ホームの「チェックを終える」のボタンの文言を替える(バーチャルペースメーカーは「心臓を初めに戻す」) */
   finishLabel?: MessageKey
