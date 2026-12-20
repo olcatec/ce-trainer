@@ -611,6 +611,10 @@ watch(pane, (next, previous) => {
     })
   )
 })
+// 全画面の出入りでスクロールする物(ページ / 重ねた層)が替わるので、覚えた位置は捨てる
+watch(portraitImmersive.active, () => {
+  for (const key of Object.keys(_paneScroll) as PortraitPane[]) delete _paneScroll[key]
+})
 function togglePortraitFullscreen(): void {
   if (portraitImmersive.active.value) void portraitImmersive.exit()
   else void portraitImmersive.enter()
