@@ -245,14 +245,37 @@ export class ParamsView extends Container {
     }
     let x = 20
     let y = top
-    for (const field of this._fields.filter(item => item.category === category)) {
-      if (x > 20 && x + field.control.width > width - 20) {
-        x = 20
-        y += 84
+    const fields = this._fields.filter(item => item.category === category)
+    const atrial = fields.filter(field => field.prefix === 'A ')
+    const ventricular = fields.filter(field => field.prefix === 'V ')
+    if (this._portrait && atrial.length && ventricular.length) {
+      // 縦画面: 心房と心室の両方がある分類(出力と感度)は、左の列に心房、右の列に心室を同じ順で並べる
+      const rows = Math.max(atrial.length, ventricular.length)
+      for (let row = 0; row < rows; row++) {
+        for (const [column, field] of [atrial[row], ventricular[row]].entries()) {
+          if (!field) continue
+          field.control.position.set(20 + column * (field.control.width + 16), y + row * 84)
+          page.addChild(field.control)
+        }
       }
-      field.control.position.set(x, y)
-      page.addChild(field.control)
-      x += field.control.width + 16
+      y += (rows - 1) * 84
+      for (const field of fields.filter(
+        item => !atrial.includes(item) && !ventricular.includes(item)
+      )) {
+        y += 84
+        field.control.position.set(20, y)
+        page.addChild(field.control)
+      }
+    } else {
+      for (const field of fields) {
+        if (x > 20 && x + field.control.width > width - 20) {
+          x = 20
+          y += 84
+        }
+        field.control.position.set(x, y)
+        page.addChild(field.control)
+        x += field.control.width + 16
+      }
     }
     const extra = this._extras[category]
     extra.node.position.set(20, y + 96)
