@@ -124,6 +124,8 @@ pub enum AtrialRhythm {
     Sinus,
     /// 心房細動
     Af,
+    /// 洞停止(ずっと)。洞結節が興奮せず、心房は刺激か逆行性の興奮でだけ興奮する
+    Arrest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

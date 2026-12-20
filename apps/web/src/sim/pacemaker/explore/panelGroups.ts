@@ -33,7 +33,7 @@ export function panelGroups(hasALead: boolean): readonly { id: PanelGroup; label
 function _heartKeys(group: PanelGroup, h: HeartState): (keyof HeartState)[] {
   switch (group) {
     case 'sinus':
-      if (h.rhythm === 'af') return ['rhythm']
+      if (h.rhythm !== 'sinus') return ['rhythm']
       return [
         'rhythm',
         'sinusRate',
@@ -107,6 +107,7 @@ export function groupSummary(
       return presetLabel || t('なし')
     case 'sinus':
       if (h.rhythm === 'af') return t('心房細動')
+      if (h.rhythm === 'arrest') return t('洞停止(洞結節が興奮しない)')
       return join([
         t('洞調律 {rate} /分', { rate: h.sinusRate }),
         h.activeRate === 0 ? t('速歩で上がらない') : '',

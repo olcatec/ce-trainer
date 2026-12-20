@@ -11,7 +11,8 @@ export type AvBlockType = 'none' | 'wenckebach' | 'mobitz2' | 'complete'
 export type PvcMode = 'none' | 'every' | 'random'
 
 export interface HeartState {
-  rhythm: 'sinus' | 'af'
+  /** 洞調律・心房細動・洞停止(ずっと。洞結節が興奮しない) */
+  rhythm: 'sinus' | 'af' | 'arrest'
   /** 洞結節のレート(/分) */
   sinusRate: number
   /** 速歩のときの洞結節のレート(/分)。0 は上がらない(変時性不全) */

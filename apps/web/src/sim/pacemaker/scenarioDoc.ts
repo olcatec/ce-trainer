@@ -5,7 +5,7 @@ import type { Chamber } from './types'
 
 /** 心臓の設定の一部(書いた項目だけ変える) */
 export interface HeartPatch {
-  atrial_rhythm?: 'sinus' | 'af'
+  atrial_rhythm?: 'sinus' | 'af' | 'arrest'
   sinus_cycle_ms?: number
   escape_cycle_ms?: number
   av_node_erp_ms?: number

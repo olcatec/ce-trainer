@@ -122,9 +122,10 @@ const EXPECT: Record<
     expect(paces(events, 'a').length).toBeGreaterThanOrEqual(17)
     expect(paces(events, 'v')).toHaveLength(0)
   },
+  // 洞停止がずっと続く: 心房の感知(自己の P 波)は出ず、心房の刺激が続く(2026-12-20 オーナー指示)
   'sinus-arrest': events => {
-    expect(paces(events, 'a').length).toBeGreaterThan(0)
-    expect(senses(events, 'a').length).toBeGreaterThan(paces(events, 'a').length)
+    expect(paces(events, 'a').length).toBeGreaterThan(5)
+    expect(senses(events, 'a')).toHaveLength(0)
   },
   chronotropic: (events, view) => {
     expect(view.activity).toBe(2)

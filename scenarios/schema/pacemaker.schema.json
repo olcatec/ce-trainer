@@ -282,8 +282,8 @@
           "maximum": 100
         },
         "atrial_rhythm": {
-          "description": "心房の調律。af は心房細動",
-          "enum": ["sinus", "af"]
+          "description": "心房の調律。af は心房細動、arrest は洞停止(ずっと。洞結節が興奮しない)",
+          "enum": ["sinus", "af", "arrest"]
         },
         "af_cycle_ms": {
           "description": "心房細動の f 波の間隔の範囲 [短い方, 長い方]",
@@ -700,7 +700,7 @@
       "additionalProperties": false,
       "properties": {
         "atrial_rhythm": {
-          "enum": ["sinus", "af"]
+          "enum": ["sinus", "af", "arrest"]
         },
         "sinus_cycle_ms": {
           "type": "integer",

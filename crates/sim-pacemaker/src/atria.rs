@@ -59,6 +59,7 @@ impl Atria {
                 self.af_next = t + u64::from(low + self.rng.below(high - low + 1));
                 Some(AOrigin::Fibrillation)
             }
+            AtrialRhythm::Arrest => None,
             AtrialRhythm::Sinus => {
                 if t < self.sa_due {
                     return None;
@@ -200,6 +201,15 @@ mod tests {
         // 止まりの終わりの近くの刺激からは、ふだんどおり周期をやり直す
         atria.reset_sinus(4500, &cfg, 0);
         assert_eq!(sinus_beats(&mut atria, &cfg, 4500, 5400), vec![5300]);
+    }
+
+    #[test]
+    fn persistent_arrest_never_fires_the_sinus_node() {
+        let mut cfg = arrest_config();
+        cfg.atrial_rhythm = AtrialRhythm::Arrest;
+        let mut atria = Atria::new(&cfg, 1);
+        atria.reset_sinus(1000, &cfg, 0);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 0, 20_000), Vec::<u64>::new());
     }
 
     #[test]

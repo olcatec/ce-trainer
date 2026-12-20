@@ -91,9 +91,9 @@ export const PRESETS: readonly Preset[] = [
     group: 'condition',
     category: 'sinus',
     label: '洞停止',
-    note: '6 拍ごとに洞結節が 3.5 秒止まり、その間を心房の刺激が補います(AS–VS の中に AP–VS)。',
-    source: 'pm-007',
-    heart: { sinusRate: 67, pauseEvery: 6, pauseMs: 3500, avConductionMs: 170 }
+    note: '洞結節が止まったまま興奮しないので、下限レート 60 /分で心房を刺激し続け、自己の伝導で心室が続きます(AP–VS)。自己の P 波(AS)は出ません。',
+    source: null,
+    heart: { rhythm: 'arrest', avConductionMs: 170 }
   },
   {
     id: 'chronotropic',

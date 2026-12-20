@@ -52,7 +52,7 @@ export function decodeHash(hash: string): {
     if (!key) continue
     if (scope === 'heart') {
       if (key === 'rhythm') {
-        if (raw === 'sinus' || raw === 'af') state.heart.rhythm = raw
+        if (raw === 'sinus' || raw === 'af' || raw === 'arrest') state.heart.rhythm = raw
       } else if (key === 'avBlock') {
         if ((_AV_BLOCKS as readonly string[]).includes(raw))
           state.heart.avBlock = raw as AvBlockType

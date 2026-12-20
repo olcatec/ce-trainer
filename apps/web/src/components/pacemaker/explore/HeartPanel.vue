@@ -79,7 +79,8 @@ const PVC_MODES: { id: PvcMode; label: MessageKey }[] = [
 ]
 const RHYTHMS: { id: HeartState['rhythm']; label: MessageKey }[] = [
   { id: 'sinus', label: '洞調律' },
-  { id: 'af', label: '心房細動' }
+  { id: 'af', label: '心房細動' },
+  { id: 'arrest', label: '洞停止' }
 ]
 
 /** プリセットから値を変えたか */
