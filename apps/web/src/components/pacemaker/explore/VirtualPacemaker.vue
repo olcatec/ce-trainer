@@ -578,6 +578,39 @@ watch(portraitImmersive.active, active => {
   _fit()
 })
 watch(pane, value => _strip?.setPane(value))
+
+/**
+ * 縦画面のタブごとのスクロールの位置。タブを替える前の位置を覚え、戻ったときに戻す。
+ * スクロールするのは、ふだんはページ(window)、縦の全画面では重ねた層
+ */
+const portraitRoot = ref<HTMLElement>()
+const portraitLower = ref<HTMLElement>()
+const _paneScroll: Partial<Record<PortraitPane, number>> = {}
+function _scrollTop(): number {
+  return portraitImmersive.active.value ? (portraitRoot.value?.scrollTop ?? 0) : window.scrollY
+}
+function _scrollTo(top: number): void {
+  if (portraitImmersive.active.value) portraitRoot.value?.scrollTo({ top })
+  else window.scrollTo({ top })
+}
+/** まだ開いていないタブは、中身の始まり(固定の段のすぐ下)より下にいたら、そこまで戻す */
+function _paneStart(): number {
+  const lower = portraitLower.value
+  const top = portraitTop.value
+  if (!lower || !top) return 0
+  const stuckAt = portraitImmersive.active.value ? 0 : 56
+  return Math.max(0, _scrollTop() + lower.getBoundingClientRect().top - stuckAt - top.offsetHeight)
+}
+watch(pane, (next, previous) => {
+  if (!portrait.value) return
+  // 前のタブの中身が残っているうちに覚える(watch は描き替えの前に走る)
+  _paneScroll[previous] = _scrollTop()
+  void nextTick(() =>
+    requestAnimationFrame(() => {
+      _scrollTo(_paneScroll[next] ?? Math.min(_scrollTop(), _paneStart()))
+    })
+  )
+})
 function togglePortraitFullscreen(): void {
   if (portraitImmersive.active.value) void portraitImmersive.exit()
   else void portraitImmersive.enter()
@@ -652,6 +685,7 @@ const tabClass = (active: boolean) =>
          全画面では、ページの上に重ねた層の中でスクロールする -->
     <div
       v-show="portrait"
+      ref="portraitRoot"
       :class="
         portraitImmersive.active.value
           ? 'fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950'
@@ -777,6 +811,7 @@ const tabClass = (active: boolean) =>
         </div>
       </div>
       <div
+        ref="portraitLower"
         :class="
           portraitImmersive.active.value
             ? pane === 'device'
