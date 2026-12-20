@@ -15,8 +15,10 @@
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
+import ScreenScaleDialog from '@/components/pacemaker/ScreenScaleDialog.vue'
 import { statusText } from '@/components/pacemaker/status'
 import { useImmersive } from '@/components/pacemaker/useImmersive'
+import { useScreenScale } from '@/components/pacemaker/useScreenScale'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT, type MessageKey } from '@/i18n'
@@ -46,17 +48,11 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
-import {
-  estimateMmPerCssPx,
-  loadCalibratedMmPerCssPx,
-  readScreenInfo,
-  saveCalibratedMmPerCssPx
-} from '@/sim/pacemaker/explore/screenScale'
-import { mdiFullscreen } from '@mdi/js'
+import { mdiFullscreen, mdiShareVariant } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
 import HeartPanel from './HeartPanel.vue'
-import ScreenScaleDialog from './ScreenScaleDialog.vue'
+import { useShareLink } from './useShareLink'
 
 const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
@@ -100,36 +96,15 @@ const conductionContext = computed(() => ({
   vaConductionMs: state.value.heart.vaConductionMs
 }))
 const patientOpen = ref(false)
-/**
- * 画面の実寸(CSS の 1 px の mm)。波形をいつも実寸で描く(2026-12-20 オーナー決定)。
- * 端末の種類から推定し、カードに合わせた値があればそれを使う(screenScale.ts)
- */
-const scaleOpen = ref(false)
-const estimatedScale = ref(0.25)
-const calibratedScale = ref<number | null>(null)
-const mmPerCssPx = computed(() => calibratedScale.value ?? estimatedScale.value)
-const _storage = (() => {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-})()
-/** 推定と覚えた値を読み直す(ブラウザの拡大率を変えると CSS の 1 px の大きさが変わる) */
-function _readScale(): void {
-  estimatedScale.value = estimateMmPerCssPx(readScreenInfo())
-  calibratedScale.value = loadCalibratedMmPerCssPx(_storage, window.devicePixelRatio || 1)
-}
-_readScale()
-function saveScale(value: number | null): void {
-  saveCalibratedMmPerCssPx(_storage, value, window.devicePixelRatio || 1)
-  calibratedScale.value = value
-  scaleOpen.value = false
-}
-watch(mmPerCssPx, value => {
+/** 画面の実寸(CSS の 1 px の mm)。波形をいつも実寸で描く(2026-12-20 オーナー決定。useScreenScale.ts) */
+const scale = useScreenScale(value => {
   _screen?.setScreenScale(value)
   _strip?.setScreenScale(value)
 })
+const scaleOpen = scale.open
+/** いまの心臓と設定を載せたリンクを共有する(2D の帯とページの上。2026-12-20 オーナー決定) */
+const link = useShareLink(() => t('バーチャルペースメーカー'), 'pacemaker_explore')
+const shareLink = () => void link.share()
 const failed = ref(false)
 /** スマホで出している側 */
 const tab = ref<'programmer' | 'heart'>('programmer')
@@ -335,6 +310,7 @@ const actions: ScreenActions = {
   },
   setPaperSpeed: value => setPaperSpeed(value),
   openScreenScale: () => (scaleOpen.value = true),
+  share: shareLink,
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
   recordEpisode: () => Promise.reject(new Error('no episodes')),
@@ -378,6 +354,7 @@ const _stripActions = {
   toggleFullscreen: () => togglePortraitFullscreen(),
   setPaperSpeed,
   openScreenScale: () => (scaleOpen.value = true),
+  share: shareLink,
   selectPane: (next: PortraitPane) => (pane.value = next)
 }
 
@@ -433,7 +410,7 @@ async function _ensureScreen(): Promise<void> {
         strip.setPane(pane.value)
         strip.syncSpeed(paused.value ? 0 : speed.value)
         strip.setFullscreen(portraitImmersive.active.value)
-        strip.setScreenScale(mmPerCssPx.value)
+        strip.setScreenScale(scale.mmPerCssPx.value)
         strip.setPaperSpeed(paperSpeed.value)
       }
     )
@@ -447,7 +424,7 @@ async function _ensureScreen(): Promise<void> {
       // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
       screen.interrogate()
       screen.syncSpeed(paused.value ? 0 : speed.value)
-      screen.setScreenScale(mmPerCssPx.value)
+      screen.setScreenScale(scale.mmPerCssPx.value)
       screen.setPaperSpeed(paperSpeed.value)
     })
   }
@@ -547,7 +524,7 @@ function _start(): void {
 function _fit(): void {
   void nextTick(() =>
     requestAnimationFrame(() => {
-      _readScale()
+      scale.refresh()
       _measureLower()
       if (canvas.value && canvas.value.clientWidth > 0)
         _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
@@ -735,6 +712,9 @@ const tabClass = (active: boolean) =>
             @click="scaleOpen = true"
           >
             {{ t('縮尺を合わせる') }}
+          </button>
+          <button type="button" :class="barButton" data-testid="vpm-share" @click="shareLink">
+            {{ t('共有') }}
           </button>
           <button
             type="button"
@@ -977,12 +957,41 @@ const tabClass = (active: boolean) =>
         </aside>
       </div>
     </div>
+    <!-- ページの上(見出しの右)の共有のボタン。見出しは Astro のページにある -->
+    <Teleport to="#vpm-share-top">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        data-testid="vpm-share-top"
+        @click="shareLink"
+      >
+        <SvgIcon :path="mdiShareVariant" :size="18" />
+        {{ t('共有') }}
+      </button>
+    </Teleport>
+    <div
+      class="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4"
+      aria-live="polite"
+    >
+      <p
+        v-if="link.status.value !== 'idle'"
+        class="max-w-xl rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg"
+        role="status"
+        data-testid="vpm-share-status"
+      >
+        {{
+          link.status.value === 'copied'
+            ? t('リンクをコピーしました')
+            : t('コピーできませんでした。アドレス欄の URL を共有してください')
+        }}
+      </p>
+    </div>
     <ScreenScaleDialog
       v-if="scaleOpen"
-      :mm-per-css-px="mmPerCssPx"
-      :estimated="estimatedScale"
-      :calibrated="calibratedScale !== null"
-      @save="saveScale"
+      :mm-per-css-px="scale.mmPerCssPx.value"
+      :estimated="scale.estimated.value"
+      :calibrated="scale.calibrated.value !== null"
+      @save="scale.save"
       @close="scaleOpen = false"
     />
     <ErrorToast ref="toast" />

@@ -1,7 +1,7 @@
 /**
  * バーチャルペースメーカーの縦画面の上の帯(2026-12-20 オーナー決定: 帯・波形・タブを 1 枚の 2D に描く)。
  * 1 段目にモードとレート・心拍・患者、2 段目に速さ(×1/4〜×2)とペーパースピードのドロップダウン・
- * 一時停止(印だけ)・フリーズ・全画面(2026-12-20 オーナー指示)。
+ * 一時停止(印だけ)・フリーズ・共有・全画面(2026-12-20 オーナー指示)。
  * 見た目はプログラマの帯(header.ts)に合わせる。押した後の状態は外(VirtualPacemaker)から sync で戻す
  */
 import { Container, Graphics, type Text } from 'pixi.js'
@@ -27,6 +27,8 @@ export interface PortraitBarActions {
   setPaperSpeed(mmPerSecond: number): void
   /** 画面の縮尺(実寸)を合わせるダイアログを開く */
   openScreenScale(): void
+  /** いまの状態のリンクを共有する(2026-12-20 オーナー指示) */
+  share(): void
 }
 
 /** 一時停止(2 本の棒)と再開(右向きの三角)の印 */
@@ -127,12 +129,22 @@ export class PortraitBar extends Container {
     pause.position.set(x, second)
     x += 48 + 6
     this._freeze = new Button({
-      width: 112,
+      width: 96,
       height: _ROW,
       text: t('フリーズ'),
       onRelease: () => actions.toggleFreeze()
     })
     this._freeze.position.set(x, second)
+    x += 96 + 6
+    // 共有(押した出来事の中で端末の共有を開く)
+    const share = new Button({
+      width: 50,
+      height: _ROW,
+      text: t('共有'),
+      fontSize: 14,
+      onRelease: () => actions.share()
+    })
+    share.position.set(x, second)
     // 全画面(印だけのボタン)。全画面に入る・出る印を切り替える
     const enterIcon = _fullscreenIcon(false)
     const exitIcon = _fullscreenIcon(true)
@@ -153,7 +165,7 @@ export class PortraitBar extends Container {
     fullscreen.position.set(width - pad - 48, second)
 
     this.addChild(this._mode, this._rate, this._patient)
-    this.addChild(this._speed, this._paper, pause, this._freeze, fullscreen)
+    this.addChild(this._speed, this._paper, pause, this._freeze, share, fullscreen)
     this.syncSpeed(1)
   }
 

@@ -18,6 +18,8 @@ pub enum AOrigin {
 #[derive(Clone, Debug)]
 pub struct Atria {
     sa_due: u64,
+    /// 洞停止で洞結節が止まっている間の終わり。これより前は、心房が刺激で興奮しても洞結節は打ち出さない
+    arrest_until: u64,
     sinus_beats: u32,
     af_next: u64,
     rng: Rng,
@@ -27,6 +29,7 @@ impl Atria {
     pub fn new(cfg: &HeartConfig, seed: u64) -> Self {
         Atria {
             sa_due: u64::from(cfg.sinus_cycle_ms) / 2,
+            arrest_until: 0,
             sinus_beats: 0,
             af_next: u64::from(cfg.af_cycle_ms[0]),
             // 捕捉の確率に使う乱数と別の並びにする
@@ -70,14 +73,23 @@ impl Atria {
                     0
                 };
                 self.sa_due = t + Self::sinus_cycle(cfg, activity) + extra;
+                if pause {
+                    self.arrest_until = self.sa_due;
+                }
                 Some(AOrigin::Sinus)
             }
         }
     }
 
-    /// 心房が刺激や逆行性の興奮で先に興奮したら、洞結節をそこからやり直す
+    /// 心房が刺激や逆行性の興奮で先に興奮したら、洞結節をそこからやり直す。
+    /// 洞停止で止まっている間は、止まりの終わりより前には打ち出さない(刺激で止まりを打ち切らない)
     pub fn reset_sinus(&mut self, t: u64, cfg: &HeartConfig, activity: u32) {
-        self.sa_due = t + Self::sinus_cycle(cfg, activity);
+        self.sa_due = (t + Self::sinus_cycle(cfg, activity)).max(self.arrest_until);
+    }
+
+    /// 洞停止で止まっている間を打ち切る(洞停止の設定を変えたとき)
+    pub fn end_arrest(&mut self) {
+        self.arrest_until = 0;
     }
 
     /// 0 以上 `bound` 未満のゆらぎ
@@ -87,6 +99,10 @@ impl Atria {
 
     pub fn hash_into(&self, h: &mut Fnv) {
         h.write_u64(self.sa_due);
+        // 洞停止の無い心臓では 0 のまま。洞停止の無い症例の基準の値を変えないよう、0 のときは書かない
+        if self.arrest_until > 0 {
+            h.write_u64(self.arrest_until);
+        }
         h.write_u64(u64::from(self.sinus_beats));
         h.write_u64(self.af_next);
         self.rng.hash_into(h);
@@ -149,5 +165,49 @@ impl AvNode {
         h.write_u64(self.ready);
         h.write_u64(u64::from(self.count));
         h.write_u64(u64::from(self.extra));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 洞の周期 800 ms・2 拍ごとに 3000 ms 止まる
+    fn arrest_config() -> HeartConfig {
+        serde_json::from_str(
+            r#"{"sinus_cycle_ms":800,"a_erp_ms":200,"av_block":"none","av_conduction_ms":160,
+                "v_erp_ms":250,"overdrive_suppression_ms":1000,"fusion_window_ms":40,
+                "pseudofusion_window_ms":40,"sinus_pause_every":2,"sinus_pause_ms":3000}"#,
+        )
+        .expect("心臓の設定")
+    }
+
+    fn sinus_beats(atria: &mut Atria, cfg: &HeartConfig, from: u64, until: u64) -> Vec<u64> {
+        (from..until)
+            .filter(|&t| atria.due(t, cfg, 0).is_some())
+            .collect()
+    }
+
+    #[test]
+    fn atrial_pacing_does_not_cut_sinus_arrest_short() {
+        let cfg = arrest_config();
+        let mut atria = Atria::new(&cfg, 1);
+        // 400 と 1200 で打ち、2 拍目の後は 800 + 3000 ms 止まる(次は 5000)
+        assert_eq!(sinus_beats(&mut atria, &cfg, 0, 2200), vec![400, 1200]);
+        // 止まっている間に心房を刺激しても、止まりの終わりまでは打ち出さない
+        atria.reset_sinus(2200, &cfg, 0);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 2200, 4500), Vec::<u64>::new());
+        // 止まりの終わりの近くの刺激からは、ふだんどおり周期をやり直す
+        atria.reset_sinus(4500, &cfg, 0);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 4500, 5400), vec![5300]);
+    }
+
+    #[test]
+    fn reset_outside_arrest_restarts_the_cycle() {
+        let cfg = arrest_config();
+        let mut atria = Atria::new(&cfg, 1);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 0, 900), vec![400]);
+        atria.reset_sinus(900, &cfg, 0);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 900, 1800), vec![1700]);
     }
 }

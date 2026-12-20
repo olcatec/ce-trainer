@@ -43,7 +43,11 @@ const description = t(
         {t('ペースメーカーマスター')}
       </a>
     </p>
-    <h1 class="mt-1 text-xl font-bold text-slate-900">{title}</h1>
+    <div class="mt-1 flex items-center justify-between gap-3">
+      <h1 class="text-xl font-bold text-slate-900">{title}</h1>
+      <!-- 共有のボタン(VirtualPacemaker が Teleport で入れる。状態を載せた URL を渡す) -->
+      <div id="vpm-share-top" class="shrink-0"></div>
+    </div>
     <p class="mt-1 text-sm text-slate-600 max-sm:hidden">
       {t(
         '右のパネルでプリセットを押すか、心臓の値を動かしてください。波形の下に、心臓で本当に起きていること(捕捉・捕捉なし・不応期・伝導・補充)を出します。'

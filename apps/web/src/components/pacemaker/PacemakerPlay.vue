@@ -6,6 +6,7 @@ import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
+import ScreenScaleDialog from '@/components/pacemaker/ScreenScaleDialog.vue'
 import {
   levelParams,
   loadRandomRange,
@@ -21,6 +22,7 @@ import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
+import { BASE_PAPER_SPEED } from '@/sim/pacemaker/screen/speeds'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { recordTrace } from '@/sim/pacemaker/episodes'
 import { PacemakerSession } from '@/sim/pacemaker/session'
@@ -32,6 +34,7 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { pickRandomEntry } from './randomCase'
 import { statusText } from './status'
 import { useImmersive } from './useImmersive'
+import { useScreenScale } from './useScreenScale'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
 const props = defineProps<{ entry?: ScenarioEntry }>()
@@ -49,6 +52,13 @@ const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 const patientOpen = ref(false)
+/**
+ * 波形はバーチャルペースメーカーと同じく、いつも実寸で描き、ペーパースピードを選べる
+ * (2026-12-20 オーナー決定。縮尺は useScreenScale.ts で共通)
+ */
+const paperSpeed = ref<number>(BASE_PAPER_SPEED)
+const scale = useScreenScale(value => _screen?.setScreenScale(value))
+const scaleOpen = scale.open
 /** いまの速さ(所見のページからチェックに戻ったときに戻す) */
 let _speed = 1
 let _startedAt = 0
@@ -119,6 +129,11 @@ const actions: ScreenActions = {
     _speed = speed
     _session?.setSpeed(speed)
   },
+  setPaperSpeed: value => {
+    paperSpeed.value = value
+    _screen?.setPaperSpeed(value)
+  },
+  openScreenScale: () => (scaleOpen.value = true),
   openPatient: () => (patientOpen.value = true),
   recordEpisode: index => recordTrace(_record, doc.value?.history?.episodes[index], index),
   finish: () => _toFindings()
@@ -160,6 +175,8 @@ async function _onReady(initial: View, channels: number): Promise<void> {
     actions,
     doc.value?.history ?? null
   )
+  _screen.setScreenScale(scale.mmPerCssPx.value)
+  _screen.setPaperSpeed(paperSpeed.value)
   for (const frame of _queued) _screen.pushFrame(frame)
   _queued = []
   _fit()
@@ -256,6 +273,7 @@ function _fit(): void {
   // 全画面の出入りは、クラスが変わって配置が決まった後に測る
   void nextTick(() =>
     requestAnimationFrame(() => {
+      scale.refresh()
       if (canvas.value) _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
     })
   )
@@ -415,6 +433,15 @@ onBeforeUnmount(_cleanup)
           :level="view?.activity ?? 0"
           @select="level => actions.setActivity(level)"
           @close="patientOpen = false"
+        />
+        <!-- 縮尺を合わせる(回した全画面では箱と一緒に回る) -->
+        <ScreenScaleDialog
+          v-if="scaleOpen"
+          :mm-per-css-px="scale.mmPerCssPx.value"
+          :estimated="scale.estimated.value"
+          :calibrated="scale.calibrated.value !== null"
+          @save="scale.save"
+          @close="scaleOpen = false"
         />
       </div>
       <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>

@@ -1,4 +1,7 @@
-/** 上の帯: モード・心拍・時計・患者・フリーズ・一時停止・速さ・緊急 VVI */
+/**
+ * 上の帯: モード・心拍・時計・患者・速さ・ペーパースピード・フリーズ・一時停止・(共有)・緊急 VVI。
+ * 速さは患者の右に置く(2026-12-20 オーナー指示)
+ */
 import { Container, type Text } from 'pixi.js'
 import { formatClock } from '../format'
 import { modeLabel, pacesChamber, type View } from '../types'
@@ -20,12 +23,13 @@ export class Header extends Container {
   private readonly _t: Translate
   private _togglePause: () => void = () => {}
   private _syncSpeed: (value: number) => void = () => {}
-  /** バーチャルペースメーカーのペーパースピードのドロップダウン */
+  /** ペーパースピードのドロップダウン(actions.setPaperSpeed があるとき) */
   private readonly _paper: Dropdown<number> | null = null
 
   /**
-   * virtual(バーチャルペースメーカー)では、速さを ×1/4・×1/2・×1・×2 のドロップダウンにし、
-   * 隣にペーパースピードのドロップダウンを置く(2026-12-20 オーナー指示)
+   * virtual(バーチャルペースメーカー)では、速さを ×1/4・×1/2・×1・×2 のドロップダウンにする(2026-12-20 オーナー指示)。
+   * ペーパースピードは、actions.setPaperSpeed があれば置く(バーチャルと症例の練習。2026-12-20 オーナー決定)。
+   * 共有のボタンは、actions.share があれば置く(バーチャルペースメーカーだけ)
    */
   constructor(t: Translate, actions: ScreenActions, onFreeze: () => void, virtual = false) {
     super()
@@ -40,10 +44,9 @@ export class Header extends Container {
     this._clock.position.set(430, 20)
     // 患者(押すと、顔と安静・歩行・速歩のダイアログ。レート応答の確かめに使う)
     this._patient = new PatientButton(t, () => actions.openPatient())
-    this._patient.position.set(500, 10)
+    this._patient.position.set(478, 10)
 
-    this._freeze = new Button({ width: 112, height: 36, text: t('フリーズ'), onRelease: onFreeze })
-    this._freeze.position.set(722, 10)
+    this._freeze = new Button({ width: 96, height: 36, text: t('フリーズ'), onRelease: onFreeze })
 
     let paused = false
     let speed = 1
@@ -61,7 +64,7 @@ export class Header extends Container {
       return { value, button }
     })
     const pause = new Button({
-      width: 104,
+      width: 92,
       height: 36,
       text: t('一時停止'),
       onRelease: () => this._togglePause()
@@ -100,11 +103,16 @@ export class Header extends Container {
       paused = !paused
       apply()
     }
-    pause.position.set(846, 10)
-    speedButtons.forEach((item, index) => item.button.position.set(958 + index * 56, 10))
+    // 患者の右から、速さ・ペーパースピード・フリーズ・一時停止・共有の順に並べる
+    let x = this._patient.x + this._patient.width + 10
+    speedButtons.forEach((item, index) => item.button.position.set(x + index * 56, 10))
     speedButtons[0]?.button.setActive(true)
-    speedDropdown?.position.set(958, 10)
-    if (virtual) {
+    if (speedButtons.length > 0) x += speedButtons.length * 56 + 4
+    if (speedDropdown) {
+      speedDropdown.position.set(x, 10)
+      x += 80 + 8
+    }
+    if (actions.setPaperSpeed) {
       this._paper = new Dropdown<number>({
         width: 92,
         height: 36,
@@ -117,8 +125,23 @@ export class Header extends Container {
           ? { label: t('縮尺を合わせる'), onSelect: () => actions.openScreenScale?.() }
           : undefined
       })
-      this._paper.position.set(1044, 10)
+      this._paper.position.set(x, 10)
+      x += 92 + 10
     }
+    this._freeze.position.set(x, 10)
+    x += 96 + 8
+    pause.position.set(x, 10)
+    x += 92 + 8
+    const share = actions.share
+      ? new Button({
+          width: 56,
+          height: 36,
+          text: t('共有'),
+          fontSize: 14,
+          onRelease: () => actions.share?.()
+        })
+      : null
+    share?.position.set(x, 10)
 
     // 緊急 VVI は、どの状態からも押せる場所に置く(インテロゲートの前でも押せる)
     const emergency = new Button({
@@ -132,6 +155,7 @@ export class Header extends Container {
 
     this.addChild(this._mode, rateTitle, this._rate, this._clock, this._patient)
     this.addChild(this._freeze, pause, emergency)
+    if (share) this.addChild(share)
     // PixiJS の addChild は、引数が無いと落ちる(バーチャルペースメーカーでは速さのボタンが無い)
     if (speedButtons.length > 0) this.addChild(...speedButtons.map(item => item.button))
     if (speedDropdown) this.addChild(speedDropdown)

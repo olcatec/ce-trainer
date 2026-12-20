@@ -22,6 +22,9 @@ export interface ScreenOptions {
   virtual?: boolean
 }
 
+/** バーチャルの、マーカーと札の段の高さ(札を 2 段にするので、縦画面の波形と同じ 82) */
+const _VIRTUAL_MARKER_LANE = 82
+
 export class PacemakerScreen implements Navigation {
   private readonly _app: Application
   private readonly _header: Header
@@ -59,7 +62,12 @@ export class PacemakerScreen implements Navigation {
       programmerChannels(view.has_a_lead, t),
       perMinute,
       t('フリーズ中'),
-      { avoidOverlap: this._virtual }
+      // ペーパースピードを遅くすると拍の間が狭くなるので、重なる文字を隠す(バーチャルと症例の練習)。
+      // バーチャルは、本当に起きていることの札(捕捉・伝導など)を心房と心室で 2 段に分ける。実寸では
+      // AV の間が狭く、同じ段だと心室の札が隠れる(2026-12-20 オーナー指示: PC の横画面でも札を出す)
+      this._virtual
+        ? { avoidOverlap: true, splitTruth: true, markerLane: _VIRTUAL_MARKER_LANE }
+        : { avoidOverlap: true }
     )
     this._strips.position.set(strip.x, strip.y)
     this._strips.setConnected(false)

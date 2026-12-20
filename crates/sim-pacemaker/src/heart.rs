@@ -293,6 +293,10 @@ impl Heart {
         if let Some(pause) = patch.sinus_pause_ms {
             self.cfg.sinus_pause_ms = pause;
         }
+        // 洞停止を変えたら、いま止まっている分は打ち切る(次の興奮の予定はそのまま)
+        if patch.sinus_pause_every.is_some() || patch.sinus_pause_ms.is_some() {
+            self.atria.end_arrest();
+        }
         if let Some(active) = patch.sinus_cycle_active_ms {
             self.cfg.sinus_cycle_active_ms = (active > 0).then_some(active);
         }
