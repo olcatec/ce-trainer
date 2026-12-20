@@ -1,0 +1,139 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-035',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心房粗動の 2:1 lock-in(F 波が 1 つおきに PVAB に入り、モードスイッチが働かない)',
+      'problem': 'none',
+      'explanation': '心房粗動(約 250 /分。F 波の間隔 240 ms)です。F 波に PV 150 ms で追従して心室を刺激すると、次の F 波が心室の刺激の直後の心房のブランキング(PVAB 100 ms)に入って見えません。機器が数える心房の間隔は 480 ms(約 125 /分)になり、モードスイッチの検出レート(170 /分)に届かないので、モードスイッチが入っているのに切り替わらず、心室を上限レート(120 /分)近くで刺激し続けます(2:1 lock-in)。機器の故障ではありませんが、患者には不利な動作です。マーカーで AS が 1 つおきにしか出ないこと、心内心電図で心房の F 波が AS の 2 倍あることで見抜きます。医師へ報告し、医師の指示で DDI(または VVI)に切り替えて心室のレートを下げ、心房粗動の治療(抗凝固・アブレーションなど)を相談します。PVAB を短くすると F 波を数えられることがありますが、遠隔 R 波を拾いやすくなります。',
+      'references':
+        [
+          {
+            'title': 'Flecainide Toxicity in a Patient with a Functioning Pacemaker(Journal of Innovations in Cardiac Rhythm Management, 2024。2:1 lock-in)',
+            'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11238885/'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'info',
+                    'text': '心房粗動の F 波(約 250 /分)。1 つおきに PVAB に入って見えない'
+                  },
+                  {
+                    'site': 'av_node',
+                    'kind': 'block',
+                    'text': '完全房室ブロック。心室は感知した F 波に追従した刺激で動く'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 8,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 1 },
+                    'text': '感知した F 波に追従して VP。直後の F 波は PVAB(100 ms)に入り、マーカーが出ない'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': '機器には心房が約 125 /分に見え、モードスイッチ(170 /分)が働かない'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 281,
+          'remaining_months': 92,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 26
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 70, 'ap_vs': 0, 'ap_vp': 30 },
+      'episodes':
+        [{ 'days_ago': 1, 'kind': 'ventricular_high_rate', 'rate_bpm': 120, 'duration_s': 3600 }],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2500, 2600, 2500],
+              'impedance_ohm': [480, 482, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9100, 9000],
+              'impedance_ohm': [600, 600, 598]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 240,
+      'av_block': 'complete',
+      'escape_cycle_ms': 1800
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 1500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 180,
+      'pv_delay_ms': 150,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 120
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

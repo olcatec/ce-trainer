@@ -1,0 +1,143 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-037',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '上限レートに届かない PMT(長い室房伝導で PMT の停止が働かない)',
+      'problem': 'pmt',
+      'explanation': '心室期外収縮(PVC)をきっかけに、心室の興奮が心房へ逆行性に伝わり(室房伝導 520 ms)、その P 波を PVARP(300 ms)の外で感知して心室を刺激する、の繰り返しで PMT になっています。室房伝導が長いので、1 周が PV 150 + 室房伝導 520 = 670 ms(約 90 /分)と上限レート(130 /分)より遅く、上限レートでの追従を目印にする PMT の停止の機能が働かず、頻拍が続きます。心拍数が速すぎないので、洞頻脈と見誤りやすい点に注意します。マーカーで AS–VP が規則正しく続き、VP から AS までが毎回 520 ms と同じことで見抜きます。PVARP の設定の上限(500 ms)は室房伝導より短く、PVC 応答(PVC の後の PVARP 400 ms)でも防げません。医師へ報告し、医師の指示で DDI に切り替えると止まります。心房への追従が要る患者では、PVC を減らす治療や、機種ごとの PMT の対策を医師と検討します。もとの調律は洞調律(約 55 /分)です。',
+      'references':
+        [
+          {
+            'title': 'Long and longer retrograde conduction. What is the solution?(HeartRhythm Case Reports, 2021)',
+            'url': 'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8283539/fullTextXML'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ventricles',
+                    'kind': 'retrograde',
+                    'text': 'PVC の後から、心室の興奮が心房へ逆行性に伝わる(室房伝導 520 ms)'
+                  },
+                  {
+                    'site': 'ra_tip',
+                    'kind': 'info',
+                    'text': '逆行性の P 波を PVARP(300 ms)の外で感知し、約 90 /分で心室を刺激する'
+                  }
+                ]
+            },
+          'timing': true,
+          'strip':
+            {
+              'start_s': 8,
+              'length_s': 5,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'premature', 'nth': 1 },
+                    'text': '心室期外収縮(PVC)。房室結節を通る興奮が無いので、心房へ逆行する'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'nth': 2 },
+                    'text': '逆行性の P 波を AS と感知して VP。上限レートより遅い約 90 /分で回り続ける'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 280,
+          'remaining_months': 88,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 30
+        },
+      'counters': { 'as_vs': 10, 'as_vp': 75, 'ap_vs': 3, 'ap_vp': 12 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2500, 2600, 2500],
+              'impedance_ohm': [480, 482, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9100, 9000],
+              'impedance_ohm': [600, 600, 598]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1090,
+      'av_block': 'none',
+      'av_conduction_ms': 250,
+      'va_conduction_ms': 520,
+      'pvc_percent': 10,
+      'pvc_coupling_ms': 550
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'lower_rate_bpm': 50,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'pvarp_ms': 300,
+      'upper_rate_bpm': 130,
+      'pvc_response': false,
+      'pmt_intervention': true
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}
