@@ -1,0 +1,144 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-036',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '急性心筋梗塞による心室の閾値の上昇と R 波の低下',
+      'problem': 'capture_failure',
+      'explanation': '植込みから 1 年、前回までの測定は安定していましたが、急に心室の閾値が約 0.6 V から約 3.3 V へ上がり、R 波も 9 mV から約 3 mV に下がっています。リード抵抗は約 620 Ω で変わらないので、断線や位置ずれよりも、リードの先端の心筋の変化を疑います。報告の例では、回旋枝の閉塞による中隔の虚血で閾値が 10 V を超え、再灌流の後に戻りました。いまの出力 2.5 V では心室を捕捉せず、遅い補充調律(約 27 /分)だけになっています。医師の指示のもとで直ちに出力を上げ(例: 7.5 V/0.4 ms、または 5.0 V/1.0 ms)、R 波に合わせて感度を上げ(例: 1.0 mV)、すぐに医師へ報告して 12 誘導心電図と冠動脈の評価を依頼します。出力で捕捉できなければ一時ペーシングが要ります。',
+      'references':
+        [
+          {
+            'title': 'Case report: Pacemaker lost capture after acute myocardial infarction caused by left circumflex artery occlusion(Frontiers in Cardiovascular Medicine, 2022)',
+            'url': 'https://www.frontiersin.org/journals/cardiovascular-medicine/articles/10.3389/fcvm.2022.993903/full'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'no_capture',
+                    'text': '先端の心筋の虚血で閾値が約 3.3 V に上昇。出力 2.5 V では捕捉しない'
+                  },
+                  {
+                    'site': 'rv_lead',
+                    'kind': 'info',
+                    'text': 'リード抵抗は約 620 Ω で変わらない(断線ではない)'
+                  },
+                  { 'site': 'ventricles', 'kind': 'info', 'text': '補充調律は約 27 /分と遅い' }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 2,
+              'length_s': 5,
+              'notes':
+                [
+                  {
+                    'anchor':
+                      {
+                        'type': 'pace',
+                        'chamber': 'v',
+                        'outcome': 'no_capture_subthreshold',
+                        'nth': 1
+                      },
+                    'text': '心室の刺激の後に QRS が続かない(捕捉しない)'
+                  },
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'escape', 'nth': 1 },
+                    'text': '遅い補充調律が出る'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 290,
+          'remaining_months': 118,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 12
+        },
+      'counters': { 'as_vs': 0, 'as_vp': 97, 'ap_vs': 0, 'ap_vp': 3 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [2500, 2600, 2500],
+              'impedance_ohm': [480, 482, 480]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9200, 9100],
+              'impedance_ohm': [620, 618, 620]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 820,
+      'av_block': 'complete',
+      'escape_cycle_ms': 2200
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 2795699,
+          'chronaxie_us': 350,
+          'capture_band_cv': 15,
+          'r_wave_uv': 3000,
+          'impedance_ohm': 620
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 250,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 180,
+      'pv_delay_ms': 150,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}
