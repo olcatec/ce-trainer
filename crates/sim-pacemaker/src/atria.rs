@@ -134,6 +134,11 @@ impl AvNode {
         Some(t + delay)
     }
 
+    /// 心室期外収縮が逆行性に入り込んだ後、`until` まで心房の興奮を伝えない(潜伏伝導。エンジン 0.11.0)
+    pub fn conceal(&mut self, until: u64) {
+        self.ready = self.ready.max(until);
+    }
+
     /// 房室ブロックの型や伝導時間を変えたとき、抜ける拍の数えと Wenckebach の延びを初めに戻す
     pub fn restart_block(&mut self) {
         self.count = 0;

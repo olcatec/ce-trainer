@@ -9,7 +9,7 @@ import type { ScreenActions, Translate } from './actions'
 import { buildExtras, type Extra } from './paramsExtras'
 import type { Category, Field } from './fieldKit'
 import { buildFields } from './paramsFields'
-import { categorySummary, categoryTitles, navHeight, ParamsNav } from './paramsNav'
+import { categorySummary, categoryTitles, fitItemHeight, navHeight, ParamsNav } from './paramsNav'
 import { LAYOUT, SCREEN, THEME } from './theme'
 import { Button, makeCard, makeLabel } from './widgets'
 
@@ -81,7 +81,9 @@ export class ParamsView extends Container {
     const shown = titles.filter(([category]) =>
       this._fields.some(field => field.category === category)
     )
-    const navLayout = portrait ? { columns: 2, itemHeight: 60 } : undefined
+    const navLayout = portrait
+      ? { columns: 2, itemHeight: 60 }
+      : { columns: 1, itemHeight: fitItemHeight(shown.length, height) }
     const navH = portrait && navLayout ? navHeight(shown.length, navLayout) : height
     this._pageWidth = width
     this._pageTop = navH + _GAP

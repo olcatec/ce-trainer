@@ -7,6 +7,8 @@ import type { HeartPatch, LeadPatch } from '../scenarioDoc'
 import { BASE_HEART, BASE_LEADS } from './baseScenario'
 
 export type AvBlockType = 'none' | 'wenckebach' | 'mobitz2' | 'complete'
+/** 心室期外収縮の出方(なし・N 拍ごと・ランダム) */
+export type PvcMode = 'none' | 'every' | 'random'
 
 export interface HeartState {
   rhythm: 'sinus' | 'af'
@@ -30,6 +32,13 @@ export interface HeartState {
   vaConductionMs: number
   aErpMs: number
   vErpMs: number
+  pvcMode: PvcMode
+  /** N 拍ごと: この数の心室の拍ごとに 1 つが PVC(2 は二段脈) */
+  pvcEvery: number
+  /** ランダム: PVC でない心室の拍の後に PVC が出る確率(%) */
+  pvcPercent: number
+  /** PVC の連結期(先の心室の拍から PVC まで。ms) */
+  pvcCouplingMs: number
 }
 
 export interface LeadState {
@@ -48,6 +57,8 @@ export interface LeadState {
   crosstalkUv: number
   /** 出力にかかわらず刺激が届かない確率(%。断線) */
   intermittentPercent: number
+  /** 心室期外収縮の R 波の波高(心室リード。µV)。心房リードでは使わない */
+  pvcWaveUv: number
 }
 
 export interface VirtualState {
@@ -104,7 +115,11 @@ export function baseState(): VirtualState {
       escapeRate: _rate(BASE_HEART.escape_cycle_ms),
       vaConductionMs: 0,
       aErpMs: BASE_HEART.a_erp_ms,
-      vErpMs: BASE_HEART.v_erp_ms
+      vErpMs: BASE_HEART.v_erp_ms,
+      pvcMode: 'none',
+      pvcEvery: 2,
+      pvcPercent: 10,
+      pvcCouplingMs: 450
     },
     leads: {
       a: {
@@ -115,7 +130,8 @@ export function baseState(): VirtualState {
         farFieldUv: 0,
         farFieldDelayMs: BASE_LEADS.a.far_field_delay_ms,
         crosstalkUv: 0,
-        intermittentPercent: 0
+        intermittentPercent: 0,
+        pvcWaveUv: 0
       },
       v: {
         rheobaseNa: BASE_LEADS.v.rheobase_na,
@@ -125,7 +141,8 @@ export function baseState(): VirtualState {
         farFieldUv: 0,
         farFieldDelayMs: 30,
         crosstalkUv: 0,
-        intermittentPercent: 0
+        intermittentPercent: 0,
+        pvcWaveUv: BASE_LEADS.v.r_wave_uv
       }
     }
   }
@@ -149,7 +166,12 @@ function _heartPatch(heart: HeartState): Required<Omit<HeartPatch, 'af_cycle_ms'
     va_conduction_ms: heart.vaConductionMs > 0 ? Math.max(50, heart.vaConductionMs) : 0,
     a_erp_ms: heart.aErpMs,
     v_erp_ms: heart.vErpMs,
-    overdrive_suppression_ms: BASE_HEART.overdrive_suppression_ms
+    overdrive_suppression_ms: BASE_HEART.overdrive_suppression_ms,
+    // 出方の切り替えは、もう一方を 0(なし)にして同じコマンドで送る
+    pvc_every: heart.pvcMode === 'every' ? Math.max(2, heart.pvcEvery) : 0,
+    pvc_percent: heart.pvcMode === 'random' ? Math.max(1, heart.pvcPercent) : 0,
+    // 連結期は心室の不応期より長くないと出ない(コアが断る)ので、不応期の外へ寄せる
+    pvc_coupling_ms: Math.max(heart.pvcCouplingMs, heart.vErpMs + 10)
   }
 }
 
@@ -167,7 +189,13 @@ function _leadPatch(chamber: 'a' | 'v', lead: LeadState): Omit<LeadPatch, 'chron
         far_field_uv: lead.farFieldUv,
         far_field_delay_ms: lead.farFieldDelayMs
       }
-    : { ...common, r_wave_uv: lead.waveUv, t_wave_uv: lead.tWaveUv, crosstalk_uv: lead.crosstalkUv }
+    : {
+        ...common,
+        r_wave_uv: lead.waveUv,
+        t_wave_uv: lead.tWaveUv,
+        crosstalk_uv: lead.crosstalkUv,
+        pvc_r_wave_uv: lead.pvcWaveUv
+      }
 }
 
 /** 2 つのオブジェクトの、値が変わった項目だけ */
@@ -196,7 +224,7 @@ export function patchCommands(prev: VirtualState, next: VirtualState): Command[]
 
 /** パネルの入力の範囲(URL から戻すときにも使う)。[最小, 最大, 刻み] */
 export const HEART_RANGES: Record<
-  Exclude<keyof HeartState, 'rhythm' | 'avBlock'>,
+  Exclude<keyof HeartState, 'rhythm' | 'avBlock' | 'pvcMode'>,
   [number, number, number]
 > = {
   sinusRate: [20, 190, 1],
@@ -210,7 +238,10 @@ export const HEART_RANGES: Record<
   escapeRate: [0, 100, 1],
   vaConductionMs: [0, 600, 10],
   aErpMs: [100, 500, 10],
-  vErpMs: [150, 500, 10]
+  vErpMs: [150, 500, 10],
+  pvcEvery: [2, 10, 1],
+  pvcPercent: [1, 100, 1],
+  pvcCouplingMs: [250, 1500, 10]
 }
 
 export const LEAD_RANGES: Record<keyof LeadState, [number, number, number]> = {
@@ -221,7 +252,8 @@ export const LEAD_RANGES: Record<keyof LeadState, [number, number, number]> = {
   farFieldUv: [0, 5000, 100],
   farFieldDelayMs: [0, 300, 10],
   crosstalkUv: [0, 5000, 100],
-  intermittentPercent: [0, 100, 5]
+  intermittentPercent: [0, 100, 5],
+  pvcWaveUv: [0, 20_000, 100]
 }
 
 /** 閾値の電圧(V。0.4 ms)の範囲 */

@@ -29,6 +29,7 @@ export function truthLabels(t: Translate): TruthLabels {
     pseudofusion: t('偽フュージョン'),
     conducted: t('伝導'),
     escape: t('補充'),
+    premature: t('期外収縮'),
     oversense: t('誤感知')
   }
 }
@@ -41,6 +42,7 @@ export interface TruthLabels {
   pseudofusion: string
   conducted: string
   escape: string
+  premature: string
   oversense: string
 }
 
@@ -101,7 +103,9 @@ export class StripMarks extends Container {
           ? truth.conducted
           : event.origin === 'escape'
             ? truth.escape
-            : null
+            : event.origin === 'premature'
+              ? truth.premature
+              : null
       if (text) this._add(event.tick, makeLabel(text, 11, THEME.ecg, true), y, false)
       return
     }

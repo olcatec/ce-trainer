@@ -33,7 +33,12 @@ export type DeviceValues = {
 export type DeviceOverrides = Partial<DeviceValues>
 
 const _VP_MIN: readonly VpMin[] = ['off', 'av_search', 'atrial_priority']
-const _BOOLEAN_KEYS: readonly DeviceKey[] = ['mode_switch', 'rate_response']
+const _BOOLEAN_KEYS: readonly DeviceKey[] = [
+  'mode_switch',
+  'rate_response',
+  'pvc_response',
+  'pmt_intervention'
+]
 /** 選択肢で選ぶ数(1: 低い〜5: 高い) */
 const _ACTIVITY_THRESHOLD: readonly [number, number, number] = [1, 5, 1]
 

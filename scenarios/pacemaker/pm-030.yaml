@@ -9,8 +9,8 @@
       'diagnosis': 'RNRVAS(反復性非リエントリー性室房同期)',
       'problem': 'rnrvas',
       'explanation':
-        '心室の刺激が心房へ逆行性に伝わり(室房伝導 300 ms)、その P 波は PVARP(350 ms)の中なので追従しません(AR)。次の心房の刺激はその約
-        260 ms 後で、心房がまだ不応期なので捕捉しません。房室遅延(300 ms)の後にまた心室を刺激し、また逆行性に伝わる、の繰り返しです。PMT と違って心拍数は下限レート(70
+        '心室期外収縮(PVC)をきっかけに始まっています。PVC が心房へ逆行性に伝わり(室房伝導 300 ms)、その P 波は PVARP(350 ms)の中なので追従しません(AR)。次の心房の刺激はその約
+        260 ms 後で、心房がまだ不応期なので捕捉しません。房室遅延(300 ms)の後にまた心室を刺激し、房室結節を通る興奮が無いのでまた逆行性に伝わる、の繰り返しです。PMT と違って心拍数は下限レート(70
         /分)のままですが、心房と心室が逆の順に収縮し、動悸・ふらつきや心房細動のきっかけになります。医師の指示で下限レートを下げる(例: 60 /分)か、心房の刺激の後の房室遅延を短くする(例:
         180 ms)と、心房の刺激が不応期の外に出て捕捉します。PVARP を短くすると逆行性の P 波を追従して PMT になるので、PVARP は短くしません。機種によっては、PVARP
         の中で心房を感知した後に心房の刺激を少し遅らせる機能も使えます。もとの調律は洞徐脈(約 50 /分)と 1 度房室ブロック(PR 320 ms)です。',
@@ -46,12 +46,16 @@
           'timing': true,
           'strip':
             {
-              'start_s': 1.0,
+              'start_s': 3.5,
               'length_s': 3,
               'notes':
                 [
                   {
-                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 1 },
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'premature', 'nth': 1 },
+                    'text': '心室期外収縮(PVC)。ここから始まる'
+                  },
+                  {
+                    'anchor': { 'type': 'sense', 'chamber': 'a', 'refractory': true, 'nth': 2 },
                     'text': 'VP の 300 ms 後の逆行性の P 波は PVARP(350 ms)の中なので AR。追従しない'
                   },
                   {
@@ -60,7 +64,7 @@
                         'type': 'pace',
                         'chamber': 'a',
                         'outcome': 'no_capture_refractory',
-                        'nth': 1
+                        'nth': 2
                       },
                     'text': 'その約 260 ms 後の AP は、心房がまだ不応期なので捕捉しない。300 ms 後にまた VP'
                   }
@@ -106,7 +110,9 @@
       'sinus_cycle_ms': 1200,
       'av_block': 'none',
       'av_conduction_ms': 320,
-      'va_conduction_ms': 300
+      'va_conduction_ms': 300,
+      'pvc_every': 5,
+      'pvc_coupling_ms': 450
     },
   'leads':
     {

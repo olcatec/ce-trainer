@@ -6,7 +6,12 @@
  */
 import type { MessageKey } from '@/i18n'
 import type { SettingsChange } from '../types'
-import { BASE_DEVICE, PROGRAM_DEFAULTS, type BaseDeviceKey } from './baseScenario'
+import {
+  BASE_DEVICE,
+  PROGRAM_DEFAULTS,
+  type BaseDeviceKey,
+  type ProgramDefaultKey
+} from './baseScenario'
 import {
   baseState,
   rheobaseFor,
@@ -27,7 +32,7 @@ export interface Preset {
   source: string | null
   heart?: Partial<HeartState>
   leads?: { a?: Partial<LeadState>; v?: Partial<LeadState> }
-  device?: Partial<Record<BaseDeviceKey, string | number | boolean>>
+  device?: Partial<Record<BaseDeviceKey | ProgramDefaultKey, string | number | boolean>>
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。書かなければ安静 */
   activity?: number
 }
@@ -157,6 +162,14 @@ export const PRESETS: readonly Preset[] = [
     source: 'pm-003',
     heart: { sinusRate: 75, avBlock: 'complete', escapeRate: 0 }
   },
+  {
+    id: 'pvc-bigeminy',
+    group: 'condition',
+    label: '心室期外収縮(二段脈)',
+    note: '2 拍に 1 拍が心室期外収縮(PVC。連結期 450 ms)で、幅の広い QRS になります。PVC の後の P 波は房室結節に残った隠れた伝導で伝わりません。',
+    source: null,
+    heart: { pvcMode: 'every', pvcEvery: 2, pvcCouplingMs: 450 }
+  },
   // ── 事象(リード・センシング・機能)
   {
     id: 'threshold-rise',
@@ -216,6 +229,21 @@ export const PRESETS: readonly Preset[] = [
     device: { mode: 'VVI' }
   },
   {
+    id: 'pvc-undersensing',
+    group: 'event',
+    label: '心室期外収縮のアンダーセンシング',
+    note: 'ふだんの QRS(9 mV)は感知しますが、心室期外収縮(PVC)は心室リードで 1.5 mV と小さく、感度 2.0 mV では感知しません。PVC の 350 ms 後に心室の刺激が入り、PVC の T 波に乗ります(VVI)。',
+    source: 'pm-031',
+    heart: {
+      avConductionMs: 180,
+      pvcMode: 'random',
+      pvcPercent: 25,
+      pvcCouplingMs: 650
+    },
+    leads: { v: { pvcWaveUv: 1500 } },
+    device: { mode: 'VVI' }
+  },
+  {
     id: 't-wave-oversensing',
     group: 'event',
     label: 'T 波のオーバーセンシング',
@@ -249,27 +277,64 @@ export const PRESETS: readonly Preset[] = [
     id: 'pmt',
     group: 'event',
     label: 'PMT(ペースメーカー起因性頻拍)',
-    note: '心室の刺激が室房伝導(350 ms)で心房へ戻り、PVARP(275 ms)の後で感知されて、また心室を刺激する輪が回ります。',
+    note: '5 拍ごとの心室期外収縮(PVC)が、房室結節を逆に通って心房へ戻ります(室房伝導 350 ms)。PVARP(275 ms)の後で感知されて心室を刺激し、その刺激がまた心房へ戻る輪が回ります。',
     source: 'pm-016',
-    heart: { sinusRate: 55, avConductionMs: 220, vaConductionMs: 350 },
+    heart: {
+      sinusRate: 55,
+      avConductionMs: 220,
+      vaConductionMs: 350,
+      pvcMode: 'every',
+      pvcEvery: 5,
+      pvcCouplingMs: 600
+    },
     device: { av_delay_ms: 200, pvarp_ms: 275, upper_rate_bpm: 120 }
   },
   {
     id: 'rnrvas',
     group: 'event',
     label: 'RNRVAS(反復性非リエントリー性室房同期)',
-    note: '心室の刺激が室房伝導(300 ms)で心房へ戻りますが、PVARP(350 ms)の中なので追従しません。次の心房の刺激は心房の不応期に当たって捕捉せず、また心室を刺激します。',
+    note: '心室期外収縮(PVC)をきっかけに、心室の刺激が室房伝導(300 ms)で心房へ戻りますが、PVARP(350 ms)の中なので追従しません。次の心房の刺激は心房の不応期に当たって捕捉せず、また心室を刺激します。',
     source: 'pm-030',
-    heart: { sinusRate: 50, avConductionMs: 320, vaConductionMs: 300, aErpMs: 280 },
+    heart: {
+      sinusRate: 50,
+      avConductionMs: 320,
+      vaConductionMs: 300,
+      aErpMs: 280,
+      pvcMode: 'every',
+      pvcEvery: 5,
+      pvcCouplingMs: 450
+    },
     device: { lower_rate_bpm: 70, av_delay_ms: 300, pv_delay_ms: 280, pvarp_ms: 350 }
+  },
+  {
+    id: 'pvc-response',
+    group: 'event',
+    label: 'PVC 応答(PMT を防ぐ)',
+    note: '室房伝導(300 ms)のある心臓に心室期外収縮(PVC)が出ますが、PVC 応答で PVC の後だけ PVARP を 400 ms に延ばすので、逆行性の P 波を追従しません(AR)。プログラマで PVC 応答をオフにすると PMT が始まります。',
+    source: 'pm-032',
+    heart: {
+      sinusRate: 57,
+      avConductionMs: 250,
+      vaConductionMs: 300,
+      pvcMode: 'random',
+      pvcPercent: 15,
+      pvcCouplingMs: 550
+    },
+    device: {
+      lower_rate_bpm: 50,
+      pv_delay_ms: 150,
+      pvarp_ms: 250,
+      upper_rate_bpm: 130,
+      pvc_response: true
+    }
   },
   {
     id: 'va-conduction',
     group: 'event',
     label: 'VVI での室房伝導',
-    note: '心室の刺激の後に逆行性の P 波が出ます(心房と心室が同時に収縮する: ペースメーカー症候群の原因)。',
+    note: '洞結節(55 /分)が下限レート(70 /分)より遅く、心室の刺激が続きます。刺激のたびに逆行性の P 波が出ます(心房と心室が同時に収縮する: ペースメーカー症候群の原因)。',
     source: 'pm-018',
-    heart: { sinusRate: 67, avConductionMs: 200, vaConductionMs: 220 },
+    heart: { sinusRate: 55, avConductionMs: 200, vaConductionMs: 220 },
     device: { mode: 'VVI', lower_rate_bpm: 70 }
   },
   {
@@ -290,6 +355,20 @@ export const PRESETS: readonly Preset[] = [
     heart: { sinusRate: 80, activeRate: 143, avBlock: 'complete', escapeRate: 33 },
     device: { upper_rate_bpm: 120 },
     activity: 2
+  },
+  {
+    id: 'safety-pvc',
+    group: 'event',
+    label: '心房の刺激の直後の心室期外収縮',
+    note: '心房の刺激の直後に心室期外収縮(PVC)が重なると、クロストークと見分けられないので、心房の刺激の 110 ms 後に心室を刺激します(セーフティペーシング)。刺激は PVC の QRS に重なり(偽フュージョン)、正常の動作です。',
+    source: 'pm-033',
+    heart: {
+      sinusRate: 45,
+      avConductionMs: 260,
+      pvcMode: 'random',
+      pvcPercent: 25,
+      pvcCouplingMs: 870
+    }
   },
   {
     id: 'af-tracking',

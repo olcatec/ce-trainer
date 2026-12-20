@@ -17,8 +17,8 @@ export type PacemakerCategory = (typeof PACEMAKER_CATEGORIES)[number]['id']
 const _IDS: Record<PacemakerCategory, readonly number[]> = {
   conduction: [1, 2, 3, 4, 5, 6, 7, 26, 27],
   lead: [8, 9, 10, 11, 17, 23],
-  sensing: [12, 13, 14, 15, 29],
-  function: [16, 18, 19, 20, 21, 22, 24, 25, 28, 30]
+  sensing: [12, 13, 14, 15, 29, 31],
+  function: [16, 18, 19, 20, 21, 22, 24, 25, 28, 30, 32, 33]
 }
 
 export const CATEGORY_BY_CASE: Readonly<Record<string, PacemakerCategory>> = Object.fromEntries(
@@ -33,8 +33,8 @@ export const CATEGORY_BY_CASE: Readonly<Record<string, PacemakerCategory>> = Obj
  */
 const _DIFFICULTY: Record<Difficulty, readonly number[]> = {
   1: [1, 2, 3, 4, 5, 7, 8, 17],
-  2: [6, 9, 10, 11, 12, 13, 14, 18, 20, 21, 23, 26, 27],
-  3: [15, 16, 19, 22, 24, 25, 28, 29, 30]
+  2: [6, 9, 10, 11, 12, 13, 14, 18, 20, 21, 23, 26, 27, 31],
+  3: [15, 16, 19, 22, 24, 25, 28, 29, 30, 32, 33]
 }
 
 export const DIFFICULTY_BY_CASE: Readonly<Record<string, Difficulty>> = Object.fromEntries(

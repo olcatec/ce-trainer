@@ -24,6 +24,12 @@ export interface HeartPatch {
   /** 0 で活動に反応しない(変時性不全) */
   sinus_cycle_active_ms?: number
   overdrive_suppression_ms?: number
+  /** 心室期外収縮: この数の心室の拍ごとに 1 つ。0 で N 拍ごとの PVC なし */
+  pvc_every?: number
+  /** 心室期外収縮: PVC でない心室の拍の後に出る確率(%)。0 でランダムの PVC なし */
+  pvc_percent?: number
+  /** 心室期外収縮の連結期(ms) */
+  pvc_coupling_ms?: number
 }
 
 /** 走らせたままリードの性質を変える(エンジン 0.11.0)。T 波・遠隔 R 波・クロストークは 0 で消す */
@@ -39,6 +45,8 @@ export interface LeadPatch {
   far_field_delay_ms?: number
   crosstalk_uv?: number
   intermittent_failure_percent?: number
+  /** 心室期外収縮の波高(µV。心室リード) */
+  pvc_r_wave_uv?: number
 }
 
 /** 終了した後の結果でだけ見せる。プレイ中の画面には出さない */

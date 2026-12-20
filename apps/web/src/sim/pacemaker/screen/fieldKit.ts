@@ -4,7 +4,7 @@ import type { Settings, SettingsChange } from '../types'
 import { Choice } from './choice'
 import { Stepper } from './stepper'
 
-export type Category = 'mode' | 'output' | 'timing' | 'rate' | 'switch' | 'vpmin'
+export type Category = 'mode' | 'output' | 'timing' | 'rate' | 'switch' | 'vpmin' | 'pmt'
 
 /** 増減つきの値と選択肢の、共通の口 */
 export interface Control extends Container {

@@ -44,8 +44,12 @@ export const PROGRAM_DEFAULTS = {
   vp_min: 'off',
   av_search_extended_ms: 300,
   av_search_interval_beats: 32,
-  ap_check_interval_s: 60
+  ap_check_interval_s: 60,
+  pvc_response: false,
+  pmt_intervention: false
 } as const
+
+export type ProgramDefaultKey = keyof typeof PROGRAM_DEFAULTS
 
 /** もとの心臓(コアの単位) */
 export const BASE_HEART = {

@@ -293,6 +293,9 @@ fn check_heart_patch(patch: &HeartPatch) -> Result<(), SimError> {
             0,
             5000,
         ),
+        ("pvc_every", patch.pvc_every, 0, 10),
+        ("pvc_percent", patch.pvc_percent, 0, 100),
+        ("pvc_coupling_ms", patch.pvc_coupling_ms, 250, 1500),
     ];
     for (name, value, min, max) in checks {
         if let Some(value) = value {
@@ -325,6 +328,7 @@ fn check_lead_patch(patch: &LeadPatch) -> Result<(), SimError> {
             0,
             100,
         ),
+        ("pvc_r_wave_uv", patch.pvc_r_wave_uv, 0, 30_000),
     ];
     for (name, value, min, max) in checks {
         if let Some(value) = value {
@@ -372,7 +376,12 @@ fn program_range(name: &str) -> (u32, u32) {
 impl Sim {
     pub fn new(scenario_json: &str, seed: u64) -> Result<Self, SimError> {
         let scenario = Scenario::from_json(scenario_json)?;
-        let heart = Heart::new(scenario.heart.clone(), seed);
+        let mut heart = Heart::new(scenario.heart.clone(), seed);
+        let mut case_seed = crate::hash::Fnv::default();
+        for byte in scenario.id.bytes() {
+            case_seed.write_u64(u64::from(byte));
+        }
+        heart.seed_pvc(case_seed.finish());
         let device = Device::new(&scenario.device);
         Ok(Sim {
             scenario,
@@ -550,12 +559,17 @@ impl Sim {
         });
         self.on_v_depol(t);
         self.schedule_signals(t, origin != VOrigin::Conducted);
-        let r_wave_uv = self.scenario.leads.v.r_wave_uv.unwrap_or(0);
-        let egm_mv = r_wave_uv as f32 / 1000.0;
-        let shape = if origin == VOrigin::Escape {
-            Shape::Escape { egm_mv }
+        let lead = &self.scenario.leads.v;
+        let r_wave_uv = if origin == VOrigin::Premature {
+            lead.pvc_r_wave_uv.or(lead.r_wave_uv).unwrap_or(0)
         } else {
-            Shape::Conducted { egm_mv }
+            lead.r_wave_uv.unwrap_or(0)
+        };
+        let egm_mv = r_wave_uv as f32 / 1000.0;
+        let shape = match origin {
+            VOrigin::Escape => Shape::Escape { egm_mv },
+            VOrigin::Premature => Shape::Premature { egm_mv },
+            _ => Shape::Conducted { egm_mv },
         };
         self.wave.add(t, shape);
         let result = self.device.sense_v(t, r_wave_uv);
@@ -795,13 +809,14 @@ impl Sim {
                     return reject("心房リードがありません");
                 };
                 // その部屋のリードが拾わない信号は受け付けない(送っても何も変わらないため)
-                let wrong = match patch.chamber {
-                    Chamber::A => [
+                let wrong: &[(&str, Option<u32>)] = match patch.chamber {
+                    Chamber::A => &[
                         ("r_wave_uv", patch.r_wave_uv),
                         ("t_wave_uv", patch.t_wave_uv),
                         ("crosstalk_uv", patch.crosstalk_uv),
+                        ("pvc_r_wave_uv", patch.pvc_r_wave_uv),
                     ],
-                    Chamber::V => [
+                    Chamber::V => &[
                         ("p_wave_uv", patch.p_wave_uv),
                         ("far_field_uv", patch.far_field_uv),
                         ("far_field_delay_ms", patch.far_field_delay_ms),
@@ -991,7 +1006,7 @@ impl Sim {
                 &self.scenario.leads.v,
                 &tracker.v,
                 (s.v_amplitude_cv, s.v_pulse_width_us),
-                self.scenario.leads.v.r_wave_uv,
+                self.v_wave_to_sense(),
                 s.v_sensitivity_uv,
             ),
             test_duration_ms: tracker.test_duration_ms + running_test,
@@ -999,6 +1014,18 @@ impl Sim {
             final_mode: s.mode,
             reported_rhythm: tracker.reported_rhythm,
             true_rhythm: Rhythm::of(&self.scenario.heart, self.scenario.debrief.problem),
+        }
+    }
+
+    /// 心室で感知すべきいちばん小さい波高。PVC が出る症例で PVC の R 波が小さければ、それで感度の余裕を見る
+    /// (波高テストで測れるのはふだんの QRS だけなので、PVC のアンダーセンシングは見落としやすい。エンジン 0.11.0)
+    fn v_wave_to_sense(&self) -> Option<u32> {
+        let lead = &self.scenario.leads.v;
+        let heart = &self.scenario.heart;
+        let pvc = heart.pvc_every.is_some() || heart.pvc_percent.is_some();
+        match (lead.r_wave_uv, lead.pvc_r_wave_uv) {
+            (Some(r_wave), Some(pvc_wave)) if pvc => Some(r_wave.min(pvc_wave)),
+            (r_wave, _) => r_wave,
         }
     }
 

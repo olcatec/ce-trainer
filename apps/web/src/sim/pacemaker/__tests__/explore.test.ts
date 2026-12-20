@@ -189,6 +189,23 @@ const EXPECT: Record<
   'a-undersensing': events => {
     expect(paces(events, 'a').some(pace => pace.outcome === 'no_capture_refractory')).toBe(true)
   },
+  'pvc-bigeminy': events => {
+    // 心室の拍の半分ほどが PVC
+    const pvc = beats(events, 'v', 'premature').length
+    expect(pvc).toBeGreaterThanOrEqual(8)
+    expect(pvc * 2).toBeGreaterThanOrEqual(beats(events, 'v').length - 2)
+  },
+  'pvc-undersensing': events => {
+    // PVC に VS が付かず、PVC の 350 ms 後に心室の刺激が捕捉する
+    const pvc = beats(events, 'v', 'premature')
+    expect(pvc.length).toBeGreaterThan(0)
+    const sensed = new Set(senses(events, 'v').map(sense => sense.tick))
+    expect(pvc.every(beat => !sensed.has(beat.tick))).toBe(true)
+    const v = paces(events, 'v')
+    expect(
+      pvc.some(beat => v.some(vp => vp.tick - beat.tick === 350 && vp.outcome === 'capture'))
+    ).toBe(true)
+  },
   'v-undersensing': events => {
     expect(beats(events, 'v', 'conducted').length).toBeGreaterThan(0)
     expect(paces(events, 'v').some(pace => pace.outcome !== 'capture')).toBe(true)
@@ -201,12 +218,29 @@ const EXPECT: Record<
   'far-field': events => {
     expect(senses(events, 'a').some(sense => sense.refractory)).toBe(true)
   },
+  'safety-pvc': events => {
+    // 心房の刺激の直後の PVC を感知し、110 ms 後に心室を刺激する(偽フュージョン)
+    const a = paces(events, 'a')
+    const safety = paces(events, 'v').filter(
+      vp => vp.outcome === 'pseudofusion' && a.some(ap => vp.tick - ap.tick === 110)
+    )
+    expect(safety.length).toBeGreaterThan(0)
+    expect(beats(events, 'v', 'premature').length).toBeGreaterThanOrEqual(safety.length)
+  },
   crosstalk: events => {
     const a = paces(events, 'a')
     const v = paces(events, 'v')
     expect(a.some(ap => v.some(vp => vp.tick - ap.tick >= 100 && vp.tick - ap.tick <= 115))).toBe(
       true
     )
+  },
+  'pvc-response': events => {
+    // PVC は出るが、逆行性の P 波は延びた PVARP の中(AR)で、上限レートの心室の刺激が続かない
+    expect(beats(events, 'v', 'premature').length).toBeGreaterThan(0)
+    expect(senses(events, 'a').some(sense => sense.refractory)).toBe(true)
+    const v = paces(events, 'v')
+    const fast = v.filter((vp, i) => i > 0 && vp.tick - v[i - 1]!.tick < 600)
+    expect(fast.length).toBeLessThanOrEqual(1)
   },
   pmt: events => {
     // 上限レート(120 /分)近くで心室を刺激する
@@ -259,6 +293,19 @@ describe('バーチャルペースメーカーのプリセット', () => {
       EXPECT[preset.id]!(events, view)
     }
   )
+
+  it('PVC 応答のプリセットで PVC 応答をオフにすると、PVC から PMT が始まる', () => {
+    const engine = new PacemakerEngine(baseScenarioJson(), '7')
+    engine.step(3000)
+    for (const command of transition({ state: baseState() }, presetById('pvc-response')))
+      engine.apply(command)
+    engine.apply({ type: 'program', pvc_response: false })
+    const v = paces(engine.step(20_000).events, 'v')
+    engine.free()
+    // 上限レート(130 /分 = 461 ms)の心室の刺激が続く
+    const fast = v.filter((vp, i) => i > 0 && Math.abs(vp.tick - v[i - 1]!.tick - 461) <= 2)
+    expect(fast.length).toBeGreaterThanOrEqual(10)
+  })
 
   it('プリセットからプリセットへ続けて移っても、コアが断らず、もとに戻せる', () => {
     const engine = new PacemakerEngine(baseScenarioJson(), '3')

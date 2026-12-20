@@ -1,5 +1,6 @@
 /**
- * 恒久の設定の画面の項目。分類(モードとレート・出力と感度・AV と不応期・レート応答・モードスイッチ)ごとに並べる。
+ * 恒久の設定の画面の項目。分類(モードとレート・出力と感度・AV と不応期・レート応答・モードスイッチ・心室ペーシング抑制・
+ * PMT の対策)ごとに並べる。
  * 心房リードが無ければ、心房の項目とモードスイッチは出さない
  */
 import { formatMillivolts, formatPulseWidth, formatVolts } from '../format'
@@ -202,6 +203,22 @@ export function buildFields(
       t('心房優先を試す間隔'),
       SETTING_RANGES.ap_check_interval_s,
       value => t('{value} 秒', { value })
+    ),
+    choice(
+      'pvc_response',
+      'pmt',
+      t('PVC 応答'),
+      onOff,
+      x => Number(x.pvc_response),
+      i => i === 1
+    ),
+    choice(
+      'pmt_intervention',
+      'pmt',
+      t('PMT の停止'),
+      onOff,
+      x => Number(x.pmt_intervention),
+      i => i === 1
     )
   ]
   // 心房リードが無ければ、心房に関わる項目は出さない
@@ -219,6 +236,7 @@ export function buildFields(
       (field.prefix !== 'A ' &&
         field.category !== 'switch' &&
         field.category !== 'vpmin' &&
+        field.category !== 'pmt' &&
         !atrialOnly.includes(field.key))
   )
 }

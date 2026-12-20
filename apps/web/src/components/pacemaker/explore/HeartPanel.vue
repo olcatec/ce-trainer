@@ -16,6 +16,7 @@ import {
   type AvBlockType,
   type HeartState,
   type LeadState,
+  type PvcMode,
   type VirtualState
 } from '@/sim/pacemaker/explore/heartState'
 import { PRESETS, presetState, type Preset } from '@/sim/pacemaker/explore/presets'
@@ -42,6 +43,12 @@ const AV_BLOCKS: { id: AvBlockType; label: MessageKey }[] = [
   { id: 'wenckebach', label: 'Wenckebach' },
   { id: 'mobitz2', label: 'Mobitz II' },
   { id: 'complete', label: '完全' }
+]
+/** 心室期外収縮の出方(コアの pvc_every・pvc_percent。エンジン 0.11.0) */
+const PVC_MODES: { id: PvcMode; label: MessageKey }[] = [
+  { id: 'none', label: 'なし' },
+  { id: 'every', label: 'N 拍ごと' },
+  { id: 'random', label: 'ランダム' }
 ]
 const RHYTHMS: { id: HeartState['rhythm']; label: MessageKey }[] = [
   { id: 'sinus', label: '洞調律' },
@@ -75,7 +82,10 @@ function heartModel(key: keyof typeof HEART_RANGES) {
 }
 
 /** µV の項目を mV のスライダーにする */
-function leadMv(chamber: 'a' | 'v', key: 'waveUv' | 'tWaveUv' | 'farFieldUv' | 'crosstalkUv') {
+function leadMv(
+  chamber: 'a' | 'v',
+  key: 'waveUv' | 'tWaveUv' | 'farFieldUv' | 'crosstalkUv' | 'pvcWaveUv'
+) {
   return computed({
     get: () => state.value.leads[chamber][key] / 1000,
     set: value => setLead(chamber, key, Math.round(value * 1000))
@@ -113,6 +123,16 @@ const escapeRate = heartModel('escapeRate')
 const vaConductionMs = heartModel('vaConductionMs')
 const aErpMs = heartModel('aErpMs')
 const vErpMs = heartModel('vErpMs')
+const pvcEvery = heartModel('pvcEvery')
+const pvcPercent = heartModel('pvcPercent')
+const pvcCouplingMs = heartModel('pvcCouplingMs')
+/** 連結期は心室の不応期より長くないと PVC が出ない */
+const pvcCouplingMin = computed(() =>
+  Math.max(range('pvcCouplingMs')[0], state.value.heart.vErpMs + 10)
+)
+const pvcEveryDisplay = computed(() =>
+  pvcEvery.value === 2 ? t('2 拍(二段脈)') : pvcEvery.value === 3 ? t('3 拍(三段脈)') : undefined
+)
 const leads = {
   a: {
     threshold: threshold('a'),
@@ -127,6 +147,7 @@ const leads = {
     wave: leadMv('v', 'waveUv'),
     tWave: leadMv('v', 'tWaveUv'),
     crosstalk: leadMv('v', 'crosstalkUv'),
+    pvcWave: leadMv('v', 'pvcWaveUv'),
     impedance: leadModel('v', 'impedanceOhm'),
     intermittent: leadModel('v', 'intermittentPercent')
   }
@@ -364,6 +385,65 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
     </section>
 
     <section class="space-y-1.5">
+      <h2 class="font-bold text-slate-900">{{ t('心室期外収縮') }}</h2>
+      <div class="flex flex-wrap gap-1.5" role="group">
+        <button
+          v-for="mode in PVC_MODES"
+          :key="mode.id"
+          type="button"
+          :aria-pressed="state.heart.pvcMode === mode.id"
+          :class="[
+            'rounded-lg border px-3 py-1 text-xs',
+            state.heart.pvcMode === mode.id ? pressed : idle
+          ]"
+          :data-testid="`vpm-pvc-mode-${mode.id}`"
+          @click="setHeart('pvcMode', mode.id)"
+        >
+          {{ t(mode.label) }}
+        </button>
+      </div>
+      <template v-if="state.heart.pvcMode !== 'none'">
+        <LabSlider
+          v-if="state.heart.pvcMode === 'every'"
+          v-model="pvcEvery"
+          :label="t('何拍に 1 拍が PVC か')"
+          :min="range('pvcEvery')[0]"
+          :max="range('pvcEvery')[1]"
+          :step="1"
+          :unit="t(' 拍')"
+          :display="pvcEveryDisplay"
+          data-testid="vpm-pvc-every"
+        />
+        <LabSlider
+          v-else
+          v-model="pvcPercent"
+          :label="t('PVC が出る割合')"
+          :min="range('pvcPercent')[0]"
+          :max="range('pvcPercent')[1]"
+          :step="1"
+          unit=" %"
+          data-testid="vpm-pvc-percent"
+        />
+        <LabSlider
+          v-model="pvcCouplingMs"
+          :label="t('連結期')"
+          :min="pvcCouplingMin"
+          :max="range('pvcCouplingMs')[1]"
+          :step="range('pvcCouplingMs')[2]"
+          unit=" ms"
+          data-testid="vpm-pvc-coupling"
+        />
+        <p class="text-xs text-slate-500">
+          {{
+            t(
+              '連結期は、先の心室の拍から PVC までの時間です。PVC の R 波の波高は、心室リードの欄で変えられます。'
+            )
+          }}
+        </p>
+      </template>
+    </section>
+
+    <section class="space-y-1.5">
       <h2 class="font-bold text-slate-900">{{ t('心房リード') }}</h2>
       <LabSlider
         v-model="leads.a.threshold.value"
@@ -483,6 +563,15 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
             :step="0.1"
             unit=" mV"
             :display="none(leads.v.crosstalk.value)"
+          />
+          <LabSlider
+            v-model="leads.v.pvcWave.value"
+            :label="t('PVC の R 波の波高')"
+            :min="0"
+            :max="mv('pvcWaveUv')[1]!"
+            :step="0.1"
+            unit=" mV"
+            data-testid="vpm-pvc-wave"
           />
           <LabSlider
             v-model="leads.v.impedance.value"

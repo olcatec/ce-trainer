@@ -148,6 +148,10 @@ const deviceNote = computed(() => {
         return t('心室の感度 {value} mV', { value: value / 1000 })
       case 'a_amplitude_cv':
         return t('心房の出力 {value} V', { value: value / 100 })
+      case 'pvc_response':
+        return raw ? t('PVC 応答 オン') : t('PVC 応答 オフ')
+      case 'pmt_intervention':
+        return raw ? t('PMT の停止 オン') : t('PMT の停止 オフ')
       default:
         return `${key} ${String(raw)}`
     }

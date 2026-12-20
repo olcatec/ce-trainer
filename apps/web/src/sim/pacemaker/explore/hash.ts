@@ -9,6 +9,7 @@ import {
   LEAD_RANGES,
   type AvBlockType,
   type HeartState,
+  type PvcMode,
   type LeadState,
   type VirtualState
 } from './heartState'
@@ -16,6 +17,7 @@ import { parseDeviceValue, type DeviceOverrides } from './device'
 import { presetById, presetState, type Preset } from './presets'
 
 const _AV_BLOCKS: readonly AvBlockType[] = ['none', 'wenckebach', 'mobitz2', 'complete']
+const _PVC_MODES: readonly PvcMode[] = ['none', 'every', 'random']
 
 export function encodeHash(
   preset: Preset | undefined,
@@ -54,6 +56,8 @@ export function decodeHash(hash: string): {
       } else if (key === 'avBlock') {
         if ((_AV_BLOCKS as readonly string[]).includes(raw))
           state.heart.avBlock = raw as AvBlockType
+      } else if (key === 'pvcMode') {
+        if ((_PVC_MODES as readonly string[]).includes(raw)) state.heart.pvcMode = raw as PvcMode
       } else if (Object.hasOwn(HEART_RANGES, key)) {
         const range = HEART_RANGES[key as keyof typeof HEART_RANGES]
         const value = Number(raw)

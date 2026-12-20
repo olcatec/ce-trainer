@@ -117,6 +117,7 @@ fn lead(chamber: Chamber) -> LeadPatch {
         far_field_delay_ms: None,
         crosstalk_uv: None,
         intermittent_failure_percent: None,
+        pvc_r_wave_uv: None,
     }
 }
 

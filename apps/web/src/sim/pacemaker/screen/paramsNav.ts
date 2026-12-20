@@ -15,6 +15,11 @@ export interface NavLayout {
   itemHeight: number
 }
 
+/** 横画面で、分類が高さに収まる項目の高さ(収まれば 78。PMT の対策が入ると 7 つになる) */
+export function fitItemHeight(count: number, height: number): number {
+  return Math.min(_ITEM, Math.floor((height - 16 - (count - 1) * _GAP) / Math.max(1, count)))
+}
+
 /** 分類の一覧の高さ */
 export function navHeight(count: number, layout: NavLayout): number {
   const rows = Math.ceil(count / layout.columns)
@@ -119,6 +124,8 @@ export function categorySummary(
       return s.rate_response ? `${onOff(true)} ・ ${s.max_sensor_rate_bpm} /分` : onOff(false)
     case 'switch':
       return s.mode_switch ? `${onOff(true)} ・ ${s.ams_detect_rate_bpm} /分` : onOff(false)
+    case 'pmt':
+      return `PVC ${onOff(s.pvc_response)} ・ PMT ${onOff(s.pmt_intervention)}`
     case 'vpmin':
       return s.vp_min === 'av_search'
         ? t('AV 延長サーチ ・ {value} ms', { value: s.av_search_extended_ms })
@@ -136,6 +143,7 @@ export function categoryTitles(t: Translate, hasALead: boolean): [Category, stri
     ['timing', hasALead ? t('AV ディレイと不応期') : t('不応期')],
     ['rate', t('レート応答')],
     ['switch', t('モードスイッチ')],
-    ['vpmin', t('心室ペーシング抑制')]
+    ['vpmin', t('心室ペーシング抑制')],
+    ['pmt', t('PMT の対策')]
   ]
 }

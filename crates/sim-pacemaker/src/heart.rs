@@ -6,10 +6,15 @@ use serde::Serialize;
 pub use crate::atria::AOrigin;
 use crate::atria::{Atria, AvNode};
 use crate::hash::Fnv;
+use crate::rng::Rng;
 use crate::scenario::{AvBlock, HeartConfig, HeartPatch};
 
 /// 心房細動の f 波のあとの、心房の局所の不応期
 const AF_REFRACTORY_MS: u32 = 80;
+
+/// 心室期外収縮が房室結節へ逆行性に入り込み(潜伏伝導)、心房の興奮を心室へ伝えない時間。
+/// PVC の直後の洞の P 波が伝わらず、代償性の休止になる(エンジン 0.11.0)
+const PVC_CONCEAL_MS: u64 = 400;
 
 /// 心室の興奮の由来
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -23,11 +28,16 @@ pub enum VOrigin {
     Paced,
     /// ペーシングの捕捉と自己の興奮が重なった
     Fusion,
+    /// 心室期外収縮(自己。エンジン 0.11.0)
+    Premature,
 }
 
 impl VOrigin {
     pub fn is_intrinsic(self) -> bool {
-        matches!(self, VOrigin::Conducted | VOrigin::Escape)
+        matches!(
+            self,
+            VOrigin::Conducted | VOrigin::Escape | VOrigin::Premature
+        )
     }
 
     fn code(self) -> u64 {
@@ -36,6 +46,7 @@ impl VOrigin {
             VOrigin::Escape => 2,
             VOrigin::Paced => 3,
             VOrigin::Fusion => 4,
+            VOrigin::Premature => 5,
         }
     }
 }
@@ -115,6 +126,12 @@ pub struct Heart {
     last_v: Option<(u64, VOrigin)>,
     /// まだ出来事にしていない心房の興奮(取り出すまでの一時置き)
     activations: Vec<AtrialActivation>,
+    /// 心室期外収縮が出る刻み(エンジン 0.11.0)
+    pvc_due: Option<u64>,
+    /// N 拍ごとの PVC: 前の PVC の後の、PVC でない心室の拍の数
+    pvc_count: u32,
+    /// ランダムの PVC の乱数(ほかの乱数と別の並び)
+    pvc_rng: Rng,
 }
 
 impl Heart {
@@ -133,6 +150,37 @@ impl Heart {
             scheduled_v: Vec::new(),
             activations: Vec::new(),
             last_v: None,
+            pvc_due: None,
+            pvc_count: 0,
+            pvc_rng: Rng::new(seed ^ 0x5851_f42d_4c95_7f2d),
+        }
+    }
+
+    /// ランダムの PVC の並びは、操作の種ではなく症例ごとの種で決める(同じ症例なら、いつ開いても同じ並び)
+    pub fn seed_pvc(&mut self, seed: u64) {
+        self.pvc_rng = Rng::new(seed ^ 0x5851_f42d_4c95_7f2d);
+    }
+
+    fn pvc_enabled(&self) -> bool {
+        self.cfg.pvc_every.is_some() || self.cfg.pvc_percent.is_some()
+    }
+
+    /// PVC でない心室の拍の後に、次の PVC を決める
+    fn schedule_pvc(&mut self, t: u64) {
+        let fire = if let Some(every) = self.cfg.pvc_every {
+            self.pvc_count += 1;
+            let fire = self.pvc_count + 1 >= every;
+            if fire {
+                self.pvc_count = 0;
+            }
+            fire
+        } else if let Some(percent) = self.cfg.pvc_percent {
+            self.pvc_rng.below(100) < percent
+        } else {
+            false
+        };
+        if fire {
+            self.pvc_due = Some(t + u64::from(self.cfg.pvc_coupling_ms));
         }
     }
 
@@ -166,6 +214,22 @@ impl Heart {
         let v_erp = patch.v_erp_ms.unwrap_or(self.cfg.v_erp_ms);
         if escape.is_some_and(|cycle| cycle <= v_erp) {
             return Err("escape_cycle_ms は v_erp_ms より長くしてください");
+        }
+        let every = patch
+            .pvc_every
+            .map_or(self.cfg.pvc_every, |n| (n > 0).then_some(n));
+        let percent = patch
+            .pvc_percent
+            .map_or(self.cfg.pvc_percent, |p| (p > 0).then_some(p));
+        if every.is_some() && percent.is_some() {
+            return Err("pvc_every と pvc_percent は、どちらか 1 つにしてください");
+        }
+        if every.is_some_and(|n| n < 2) {
+            return Err("pvc_every は 2 以上にしてください");
+        }
+        let coupling = patch.pvc_coupling_ms.unwrap_or(self.cfg.pvc_coupling_ms);
+        if (every.is_some() || percent.is_some()) && coupling <= v_erp {
+            return Err("pvc_coupling_ms は v_erp_ms より長くしてください");
         }
         Ok(())
     }
@@ -231,6 +295,23 @@ impl Heart {
         }
         if let Some(active) = patch.sinus_cycle_active_ms {
             self.cfg.sinus_cycle_active_ms = (active > 0).then_some(active);
+        }
+        let pvc_changed = patch.pvc_every.is_some()
+            || patch.pvc_percent.is_some()
+            || patch.pvc_coupling_ms.is_some();
+        if let Some(every) = patch.pvc_every {
+            self.cfg.pvc_every = (every > 0).then_some(every);
+        }
+        if let Some(percent) = patch.pvc_percent {
+            self.cfg.pvc_percent = (percent > 0).then_some(percent);
+        }
+        if let Some(coupling) = patch.pvc_coupling_ms {
+            self.cfg.pvc_coupling_ms = coupling;
+        }
+        if pvc_changed {
+            // 数えをやり直し、予定の PVC は捨てる(次の心室の拍から新しい出方で出す)
+            self.pvc_count = 0;
+            self.pvc_due = None;
         }
         // 洞の次の興奮は、周期の項目をすべて当ててから決め直す(歩行・速歩の周期を変えたのは、動いているときだけ)
         let active_changed = patch.sinus_cycle_active_ms.is_some() && activity > 0;
@@ -331,12 +412,18 @@ impl Heart {
         self.scheduled_v.retain(|&due| due > t);
         let scheduled = self.scheduled_v.len() != before;
         let escape = self.escape_due.is_some_and(|due| due <= t);
+        let premature = self.pvc_due.is_some_and(|due| due <= t);
+        if premature {
+            self.pvc_due = None;
+        }
 
-        if !(conducted || scheduled || escape) || !self.v_excitable(t) {
+        if !(conducted || scheduled || escape || premature) || !self.v_excitable(t) {
             return None;
         }
         let origin = if conducted || scheduled {
             VOrigin::Conducted
+        } else if premature {
+            VOrigin::Premature
         } else {
             VOrigin::Escape
         };
@@ -367,11 +454,21 @@ impl Heart {
             .cfg
             .escape_cycle_ms
             .map(|cycle| t + u64::from(cycle) + suppression);
-        // 房室結節を通って来た興奮でなければ、心房へ逆行性に伝わりうる
+        // 房室結節を通って来た興奮でなければ、心房へ逆行性に伝わりうる。
+        // 心房の興奮が房室結節を順行性に通っている途中なら、ぶつかって逆行性には伝わらない(エンジン 0.11.0)
+        let antegrade_in_flight = self.conducted_due.is_some_and(|due| due > t);
         if origin != VOrigin::Conducted
+            && !antegrade_in_flight
             && let Some(va) = self.cfg.va_conduction_ms
         {
             self.retro_due = Some(t + u64::from(va));
+        }
+        // 心室の拍が来たら、予定の PVC はやり直す(連結期は直前の心室の拍から数える)
+        self.pvc_due = None;
+        if origin == VOrigin::Premature {
+            self.av_node.conceal(t + PVC_CONCEAL_MS);
+        } else if self.pvc_enabled() {
+            self.schedule_pvc(t);
         }
     }
 
@@ -380,6 +477,7 @@ impl Heart {
         let hit = |due: u64| due > t && due <= t + window;
         self.conducted_due.is_some_and(hit)
             || self.escape_due.is_some_and(hit)
+            || self.pvc_due.is_some_and(hit)
             || self.scheduled_v.iter().any(|&due| hit(due))
     }
 
@@ -431,6 +529,12 @@ impl Heart {
                 h.write_u64(origin.code());
                 h.write_u64(at);
             }
+        }
+        // PVC の無い症例のハッシュは、PVC を足す前と同じにする
+        if self.pvc_enabled() || self.pvc_due.is_some() {
+            h.write_opt(self.pvc_due);
+            h.write_u64(u64::from(self.pvc_count));
+            self.pvc_rng.hash_into(h);
         }
     }
 }

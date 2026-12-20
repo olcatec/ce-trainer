@@ -97,6 +97,7 @@ export function buildExtras(
   rate.addChild(chart, caption)
   const modeSwitch = _lines(2, 14, wrap)
   const vpMin = _lines(3, 13, wrap)
+  const pmt = _lines(2, 13, wrap)
 
   const ratio = (numerator: number, denominator: number | null) =>
     denominator ? (numerator / denominator).toFixed(1) : '—'
@@ -163,6 +164,25 @@ export function buildExtras(
             : t('いまの状態: 設定のとおり')
         state.style.fill = priority || extended ? THEME.warn : THEME.dim
         vpMin.stack()
+      }
+    },
+    pmt: {
+      node: pmt.node,
+      update: pending => {
+        const [pvc, stop] = pmt.texts
+        if (pvc)
+          pvc.text = pending.pvc_response
+            ? t(
+                'PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を 400 ms に延ばします。'
+              )
+            : t('PVC 応答: オフ。PVC の後の逆行性の P 波も、PVARP の外なら追従します。')
+        if (stop)
+          stop.text = pending.pmt_intervention
+            ? t(
+                'PMT の停止: 心房に追従した上限レートの心室の刺激が 8 拍続いたら、次の刺激の後の PVARP を 400 ms に延ばします。'
+              )
+            : t('PMT の停止: オフ。PMT が始まると、止める操作をするまで続きます。')
+        pmt.stack()
       }
     },
     switch: {

@@ -12,7 +12,8 @@ export * from './modes'
 
 export type Chamber = 'a' | 'v'
 
-export type VOrigin = 'conducted' | 'escape' | 'paced' | 'fusion'
+/** premature は心室期外収縮(エンジン 0.11.0) */
+export type VOrigin = 'conducted' | 'escape' | 'paced' | 'fusion' | 'premature'
 
 export type PaceOutcome =
   'capture' | 'fusion' | 'pseudofusion' | 'no_capture_refractory' | 'no_capture_subthreshold'
@@ -133,6 +134,10 @@ export interface Settings {
   recovery_time_min: number
   /** オートモードスイッチ */
   mode_switch: boolean
+  /** PVC 応答: PVC の後だけ PVARP を 400 ms に延ばす(エンジン 0.11.0) */
+  pvc_response: boolean
+  /** PMT の停止: AS に追従した上限レートの VP が 8 拍続いたら、次の VP の後の PVARP を 400 ms に延ばす(エンジン 0.11.0) */
+  pmt_intervention: boolean
   ams_detect_rate_bpm: number
   /** モードスイッチ中の下限レート */
   ams_base_rate_bpm: number

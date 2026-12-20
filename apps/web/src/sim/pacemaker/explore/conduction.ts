@@ -23,7 +23,9 @@ export const ANCHORS = {
   /** 房室結節を通って来た興奮が心室の筋に出るところ(心室中隔の中ほど) */
   septum: { x: 180, y: 210 },
   /** 補充調律が出るところ(ヒス束の先) */
-  hisEnd: { x: 160, y: 158 }
+  hisEnd: { x: 160, y: 158 },
+  /** 心室期外収縮が出るところ(左室の自由壁) */
+  pvc: { x: 262, y: 200 }
 } as const satisfies Record<string, Point>
 
 /** 心房細動の f 波を散らす位置(右房・左房の中) */
@@ -264,6 +266,8 @@ export class ConductionTimeline {
 
   private _ventricular(t: number, origin: string | undefined): void {
     const { vErpMs, vaConductionMs } = this._context()
+    // 房室結節を順に通っている途中の興奮があれば、心室の興奮は逆行できない(コアと同じ。エンジン 0.11.0)
+    const antegradeInFlight = this._descending.some(item => item.due > t + 4)
     const front = (from: Point, duration: number) =>
       this._fronts.push({
         region: 'ventricles',
@@ -289,6 +293,10 @@ export class ConductionTimeline {
     } else if (origin === 'fusion') {
       this._descending.splice(0)
       front(ANCHORS.vLead, 120)
+    } else if (origin === 'premature') {
+      // 心室期外収縮: 刺激伝導系の外から始まり、筋を伝わるので広がりが遅い(幅の広い QRS)
+      this._occupy(t, vErpMs)
+      front(ANCHORS.pvc, 190)
     } else if (origin === 'escape') {
       this._occupy(t, vErpMs)
       this._segment('rbb', t - 18, t)
@@ -298,7 +306,7 @@ export class ConductionTimeline {
       front(ANCHORS.hisEnd, 100)
     }
     // 房室結節を通って来た興奮でなければ、心房へ逆行しうる(ヒス束を逆に上る)
-    if (vaConductionMs > 0) {
+    if (vaConductionMs > 0 && !antegradeInFlight) {
       const hisUp = Math.min(40, vaConductionMs / 3)
       this._segment('his', t + 10, t + 10 + hisUp, true)
       this._glows.push({ node: 'avn', start: t + 10 + hisUp, end: t + vaConductionMs })

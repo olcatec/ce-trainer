@@ -94,6 +94,19 @@ pub struct HeartConfig {
     /// 速歩のときの洞結節の周期。無ければ活動に反応しない(変時性不全)
     #[serde(default)]
     pub sinus_cycle_active_ms: Option<u32>,
+    /// 心室期外収縮(PVC): この数の心室の拍ごとに 1 つが PVC(2 なら二段脈・3 なら三段脈)。`pvc_percent` と一緒には書かない(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_every: Option<u32>,
+    /// 心室期外収縮: PVC でない心室の拍の後に、この確率(%)で PVC が出る(症例の種で決まる。エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_percent: Option<u32>,
+    /// 心室期外収縮の連結期: 前の心室の拍から PVC までの時間(エンジン 0.11.0)
+    #[serde(default = "default_pvc_coupling")]
+    pub pvc_coupling_ms: u32,
+}
+
+fn default_pvc_coupling() -> u32 {
+    450
 }
 
 fn default_af_cycle() -> [u32; 2] {
@@ -186,6 +199,15 @@ pub struct HeartPatch {
     /// ペーシングで捕捉していた後の最初の補充収縮を遅らせる時間(ms)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overdrive_suppression_ms: Option<u32>,
+    /// 心室期外収縮: この数の心室の拍ごとに 1 つ。0 なら N 拍ごとの PVC なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_every: Option<u32>,
+    /// 心室期外収縮: PVC でない心室の拍の後に出る確率(%)。0 ならランダムの PVC なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_percent: Option<u32>,
+    /// 心室期外収縮の連結期(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_coupling_ms: Option<u32>,
 }
 
 /// 走らせている間に、リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカー)。書いた項目だけが変わる。
@@ -224,6 +246,9 @@ pub struct LeadPatch {
     /// 出力にかかわらず刺激が届かない確率(%)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intermittent_failure_percent: Option<u32>,
+    /// 心室期外収縮の波高(µV。心室リード)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_r_wave_uv: Option<u32>,
 }
 
 /// 0 を「なし」として読む
@@ -264,6 +289,9 @@ impl Lead {
         if let Some(value) = patch.intermittent_failure_percent {
             self.intermittent_failure_percent = value;
         }
+        if let Some(value) = patch.pvc_r_wave_uv {
+            self.pvc_r_wave_uv = Some(value);
+        }
     }
 }
 
@@ -298,6 +326,9 @@ pub struct Lead {
     /// 出力にかかわらず、刺激が届かない確率(%)。リードの断線を表す
     #[serde(default)]
     pub intermittent_failure_percent: u32,
+    /// 心室期外収縮のときに心室リードが拾う波高(µV)。無ければ `r_wave_uv` と同じ(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_r_wave_uv: Option<u32>,
     /// リード抵抗(Ω)。刺激の電流 = 電圧 ÷ 抵抗
     pub impedance_ohm: u32,
 }
@@ -375,6 +406,12 @@ pub struct DeviceConfig {
     /// オートモードスイッチ
     #[serde(default = "nominal::mode_switch")]
     pub mode_switch: bool,
+    /// PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を延ばす(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_response: bool,
+    /// PMT の停止: AS に追従した上限レートの VP が続いたら、1 拍だけ PVARP を延ばす(エンジン 0.11.0)
+    #[serde(default)]
+    pub pmt_intervention: bool,
     #[serde(default = "nominal::ams_detect_rate_bpm")]
     pub ams_detect_rate_bpm: u32,
     /// モードスイッチ中の下限レート
@@ -614,6 +651,18 @@ impl Scenario {
         {
             return fail("escape_cycle_ms は v_erp_ms より長くしてください");
         }
+        if self.heart.pvc_every.is_some() && self.heart.pvc_percent.is_some() {
+            return fail("pvc_every と pvc_percent は、どちらか 1 つにしてください");
+        }
+        if self.heart.pvc_every.is_some_and(|n| n < 2)
+            || self.heart.pvc_percent.is_some_and(|p| p == 0 || p > 100)
+        {
+            return fail("pvc_every は 2 以上、pvc_percent は 1〜100 にしてください");
+        }
+        let pvc = self.heart.pvc_every.is_some() || self.heart.pvc_percent.is_some();
+        if pvc && self.heart.pvc_coupling_ms <= self.heart.v_erp_ms {
+            return fail("pvc_coupling_ms は v_erp_ms より長くしてください");
+        }
         if !(30..=200).contains(&self.device.lower_rate_bpm) {
             return fail("lower_rate_bpm は 30〜200 にしてください");
         }
@@ -640,6 +689,7 @@ mod tests {
             far_field_delay_ms: nominal::far_field_delay_ms(),
             crosstalk_uv: None,
             intermittent_failure_percent: 0,
+            pvc_r_wave_uv: None,
             impedance_ohm: 520,
         }
     }
