@@ -48,6 +48,7 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
+import { headerOffsetPx } from '@/scripts/headerAutoHide'
 import { mdiFullscreen, mdiShareVariant } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
@@ -598,7 +599,7 @@ function _paneStart(): number {
   const lower = portraitLower.value
   const top = portraitTop.value
   if (!lower || !top) return 0
-  const stuckAt = portraitImmersive.active.value ? 0 : 56
+  const stuckAt = portraitImmersive.active.value ? 0 : headerOffsetPx()
   return Math.max(0, _scrollTop() + lower.getBoundingClientRect().top - stuckAt - top.offsetHeight)
 }
 watch(pane, (next, previous) => {
@@ -703,7 +704,7 @@ const tabClass = (active: boolean) =>
           'sticky z-20',
           portraitImmersive.active.value
             ? 'top-0 bg-ink-950'
-            : 'top-14 -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur sm:-mx-4 sm:px-4'
+            : 'top-(--header-offset,3.5rem) -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur transition-[top] duration-200 motion-reduce:transition-none sm:-mx-4 sm:px-4'
         ]"
       >
         <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
@@ -867,7 +868,7 @@ const tabClass = (active: boolean) =>
     <!-- 横画面(PC・タブレットの横・スマホの横): プログラマと心臓のパネル -->
     <div v-show="!portrait" data-testid="vpm-landscape">
       <div
-        class="sticky top-14 z-20 -mx-2 mb-2 flex gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 lg:hidden"
+        class="sticky top-(--header-offset,3.5rem) z-20 -mx-2 mb-2 flex transition-[top] duration-200 motion-reduce:transition-none gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 lg:hidden"
         role="tablist"
       >
         <button
