@@ -3,7 +3,7 @@
  * ペースメーカーマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタンだけを目立たせる。
  * ランダムは症例の内容を終わるまで出さない。選ぶときは一覧に内容を出す(2026-12-11 オーナー決定)。
  */
-import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant } from '@mdi/js'
+import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant, mdiTuneVertical } from '@mdi/js'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import DailyCase from '@/components/landing/DailyCase.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
@@ -135,6 +135,21 @@ const appLd = webApplicationLd(site, {
           </a>
         ))}
       </nav>
+      <a
+        href="/pacemaker/explore/"
+        class="mt-4 flex items-center gap-3 rounded-2xl border border-white/20 px-6 py-4 text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        data-track="choose_explore"
+        data-testid="choose-explore"
+      >
+        <SvgIcon path={mdiTuneVertical} size={28} class="shrink-0" />
+        <span class="flex-1">
+          <span class="block text-lg font-bold">{t('バーチャルペースメーカー')}</span>
+          <span class="mt-1 block text-sm opacity-90">
+            {t('心臓の状態を自分で変えて、波形がどう変わるか見ます')}
+          </span>
+        </span>
+        <SvgIcon path={mdiArrowRight} size={24} class="shrink-0" />
+      </a>
       <DailyCase sim="pacemaker" base="/pacemaker/" caseIds={caseIds} />
     </div>
   </section>

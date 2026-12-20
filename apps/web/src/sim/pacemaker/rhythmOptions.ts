@@ -53,7 +53,8 @@ export const RHYTHM_QUESTIONS: readonly [
       { value: 'insulation_failure', label: 'リード絶縁不良' },
       { value: 'battery_depletion', label: '電池の消耗' },
       { value: 'pmt', label: 'PMT(ペースメーカー起因性頻拍)' },
-      { value: 'pacemaker_syndrome', label: 'ペースメーカー症候群' }
+      { value: 'pacemaker_syndrome', label: 'ペースメーカー症候群' },
+      { value: 'rnrvas', label: 'RNRVAS(反復性非リエントリー性室房同期)' }
     ]
   }
 ]

@@ -38,32 +38,67 @@ export interface Extra {
   update(pending: Settings, view: View): void
 }
 
-function _lines(count: number, size = 13): { node: Container; texts: Text[] } {
+interface Lines {
+  node: Container
+  texts: Text[]
+  /** 折り返したときに、行を上から詰め直す */
+  stack(): void
+}
+
+/** wrap を渡すと、その幅で折り返す(縦画面)。渡さなければ 1 行ずつ決まった間隔で並べる */
+function _lines(count: number, size = 13, wrap?: number): Lines {
   const node = new Container()
   const texts = Array.from({ length: count }, (_, index) => {
     const text = makeLabel('', size, THEME.text)
     text.y = index * (size + 12)
+    if (wrap !== undefined) {
+      text.style.wordWrap = true
+      text.style.breakWords = true
+      text.style.wordWrapWidth = wrap
+    }
     node.addChild(text)
     return text
   })
-  return { node, texts }
+  const stack = () => {
+    if (wrap === undefined) return
+    let y = 0
+    for (const text of texts) {
+      text.y = y
+      if (text.text) y += text.height + 8
+    }
+  }
+  return { node, texts, stack }
 }
 
-export function buildExtras(width: number, height: number, t: Translate): Record<Category, Extra> {
-  const mode = _lines(1, 14)
-  const output = _lines(2)
+/**
+ * 分類ごとの説明と図。portrait は縦画面(バーチャルペースメーカー): 文を幅で折り返し、
+ * レート応答の図は幅いっぱいにして、説明を図の下に置く
+ */
+export function buildExtras(
+  width: number,
+  height: number,
+  t: Translate,
+  portrait = false
+): Record<Category, Extra> {
+  const wrap = portrait ? width : undefined
+  const mode = _lines(1, 14, wrap)
+  const output = _lines(2, 13, wrap)
   const timing = new TimingDiagram(width, t)
   const rate = new Container()
   // 項目が 3 行あるので、図は残りの高さに収める
-  const chart = new RateChart(width * 0.62, Math.max(120, height - 100), t)
+  const chartWidth = portrait ? width : width * 0.62
+  const chart = new RateChart(chartWidth, Math.max(120, height - 100), t)
   const caption = makeLabel('', 12, THEME.dim)
-  caption.position.set(width * 0.62 + 20, 20)
+  if (portrait) caption.position.set(0, Math.max(120, height - 100) + 12)
+  else caption.position.set(width * 0.62 + 20, 20)
   caption.style.wordWrap = true
   caption.style.breakWords = true
-  caption.style.wordWrapWidth = width * 0.38 - 20
+  caption.style.wordWrapWidth = portrait ? width : width * 0.38 - 20
   rate.addChild(chart, caption)
-  const modeSwitch = _lines(2, 14)
-  const vpMin = _lines(3, 13)
+  const modeSwitch = _lines(2, 14, wrap)
+  const vpMin = _lines(3, 13, wrap)
+  // PMT の対策の説明は長いので、横画面でも幅で折り返す
+  const pmt = _lines(2, 13, wrap ?? width)
 
   const ratio = (numerator: number, denominator: number | null) =>
     denominator ? (numerator / denominator).toFixed(1) : '—'
@@ -73,6 +108,7 @@ export function buildExtras(width: number, height: number, t: Translate): Record
       update: pending => {
         const [text] = mode.texts
         if (text) text.text = t(_MODE_TEXT[pending.mode])
+        mode.stack()
       }
     },
     output: {
@@ -94,6 +130,7 @@ export function buildExtras(width: number, height: number, t: Translate): Record
             }
           )
         })
+        output.stack()
       }
     },
     timing: { node: timing, update: pending => timing.draw(pending) },
@@ -127,6 +164,26 @@ export function buildExtras(width: number, height: number, t: Translate): Record
             ? t('いまの状態: AV ディレイを延ばしている')
             : t('いまの状態: 設定のとおり')
         state.style.fill = priority || extended ? THEME.warn : THEME.dim
+        vpMin.stack()
+      }
+    },
+    pmt: {
+      node: pmt.node,
+      update: pending => {
+        const [pvc, stop] = pmt.texts
+        if (pvc)
+          pvc.text = pending.pvc_response
+            ? t(
+                'PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を 400 ms に延ばします。'
+              )
+            : t('PVC 応答: オフ。PVC の後の逆行性の P 波も、PVARP の外なら追従します。')
+        if (stop)
+          stop.text = pending.pmt_intervention
+            ? t(
+                'PMT の停止: 心房に追従した上限レートの心室の刺激が 8 拍続いたら、次の刺激の後の PVARP を 400 ms に延ばします。'
+              )
+            : t('PMT の停止: オフ。PMT が始まると、止める操作をするまで続きます。')
+        pmt.stack()
       }
     },
     switch: {
@@ -143,6 +200,7 @@ export function buildExtras(width: number, height: number, t: Translate): Record
             : t('いまの状態: 待機中')
           state.style.fill = view.output.mode_switched ? THEME.warn : THEME.dim
         }
+        modeSwitch.stack()
       }
     }
   }

@@ -7,6 +7,7 @@ import { CATH_EXPLORE_MESSAGE_KEYS } from './keysCathExplore'
 import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
+import { VIRTUAL_PACEMAKER_MESSAGE_KEYS } from './keysVirtualPacemaker'
 
 export const MESSAGE_KEYS = [
   '臨床工学技士',
@@ -92,6 +93,7 @@ export const MESSAGE_KEYS = [
   'プログラム',
   'まだ送っていない変更',
   '変更はありません',
+  '変更 {count} 件',
   'ほか {count} 件',
   '取り消し',
   'いま {value}',
@@ -201,6 +203,13 @@ export const MESSAGE_KEYS = [
   '出力と感度',
   'AV ディレイと不応期',
   'モードスイッチ',
+  'PMT の対策',
+  'PVC 応答',
+  'PMT の停止',
+  'PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を 400 ms に延ばします。',
+  'PVC 応答: オフ。PVC の後の逆行性の P 波も、PVARP の外なら追従します。',
+  'PMT の停止: 心房に追従した上限レートの心室の刺激が 8 拍続いたら、次の刺激の後の PVARP を 400 ms に延ばします。',
+  'PMT の停止: オフ。PMT が始まると、止める操作をするまで続きます。',
   '下限 {value}',
   '最大 {value}',
   '安静',
@@ -238,6 +247,7 @@ export const MESSAGE_KEYS = [
   '電池の消耗',
   'PMT(ペースメーカー起因性頻拍)',
   'ペースメーカー症候群',
+  'RNRVAS(反復性非リエントリー性室房同期)',
   '所見の記録',
   '心電図・心内心電図・機器の記録と、テストで確かめた結果を記録します。正解は終了した後に出します。',
   '所見を記録',
@@ -588,6 +598,7 @@ export const MESSAGE_KEYS = [
   '1 つの症例で ★3 を取る',
   'はじめての ★3',
   'PMT',
+  'RNRVAS',
   '捕捉不全',
   '機能・設定',
   'センシング',
@@ -638,7 +649,8 @@ export const MESSAGE_KEYS = [
   ...CATH_EXPLORE_MESSAGE_KEYS,
   ...CATH_QUICK_MESSAGE_KEYS,
   ...VENTILATOR_MESSAGE_KEYS,
-  ...PRIVACY_MESSAGE_KEYS
+  ...PRIVACY_MESSAGE_KEYS,
+  ...VIRTUAL_PACEMAKER_MESSAGE_KEYS
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

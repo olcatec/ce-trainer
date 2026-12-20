@@ -18,7 +18,8 @@ const PROBLEM = {
   insulation_failure: 'リードの絶縁不良',
   battery_depletion: '電池の消耗',
   pmt: 'PMT',
-  pacemaker_syndrome: 'ペースメーカー症候群'
+  pacemaker_syndrome: 'ペースメーカー症候群',
+  rnrvas: 'RNRVAS'
 }
 const BLOCK = {
   none: 'なし',
@@ -54,6 +55,9 @@ function _heart(h) {
   parts.push(av)
   parts.push(h.escape_cycle_ms ? `補充調律 ${bpm(h.escape_cycle_ms)} /分` : '補充調律なし')
   if (h.va_conduction_ms) parts.push(`室房伝導 ${h.va_conduction_ms} ms`)
+  const coupling = h.pvc_coupling_ms ?? 450
+  if (h.pvc_every) parts.push(`心室期外収縮 ${h.pvc_every} 拍に 1 つ(連結期 ${coupling} ms)`)
+  if (h.pvc_percent) parts.push(`心室期外収縮 ランダム ${h.pvc_percent}%(連結期 ${coupling} ms)`)
   return parts.join('・')
 }
 
@@ -66,6 +70,7 @@ function _lead(name, lead, wave) {
   parts.push(`抵抗 ${lead.impedance_ohm} Ω`)
   if (lead.t_wave_uv) parts.push(`T 波 ${mv(lead.t_wave_uv)} mV`)
   if (lead.far_field_uv) parts.push(`遠隔 R 波 ${mv(lead.far_field_uv)} mV`)
+  if (lead.pvc_r_wave_uv) parts.push(`PVC の R 波 ${mv(lead.pvc_r_wave_uv)} mV`)
   if (lead.intermittent_failure_percent)
     parts.push(`断続的な不全 ${lead.intermittent_failure_percent}%`)
   return `${name}: ${parts.join('・')}`
@@ -85,6 +90,8 @@ function _device(d) {
   if (d.pvarp_ms) parts.push(`PVARP ${d.pvarp_ms} ms`)
   if (d.rate_response) parts.push(`レート応答(最大 ${d.max_sensor_rate_bpm ?? 120} /分)`)
   if (d.mode_switch === false) parts.push('モードスイッチ切')
+  if (d.pvc_response) parts.push('PVC 応答 入')
+  if (d.pmt_intervention) parts.push('PMT の停止 入')
   if (d.vp_min && d.vp_min !== 'off')
     parts.push(`心室ペーシング抑制 ${d.vp_min === 'av_search' ? 'AV 延長サーチ' : '心房優先'}`)
   return parts.join('・')

@@ -94,6 +94,19 @@ pub struct HeartConfig {
     /// 速歩のときの洞結節の周期。無ければ活動に反応しない(変時性不全)
     #[serde(default)]
     pub sinus_cycle_active_ms: Option<u32>,
+    /// 心室期外収縮(PVC): この数の心室の拍ごとに 1 つが PVC(2 なら二段脈・3 なら三段脈)。`pvc_percent` と一緒には書かない(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_every: Option<u32>,
+    /// 心室期外収縮: PVC でない心室の拍の後に、この確率(%)で PVC が出る(症例の種で決まる。エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_percent: Option<u32>,
+    /// 心室期外収縮の連結期: 前の心室の拍から PVC までの時間(エンジン 0.11.0)
+    #[serde(default = "default_pvc_coupling")]
+    pub pvc_coupling_ms: u32,
+}
+
+fn default_pvc_coupling() -> u32 {
+    450
 }
 
 fn default_af_cycle() -> [u32; 2] {
@@ -111,9 +124,11 @@ pub enum AtrialRhythm {
     Sinus,
     /// 心房細動
     Af,
+    /// 洞停止(ずっと)。洞結節が興奮せず、心房は刺激か逆行性の興奮でだけ興奮する
+    Arrest,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AvBlock {
     None,
@@ -152,9 +167,134 @@ pub struct HeartPatch {
     /// 心房細動の f 波の間隔の範囲 [短い方, 長い方](ms)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub af_cycle_ms: Option<[u32; 2]>,
-    /// 室房伝導の時間(ms)。長くすると逆行性の興奮が届かない(PMT の前の記録に使う)
+    /// 室房伝導の時間(ms)。長くすると逆行性の興奮が届かない(PMT の前の記録に使う)。0 なら室房伝導なし(エンジン 0.11.0)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub va_conduction_ms: Option<u32>,
+    // ここから下はエンジン 0.11.0(バーチャルペースメーカーで、走らせたまま心臓を変える)
+    /// 房室ブロックの型。変えると、抜ける拍の数えと Wenckebach の延びをやり直す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_block: Option<AvBlock>,
+    /// 房室伝導時間(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_conduction_ms: Option<u32>,
+    /// 2 度房室ブロック: この数の心房の興奮ごとに 1 つが伝わらない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_every: Option<u32>,
+    /// Wenckebach: 伝わるたびに延びる房室伝導時間(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wenckebach_increment_ms: Option<u32>,
+    /// 心房の不応期(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a_erp_ms: Option<u32>,
+    /// 心室の不応期(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_erp_ms: Option<u32>,
+    /// 洞停止: この数の洞結節の拍ごとに止まる。0 なら洞停止なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinus_pause_every: Option<u32>,
+    /// 洞停止の長さ(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinus_pause_ms: Option<u32>,
+    /// 速歩のときの洞結節の周期(ms)。0 なら活動に反応しない(変時性不全)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinus_cycle_active_ms: Option<u32>,
+    /// ペーシングで捕捉していた後の最初の補充収縮を遅らせる時間(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overdrive_suppression_ms: Option<u32>,
+    /// 心室期外収縮: この数の心室の拍ごとに 1 つ。0 なら N 拍ごとの PVC なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_every: Option<u32>,
+    /// 心室期外収縮: PVC でない心室の拍の後に出る確率(%)。0 ならランダムの PVC なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_percent: Option<u32>,
+    /// 心室期外収縮の連結期(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_coupling_ms: Option<u32>,
+}
+
+/// 走らせている間に、リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカー)。書いた項目だけが変わる。
+/// 「なし」にできる信号(T 波・遠隔 R 波・クロストーク)は 0 で消す
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeadPatch {
+    pub chamber: crate::device::Chamber,
+    /// 基電流(nA)。閾値を決める
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rheobase_na: Option<u32>,
+    /// 時値(µs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chronaxie_us: Option<u32>,
+    /// リード抵抗(Ω)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impedance_ohm: Option<u32>,
+    /// P 波の波高(µV。心房リード)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_wave_uv: Option<u32>,
+    /// R 波の波高(µV。心室リード)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r_wave_uv: Option<u32>,
+    /// T 波の大きさ(µV。心室リード)。0 で消す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t_wave_uv: Option<u32>,
+    /// 遠隔 R 波の大きさ(µV。心房リード)。0 で消す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub far_field_uv: Option<u32>,
+    /// 心室の興奮から、心房リードが遠隔 R 波を拾うまでの時間(ms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub far_field_delay_ms: Option<u32>,
+    /// クロストークの大きさ(µV。心室リード)。0 で消す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crosstalk_uv: Option<u32>,
+    /// 出力にかかわらず刺激が届かない確率(%)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intermittent_failure_percent: Option<u32>,
+    /// 心室期外収縮の波高(µV。心室リード)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc_r_wave_uv: Option<u32>,
+}
+
+/// 0 を「なし」として読む
+fn nonzero(value: u32) -> Option<u32> {
+    (value > 0).then_some(value)
+}
+
+impl Lead {
+    /// 書いた項目だけを変える
+    pub fn patch(&mut self, patch: &LeadPatch) {
+        if let Some(value) = patch.rheobase_na {
+            self.rheobase_na = value;
+        }
+        if let Some(value) = patch.chronaxie_us {
+            self.chronaxie_us = value;
+        }
+        if let Some(value) = patch.impedance_ohm {
+            self.impedance_ohm = value;
+        }
+        if let Some(value) = patch.p_wave_uv {
+            self.p_wave_uv = Some(value);
+        }
+        if let Some(value) = patch.r_wave_uv {
+            self.r_wave_uv = Some(value);
+        }
+        if let Some(value) = patch.t_wave_uv {
+            self.t_wave_uv = nonzero(value);
+        }
+        if let Some(value) = patch.far_field_uv {
+            self.far_field_uv = nonzero(value);
+        }
+        if let Some(value) = patch.far_field_delay_ms {
+            self.far_field_delay_ms = value;
+        }
+        if let Some(value) = patch.crosstalk_uv {
+            self.crosstalk_uv = nonzero(value);
+        }
+        if let Some(value) = patch.intermittent_failure_percent {
+            self.intermittent_failure_percent = value;
+        }
+        if let Some(value) = patch.pvc_r_wave_uv {
+            self.pvc_r_wave_uv = Some(value);
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -188,6 +328,9 @@ pub struct Lead {
     /// 出力にかかわらず、刺激が届かない確率(%)。リードの断線を表す
     #[serde(default)]
     pub intermittent_failure_percent: u32,
+    /// 心室期外収縮のときに心室リードが拾う波高(µV)。無ければ `r_wave_uv` と同じ(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_r_wave_uv: Option<u32>,
     /// リード抵抗(Ω)。刺激の電流 = 電圧 ÷ 抵抗
     pub impedance_ohm: u32,
 }
@@ -265,6 +408,12 @@ pub struct DeviceConfig {
     /// オートモードスイッチ
     #[serde(default = "nominal::mode_switch")]
     pub mode_switch: bool,
+    /// PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を延ばす(エンジン 0.11.0)
+    #[serde(default)]
+    pub pvc_response: bool,
+    /// PMT の停止: AS に追従した上限レートの VP が続いたら、1 拍だけ PVARP を延ばす(エンジン 0.11.0)
+    #[serde(default)]
+    pub pmt_intervention: bool,
     #[serde(default = "nominal::ams_detect_rate_bpm")]
     pub ams_detect_rate_bpm: u32,
     /// モードスイッチ中の下限レート
@@ -504,6 +653,18 @@ impl Scenario {
         {
             return fail("escape_cycle_ms は v_erp_ms より長くしてください");
         }
+        if self.heart.pvc_every.is_some() && self.heart.pvc_percent.is_some() {
+            return fail("pvc_every と pvc_percent は、どちらか 1 つにしてください");
+        }
+        if self.heart.pvc_every.is_some_and(|n| n < 2)
+            || self.heart.pvc_percent.is_some_and(|p| p == 0 || p > 100)
+        {
+            return fail("pvc_every は 2 以上、pvc_percent は 1〜100 にしてください");
+        }
+        let pvc = self.heart.pvc_every.is_some() || self.heart.pvc_percent.is_some();
+        if pvc && self.heart.pvc_coupling_ms <= self.heart.v_erp_ms {
+            return fail("pvc_coupling_ms は v_erp_ms より長くしてください");
+        }
         if !(30..=200).contains(&self.device.lower_rate_bpm) {
             return fail("lower_rate_bpm は 30〜200 にしてください");
         }
@@ -530,6 +691,7 @@ mod tests {
             far_field_delay_ms: nominal::far_field_delay_ms(),
             crosstalk_uv: None,
             intermittent_failure_percent: 0,
+            pvc_r_wave_uv: None,
             impedance_ohm: 520,
         }
     }

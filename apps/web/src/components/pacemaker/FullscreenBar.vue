@@ -5,6 +5,8 @@ import { ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 
+/** noFinish: 「チェックを終える」を出さない(バーチャルペースメーカー) */
+defineProps<{ noFinish?: boolean }>()
 const emit = defineEmits<{ finish: []; exit: [] }>()
 const t = useT()
 const exitButton = ref<HTMLButtonElement | null>(null)
@@ -16,6 +18,7 @@ defineExpose({ focus: () => exitButton.value?.focus() })
 <template>
   <div class="mb-1 flex gap-2">
     <button
+      v-if="!noFinish"
       type="button"
       class="inline-flex h-6 items-center gap-1 rounded-md bg-teal-600 px-2.5 text-xs font-bold text-white hover:bg-teal-500"
       data-testid="pm-finish-html-fullscreen"

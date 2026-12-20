@@ -23,7 +23,15 @@ export interface ScreenActions {
   recordEpisode(index: number): Promise<EpisodeTrace>
   /** 0 で一時停止。1 が実時間 */
   setSpeed(speed: number): void
+  /** ペーパースピード(mm/s)を変えた(バーチャルペースメーカーだけ。縦と横の波形をそろえる) */
+  setPaperSpeed?(mmPerSecond: number): void
+  /** 画面の縮尺(実寸)を合わせるダイアログを開く(バーチャルペースメーカーだけ) */
+  openScreenScale?(): void
+  /** いまの状態のリンクを共有する(バーチャルペースメーカーだけ。2D の帯の「共有」) */
+  share?(): void
   finish(): void
+  /** ホームの「チェックを終える」のボタンの文言を替える(バーチャルペースメーカーは「心臓を初めに戻す」) */
+  finishLabel?: MessageKey
 }
 
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string

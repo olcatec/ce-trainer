@@ -17,6 +17,8 @@ pub enum Shape {
     Conducted { egm_mv: f32 },
     /// 補充調律の幅の広い QRS
     Escape { egm_mv: f32 },
+    /// 心室期外収縮の幅の広い大きな QRS と、逆向きの T 波
+    Premature { egm_mv: f32 },
     /// 心房細動の f 波(小さく不規則)
     Fibrillatory { egm_mv: f32 },
     /// 逆行性の P 波(体表では陰性)
@@ -65,6 +67,12 @@ fn wide_qrs(dt: f32) -> f32 {
     half_sine(dt, 0.0, 95.0, 1.05)
         + half_sine(dt, 80.0, 70.0, -0.4)
         + half_sine(dt, 210.0, 200.0, -0.3)
+}
+
+fn premature_qrs(dt: f32) -> f32 {
+    half_sine(dt, 0.0, 125.0, 1.45)
+        + half_sine(dt, 105.0, 55.0, -0.35)
+        + half_sine(dt, 230.0, 230.0, -0.55)
 }
 
 fn paced_qrs(dt: f32) -> f32 {
@@ -121,6 +129,7 @@ impl Shape {
             ],
             Shape::Conducted { egm_mv } => [narrow_qrs(dt), 0.0, egm_deflection(dt, egm_mv)],
             Shape::Escape { egm_mv } => [wide_qrs(dt), 0.0, egm_deflection(dt, egm_mv)],
+            Shape::Premature { egm_mv } => [premature_qrs(dt), 0.0, egm_deflection(dt, egm_mv)],
             Shape::Spike => [spike(dt, 1.5), 0.0, egm_pace_artifact(dt)],
             Shape::Paced => [
                 spike(dt, 1.5) + paced_qrs(dt),

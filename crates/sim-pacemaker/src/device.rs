@@ -47,6 +47,10 @@ pub struct Settings {
     pub reaction_time_s: u32,
     pub recovery_time_min: u32,
     pub mode_switch: bool,
+    /// PVC 応答: PVC(心房の出来事を挟まない心室の感知)の後だけ PVARP を延ばす(エンジン 0.11.0)
+    pub pvc_response: bool,
+    /// PMT の停止: AS に追従した上限レートの VP が続いたら、1 拍だけ PVARP を延ばして止める(エンジン 0.11.0)
+    pub pmt_intervention: bool,
     pub ams_detect_rate_bpm: u32,
     pub ams_base_rate_bpm: u32,
     pub vp_min: VpMin,
@@ -100,7 +104,7 @@ program_change!(
     max_sensor_rate_bpm, activity_threshold, response_factor, reaction_time_s, recovery_time_min,
     ams_detect_rate_bpm, ams_base_rate_bpm, av_search_extended_ms, av_search_interval_beats,
     ap_check_interval_s;
-    rate_response, mode_switch
+    rate_response, mode_switch, pvc_response, pmt_intervention
 );
 
 /// 閾値テストの指定。テストの間だけ、モード・レート・房室遅延と、測る部屋の出力を置き換える。
@@ -219,7 +223,22 @@ pub struct Device {
     av_due: Option<u64>,
     /// 二腔: いまの周期の心房の刺激の刻み(心室のセーフティペーシングの窓の起点)。心室の出来事で消す
     last_ap: Option<u64>,
+    /// 前の心室の出来事の後に、心房の出来事(AS・AR・AP)があったか。無いまま心室を感知したら PVC と数える
+    a_event_since_v: bool,
+    /// いまの房室遅延が AS への追従か(PMT の停止の数えに使う)
+    tracking: bool,
+    /// AS に追従した上限レートの VP が続いた数
+    pmt_count: u32,
 }
+
+/// PVC 応答・PMT の停止で延ばした PVARP(多くの機種で 400 ms。いまの PVARP のほうが長ければそのまま)
+pub const PVC_RESPONSE_PVARP_MS: u32 = 400;
+
+/// PMT の停止: AS に追従した上限レートの VP がこの数だけ続いたら、次の VP の後の PVARP を延ばす
+pub const PMT_DETECT_BEATS: u32 = 8;
+
+/// 上限レートの VP と見なす、心室の間隔の上限レートの周期からのゆとり(ms)
+const PMT_RATE_TOLERANCE_MS: u64 = 20;
 
 /// 心房の刺激の後、この時間の中で心室に何かを感知したら、心室の刺激をやめずにこの時間で刺激する(心室のセーフティペーシング)。
 /// クロストーク(心房の刺激を心室が拾う)で心室の刺激が止まり、心室が止まるのを防ぐ。実機はおおむね 100〜110 ms
@@ -253,6 +272,8 @@ impl Device {
                 reaction_time_s: cfg.reaction_time_s,
                 recovery_time_min: cfg.recovery_time_min,
                 mode_switch: cfg.mode_switch,
+                pvc_response: cfg.pvc_response,
+                pmt_intervention: cfg.pmt_intervention,
                 ams_detect_rate_bpm: cfg.ams_detect_rate_bpm,
                 ams_base_rate_bpm: cfg.ams_base_rate_bpm,
                 vp_min: cfg.vp_min,
@@ -275,6 +296,9 @@ impl Device {
             vrp_until: 0,
             av_due: None,
             last_ap: None,
+            a_event_since_v: true,
+            tracking: false,
+            pmt_count: 0,
         }
     }
 
@@ -422,6 +446,26 @@ impl Device {
         60_000 / u64::from(output.rate_bpm.max(1))
     }
 
+    /// PMT の停止: この VP が AS に追従した上限レートの VP なら数え、続いた数に届いたら true(数えは初めに戻す)
+    fn count_pmt(&mut self, t: u64, output: &Output) -> bool {
+        if !self.permanent.pmt_intervention || output.mode != Mode::Ddd || self.in_temporary() {
+            self.pmt_count = 0;
+            return false;
+        }
+        let upper = 60_000 / u64::from(self.permanent.upper_rate_bpm.max(1));
+        let at_upper = t <= self.last_v_event + upper + PMT_RATE_TOLERANCE_MS;
+        if !(self.tracking && at_upper) {
+            self.pmt_count = 0;
+            return false;
+        }
+        self.pmt_count += 1;
+        if self.pmt_count > PMT_DETECT_BEATS {
+            self.pmt_count = 0;
+            return true;
+        }
+        false
+    }
+
     /// 心室の出来事(刺激・感知)の後の更新
     fn on_v_event(&mut self, t: u64, mode: Mode, paced: bool) {
         if self.permanent.mode == Mode::Ddd && !self.in_temporary() && !self.switch.active {
@@ -434,6 +478,8 @@ impl Device {
         self.av_due = None;
         self.last_ap = None;
         self.a_sensed_since_v = false;
+        self.a_event_since_v = false;
+        self.tracking = false;
         // 心房優先(ADI)も、心室の拍の後の逆行性の P 波を心房の拍と数えないように PVARP を置く
         if mode.is_dual() || mode == Mode::Adi {
             self.a_refractory_until = t + u64::from(self.permanent.pvarp_ms);
@@ -447,6 +493,9 @@ impl Device {
     /// 自己の心房の興奮(波高 `p_wave_uv`)を感知する。2 つ目の値は、モードスイッチが切り替わったか
     pub fn sense_a(&mut self, t: u64, p_wave_uv: u32) -> (SenseResult, bool) {
         let result = self.sense_a_inner(t, p_wave_uv);
+        if result != SenseResult::NotSensed {
+            self.a_event_since_v = true;
+        }
         // モードスイッチは、不応期の中の感知も数える(速い心房の興奮は不応期に入りやすい)
         let eligible = result != SenseResult::NotSensed
             && !self.in_temporary()
@@ -483,6 +532,7 @@ impl Device {
             let upper = 60_000 / u64::from(self.permanent.upper_rate_bpm.max(1));
             let due = (t + u64::from(output.pv_delay_ms)).max(self.last_v_event + upper);
             self.av_due = Some(due);
+            self.tracking = true;
         } else if output.mode == Mode::Ddi {
             // 追従しない。この周期の心房の刺激だけをやめる
             self.a_sensed_since_v = true;
@@ -521,7 +571,15 @@ impl Device {
         {
             return SenseResult::Sensed;
         }
+        let pvc = !self.a_event_since_v;
+        self.pmt_count = 0;
         self.on_v_event(t, mode, false);
+        // PVC 応答: 心房の出来事を挟まない心室の感知の後だけ、逆行性の P 波を追従しないように PVARP を延ばす
+        if pvc && self.permanent.pvc_response && mode.is_dual() {
+            self.a_refractory_until = self
+                .a_refractory_until
+                .max(t + u64::from(PVC_RESPONSE_PVARP_MS));
+        }
         SenseResult::Sensed
     }
 
@@ -561,6 +619,7 @@ impl Device {
             Chamber::A => {
                 self.priority_atrium(t, self.permanent.av_delay_ms);
                 self.last_a_event = t;
+                self.a_event_since_v = true;
                 // PVAB の中の心房の刺激でも、PVAB を短くしない
                 self.a_blank_until = self
                     .a_blank_until
@@ -572,6 +631,7 @@ impl Device {
                 if output.mode.is_dual() {
                     self.av_due = Some(t + u64::from(output.av_delay_ms));
                     self.last_ap = Some(t);
+                    self.tracking = false;
                 } else {
                     self.a_refractory_until = t + u64::from(self.permanent.arp_ms);
                     if output.mode == Mode::Adi {
@@ -580,8 +640,14 @@ impl Device {
                 }
             }
             Chamber::V => {
+                let pmt_stop = self.count_pmt(t, &output);
                 self.on_v_event(t, output.mode, true);
                 self.v_blank_until = t + u64::from(self.permanent.v_blank_ms);
+                if pmt_stop {
+                    self.a_refractory_until = self
+                        .a_refractory_until
+                        .max(t + u64::from(PVC_RESPONSE_PVARP_MS));
+                }
             }
         }
 
@@ -731,6 +797,15 @@ impl Device {
         h.write_u64(self.vrp_until);
         h.write_opt(self.av_due);
         h.write_opt(self.last_ap);
+        // PVC 応答を使わない症例のハッシュは、足す前と同じにする
+        if s.pvc_response {
+            h.write_bool(true);
+            h.write_bool(self.a_event_since_v);
+        }
+        if s.pmt_intervention {
+            h.write_bool(self.tracking);
+            h.write_u64(u64::from(self.pmt_count));
+        }
     }
 }
 
@@ -764,6 +839,8 @@ mod tests {
             reaction_time_s: 30,
             recovery_time_min: 5,
             mode_switch: true,
+            pvc_response: false,
+            pmt_intervention: false,
             ams_detect_rate_bpm: 170,
             ams_base_rate_bpm: 70,
             vp_min: VpMin::Off,

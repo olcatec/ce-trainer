@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-031',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心室期外収縮のアンダーセンシング',
+      'problem': 'undersensing',
+      'explanation': 'ふだんの QRS(R 波 9.0 mV)は感度 2.0 mV で感知できていますが、ときどき出る心室期外収縮(PVC)は心室リードで 1.5 mV と小さく、感知できません。PVC の後もタイマーが止まらず、PVC の 350 ms 後に心室の刺激が入り、PVC の T 波に刺激が乗ります(R on T: 心室細動を起こす危険)。波高テストで測れるのはふだんの QRS だけなので、見落としやすい異常です。医師の指示で感度を 0.75 mV 以下へ上げ(数値を下げ)、PVC に VS の印が付き、PVC の後のタイマーが止まることを確かめます。感度を上げたら、T 波や筋電位を拾わないかも確かめます。',
+      'references':
+        [
+          {
+            'title': 'Reiterative ventricular fibrillation caused by R-on-T during temporary epicardial pacing(JA Clinical Reports, 2016。PVC を感知せず、PVC の T 波に刺激が乗った)',
+            'url': 'https://doi.org/10.1186/s40981-016-0029-6'
+          },
+          {
+            'title': 'ECG Case 141(LITFL。R 波が小さく感知できず、感度を上げて直した)',
+            'url': 'https://litfl.com/ecg-case-141/'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'rv_tip',
+                    'kind': 'undersense',
+                    'text': 'PVC の R 波(1.5 mV)が感度(2.0 mV)に届かず、PVC を感知しない。ふだんの QRS(9.0 mV)は感知する'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 2.5,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'premature', 'nth': 1 },
+                    'text': '幅の広い PVC に VS の印が付かない(ふだんの QRS には付く)'
+                  },
+                  {
+                    'anchor': { 'type': 'pace', 'chamber': 'v', 'outcome': 'capture', 'nth': 1 },
+                    'text': '先の VS から 1000 ms(下限レート 60 /分)で VP。PVC の 350 ms 後で、PVC の T 波に刺激が乗る'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 279,
+          'remaining_months': 76,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 42
+        },
+      'counters': { 'vs': 82, 'vp': 18 },
+      'episodes': [],
+      'leads':
+        {
+          'v':
+            {
+              'threshold_cv': [62, 62, 62, 62],
+              'sensing_uv': [9200, 9000, 9100, 9000],
+              'impedance_ohm': [600, 598, 600, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 860,
+      'av_block': 'none',
+      'av_conduction_ms': 180,
+      'pvc_percent': 25,
+      'pvc_coupling_ms': 650
+    },
+  'leads':
+    {
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'pvc_r_wave_uv': 1500,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'VVI',
+      'lower_rate_bpm': 60,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}
