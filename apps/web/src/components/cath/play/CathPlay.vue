@@ -10,7 +10,7 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
-import { pickRandomEntry } from '@/components/pacemaker/randomCase'
+import { createCathPool } from '@/sim/cath/quiz/casePool'
 import {
   levelParams,
   loadRandomRange,
@@ -23,16 +23,18 @@ import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import { parseCathCase, type CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
-import { judgeCath, type CathAnswer, type CathJudgment } from '@/sim/cath/quiz/judge'
+import { judgeCath, type CathSubmission, type CathJudgment } from '@/sim/cath/quiz/judge'
 import { caseVariant, pickVariant } from '@/sim/cath/quiz/variants'
 import type { ViewSummary } from '@/sim/cath/quiz/viewLog'
 import CathFindingsForm from './CathFindingsForm.vue'
 import CathResult from './CathResult.vue'
+import { provideCathApproach } from '@/components/cath/play/useCathApproach'
 import CathStage from './CathStage.vue'
 import CathQuickStage from '@/components/cath/quick/CathQuickStage.vue'
 
 const props = defineProps<{ entry?: ScenarioEntry; quick?: boolean }>()
 const t = useT()
+provideCathApproach()
 const toast = ref<{ show: (text: string) => void } | null>(null)
 
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
@@ -56,6 +58,7 @@ const quick = props.quick === true && random
 const _mode = () => (quick ? 'quick' : random ? 'random' : 'pick')
 /** ランダムの出題の範囲(この難易度まで。端末に覚える) */
 const range = ref<Difficulty>(3)
+const _pool = createCathPool()
 /** 症例の難易度(点の倍率。始める前から見せる) */
 const difficulty = computed(() => difficultyOf('cath', current.value?.id ?? ''))
 /** GA4 に送る難易度(ランダムなら範囲も) */
@@ -63,6 +66,7 @@ const _levelParams = () => levelParams(difficulty.value, random ? range.value : 
 
 /** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
 function changeRange(next: Difficulty): void {
+  if (range.value !== next) _pool.reset()
   range.value = next
   saveRandomRange('cath', next)
   // クイック判定は結果の画面で変える(次の問題から効く)
@@ -74,6 +78,7 @@ let _loadGeneration = 0
 async function start(): Promise<void> {
   judgment.value = null
   if (!doc.value) return
+  if (random) _pool.started(doc.value.id)
   _variant = pickVariant(_variant)
   played.value = caseVariant(doc.value, _variant)
   round.value++
@@ -96,9 +101,10 @@ function toFindings(): void {
 
 function backToPlay(): void {
   phase.value = 'playing'
+  window.scrollTo({ top: 0 })
 }
 
-function finish(answer: CathAnswer | null): void {
+function finish(answer: CathSubmission | null): void {
   if (!doc.value) return
   const summary = stage.value?.summary() ?? { vessels: [], views: { lca: [], rca: [] } }
   judgment.value = judgeCath(doc.value, answer, summary)
@@ -126,9 +132,7 @@ async function load(quiet = false): Promise<void> {
   }
   try {
     const entry = random
-      ? pickRandomEntry(await loadScenarioIndex('cath'), current.value?.id ?? '', entry =>
-          withinRange(difficultyOf('cath', entry.id), range.value)
-        )
+      ? _pool.pick(await loadScenarioIndex('cath'), range.value, current.value?.id ?? '')
       : current.value
     if (!entry) throw new Error('no scenario')
     const next = parseCathCase(await loadScenarioJson(entry))
@@ -156,7 +160,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div>
+  <div :data-sim-phase="phase">
     <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
       <div class="h-full w-1/3 animate-pulse bg-teal-600" />
     </div>
@@ -184,15 +188,15 @@ onMounted(() => {
       <p class="text-sm leading-relaxed">
         {{
           t(
-            '冠動脈造影の検査です。C アームの角度と、造影する冠動脈(左・右)を変えながら見て、責任病変を見つけてください。'
+            '冠動脈造影の検査です。C アームの角度を変えながら左右の冠動脈を確認してください。病変がない場合や、複数ある場合もあります。'
           )
         }}
       </p>
       <h2 class="mt-4 text-sm font-bold">{{ t('目標') }}</h2>
       <ul class="mt-2 list-disc space-y-1 pl-6 text-sm">
         <li>{{ t('左右の冠動脈を造影する') }}</li>
-        <li>{{ t('病変のある冠動脈を 2 方向以上で見る') }}</li>
-        <li>{{ t('責任病変の区域・狭窄度・病変の所見を答える') }}</li>
+        <li>{{ t('左右をそれぞれ 2 方向以上で見る') }}</li>
+        <li>{{ t('病変の有無を判断し、区域ごとに狭窄度と所見を答える') }}</li>
       </ul>
       <div class="mt-6 flex justify-end">
         <button
@@ -229,8 +233,11 @@ onMounted(() => {
       @finish="toFindings"
     />
 
+    <!-- 別の血管を確認しに戻っても、同じ問題の入力は残す -->
     <CathFindingsForm
-      v-if="phase === 'findings'"
+      v-if="played && (phase === 'playing' || phase === 'findings')"
+      v-show="phase === 'findings'"
+      :key="`findings-${round}`"
       @submit="answer => finish(answer)"
       @skip="finish(null)"
       @back="backToPlay"

@@ -120,3 +120,13 @@ export function aortaRootSpheres(spec: AortaSpec, reach = 0.5): Sphere[] {
   }
   return spheres
 }
+
+/** 入口部の高さ・向き・開きが同じか(症例のパターンで変える所) */
+export function sameOstia(a: AortaSpec, b: AortaSpec): boolean {
+  return (
+    a.left_ostium_height_mm === b.left_ostium_height_mm &&
+    a.right_ostium_height_mm === b.right_ostium_height_mm &&
+    a.right_ostium_angle_deg === b.right_ostium_angle_deg &&
+    a.ostia_separation_deg === b.ostia_separation_deg
+  )
+}

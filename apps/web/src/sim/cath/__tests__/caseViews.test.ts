@@ -5,7 +5,7 @@ import { parse } from 'yaml'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadCathCoreSync } from '../core'
 import { parseCathCase, responsibleLesion, type CathCaseDoc } from '../quiz/caseDoc'
-import { caseBestViewsSync, QUICK_APART_DEG, quickViews, VESSEL_PAIRS } from '../quiz/caseViews'
+import { quickPairs, QUICK_APART_DEG, quickViews, VESSEL_PAIRS } from '../quiz/caseViews'
 import { injectedSide } from '../quiz/findings'
 import { caseVariant, VARIANT_COUNT } from '../quiz/variants'
 import { clampAngles } from '../quiz/angleControl'
@@ -22,21 +22,25 @@ beforeAll(() => {
 })
 
 describe('quickViews', () => {
-  it.each(cases.map(doc => [doc.id, doc] as const))('%s: どのパターンでも 2 方向', (_, doc) => {
-    const side = injectedSide(responsibleLesion(doc)!.segment)
-    for (const k of [0, 1, 7, 15, VARIANT_COUNT - 1]) {
-      const played = caseVariant(doc, k)
-      const [a, b] = quickViews(played, caseBestViewsSync(played))
-      expect(a.vessel).toBe(side)
-      expect(b.vessel).toBe(side)
-      const apart =
-        Math.abs(a.lao - b.lao) >= QUICK_APART_DEG ||
-        Math.abs(a.cranial - b.cranial) >= QUICK_APART_DEG
-      expect(apart, `${doc.id} #${k}`).toBe(true)
-      for (const view of [a, b])
-        expect(clampAngles(view)).toEqual({ lao: view.lao, cranial: view.cranial })
+  it.each(cases.map(doc => [doc.id, doc] as const))(
+    '%s: 全走行で左右とも30度以上離れた2方向',
+    async (_, doc) => {
+      for (let k = 0; k < VARIANT_COUNT; k++) {
+        const pairs = await quickPairs(caseVariant(doc, k))
+        for (const side of ['lca', 'rca'] as const) {
+          const [a, b] = pairs[side]
+          expect(a.vessel).toBe(side)
+          expect(b.vessel).toBe(side)
+          const apart =
+            Math.abs(a.lao - b.lao) >= QUICK_APART_DEG ||
+            Math.abs(a.cranial - b.cranial) >= QUICK_APART_DEG
+          expect(apart, `${doc.id} #${k}`).toBe(true)
+          for (const view of [a, b])
+            expect(clampAngles(view)).toEqual({ lao: view.lao, cranial: view.cranial })
+        }
+      }
     }
-  })
+  )
 
   it('よく見える角度が無くても、病変の側の定番の 2 方向', () => {
     const doc = cases[0]!

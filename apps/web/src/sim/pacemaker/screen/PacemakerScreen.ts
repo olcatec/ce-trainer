@@ -10,10 +10,20 @@ import type { ScreenActions, Translate } from './actions'
 import { Header, intervalChamber } from './header'
 import { StageViews, type Navigation, type Stage } from './stages'
 import { createPixiApp, fitResolution, installRotatedPointer } from './viewportFit'
-import { StripView } from './StripView'
-import { LAYOUT, THEME } from './theme'
+import { programmerChannels, StripView } from './StripView'
+import { truthLabels } from './stripMarks'
+import { LAYOUT, SCREEN } from './theme'
+import { BASE_PAPER_SPEED } from './speeds'
 
 export type { Stage } from './stages'
+
+export interface ScreenOptions {
+  /** バーチャルペースメーカー: ホームに電池・トレンド・イベントを出さず、波形を高くする */
+  virtual?: boolean
+}
+
+/** バーチャルの、マーカーと札の段の高さ(札を 2 段にするので、縦画面の波形と同じ 82) */
+const _VIRTUAL_MARKER_LANE = 82
 
 export class PacemakerScreen implements Navigation {
   private readonly _app: Application
@@ -24,7 +34,12 @@ export class PacemakerScreen implements Navigation {
   private _stage: Stage = 'before'
   private _dirty = true
   private _rotated = false
+  /** 表示の幅(CSS の px)・CSS の 1 px の実寸(mm。null は実寸にしない)・ペーパースピード */
+  private _cssWidth = 0
+  private _mmPerCssPx: number | null = null
+  private _mmPerSecond = BASE_PAPER_SPEED
   private _view: View
+  private readonly _virtual: boolean
 
   private constructor(
     app: Application,
@@ -32,9 +47,11 @@ export class PacemakerScreen implements Navigation {
     channels: number,
     t: Translate,
     actions: ScreenActions,
-    history: DeviceHistory | null
+    history: DeviceHistory | null,
+    options: ScreenOptions
   ) {
     this._app = app
+    this._virtual = options.virtual ?? false
     this._channels = channels
     this._view = view
     const { strip, cards, pad } = LAYOUT
@@ -42,20 +59,20 @@ export class PacemakerScreen implements Navigation {
     this._strips = new StripView(
       strip.width,
       strip.height,
-      [
-        { index: 0, label: t('体表心電図'), color: THEME.ecg, scaleMv: 2 },
-        ...(view.has_a_lead
-          ? [{ index: 1, label: t('心房 心内心電図'), color: THEME.egm, scaleMv: 6 }]
-          : []),
-        { index: 2, label: t('心室 心内心電図'), color: THEME.egm, scaleMv: 12 }
-      ],
+      programmerChannels(view.has_a_lead, t),
       perMinute,
-      t('フリーズ中')
+      t('フリーズ中'),
+      // ペーパースピードを遅くすると拍の間が狭くなるので、重なる文字を隠す(バーチャルと症例の練習)。
+      // バーチャルは、本当に起きていることの札(捕捉・伝導など)を心房と心室で 2 段に分ける。実寸では
+      // AV の間が狭く、同じ段だと心室の札が隠れる(2026-12-20 オーナー指示: PC の横画面でも札を出す)
+      this._virtual
+        ? { avoidOverlap: true, splitTruth: true, markerLane: _VIRTUAL_MARKER_LANE }
+        : { avoidOverlap: true }
     )
     this._strips.position.set(strip.x, strip.y)
     this._strips.setConnected(false)
-    this._header = new Header(t, actions, () => this.toggleFreeze())
-    this._stages = new StageViews(view, history, t, actions, this)
+    this._header = new Header(t, actions, () => this.toggleFreeze(), this._virtual)
+    this._stages = new StageViews(view, history, t, actions, this, this._virtual)
     this._stages.position.set(pad, cards.y)
     app.stage.addChild(this._header, this._strips, this._stages)
     this._show('before')
@@ -76,10 +93,11 @@ export class PacemakerScreen implements Navigation {
     channels: number,
     t: Translate,
     actions: ScreenActions,
-    history: DeviceHistory | null
+    history: DeviceHistory | null,
+    options: ScreenOptions = {}
   ): Promise<PacemakerScreen> {
     const app = await createPixiApp(canvas)
-    const screen = new PacemakerScreen(app, view, channels, t, actions, history)
+    const screen = new PacemakerScreen(app, view, channels, t, actions, history, options)
     installRotatedPointer(app, () => screen._rotated)
     return screen
   }
@@ -90,10 +108,53 @@ export class PacemakerScreen implements Navigation {
     // 設定とエピソードの画面は波形を 1 つに、ホームは 3 つのまま少し低くして、下を広く使う
     const compact = stage === 'params' || stage === 'episodes'
     if (compact) this._strips.setSize(1, LAYOUT.compact.stripHeight)
-    else if (stage === 'home') this._strips.setSize(this._strips.laneCount, LAYOUT.home.stripHeight)
+    else if (stage === 'home')
+      this._strips.setSize(
+        this._strips.laneCount,
+        this._virtual ? LAYOUT.virtualHome.stripHeight : LAYOUT.home.stripHeight
+      )
     else this._strips.setSize(this._strips.laneCount, this._strips.fullHeight)
     if (compact) this._header.setFrozen(false)
     this.setView(this._view)
+  }
+
+  /** 本当に起きていること(捕捉・捕捉なし・伝導・補充・誤感知)を波形の下に出す(バーチャルペースメーカーだけ) */
+  showTruth(t: Translate): void {
+    this._strips.setTruth(truthLabels(t))
+  }
+
+  /** 画面の外(縦画面の帯)で変えた速さを、上の帯のボタンに映す */
+  syncSpeed(value: number): void {
+    this._header.syncSpeed(value)
+  }
+
+  /** ペーパースピード(mm/s)を波形に当て、上の帯のドロップダウンに映す(バーチャルペースメーカー) */
+  setPaperSpeed(mmPerSecond: number): void {
+    this._mmPerSecond = mmPerSecond
+    this._header.syncPaperSpeed(mmPerSecond)
+    this._applyPaper()
+  }
+
+  /** CSS の 1 px の実寸(mm)。null で実寸にしない(症例の画面。バーチャルペースメーカーは実寸) */
+  setScreenScale(mmPerCssPx: number | null): void {
+    this._mmPerCssPx = mmPerCssPx
+    this._applyPaper()
+  }
+
+  /** 波形の 1 mm に当たる論理の px を、表示の幅と CSS の 1 px の実寸から出して、波形に当てる */
+  private _applyPaper(): void {
+    const pxPerMm =
+      this._mmPerCssPx === null || this._cssWidth <= 0
+        ? null
+        : SCREEN.width / this._cssWidth / this._mmPerCssPx
+    this._strips.setPaperScale(this._mmPerSecond, pxPerMm)
+    this._dirty = true
+  }
+
+  /** 隠している間は描かない(縦画面と横画面の切り替え) */
+  setActive(active: boolean): void {
+    if (active) this._app.ticker.start()
+    else this._app.ticker.stop()
   }
 
   get stage(): Stage {
@@ -186,6 +247,10 @@ export class PacemakerScreen implements Navigation {
   fitTo(cssWidth: number, rotated = false): void {
     this._rotated = rotated
     fitResolution(this._app, cssWidth)
+    if (cssWidth !== this._cssWidth) {
+      this._cssWidth = cssWidth
+      if (this._mmPerCssPx !== null) this._applyPaper()
+    }
   }
 
   destroy(): void {

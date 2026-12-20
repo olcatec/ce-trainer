@@ -2,7 +2,7 @@
 /**
  * 結果の画面の見直しの、画像に添える操作(全画面でも同じ)。
  * 画像は中央の正方形(CathReview)。上の操作はそのすぐ上、下の操作はすぐ下に置く(縦長のスマホで指が届きやすい)。
- * 上下に余白が足りないとき(PC・横向き)は、操作が画像の上に重なる(正方形はいつも中央)。
+ * スマホの通常表示では親のグリッドで上下の操作に必要な高さを取る。PC と全画面では余白が足りないと画像に重なる。
  * 並べて表示(split。PC だけ)では、左に冠動脈 3D・右に透視の 2 つの正方形を並べ、両方の操作を出す。
  * 上: 並べて表示・冠動脈 3D・透視の切り替え・操作を隠す・全画面/角度と左右の冠動脈(透視)/表示の切り替え(3D)。
  * 下: ジョイパッド・凡例(3D)・角度のボタン(病変がよく見える角度が先)・PC はスライダー。
@@ -26,8 +26,12 @@ import { STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathView } from '@/sim/cath/quiz/caseDoc'
 import { ZOOM_RANGE } from '@/sim/cath/review/coronaryModel3d'
 import type { VesselFocus } from '@/sim/cath/review/vesselFocus'
+import RotationHint from '@/components/cath/RotationHint.vue'
 import VesselFocusBar from '@/components/cath/VesselFocusBar.vue'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
+import type { CathApproach as Approach } from '@/components/cath/play/useCathApproach'
+import CathApproach from '@/components/cath/CathApproach.vue'
+import CinePlaybackControls from '@/components/cath/CinePlaybackControls.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 
@@ -37,6 +41,9 @@ export type ReviewToggle = 'mainOnly' | 'numbers'
 
 const props = defineProps<{
   mode: ReviewMode
+  ready: boolean
+  segments: string[]
+  selected: number
   angles: CarmAngles
   vessel: VesselName
   /** 病変がよく見える角度(mark は印。省くと ★) */
@@ -49,6 +56,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   mode: [mode: ReviewMode]
+  step: [direction: -1 | 1]
+  lesion: [index: number]
   vessel: [vessel: VesselName]
   zoom: [delta: number]
   toggle: [key: ReviewToggle]
@@ -58,7 +67,9 @@ const emit = defineEmits<{
   pad: [x: number, y: number]
   angles: [angles: CarmAngles]
 }>()
+const approach = defineModel<Approach>('approach', { required: true })
 const focus = defineModel<VesselFocus>('focus', { required: true })
+const paused = defineModel<boolean>('paused', { required: true })
 const t = useT()
 
 const _MODES: { value: ReviewMode; label: MessageKey }[] = [
@@ -93,8 +104,8 @@ const GLASS = 'pointer-events-auto bg-slate-900/60 backdrop-blur-sm'
 const compact = computed(() => !props.wide && !props.full)
 const iconSize = computed(() => (compact.value ? 16 : 18))
 const tool = (on: boolean) => [
-  'pointer-events-auto flex flex-col items-center gap-0.5 rounded-lg px-1 font-bold backdrop-blur-sm transition disabled:opacity-40',
-  compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px]',
+  'pointer-events-auto flex flex-col items-center justify-center gap-0.5 rounded-lg px-1 font-bold backdrop-blur-sm transition disabled:opacity-40',
+  compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px] max-[370px]:w-11',
   on ? 'bg-teal-500/85 text-white' : 'bg-slate-900/60 text-white/85 hover:bg-slate-800/80'
 ]
 const chip = (on: boolean, caseView = false) => [
@@ -109,13 +120,16 @@ const chip = (on: boolean, caseView = false) => [
 
 <template>
   <div
-    class="pointer-events-none absolute inset-0 z-20 text-white [container-type:size]"
+    class="pointer-events-none text-white"
+    :class="compact ? 'contents' : 'absolute inset-0 z-20 [container-type:size]'"
     data-testid="cath-review-overlay"
   >
-    <!-- 上下の余白はそれぞれ (高さ − 正方形) / 2。中身が多ければ画像に重なる(正方形は中央のまま) -->
-    <div class="absolute inset-x-0 top-0 flex flex-col justify-end" :style="margin">
+    <div
+      :class="compact ? 'row-start-1' : 'absolute inset-x-0 top-0 flex flex-col justify-end'"
+      :style="compact ? undefined : margin"
+    >
       <div class="space-y-1.5 p-2" data-testid="cath-review-top">
-        <div class="flex items-start gap-2">
+        <div class="flex flex-wrap items-center gap-2 max-[370px]:gap-1">
           <div :class="[GLASS, 'flex w-fit shrink-0 rounded-lg p-0.5']" role="tablist">
             <button
               v-for="item in modes"
@@ -124,7 +138,7 @@ const chip = (on: boolean, caseView = false) => [
               role="tab"
               :aria-selected="mode === item.value"
               :class="[
-                'rounded-md px-3 py-1 text-xs font-bold transition',
+                'rounded-md px-3 py-1 text-xs font-bold transition max-[370px]:px-2',
                 mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
               ]"
               :data-testid="`cath-review-${item.value}`"
@@ -133,10 +147,16 @@ const chip = (on: boolean, caseView = false) => [
               {{ t(item.label) }}
             </button>
           </div>
+          <CathApproach
+            v-if="!hidden && hasXray"
+            v-model="approach"
+            class="pointer-events-auto"
+            dark
+          />
           <span class="flex-1" />
           <button
             type="button"
-            :class="tool(false)"
+            :class="[tool(false), 'h-8']"
             :aria-label="hidden ? t('操作を表示') : t('操作を隠す')"
             :title="hidden ? t('操作を表示') : t('操作を隠す')"
             data-testid="cath-review-hide"
@@ -146,7 +166,7 @@ const chip = (on: boolean, caseView = false) => [
           </button>
           <button
             type="button"
-            :class="tool(full)"
+            :class="[tool(full), 'h-8']"
             :aria-label="full ? t('全画面を終える') : t('全画面で表示')"
             :title="full ? t('全画面を終える') : t('全画面で表示')"
             data-testid="cath-review-fullscreen"
@@ -155,18 +175,45 @@ const chip = (on: boolean, caseView = false) => [
             <SvgIcon :path="full ? mdiFullscreenExit : mdiFullscreen" :size="iconSize" />
           </button>
         </div>
+        <div v-if="segments.length > 1 && !hidden" class="flex flex-wrap justify-center gap-1">
+          <button
+            v-for="(segment, index) in segments"
+            :key="segment"
+            type="button"
+            :aria-pressed="index === selected"
+            :data-testid="'cath-review-target-' + segment"
+            class="pointer-events-auto rounded-lg bg-slate-900/80 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 aria-pressed:bg-yellow-300 aria-pressed:text-slate-900"
+            @click="emit('lesion', index)"
+          >
+            {{ t('病変 {number}', { number: index + 1 }) }} · #{{ segment }}
+          </button>
+        </div>
         <!-- 並べて表示では 1 段: 3D の表示の切り替え(左の画像の上)・角度・左右の冠動脈(右の画像の上) -->
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2 max-[370px]:gap-1">
           <p
             :class="[
-              'font-num min-w-0 flex-1 px-0.5 text-sm font-bold text-white/90',
+              'font-num flex-1 px-0.5 text-sm font-bold whitespace-nowrap text-white/90 max-[440px]:text-xs max-[350px]:text-[11px]',
               split ? 'order-2 text-center' : 'order-1'
             ]"
             data-testid="cath-review-angle"
           >
             {{ angleLabel(angles)
-            }}<span v-if="hasXray"> · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span>
+            }}<span
+              v-if="hasXray"
+              :class="{ 'max-[440px]:sr-only': !hidden && paused, 'max-[370px]:sr-only': !hidden }"
+            >
+              · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span
+            >
           </p>
+          <div v-if="!hidden && hasXray" class="order-3 flex shrink-0">
+            <CinePlaybackControls
+              v-model="paused"
+              :icon-only="!wide"
+              :disabled="!ready"
+              data-testid="cath-review-pause"
+              @step="direction => emit('step', direction)"
+            />
+          </div>
           <div
             v-if="!hidden && hasXray"
             class="order-3 flex shrink-0 gap-1"
@@ -179,7 +226,10 @@ const chip = (on: boolean, caseView = false) => [
               type="button"
               role="radio"
               :aria-checked="vessel === item"
-              :class="[tool(vessel === item), 'font-num text-xs']"
+              :class="[
+                tool(vessel === item),
+                'font-num h-9 text-xs max-[440px]:max-w-11 max-[370px]:max-w-9'
+              ]"
               :data-testid="`cath-review-vessel-${item}`"
               @click="emit('vessel', item)"
             >
@@ -211,8 +261,8 @@ const chip = (on: boolean, caseView = false) => [
               type="button"
               :class="tool(false)"
               :disabled="zoom >= ZOOM_RANGE[1]"
-              :aria-label="t('責任病変に近づける')"
-              :title="t('責任病変に近づける')"
+              :aria-label="segments.length ? t('責任病変に近づける') : t('拡大')"
+              :title="segments.length ? t('責任病変に近づける') : t('拡大')"
               data-testid="cath-review-zoom-in"
               @click="emit('zoom', 1)"
             >
@@ -235,12 +285,18 @@ const chip = (on: boolean, caseView = false) => [
       </div>
     </div>
 
-    <div class="absolute inset-x-0 bottom-0 flex flex-col justify-start" :style="margin">
+    <div
+      :class="
+        compact ? 'row-start-3 min-w-0' : 'absolute inset-x-0 bottom-0 flex flex-col justify-start'
+      "
+      :style="compact ? undefined : margin"
+    >
       <div
         v-if="!hidden"
-        class="flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
+        class="relative flex items-end gap-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-2"
         data-testid="cath-review-bottom"
       >
+        <RotationHint v-if="has3d && !wide" class="bottom-full mb-1" />
         <JoyPad
           class="pointer-events-auto"
           overlay
@@ -262,6 +318,7 @@ const chip = (on: boolean, caseView = false) => [
           >
             <VesselFocusBar v-model="focus" />
             <span
+              v-if="segments.length === 1"
               class="flex items-center gap-1 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-bold"
             >
               <span class="h-2 w-2 rounded-full bg-yellow-300" />{{ t('責任病変') }}

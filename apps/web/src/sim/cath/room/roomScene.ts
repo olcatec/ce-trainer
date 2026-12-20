@@ -1,6 +1,6 @@
 /**
  * カテ室の 3D(床置きの C アーム・寝台・覆布をかけた患者・X 線の範囲)。C アームの角度を変えたときだけ描く。
- * 見る位置は、患者の右・足側の術者の立つ所から。
+ * 患者の右・足側から見て、画面の左に頭と C アーム、右に足を置く。
  * 造影のレンダラーを渡すと、それを借りて 2D のキャンバスに描く(WebGL のコンテキストを 1 つに保つ)。
  * 渡さないとき(造影を描けない端末)だけ、自分のレンダラーを作る
  */
@@ -31,17 +31,25 @@ import { SharedCanvasOutput } from './sharedOutput'
 
 /** 見る位置(患者の右・足側・少し高い所)と、見る点 */
 export const ROOM_CAMERA = {
-  position: new Vector3(-3.6, 2.7, -2.4),
-  target: new Vector3(0, 0.85, 0.55)
+  position: new Vector3(3.6, 2.4, -3.2),
+  target: new Vector3(0, 1.22, -0.13)
 }
 /** X 線の範囲の角錐の底(検出器の有効の面)の一辺の半分 */
 const FIELD = DETECTOR_ACTIVE / 2
 const BACKGROUND = new Color(0xdde3e8)
 /** 借りて描くときの画素の倍率の上限(読み出しの量を抑える) */
 const SHARED_PIXEL_RATIO = 1.5
-/** 縦の画角(度)と、それで横まで収まる縦横の比。これより縦長(正方形など)では、横の画角を保つよう縦を広げる */
-const FOV = 32
+/** 胸元と検出器を大きく映す縦の画角(度)と基準の縦横比。足先や管球の端は見切れてよい */
+const FOV = 20.5
 const FOV_ASPECT = 4 / 3
+
+/** 正方形の小窓でも横の画角を保つ。非表示で幅が 0 のときに 180 度にならないようにする。 */
+export function roomFieldOfView(aspect: number): number {
+  const fit = Math.max(aspect, 0.5)
+  return fit >= FOV_ASPECT
+    ? FOV
+    : (2 * Math.atan((Math.tan((FOV * Math.PI) / 360) * FOV_ASPECT) / fit) * 180) / Math.PI
+}
 
 export class CathRoom {
   private readonly _renderer: WebGLRenderer
@@ -79,7 +87,7 @@ export class CathRoom {
 
     this._scene.add(new HemisphereLight(0xffffff, 0x8a939c, 0.9))
     const sun = new DirectionalLight(0xffffff, 1.6)
-    sun.position.set(-2.5, 5, 1.5)
+    sun.position.set(2.5, 5, 1.5)
     sun.target.position.copy(ISO)
     sun.castShadow = true
     sun.shadow.mapSize.set(1024, 1024)
@@ -140,13 +148,7 @@ export class CathRoom {
     }
     const aspect = width / Math.max(1, height)
     this._camera.aspect = aspect
-    // 正方形(バーチャル冠動脈)でも C アームが横で切れないように。
-    // 隠れていて幅が 0 のときに画角が 180 度にならないよう、比に下限を置く
-    const fit = Math.max(aspect, 0.5)
-    this._camera.fov =
-      fit >= FOV_ASPECT
-        ? FOV
-        : (2 * Math.atan((Math.tan((FOV * Math.PI) / 360) * FOV_ASPECT) / fit) * 180) / Math.PI
+    this._camera.fov = roomFieldOfView(aspect)
     this._camera.updateProjectionMatrix()
   }
 

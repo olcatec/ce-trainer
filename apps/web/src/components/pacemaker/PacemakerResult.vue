@@ -304,7 +304,12 @@ const lostPaces = computed(
             />
           </ResultItem>
         </section>
-        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="pm-result-saved">
+        <p
+          v-if="saved !== 'idle'"
+          :aria-busy="saved === 'saving'"
+          class="text-xs text-slate-500"
+          data-testid="pm-result-saved"
+        >
           {{
             saved === 'saved'
               ? t('この結果を記録しました。')

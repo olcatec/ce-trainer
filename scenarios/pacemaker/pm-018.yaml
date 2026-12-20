@@ -2,7 +2,7 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-018',
-  'version': 1,
+  'version': 2,
   'sim': 'pacemaker',
   'debrief':
     {
@@ -40,7 +40,7 @@
             },
           'strip':
             {
-              'start_s': 1.4,
+              'start_s': 5.5,
               'length_s': 3,
               'notes':
                 [

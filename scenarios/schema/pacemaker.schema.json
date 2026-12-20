@@ -44,7 +44,8 @@
             "insulation_failure",
             "battery_depletion",
             "pmt",
-            "pacemaker_syndrome"
+            "pacemaker_syndrome",
+            "rnrvas"
           ]
         },
         "references": {
@@ -281,8 +282,8 @@
           "maximum": 100
         },
         "atrial_rhythm": {
-          "description": "心房の調律。af は心房細動",
-          "enum": ["sinus", "af"]
+          "description": "心房の調律。af は心房細動、arrest は洞停止(ずっと。洞結節が興奮しない)",
+          "enum": ["sinus", "af", "arrest"]
         },
         "af_cycle_ms": {
           "description": "心房細動の f 波の間隔の範囲 [短い方, 長い方]",
@@ -334,8 +335,27 @@
           "type": "integer",
           "minimum": 300,
           "maximum": 3000
+        },
+        "pvc_every": {
+          "description": "心室期外収縮: この数の心室の拍ごとに 1 つが PVC(2 は二段脈・3 は三段脈)。pvc_percent と一緒には書かない(エンジン 0.11.0)",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 10
+        },
+        "pvc_percent": {
+          "description": "心室期外収縮: PVC でない心室の拍の後に、この確率(%)で PVC が出る。症例の種で決まる(エンジン 0.11.0)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "pvc_coupling_ms": {
+          "description": "心室期外収縮の連結期(前の心室の拍から PVC まで。既定 450 ms。v_erp_ms より長く)",
+          "type": "integer",
+          "minimum": 250,
+          "maximum": 1500
         }
-      }
+      },
+      "not": { "required": ["pvc_every", "pvc_percent"] }
     },
     "leads": {
       "type": "object",
@@ -479,6 +499,14 @@
           "maximum": 16
         },
         "mode_switch": {
+          "type": "boolean"
+        },
+        "pvc_response": {
+          "description": "PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を 400 ms に延ばす(既定 false。エンジン 0.11.0)",
+          "type": "boolean"
+        },
+        "pmt_intervention": {
+          "description": "PMT の停止: AS に追従した上限レートの VP が 8 拍続いたら、次の VP の後の PVARP を 400 ms に延ばす(既定 false。エンジン 0.11.0)",
           "type": "boolean"
         },
         "ams_detect_rate_bpm": {
@@ -652,6 +680,12 @@
           "minimum": 0,
           "maximum": 90
         },
+        "pvc_r_wave_uv": {
+          "description": "心室期外収縮のときに心室リードが拾う波高(µV)。書かなければ r_wave_uv と同じ(エンジン 0.11.0)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
         "crosstalk_uv": {
           "description": "心室リードが拾う心房の刺激のアーチファクト(クロストーク)の大きさ(µV)。心房の出力 3.5 V・0.4 ms のときの刺激の直後の値。出力に比べて大きくなり、60 ms で消える。心室のブランキングの後に残った分が感度より大きいと感知し、セーフティペーシングになる(エンジン 0.9.0)",
           "type": "integer",
@@ -666,7 +700,7 @@
       "additionalProperties": false,
       "properties": {
         "atrial_rhythm": {
-          "enum": ["sinus", "af"]
+          "enum": ["sinus", "af", "arrest"]
         },
         "sinus_cycle_ms": {
           "type": "integer",
@@ -697,6 +731,24 @@
           "type": "integer",
           "minimum": 50,
           "maximum": 5000
+        },
+        "pvc_every": {
+          "description": "心室期外収縮: この数の心室の拍ごとに 1 つ。0 で止める。1 は不可(エンジン 0.11.0)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "not": { "const": 1 }
+        },
+        "pvc_percent": {
+          "description": "心室期外収縮: PVC でない心室の拍の後に出る確率(%)。0 で止める(エンジン 0.11.0)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "pvc_coupling_ms": {
+          "type": "integer",
+          "minimum": 250,
+          "maximum": 1500
         }
       }
     },
@@ -849,7 +901,7 @@
                         "type": "boolean"
                       },
                       "origin": {
-                        "enum": ["conducted", "escape", "paced", "fusion"]
+                        "enum": ["conducted", "escape", "paced", "fusion", "premature"]
                       },
                       "nth": {
                         "type": "integer",

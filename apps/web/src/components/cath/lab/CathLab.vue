@@ -12,7 +12,8 @@ import type { Rhythm } from '@/sim/cath/core'
 import { createSpikeScene, DEFAULT_RHYTHM, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '@/sim/cath/spike/testAorta'
 import { angleLabel } from '@/sim/shared/xray/carmCamera'
-import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/shared/xray/params'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
+import type { ChannelName, XrayParams } from '@/sim/shared/xray/params'
 import AnatomyPanel from './AnatomyPanel.vue'
 import CatheterPanel from './CatheterPanel.vue'
 import LesionPanel from './LesionPanel.vue'
@@ -23,7 +24,7 @@ const FPS = 15
 const canvas = ref<HTMLCanvasElement | null>(null)
 const scene = shallowRef<SpikeScene | null>(null)
 const status = ref('準備しています…')
-const params = reactive<XrayParams>({ ...DEFAULT_PARAMS })
+const params = reactive<XrayParams>({ ...CINE_PARAMS })
 const view = reactive({ lao: -30, cranial: -25 })
 const rhythm = reactive<Required<Rhythm>>({ ...DEFAULT_RHYTHM } as Required<Rhythm>)
 const catheter = ref<CatheterSpec>({ ...DEFAULT_CATHETER })
@@ -157,7 +158,7 @@ function recalibrate(): void {
 }
 
 function reset(): void {
-  Object.assign(params, DEFAULT_PARAMS)
+  Object.assign(params, CINE_PARAMS)
   recalibrate()
   message.value = '既定の値に戻しました'
 }

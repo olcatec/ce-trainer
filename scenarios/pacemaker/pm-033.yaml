@@ -1,0 +1,135 @@
+# yaml-language-server: $schema=../schema/pacemaker.schema.json
+# id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
+{
+  'id': 'pm-033',
+  'version': 1,
+  'sim': 'pacemaker',
+  'debrief':
+    {
+      'diagnosis': '心房の刺激の直後の心室期外収縮によるセーフティペーシング(正常の動作)',
+      'problem': 'none',
+      'explanation': '洞徐脈(約 45 /分)で、ふだんは AP–VP(AV ディレイ 200 ms。自己の房室伝導は 260 ms)です。ときどき出る心室期外収縮(PVC)が心房の刺激の直後に重なると、機器はクロストークと見分けられないので、心房の刺激から 110 ms で心室を刺激します(セーフティペーシング)。刺激は PVC の QRS に重なり(偽フュージョン)、心室はもう興奮しているので捕捉せず、PVC の T 波に乗ることもありません。PVC のある拍だけで起き、ふだんの AP の後には起きないので、クロストークではありません。設定は変えなくて構いません。PVC が多ければ医師へ報告します。',
+      'references':
+        [
+          {
+            'title': 'R on the side of caution(Netherlands Heart Journal, 2021。心房の刺激の直後の心室の感知によるセーフティペーシング)',
+            'url': 'https://doi.org/10.1007/s12471-021-01630-2'
+          }
+        ],
+      'figures':
+        {
+          'schematic':
+            {
+              'marks':
+                [
+                  {
+                    'site': 'ventricles',
+                    'kind': 'info',
+                    'text': '心房の刺激の直後に PVC が重なり、セーフティペーシングの窓(110 ms)で感知される'
+                  }
+                ]
+            },
+          'strip':
+            {
+              'start_s': 4,
+              'length_s': 4,
+              'notes':
+                [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'premature', 'nth': 1 },
+                    'text': 'AP の直後に心室期外収縮(PVC)。幅の広い QRS'
+                  },
+                  {
+                    'anchor':
+                      { 'type': 'pace', 'chamber': 'v', 'outcome': 'pseudofusion', 'nth': 1 },
+                    'text': 'AP から 110 ms で VP(セーフティペーシング)。PVC の QRS に重なる偽フュージョンで、心室を新たに興奮させない'
+                  }
+                ]
+            }
+        }
+    },
+  'history':
+    {
+      'battery':
+        {
+          'voltage_cv': 279,
+          'remaining_months': 80,
+          'magnet_rate_bpm': 100,
+          'status': 'ok',
+          'implanted_months_ago': 30
+        },
+      'counters': { 'as_vs': 2, 'as_vp': 3, 'ap_vs': 5, 'ap_vp': 90 },
+      'episodes': [],
+      'leads':
+        {
+          'a':
+            {
+              'threshold_cv': [75, 75, 75],
+              'sensing_uv': [2400, 2500, 2400],
+              'impedance_ohm': [500, 498, 500]
+            },
+          'v':
+            {
+              'threshold_cv': [62, 62, 62],
+              'sensing_uv': [9000, 9000, 9100],
+              'impedance_ohm': [600, 600, 600]
+            }
+        }
+    },
+  'heart':
+    {
+      'a_erp_ms': 200,
+      'v_erp_ms': 250,
+      'overdrive_suppression_ms': 1000,
+      'fusion_window_ms': 40,
+      'pseudofusion_window_ms': 40,
+      'sinus_cycle_ms': 1330,
+      'av_block': 'none',
+      'av_conduction_ms': 260,
+      'pvc_percent': 25,
+      'pvc_coupling_ms': 870
+    },
+  'leads':
+    {
+      'a':
+        {
+          'rheobase_na': 729166,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'p_wave_uv': 2500,
+          'impedance_ohm': 480
+        },
+      'v':
+        {
+          'rheobase_na': 583333,
+          'chronaxie_us': 300,
+          'capture_band_cv': 0,
+          'r_wave_uv': 9000,
+          'impedance_ohm': 600
+        }
+    },
+  'device':
+    {
+      'mode': 'DDD',
+      'lower_rate_bpm': 60,
+      'av_delay_ms': 200,
+      'pv_delay_ms': 150,
+      'a_amplitude_cv': 350,
+      'a_pulse_width_us': 400,
+      'a_sensitivity_uv': 500,
+      'v_amplitude_cv': 350,
+      'v_pulse_width_us': 400,
+      'v_sensitivity_uv': 2000,
+      'vrp_ms': 300,
+      'v_blank_ms': 30,
+      'pvarp_ms': 250,
+      'upper_rate_bpm': 130
+    },
+  'rubric':
+    {
+      'version': 1,
+      'threshold_tolerance_cv': 0,
+      'max_pause_ms': 3000,
+      'safety_margin_percent': [200, 300]
+    }
+}

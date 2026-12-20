@@ -1,0 +1,50 @@
+---
+import { mdiCloudCheckOutline, mdiCellphoneArrowDown } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+---
+
+<section
+  hidden
+  data-offline-learning
+  class="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4"
+>
+  <div class="flex items-start gap-3 text-sm">
+    <SvgIcon path={mdiCloudCheckOutline} size={24} class="text-teal-700" />
+    <div>
+      <h3 class="font-bold text-ink-900">{t('オフライン学習')}</h3>
+      <div role="status" class="mt-1 text-slate-700">
+        <p data-cache-state="preparing">{t('教材を端末に保存しています…')}</p>
+        <p hidden data-cache-state="ready">
+          {t('すべての症例をオフラインで練習できます。')}
+        </p>
+        <p hidden data-cache-state="incomplete" class="text-amber-900">
+          {t('教材を保存できませんでした。通信と端末の空き容量をご確認ください。')}
+          <button type="button" data-cache-retry class="font-bold underline">
+            {t('保存を再試行')}
+          </button>
+        </p>
+      </div>
+      <p class="mt-1 text-xs text-slate-600">{t('ログインと成績の保存には通信が必要です。')}</p>
+    </div>
+  </div>
+  <div data-install class="max-w-md text-sm text-teal-800">
+    <button
+      hidden
+      type="button"
+      data-install-prompt
+      class="flex items-center gap-2 rounded-lg bg-teal-50 px-4 py-3 font-bold hover:bg-teal-100"
+    >
+      <SvgIcon path={mdiCellphoneArrowDown} size={20} />
+      {t('ホーム画面に追加')}
+    </button>
+    <details>
+      <summary class="cursor-pointer py-2 font-bold">{t('ホーム画面に追加')}</summary>
+      <p class="text-slate-600">
+        {t(
+          'ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。iPhone・iPadでは、Safariの共有メニューから追加できます。'
+        )}
+      </p>
+    </details>
+  </div>
+</section>

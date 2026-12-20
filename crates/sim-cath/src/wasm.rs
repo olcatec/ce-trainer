@@ -266,18 +266,7 @@ impl Injection {
     /// 冠動脈の流れで進む時間(ms)を、時刻 0 から `step_ms` ごとに `count` 個(増え続ける)。
     /// 点に届くまでの時間(CoronaryShape の点の 5 番目)は、この時間で数える
     pub fn flow_time_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
-        let mut out = Vec::with_capacity(count);
-        let mut total = 0.0;
-        let mut previous = 0.0;
-        for i in 0..count {
-            let t = step_ms * i as f64;
-            // 区間ごとに足す(毎回はじめから積分しない)
-            total +=
-                self.spec.flow_time(&self.cycle, t) - self.spec.flow_time(&self.cycle, previous);
-            previous = t;
-            out.push(total as f32);
-        }
-        out
+        self.spec.flow_time_curve(&self.cycle, step_ms, count)
     }
 
     /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒,
@@ -308,6 +297,26 @@ pub struct CoronaryShape {
 
 #[wasm_bindgen]
 impl CoronaryShape {
+    fn branch_offsets(&self) -> Vec<usize> {
+        let mut first = Vec::with_capacity(self.inner.branches.len());
+        let mut total = 0;
+        for branch in &self.inner.branches {
+            first.push(total);
+            total += branch.points.len();
+        }
+        first
+    }
+
+    /// 枝の起始が接続する親枝上の点の番号(points の通し番号。大動脈から直接出る枝は -1)。
+    pub fn branch_origins(&self) -> Vec<i32> {
+        let first = self.branch_offsets();
+        self.inner
+            .branches
+            .iter()
+            .map(|branch| branch.parent.map_or(-1, |(b, i)| (first[b] + i) as i32))
+            .collect()
+    }
+
     /// 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)]。枝の順に並ぶ
     pub fn points(&self) -> Vec<f32> {
         self.inner
@@ -374,12 +383,7 @@ impl CoronaryShape {
 
     /// 病変のまわりの形の点ごとの、濃さを借りる木の点の番号(points の並びの番号。無ければ -1)
     pub fn feature_anchors(&self) -> Vec<i32> {
-        let mut first = vec![];
-        let mut total = 0usize;
-        for branch in &self.inner.branches {
-            first.push(total);
-            total += branch.points.len();
-        }
+        let first = self.branch_offsets();
         self.inner
             .features
             .iter()

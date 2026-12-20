@@ -26,7 +26,10 @@ const GROUPS: { kind: 'case' | 'drill'; heading: MessageKey; testid: string }[] 
 ---
 
 <BaseLayout
-  title={title}
+  title={t('人工呼吸器管理の練習（{cases}症例・基礎{drills}課題）', {
+    cases: all.filter(item => item.kind === 'case').length,
+    drills: all.filter(item => item.kind === 'drill').length
+  })}
   ogImage={VENTILATOR_OG_IMAGE}
   description={t(
     '人工呼吸器マスターの練習用の症例と基礎の課題の一覧。ARDS・COPD・喘息・非同調・回路のリーク・カフ漏れ・停電・ウィーニングなどの症例と、モード・グラフィック・アラームの基礎の課題を選んで練習できます。'

@@ -17,6 +17,9 @@
     "quiz",
     "debrief"
   ],
+  "if": { "properties": { "lesions": { "type": "array", "maxItems": 0 } } },
+  "then": { "properties": { "quiz": { "type": "null" } } },
+  "else": { "properties": { "quiz": { "type": "object" } } },
   "properties": {
     "id": {
       "description": "症例の内容が分からない番号にする(例: ca-001)",
@@ -69,6 +72,12 @@
         "variation_pct": { "$ref": "#/definitions/pct" },
         "seed": { "type": "integer", "minimum": 1, "maximum": 99999 },
         "twigs_pct": { "$ref": "#/definitions/pct" },
+        "diagonals": {
+          "description": "基準走行の対角枝の本数。走行を変えるときもこの本数以上を残す。",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
         "heart": {
           "type": "object",
           "additionalProperties": false,
@@ -83,9 +92,9 @@
       }
     },
     "lesions": {
-      "description": "病変(1 つ以上)。項目はコアの Lesion と同じ(docs/research/cath-lesions.md)",
+      "description": "病変(対象病変なしは空の配列)。項目はコアの Lesion と同じ(docs/research/cath-lesions.md)",
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 4,
       "items": { "type": "object" }
     },
@@ -110,7 +119,7 @@
       }
     },
     "quiz": {
-      "type": "object",
+      "type": ["object", "null"],
       "additionalProperties": false,
       "required": ["segment", "accept", "severity", "severity_accept"],
       "properties": {

@@ -8,8 +8,14 @@ import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PACEMAKER_QUICK_MESSAGE_KEYS } from './keysPacemakerQuick'
 import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
+import { VIRTUAL_PACEMAKER_MESSAGE_KEYS } from './keysVirtualPacemaker'
 
 export const MESSAGE_KEYS = [
+  '臨床工学技士',
+  '臨床工学技士の学習シミュレータ｜ペースメーカー・心カテ・人工呼吸器',
+  'ペースメーカーチェックと冠動脈造影の読影を練習できるシミュレータの画面',
+  'ペースメーカーマスター｜ペースメーカーチェックの練習',
+  'ペースメーカーチェックの練習症例（全{count}例）',
   '臨床工学技士の学習シミュレータ',
   'このサイトについて',
   '教育用です。医療機器ではありません。診療の判断には使わないでください。',
@@ -88,6 +94,7 @@ export const MESSAGE_KEYS = [
   'プログラム',
   'まだ送っていない変更',
   '変更はありません',
+  '変更 {count} 件',
   'ほか {count} 件',
   '取り消し',
   'いま {value}',
@@ -197,6 +204,13 @@ export const MESSAGE_KEYS = [
   '出力と感度',
   'AV ディレイと不応期',
   'モードスイッチ',
+  'PMT の対策',
+  'PVC 応答',
+  'PMT の停止',
+  'PVC 応答: 心房の出来事を挟まない心室の感知(PVC)の後だけ、PVARP を 400 ms に延ばします。',
+  'PVC 応答: オフ。PVC の後の逆行性の P 波も、PVARP の外なら追従します。',
+  'PMT の停止: 心房に追従した上限レートの心室の刺激が 8 拍続いたら、次の刺激の後の PVARP を 400 ms に延ばします。',
+  'PMT の停止: オフ。PMT が始まると、止める操作をするまで続きます。',
   '下限 {value}',
   '最大 {value}',
   '安静',
@@ -234,6 +248,7 @@ export const MESSAGE_KEYS = [
   '電池の消耗',
   'PMT(ペースメーカー起因性頻拍)',
   'ペースメーカー症候群',
+  'RNRVAS(反復性非リエントリー性室房同期)',
   '所見の記録',
   '心電図・心内心電図・機器の記録と、テストで確かめた結果を記録します。正解は終了した後に出します。',
   '所見を記録',
@@ -305,7 +320,21 @@ export const MESSAGE_KEYS = [
   'いいえ。学習のための教材で、医療機器ではありません。モデルは単純化しており、実際の機器・患者の反応とは異なります。診療の判断には使わないでください。',
   'どの端末で使えますか?',
   'シミュレーションの操作と結果はお使いの端末の中だけで計算し、サーバーへ送りません。',
-  '学習シミュレータ',
+  'CE学習シュミレータ',
+  'オフライン学習',
+  '教材を端末に保存しています…',
+  'すべての症例をオフラインで練習できます。',
+  '教材を保存できませんでした。通信と端末の空き容量をご確認ください。',
+  '保存を再試行',
+  'ログインと成績の保存には通信が必要です。',
+  'ホーム画面に追加',
+  'アイコンからすぐに起動',
+  '共有',
+  'ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。iPhone・iPadでは、Safariの共有メニューから追加できます。',
+  'オフラインです。練習と採点はできますが、成績は保存されません。',
+  '更新の準備ができました',
+  'あとで',
+  '更新してホームへ',
   '全画面を終える',
   '全画面で表示',
   'ペースメーカーのトップへ',
@@ -570,6 +599,7 @@ export const MESSAGE_KEYS = [
   '1 つの症例で ★3 を取る',
   'はじめての ★3',
   'PMT',
+  'RNRVAS',
   '捕捉不全',
   '機能・設定',
   'センシング',
@@ -621,7 +651,8 @@ export const MESSAGE_KEYS = [
   ...CATH_QUICK_MESSAGE_KEYS,
   ...PACEMAKER_QUICK_MESSAGE_KEYS,
   ...VENTILATOR_MESSAGE_KEYS,
-  ...PRIVACY_MESSAGE_KEYS
+  ...PRIVACY_MESSAGE_KEYS,
+  ...VIRTUAL_PACEMAKER_MESSAGE_KEYS
 ] as const
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number]

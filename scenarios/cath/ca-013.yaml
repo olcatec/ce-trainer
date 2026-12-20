@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-013
+version: 2
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 68
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 105
+    rca: 103
+  tortuosity_pct: 35
+  variation_pct: 48
+  seed: 113
+  twigs_pct: 84
+  heart:
+    size_pct: 105
+    frontal_ddeg: 24
+    axial_ddeg: 54
+    roll_ddeg: 0
+lesions:
+  - segment: '9'
+    kind: stenosis
+    position_pct: 39
+    severity_pct: 90
+    length_dmm: 65
+    eccentricity_pct: 25
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '9'
+  accept:
+    - '9'
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '第 1 対角枝 #9 の 90 % 狭窄'
+  explanation: '前下行枝から分かれる第 1 対角枝 #9 の途中で、局所的に細くなっています。枝の起始から先までを別方向でも追い、狭窄後に再び太く染まることを確認します。細い枝のため、90 % はこの教材での設定値です。'
+  views:
+    - vessel: lca
+      lao: 0
+      cranial: 30
+    - vessel: lca
+      lao: -15
+      cranial: -15
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Suzuki N, et al. CVITの定量的冠動脈造影に関する合意文書(2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7105443/

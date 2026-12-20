@@ -2,27 +2,27 @@
 /**
  * 心カテクイック判定の画面(2026-12-17 オーナー決定): 出題したらすぐ、責任病変がよく見える 2 方向の造影を並べる。
  * 押した方の画面がアクティブで、ドラッグ・矢印キー・ジョイパッド・スライダー・よく使う角度はアクティブな方を動かす。
- * 左右の冠動脈を切り替えると、2 方向ともその冠動脈の定番の角度へ。「ベストビューに戻す」で始めの 2 方向へ。
- * PC は 2 つを左右に並べ、右の列に患者と C アームの 3D(アクティブな方の角度)と操作。スマホ(縦)は上下に並べ、
- * アクティブな画面にジョイパッドを重ねる(1 本指はページのスクロール)。
+ * 左右の冠動脈を切り替えると、その側の 2 方向へ。「ベストビューに戻す」で始めの 2 方向へ。
+ * PC は 2 つを左右に並べ、右の列に患者と C アームの 3D(アクティブな方の角度)と操作。
+ * スマホは透視の右に角度のボタン・ベストビューに戻す・ジョイパッドを上から順に並べる。
  * WebGL のコンテキストは 1 つ(2 方向目は造影のレンダラーで描いて 2D のキャンバスに写す。useCathScene の second)
  */
-import { mdiClipboardTextOutline, mdiStarOutline } from '@mdi/js'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRef } from 'vue'
-import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import { mdiClipboardTextOutline } from '@mdi/js'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import AngleSliders from '@/components/cath/play/AngleSliders.vue'
 import CarmView from '@/components/cath/play/CarmView.vue'
 import JoyPad from '@/components/cath/play/JoyPad.vue'
 import { useAngleInput } from '@/components/cath/play/useAngleInput'
 import { useCathScene } from '@/components/cath/play/useCathScene'
+import { useViewerFullscreen } from '@/components/cath/play/useViewerFullscreen'
+import QuickToolbar from '@/components/cath/quick/QuickToolbar.vue'
 import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
-import { responsibleLesion, type CathCaseDoc, type CathView } from '@/sim/cath/quiz/caseDoc'
-import { caseBestViews, quickViews, VESSEL_PAIRS } from '@/sim/cath/quiz/caseViews'
-import { injectedSide } from '@/sim/cath/quiz/findings'
+import type { CathCaseDoc, CathView } from '@/sim/cath/quiz/caseDoc'
+import { quickSide, quickPairs, VESSEL_PAIRS } from '@/sim/cath/quiz/caseViews'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 
 const props = defineProps<{
@@ -33,16 +33,19 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ finish: [] }>()
 const t = useT()
+const { active: full, toggle: toggleFullscreen, exit: exitFullscreen } = useViewerFullscreen()
+const hidden = ref(false)
 
 /** 2 方向目を何コマに 1 回描くか(重い端末で間引く) */
 const SECOND_EVERY = 1
 
 // 始めは病変の側の定番の 2 方向。よく見える角度が出たら、そちらへ移す(コアの読み込みの後すぐ)
-const _side: VesselName = injectedSide(responsibleLesion(props.doc)?.segment ?? '6')
+const _side: VesselName = quickSide(props.doc)
 const _fallback: [CathView, CathView] = [
   { vessel: _side, ...VESSEL_PAIRS[_side][0] },
   { vessel: _side, ...VESSEL_PAIRS[_side][1] }
 ]
+let _pairs: Awaited<ReturnType<typeof quickPairs>> | null = null
 const best = ref<[CathView, CathView]>(_fallback)
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -69,6 +72,21 @@ const inputs = [
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
 const _onWide = () => (wide.value = _wideQuery.matches)
+
+/** 全画面でも透視のキャンバスは作り直さず、2 枚を置く領域に合わせて拡大する。 */
+const stageLayout = computed(() => {
+  if (hidden.value) return 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]'
+  if (wide.value)
+    return full.value
+      ? 'grid-cols-[minmax(0,1fr)_clamp(18rem,23%,27rem)] grid-rows-[auto_minmax(0,1fr)]'
+      : 'max-w-[max(78rem,calc(200dvh-4rem))] grid-cols-[minmax(0,1fr)_clamp(20rem,25%,31rem)]'
+  return [
+    'grid-cols-[minmax(0,1fr)_7rem] grid-rows-[auto_1fr_auto_auto_auto] min-[35rem]:landscape:grid-cols-[minmax(0,1fr)_14.5rem]',
+    full.value
+      ? 'min-[35rem]:landscape:grid-rows-[auto_1fr_auto_auto]'
+      : 'max-w-[max(20rem,calc(50dvh+1rem))] min-[35rem]:landscape:max-w-none'
+  ]
+})
 
 /** 画面のキャンバス(1 方向目は造影の WebGL、2 方向目は写す 2D) */
 function setCanvas(pane: 0 | 1, element: unknown): void {
@@ -98,7 +116,7 @@ function _setPair(pair: readonly [CarmAngles, CarmAngles]): void {
 function setVessel(next: VesselName): void {
   if (next === vessel.value) return
   scene.setVessel(next)
-  _setPair(VESSEL_PAIRS[next])
+  _setPair(_pairs?.[next] ?? VESSEL_PAIRS[next])
 }
 /** 始めの 2 方向(よく見える角度)へ戻す */
 function backToBest(): void {
@@ -117,24 +135,36 @@ function preset(view: CarmAngles): void {
   Object.assign(currentAngles.value, view)
 }
 
+// 所見入力へ進むときは v-show で画面が残るため、ここで全画面と背景のロックを解除する。
+watch(
+  () => props.active,
+  active => {
+    if (!active) void exitFullscreen()
+  }
+)
+watch(full, active => {
+  if (!active) hidden.value = false
+})
+
 let _disposed = false
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   _wideQuery.addEventListener('change', _onWide)
-  let ranked: Awaited<ReturnType<typeof caseBestViews>>
   try {
-    ranked = await caseBestViews(props.doc)
+    _pairs = await quickPairs(props.doc)
   } catch {
     // コアを読めなければ、始めの定番の 2 方向のまま(造影も描けないので、画面に理由が出る)
     return
   }
   if (_disposed) return
-  best.value = quickViews(props.doc, ranked)
+  best.value = _pairs[_side]
   // まだ動かしていなければ、よく見える角度へ
-  const untouched = [0, 1].every(index => {
-    const view = shown[index as 0 | 1].value
-    return view.lao === _fallback[index]!.lao && view.cranial === _fallback[index]!.cranial
-  })
+  const untouched =
+    vessel.value === _side &&
+    [0, 1].every(index => {
+      const view = shown[index as 0 | 1].value
+      return view.lao === _fallback[index]!.lao && view.cranial === _fallback[index]!.cranial
+    })
   if (untouched) backToBest()
 })
 onBeforeUnmount(() => {
@@ -144,64 +174,49 @@ onBeforeUnmount(() => {
 })
 
 defineExpose({ summary: scene.summary })
-
-const VESSELS: { value: VesselName; label: 'LCA(左冠動脈)' | 'RCA(右冠動脈)' }[] = [
-  { value: 'lca', label: 'LCA(左冠動脈)' },
-  { value: 'rca', label: 'RCA(右冠動脈)' }
-]
-const CHIP =
-  'shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition'
-/** スマホ(縦)は 2 つが 1 画面に収まる大きさに */
-const paneClass = computed(() =>
-  wide.value ? 'w-full' : 'mx-auto w-[min(100%,calc((100dvh-17rem)/2))]'
-)
 </script>
 
 <template>
   <div
-    class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"
+    class="mx-auto grid gap-x-3 gap-y-2.5 lg:gap-4"
+    :class="[
+      stageLayout,
+      full &&
+        'fixed inset-0 z-50 h-dvh overflow-auto overscroll-contain bg-slate-950 p-2 lg:p-4 [@media(max-height:355px)]:gap-y-1'
+    ]"
     data-testid="cath-quick-stage"
+    :data-fullscreen="full"
   >
-    <div class="space-y-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
-        <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="flex gap-1.5">
-          <button
-            v-for="item in VESSELS"
-            :key="item.value"
-            type="button"
-            role="radio"
-            :aria-checked="vessel === item.value"
-            :class="[
-              'rounded-lg border px-2.5 py-1 text-xs font-bold',
-              vessel === item.value
-                ? 'border-teal-600 bg-teal-50 text-teal-900'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
-            ]"
-            :data-testid="`cath-quick-vessel-${item.value}`"
-            @click="setVessel(item.value)"
-          >
-            {{ item.value === 'lca' ? 'LCA' : 'RCA' }}
-          </button>
-        </div>
-        <button
-          type="button"
-          :disabled="atBest"
-          class="inline-flex items-center gap-1 rounded-lg border border-amber-400 px-2.5 py-1 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-40"
-          data-testid="cath-quick-best"
-          @click="backToBest"
-        >
-          <SvgIcon :path="mdiStarOutline" :size="14" />
-          {{ t('ベストビューに戻す') }}
-        </button>
-      </div>
-      <div :class="wide ? 'grid grid-cols-2 gap-2' : 'space-y-2'">
+    <div :class="wide && !full ? 'space-y-2' : 'contents'">
+      <QuickToolbar
+        v-model="scene.approach.value"
+        :difficulty="difficulty"
+        :vessel="vessel"
+        :at-best="atBest"
+        :full="full"
+        :hidden="hidden"
+        @vessel="setVessel"
+        @restore="backToBest"
+        @fullscreen="toggleFullscreen"
+        @hide="hidden = !hidden"
+      />
+      <div
+        class="col-start-1 row-start-2 min-w-0 gap-2"
+        :class="[
+          !wide && !hidden && 'row-span-3',
+          full
+            ? 'flex min-h-0 items-center justify-center [container-type:size] portrait:flex-col'
+            : 'grid content-center min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2'
+        ]"
+      >
         <div
           v-for="pane in [0, 1] as const"
           :key="pane"
           :class="[
             'relative aspect-square overflow-hidden rounded-lg bg-black ring-offset-2 transition',
-            paneClass,
+            full
+              ? 'shrink-0 ring-offset-slate-950 portrait:w-[min(100cqw,calc((100cqh-0.5rem)/2))] landscape:w-[min(100cqh,calc((100cqw-0.5rem)/2))]'
+              : 'w-full',
             current === pane ? 'ring-3 ring-teal-400' : 'ring-1 ring-slate-300'
           ]"
           :data-testid="`cath-quick-pane-${pane}`"
@@ -228,12 +243,12 @@ const paneClass = computed(() =>
             @pointercancel="inputs[pane].dragEnd"
           />
           <span
-            class="font-num pointer-events-none absolute top-2 left-2 text-sm font-bold text-white/90"
+            class="font-num pointer-events-none absolute top-2 left-2 text-sm font-bold text-white/90 max-sm:landscape:text-xs"
             :data-testid="`cath-quick-angle-${pane}`"
             >{{ angleLabel(shown[pane].value) }}</span
           >
           <span
-            class="font-num pointer-events-none absolute top-2 right-2 text-sm font-bold text-white/90"
+            class="font-num pointer-events-none absolute top-2 right-2 text-sm font-bold text-white/90 max-sm:landscape:text-xs"
             >{{ vessel === 'lca' ? 'LCA' : 'RCA' }}</span
           >
           <p
@@ -250,13 +265,9 @@ const paneClass = computed(() =>
                     : t('造影を始められませんでした。')
             }}
           </p>
-          <!-- スマホ: アクティブな画面にジョイパッドを重ねる -->
-          <div v-if="!wide && current === pane" class="absolute right-2 bottom-2">
-            <JoyPad overlay :size="96" @move="(x, y) => inputs[pane].padMove(x, y)" />
-          </div>
         </div>
       </div>
-      <p v-if="wide" class="text-center text-xs text-slate-500">
+      <p v-if="wide && !full" class="text-center text-xs text-slate-500">
         {{
           t(
             '押した方の画面を、ドラッグ・矢印キー(Shift で 5° ずつ)・右のスライダーと角度のボタンで動かします。'
@@ -266,26 +277,35 @@ const paneClass = computed(() =>
     </div>
 
     <aside
-      :class="
-        wide
-          ? 'space-y-4'
-          : 'sticky bottom-0 z-10 -mx-2 space-y-2 border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur'
-      "
+      v-if="!hidden"
+      class="contents lg:block lg:space-y-2 lg:[@media(min-height:800px)]:space-y-4"
+      :class="full && 'lg:overflow-y-auto lg:px-1'"
     >
       <CarmView
         v-if="wide"
         :angles="currentShown"
         :renderer="renderer"
+        :compact="full"
         :standalone="state === 'unsupported' || state === 'failed'"
         data-testid="cath-room-view"
       />
       <AngleSliders
         v-if="wide"
+        :overlay="full"
         :angles="currentShown"
         @change="next => Object.assign(currentAngles, next)"
       />
+      <!-- 左右を切り替えても戻すボタンとパッドが動かないよう、7 方向分の最小高を確保する。 -->
       <div
-        :class="wide ? 'grid grid-cols-2 gap-1.5' : 'flex gap-1.5 overflow-x-auto pb-1'"
+        class="col-start-2 row-start-2 grid gap-1 min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2 lg:gap-1.5"
+        :class="
+          !wide && [
+            'h-full min-h-[13.75rem] auto-rows-fr self-end min-[35rem]:landscape:min-h-[7.5rem]',
+            vessel === 'lca'
+              ? 'max-h-96 min-[35rem]:landscape:max-h-56'
+              : 'max-h-56 min-[35rem]:landscape:max-h-32'
+          ]
+        "
         :aria-label="t('よく使う角度')"
         role="group"
       >
@@ -294,21 +314,37 @@ const paneClass = computed(() =>
           :key="view.label"
           type="button"
           :title="t(view.shows)"
-          :class="[
-            CHIP,
-            currentShown.lao === view.angles.lao && currentShown.cranial === view.angles.cranial
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
-          ]"
+          class="rounded-lg border text-xs font-medium whitespace-nowrap transition hover:border-teal-500 lg:px-2.5 lg:py-1.5"
+          :class="
+            full
+              ? 'border-slate-600 bg-slate-900 text-white aria-pressed:border-teal-400 aria-pressed:bg-teal-800'
+              : 'border-slate-300 text-slate-700 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-900'
+          "
           data-testid="cath-quick-preset"
+          :aria-pressed="
+            currentShown.lao === view.angles.lao && currentShown.cranial === view.angles.cranial
+          "
           @click="preset(view.angles)"
         >
           <span class="font-num">{{ view.label }}</span>
         </button>
       </div>
+      <JoyPad
+        v-if="!wide"
+        :key="current"
+        class="col-start-2 row-start-4 justify-self-end"
+        :size="112"
+        :overlay="full"
+        @move="inputs[current].padMove"
+      />
       <button
         type="button"
-        class="flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+        class="flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800 [@media(max-height:355px)]:py-1.5"
+        :class="
+          full && !wide
+            ? 'col-span-full min-[35rem]:landscape:col-span-1 min-[35rem]:landscape:col-start-2 min-[35rem]:landscape:row-start-1'
+            : 'col-span-full'
+        "
         data-testid="cath-to-findings"
         @click="emit('finish')"
       >

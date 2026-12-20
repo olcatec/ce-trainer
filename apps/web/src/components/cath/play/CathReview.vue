@@ -2,8 +2,8 @@
 /**
  * 結果の画面の見直し: 冠動脈を強調した 3D と、透視(造影)を切り替えて見る。角度は両方で同じ(3D は透視と同じ向き)。
  * PC(幅 1024 px 以上)では、既定で 2 つを左右に並べる(左が 3D・右が透視。2026-12-14 オーナー依頼)。
- * 操作(切り替え・表示・ジョイパッド・角度のボタン・PC のスライダー)は、全部画像の上に重ねる(ReviewOverlay)。
- * 全画面にできる。角度: 画像のドラッグ(1 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
+ * スマホの通常表示では操作を画像の上下に分け、PC と全画面では画像と同じ枠に重ねる(ReviewOverlay)。
+ * 全画面にできる。角度: 画像のドラッグ(2 本指・マウス)・画像を選んで矢印キー・ジョイパッド・スライダー。
  * 3D はピンチと PC のホイールで近づける・離す
  * 透視は見えている間だけ描く(画面の外や 3D のときは止める。初めて透視を出したときに作る)。
  * 透視のキャンバスは、表示を切り替えても作り直さない(場面がキャンバスに結び付いているため。v-show で隠すだけ)
@@ -34,20 +34,23 @@ import type { RankedView } from '@/sim/cath/quiz/bestViews'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { caseBestViews } from '@/sim/cath/quiz/caseViews'
 
-const props = defineProps<{ doc: CathCaseDoc }>()
+const props = defineProps<{ doc: CathCaseDoc; quick?: boolean }>()
 const t = useT()
 
 const _wideQuery = window.matchMedia('(min-width: 1024px)')
 const wide = ref(_wideQuery.matches)
-// 既定で並べて表示にするのはマウスの PC だけ(タブレットは選べば並べられる。
-// 0.8.1 でスマホの 3D と造影の同時の表示が不安定だったため、タッチの端末では最初から 2 つ作らない)
-const mode = ref<ReviewMode>(
-  wide.value && window.matchMedia('(pointer: fine)').matches ? 'split' : '3d'
+// クイック判定は出題と同じ幅で並べる。通常版はタッチ端末での同時描画を避けるためマウスの PC だけ。
+const selectedMode = ref<ReviewMode>(
+  props.quick || (wide.value && window.matchMedia('(pointer: fine)').matches) ? 'split' : '3d'
+)
+const mode = computed<ReviewMode>(() =>
+  !wide.value && selectedMode.value === 'split' ? '3d' : selectedMode.value
 )
 const split = computed(() => mode.value === 'split')
 const visible = ref(true)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const viewer = ref<HTMLElement | null>(null)
+const drag = ref<HTMLElement | null>(null)
 const fullscreen = useViewerFullscreen()
 const scene = useCathScene(
   canvas,
@@ -78,17 +81,21 @@ const focus = ref<VesselFocus>(null)
 const model3d = ref<ComponentPublicInstance<{
   pickGroup(x: number, y: number): VesselFocus
 }> | null>(null)
-const gestures = useViewerGestures(angles, _zoomAt, (x, y) => {
-  const rect = square3d.value?.getBoundingClientRect()
-  if (!rect || hidden.value) return
-  const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
-  if (group) focus.value = focus.value === group ? null : group
+const gestures = useViewerGestures(drag, angles, {
+  zoomAt: _zoomAt,
+  onTap: (x, y) => {
+    const rect = square3d.value?.getBoundingClientRect()
+    if (!rect || hidden.value) return
+    const group = model3d.value?.pickGroup(x - rect.left, y - rect.top)
+    if (group) focus.value = focus.value === group ? null : group
+  }
 })
 const toggles = reactive<Record<ReviewToggle, boolean>>({
   mainOnly: false,
   numbers: true
 })
 /** 遊んだパターンの形で選んだ、病変がよく見える角度(症例に書いた角度は「解説」として後ろに残す) */
+const selectedLesion = ref(0)
 const best = shallowRef<RankedView[]>([])
 const views = computed(() => [
   ...best.value.map(view => ({
@@ -104,8 +111,8 @@ const views = computed(() => [
 
 const _onWide = () => {
   wide.value = _wideQuery.matches
-  // 狭くなったら、並べて表示をやめる(広くなっても、選んだ表示のまま)
-  if (!wide.value && mode.value === 'split') mode.value = '3d'
+  // 通常版は狭くなったときに 3D に切り替え、クイック判定は幅を戻すと再び並べる。
+  if (!props.quick && !wide.value && selectedMode.value === 'split') selectedMode.value = '3d'
 }
 /** 正方形の 1 辺(並べて表示では、幅の半分まで) */
 const _square = computed(() => (split.value ? 'min(50cqw, 100cqh)' : 'min(100cqw, 100cqh)'))
@@ -127,10 +134,16 @@ function toggleFullscreen(): void {
 
 /** 病変がよく見える角度を、遊んだパターンの木から選ぶ。まだ角度を動かしていなければ、1 つ目へ移る */
 let _disposed = false
-async function _rankViews(): Promise<void> {
+async function _rankViews(index = 0): Promise<void> {
+  if (index !== selectedLesion.value) {
+    selectedLesion.value = index
+    focus.value = null
+    toggles.mainOnly = false
+    best.value = []
+  }
   const start = { ...angles }
-  const ranked = await caseBestViews(props.doc)
-  if (_disposed) return
+  const ranked = await caseBestViews(props.doc, index)
+  if (_disposed || selectedLesion.value !== index) return
   best.value = ranked
   const first = best.value[0]
   if (first && angles.lao === start.lao && angles.cranial === start.cranial) goTo(first)
@@ -160,7 +173,10 @@ onBeforeUnmount(() => {
           ? 'fixed inset-0 z-50 h-[100dvh] w-screen'
           : split
             ? 'relative mx-auto aspect-[20/13] max-h-[88dvh] min-h-[420px] w-full rounded-lg'
-            : 'relative mx-auto h-[75dvh] max-h-[860px] min-h-[420px] w-full max-w-[680px] sm:rounded-lg'
+            : [
+                'relative mx-auto w-full max-w-[680px] sm:rounded-lg',
+                wide ? 'h-[75dvh] max-h-[860px] min-h-[420px]' : 'grid grid-cols-1'
+              ]
       ]"
       tabindex="0"
       role="region"
@@ -169,7 +185,14 @@ onBeforeUnmount(() => {
       @keydown="input.onKey"
     >
       <div
-        class="absolute inset-0 cursor-grab touch-none select-none [container-type:size] active:cursor-grabbing"
+        ref="drag"
+        class="cursor-grab select-none [container-type:size] active:cursor-grabbing"
+        :class="[
+          wide || fullscreen.active.value
+            ? 'absolute inset-0'
+            : 'relative row-start-2 aspect-square max-h-[calc(100svh-4rem)] w-full',
+          fullscreen.active.value ? 'touch-none' : 'touch-pan-x touch-pan-y'
+        ]"
         data-testid="cath-review-drag"
         @pointerdown="gestures.down"
         @pointermove="gestures.move"
@@ -188,6 +211,7 @@ onBeforeUnmount(() => {
           >
             <CoronaryView
               ref="model3d"
+              :selected="selectedLesion"
               :focus="focus"
               class="absolute inset-0"
               :doc="doc"
@@ -234,8 +258,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <ReviewOverlay
+        v-model:approach="scene.approach.value"
         v-model:focus="focus"
+        v-model:paused="scene.paused.value"
+        :ready="state === 'ready'"
+        :segments="doc.lesions.map(l => l.segment)"
+        :selected="selectedLesion"
         :mode="mode"
+        @lesion="_rankViews"
         :angles="shown"
         :vessel="vessel"
         :views="views"
@@ -244,7 +274,8 @@ onBeforeUnmount(() => {
         :full="fullscreen.active.value"
         :wide="wide"
         :hidden="hidden"
-        @mode="next => (mode = next)"
+        @mode="next => (selectedMode = next)"
+        @step="scene.stepFrame"
         @vessel="next => scene.setVessel(next)"
         @zoom="step"
         @toggle="key => (toggles[key] = !toggles[key])"
@@ -259,7 +290,7 @@ onBeforeUnmount(() => {
       {{ t('血管か凡例を押すと、その冠動脈を強調します。「全体」で元に戻ります。') }}
       {{
         t(
-          '1 本指かマウスのドラッグで回し、ピンチかホイールで近づけます。ジョイパッド・角度のボタン・PC の矢印キーとスライダーも使えます。'
+          'ピンチかホイールで近づけます。角度はジョイパッドやボタン、PC のドラッグ・矢印キー・スライダーでも変えられます。'
         )
       }}
       {{ t('3D は透視と同じ向き(検出器の側から見た向き)です。') }}

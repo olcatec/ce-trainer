@@ -23,6 +23,22 @@ export interface TestTree {
   features: LesionFeatures
 }
 
+/** 区域(SEGMENT_LABELS の番号)ごとに、最初に見つかる枝の、その区域のひと続きの点の番号 */
+export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<number, number[]> {
+  const found = new Map<number, number[]>()
+  for (const branch of tree.branches) {
+    for (let i = branch.first; i < branch.first + branch.count; i++) {
+      const code = tree.segments[i]!
+      if (!code) continue
+      const list = found.get(code)
+      // 区域の点は、最初に見つかった枝のものだけを使う
+      if (!list) found.set(code, [i])
+      else if (i > branch.first && list[list.length - 1] === i - 1) list.push(i)
+    }
+  }
+  return found
+}
+
 /** 1 本の冠動脈の造影: 入口の濃さと、流れで進む時間(コアの inletCurve・flowTimeCurve。INLET_STEP_MS ごと) */
 export interface ContrastSource {
   inlet: Float32Array
@@ -43,6 +59,18 @@ export function treeFromCore(tree: CoronaryTree): TestTree {
     cross: tree.cross,
     features: tree.features
   }
+}
+
+/** 注入側の冠動脈の重心。撮影と角度選択で同じアイソセンターを使う。 */
+export function coronaryCenter(tree: TestTree, side: number): [number, number, number] {
+  const sum = [0, 0, 0]
+  let count = 0
+  for (let i = 0; i < tree.points; i++) {
+    if (tree.side[i] !== side) continue
+    for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
+    count++
+  }
+  return sum.map(v => v / Math.max(1, count)) as [number, number, number]
 }
 
 /** 1 回の造影の長さ(秒)。冠静脈が染まって右心房へ抜けるまで(静脈相。veinLayer.ts) */
@@ -88,9 +116,16 @@ export function contrastReader(
   }
   return arrival => {
     if (arrival >= 1e8) return 0
-    const spread = 40 + Math.min(arrival, 3000) * 0.25
+    // 主流と周囲の遅い流れを混ぜる。入口で未来の濃さを先読みせず、末梢ほど洗い流しに尾を引く。
+    const spread = Math.min(arrival, 3000) * 0.19
     const target = now - arrival
-    return (read(target - spread) + 2 * read(target) + read(target + spread)) / 4
+    return (
+      0.2 * read(target + spread) +
+      0.46 * read(target) +
+      0.22 * read(target - spread) +
+      0.09 * read(target - 2 * spread) +
+      0.03 * read(target - 4 * spread)
+    )
   }
 }
 

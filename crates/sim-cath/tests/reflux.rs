@@ -41,6 +41,33 @@ fn refluxed_fraction(spec: &RefluxSpec, cycle: &Cycle) -> f64 {
 }
 
 #[test]
+fn sampled_flow_matches_integration_from_zero() {
+    for spec in [left(), right()] {
+        let cycle = Cycle::new(71);
+        let mut sum = 0.0;
+        let mut s = 0.0;
+        while s < cycle.length_ms {
+            sum += spec.coronary_flow(&cycle, s);
+            s += 2.0;
+        }
+        let mean = sum / (cycle.length_ms / 2.0);
+        for step in [10.0, 3.25, 0.5] {
+            let curve = spec.flow_time_curve(&cycle, step, 1000);
+            for i in [0, 1, 2, 3, 99, 625, 999] {
+                let time = i as f64 * step;
+                let mut t = 0.0;
+                let mut total = 0.0;
+                while t < time {
+                    total += spec.coronary_flow(&cycle, t) / mean * (time - t).min(2.0);
+                    t += 2.0;
+                }
+                assert_eq!(curve[i], total as f32);
+            }
+        }
+    }
+}
+
+#[test]
 fn nothing_happens_before_the_injection() {
     let state = left().at(&Cycle::new(70), 500.0);
     assert_eq!(state.pool, 0.0);
@@ -161,5 +188,33 @@ fn ejection_washes_out_what_had_pooled_before_it() {
     assert!(
         (state.transport_ms / cycle.ejection_ms - beats).abs() < 1.5,
         "{state:?}"
+    );
+}
+
+#[test]
+fn hand_pressure_varies_and_releases_gradually() {
+    for duration_ms in [900.0, 3400.0] {
+        let spec = RefluxSpec {
+            duration_ms,
+            ..left()
+        };
+        let at = |p: f64| spec.injection_rate(spec.start_ms + p * duration_ms) / spec.rate_ul_s;
+        assert_eq!(at(0.0), 0.0);
+        assert!(at(0.05) > 0.0 && at(0.05) < at(0.1));
+        assert!(at(0.1) > at(0.33) && at(0.33) < at(0.62));
+        assert!(at(0.83) > at(0.95) && at(0.95) > 0.0);
+        assert_eq!(at(1.0), 0.0);
+        assert_eq!(
+            spec.at(&Cycle::new(70), 1900.0),
+            spec.at(&Cycle::new(70), 1900.0)
+        );
+    }
+    assert_eq!(
+        RefluxSpec {
+            duration_ms: 0.0,
+            ..left()
+        }
+        .injection_rate(800.0),
+        0.0
     );
 }

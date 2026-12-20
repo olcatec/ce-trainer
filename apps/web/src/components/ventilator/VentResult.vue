@@ -105,7 +105,12 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <VentResultWaves v-if="waves" :waves="waves" />
         <VentResultItems :judgment="judgment" :doc="doc" :question-waves="waves?.questions" />
         <VentResultFacts :metrics="metrics" :chest="chest" :image="chestImage ?? null" />
-        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="vent-result-saved">
+        <p
+          v-if="saved !== 'idle'"
+          :aria-busy="saved === 'saving'"
+          class="text-xs text-slate-500"
+          data-testid="vent-result-saved"
+        >
           {{
             saved === 'saved'
               ? t('この結果を記録しました。')

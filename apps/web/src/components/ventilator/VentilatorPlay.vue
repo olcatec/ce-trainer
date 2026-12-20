@@ -393,6 +393,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     :data-vent-live="phase === 'playing' ? '' : undefined"
+    :data-sim-phase="phase"
     :class="phase === 'playing' ? 'lg:h-full' : ''"
   >
     <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">

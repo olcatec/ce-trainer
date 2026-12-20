@@ -61,6 +61,8 @@ pub enum Problem {
     Pmt,
     /// ペースメーカー症候群(心室ペーシングと室房伝導)
     PacemakerSyndrome,
+    /// 反復性非リエントリー性室房同期(逆行性の P 波が PVARP の中・次の心房の刺激が不応期で捕捉しない)
+    Rnrvas,
 }
 
 impl Problem {
@@ -86,7 +88,10 @@ impl Rhythm {
             Sinus::AtrialFibrillation
         } else if heart.sinus_cycle_ms < TACHYCARDIA_CYCLE_MS {
             Sinus::AtrialTachycardia
-        } else if heart.sinus_cycle_ms > BRADYCARDIA_CYCLE_MS || heart.sinus_pause_every.is_some() {
+        } else if heart.atrial_rhythm == AtrialRhythm::Arrest
+            || heart.sinus_cycle_ms > BRADYCARDIA_CYCLE_MS
+            || heart.sinus_pause_every.is_some()
+        {
             Sinus::Bradycardia
         } else {
             Sinus::Normal

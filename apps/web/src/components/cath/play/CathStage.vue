@@ -17,6 +17,7 @@ import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import CarmView from './CarmView.vue'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 import { useAngleInput } from './useAngleInput'
@@ -77,9 +78,15 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
 </script>
 
 <template>
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]" data-testid="cath-stage">
+  <!-- 透視の上限(画面高から 7rem 引いた正方形)に、操作列(最大 39rem)と間隔を足す -->
+  <div
+    class="mx-auto grid gap-4 lg:max-w-[max(82rem,calc(100dvh+33rem))] lg:grid-cols-[minmax(0,1fr)_clamp(22.5rem,calc(50%_-_15rem),39rem)]"
+    data-testid="cath-stage"
+  >
     <div>
-      <div class="relative mx-auto w-full max-w-[calc(100vh-11rem)] min-w-0">
+      <div
+        class="relative mx-auto w-full max-w-[calc(100vh-11rem)] min-w-0 lg:max-w-[calc(100dvh-7rem)]"
+      >
         <canvas
           ref="canvas"
           width="512"
@@ -124,9 +131,15 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
       </p>
     </div>
 
-    <aside class="space-y-4">
+    <aside class="space-y-4 lg:space-y-2 lg:[@media(min-height:960px)]:space-y-4">
       <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
-      <CarmView v-if="wide" v-bind="roomProps" data-testid="cath-room-view" />
+      <!-- 高さの限られた PC でも下の操作と「所見入力に進む」の場所を確保する -->
+      <CarmView
+        v-if="wide"
+        v-bind="roomProps"
+        class="[&>canvas]:max-h-[max(12rem,calc(100dvh-33.5rem))]"
+        data-testid="cath-room-view"
+      />
       <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="grid grid-cols-2 gap-2">
         <button
           v-for="item in VESSELS"
@@ -146,6 +159,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           {{ t(item.label) }}
         </button>
       </div>
+      <CathApproach v-model="scene.approach.value" />
       <AngleSliders v-if="wide" :angles="shown" @change="next => Object.assign(angles, next)" />
       <div class="flex flex-wrap items-start gap-4">
         <JoyPad v-if="!wide" @move="input.padMove" />

@@ -1,16 +1,17 @@
 /**
- * 心カテのプレイの、造影の場面を 15 fps で描き続ける(造影は繰り返し流したまま、角度とカテーテルを変えられる)。
+ * 心カテの造影を 15 fps で繰り返す。見直しやバーチャル冠動脈では止めたまま角度を変えられる。
  * 角度が変わったら明るさを測り直す(自動露出。動かしている間は 0.35 秒に 1 回まで)。
  * どの冠動脈を、どの方向で見たかを ViewLog に残す(採点に使う)。
  * WebGL のコンテキストを失ったら止めて知らせ、戻ったら描き直す。
  * renderer は、ほかの 3D(C アーム・冠動脈の 3D)が借りて描くためのもの(コンテキストを増やさない)。
  * setDoc で冠動脈の木(走行・病変)を替えられる(「バーチャル冠動脈」)。
- * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・冠動脈・木が変わるたびに出す。
+ * options.marks が真のあいだは、造影している側の区域の番号の位置(marks)を、角度・寝台位置・冠動脈・木が変わるたびに出す。
  * options.second を渡すと、同じ造影を別の角度でも 2D のキャンバスに描く(心カテクイック判定の 2 方向。2026-12-17)。
  * WebGL のコンテキストは増やさず、2 方向目は描画先に描いて画素を読み、2D のキャンバスに置く。
  * 残像と明るさの基準は角度ごとのチャンネルに分ける。冠動脈(カテーテル)は 2 方向で共通
  */
 import {
+  computed,
   onBeforeUnmount,
   onMounted,
   onUnmounted,
@@ -20,8 +21,11 @@ import {
   watch,
   type Ref
 } from 'vue'
+import { TableTransition } from '@/sim/cath/spike/tablePan'
 import type { WebGLRenderer } from 'three'
 import type { CatheterSpec, VesselName } from '@/sim/cath/aortaCore'
+import { useCathApproach } from '@/components/cath/play/useCathApproach'
+import { cineSeconds, useCinePlayback } from '@/components/cath/play/useCinePlayback'
 import { roundAngles } from '@/sim/cath/quiz/angleControl'
 import {
   caseAorta,
@@ -36,7 +40,6 @@ import { DEFAULT_CATHETER } from '@/sim/cath/spike/testAorta'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { XrayChannel } from '@/sim/shared/xray/XrayRenderer'
 
-const FPS = 15
 const CALIBRATE_EVERY_MS = 350
 
 /** 大腿からの JL 4 と JR 4(5 Fr) */
@@ -76,21 +79,25 @@ export function useCathScene(
   options: { marks?: Ref<boolean>; second?: SecondView } = {}
 ) {
   const angles = reactive<CarmAngles>({ lao: start.lao, cranial: start.cranial })
+  const approach = useCathApproach()
   const vessel = ref<VesselName>(start.vessel)
   const state = ref<SceneState>('loading')
   const reason = ref('')
   const renderer = shallowRef<WebGLRenderer | null>(null)
   const marks = shallowRef<XrayMark[]>([])
   const log = new ViewLog()
+  const _table = new TableTransition()
+  const _secondTable = new TableTransition()
   let _doc = doc
   /** 木を替えた回数(区域の番号を出し直す) */
   let _docVersion = 0
   let _marksKey = ''
   let _dual = false
   let _scene: SpikeScene | null = null
-  let _raf = 0
-  let _frame = 0
-  let _lastFrameAt = -Infinity
+  const playback = useCinePlayback(
+    computed(() => active.value && state.value === 'ready'),
+    _draw
+  )
   let _calibratedAt = -Infinity
   let _calibratedView = ''
   // 2 方向目
@@ -118,10 +125,10 @@ export function useCathScene(
    * 2 方向目を描くコマか。描くなら、先に 2 方向目を造影のキャンバスに描いて 2D のキャンバスへ写し(GPU の中の写し。
    * 画素を読み出すと遅い)、その後に 1 方向目を描き直す(同じコマのうちなので、画面には 1 方向目だけが出る)
    */
-  function _secondContext(now: number): CanvasRenderingContext2D | null {
+  function _secondContext(now: number, frame: number): CanvasRenderingContext2D | null {
     if (!second || !_channel2) return null
     log2.record(vessel.value, roundAngles(second.angles), now)
-    if (_frame % Math.max(1, second.every ?? 1) !== 0) return null
+    if (frame % Math.max(1, second.every ?? 1) !== 0) return null
     return second.canvas.value?.getContext('2d') ?? null
   }
 
@@ -137,37 +144,42 @@ export function useCathScene(
     }
   }
 
-  function _draw(now: number): void {
+  function _draw(frame: number, now: number): void {
     const scene = _scene!
+    const stopped = playback.paused.value
+    // コマを往復しても、前に見た角度の残像や寝台の補間を持ち越さない。
+    if (stopped) {
+      scene.xray.resetTemporal()
+      _table.reset()
+    }
     const view = roundAngles(angles)
     const key = `${vessel.value}:${view.lao},${view.cranial}`
-    if (key !== _calibratedView && now - _calibratedAt >= CALIBRATE_EVERY_MS) {
+    if (key !== _calibratedView && (stopped || now - _calibratedAt >= CALIBRATE_EVERY_MS)) {
       scene.calibrate(view)
       _calibratedAt = now
       _calibratedView = key
     }
     _calibrateSecond(scene, now)
-    const loopFrames = Math.round(scene.loopSeconds * FPS)
-    const seconds = (_frame % loopFrames) / FPS
-    const context2 = _secondContext(now)
+    const seconds = cineSeconds(frame, scene.loopSeconds)
+    const context2 = _secondContext(now, frame)
     if (context2 && _channel2) {
       const { xray } = scene
       const main = xray.defaultChannel
       xray.useChannel(_channel2)
       try {
-        scene.renderAt(seconds, roundAngles(second!.angles), _frame, _SECOND_SEED)
+        scene.renderAt(seconds, roundAngles(second!.angles), frame, _SECOND_SEED, _secondTable)
         const source = xray.renderer.domElement
         context2.drawImage(source, 0, 0, context2.canvas.width, context2.canvas.height)
       } finally {
         xray.useChannel(main)
       }
-      scene.renderView(view, _frame, null, 1)
+      scene.renderView(view, frame, null, 1, _table)
     } else {
-      scene.renderAt(seconds, view, _frame)
+      scene.renderAt(seconds, view, frame, 1, _table)
     }
-    log.record(vessel.value, view, now)
+    if (!stopped) log.record(vessel.value, view, now)
     if (options.marks?.value) {
-      const marksKey = `${key}:${_docVersion}`
+      const marksKey = `${key}:${_docVersion}:${scene.xray.camera.position.toArray().join(',')}`
       if (marksKey !== _marksKey) {
         _marksKey = marksKey
         marks.value = scene.segmentMarks()
@@ -178,27 +190,34 @@ export function useCathScene(
     }
   }
 
-  function _tick(now: number): void {
-    _raf = requestAnimationFrame(_tick)
-    if (!_scene || !active.value || state.value !== 'ready') return
-    if (now - _lastFrameAt < 1000 / FPS - 1) return
-    _lastFrameAt = now
-    _frame++
-    _draw(now)
-  }
-
-  /** カテーテルをかけ替える(造影は初めから) */
+  /** カテーテルをかけ替える */
   function setVessel(next: VesselName): void {
     if (next === vessel.value) return
     vessel.value = next
-    // まだ場面が無ければ、作るときにかける
-    if (!_scene) return
-    _scene.setCatheter(PLAY_CATHETERS[next])
-    _frame = 0
+    _changeCatheter()
+  }
+
+  function _catheter(): CatheterSpec {
+    return { ...PLAY_CATHETERS[vessel.value], approach: approach.value }
+  }
+
+  watch(approach, _changeCatheter)
+  watch([() => angles.lao, () => angles.cranial, () => options.marks?.value], playback.invalidate)
+
+  function _resetExposure(): void {
     _calibratedView = ''
     _calibratedAt = -Infinity
     _calibratedView2 = ''
     _calibratedAt2 = -Infinity
+  }
+
+  function _changeCatheter(): void {
+    // まだ場面が無ければ、作るときにかける
+    if (!_scene) return
+    _scene.setCatheter(_catheter())
+    _scene.xray.resetTemporal()
+    playback.restartInjection()
+    _resetExposure()
   }
 
   /** 冠動脈の木(走行・病変)を替える(造影は続けたまま。明るさは測り直す) */
@@ -207,16 +226,15 @@ export function useCathScene(
     _docVersion++
     if (!_scene) return
     _scene.setAnatomy(caseTree(next), caseAorta(next))
-    _calibratedView = ''
-    _calibratedAt = -Infinity
-    _calibratedView2 = ''
-    _calibratedAt2 = -Infinity
+    _resetExposure()
+    playback.invalidate()
   }
 
   /** 反対側の冠動脈にも同時に造影するか(CTO の側副血行路を見る) */
   function setDual(on: boolean): void {
     _dual = on
     _scene?.setDual(on)
+    playback.invalidate()
   }
 
   let _started = false
@@ -235,10 +253,7 @@ export function useCathScene(
   function _onRestored(): void {
     if (_disposed || !_scene) return
     _scene.xray.resetTemporal()
-    _calibratedView = ''
-    _calibratedAt = -Infinity
-    _calibratedView2 = ''
-    _calibratedAt2 = -Infinity
+    _resetExposure()
     state.value = 'ready'
     renderer.value = _scene.xray.renderer
   }
@@ -262,7 +277,7 @@ export function useCathScene(
       }
       scene.setAnatomy(caseTree(_doc), caseAorta(_doc))
       scene.setRhythm(caseRhythm(_doc))
-      if (vessel.value !== 'lca') scene.setCatheter(PLAY_CATHETERS[vessel.value])
+      if (vessel.value !== 'lca' || approach.value !== 'femoral') scene.setCatheter(_catheter())
       if (_dual) scene.setDual(true)
       _prepareSecond(scene)
       _scene = scene
@@ -271,7 +286,6 @@ export function useCathScene(
       _canvas.addEventListener('webglcontextrestored', _onRestored)
       renderer.value = scene.xray.renderer
       state.value = 'ready'
-      _raf = requestAnimationFrame(_tick)
     } catch (error) {
       // 作った後で失敗したら、コンテキストを残さない(C アームが自分のものを作るので 2 つになる)
       if (made && made !== _scene) made.xray.dispose()
@@ -295,7 +309,6 @@ export function useCathScene(
 
   onBeforeUnmount(() => {
     _disposed = true
-    cancelAnimationFrame(_raf)
     _canvas?.removeEventListener('webglcontextlost', _onLost)
     _canvas?.removeEventListener('webglcontextrestored', _onRestored)
   })
@@ -308,6 +321,9 @@ export function useCathScene(
 
   return {
     angles,
+    paused: playback.paused,
+    stepFrame: playback.stepFrame,
+    approach,
     vessel,
     state,
     reason,

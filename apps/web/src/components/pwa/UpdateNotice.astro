@@ -1,0 +1,37 @@
+---
+import { t } from '@/i18n'
+---
+
+<p
+  hidden
+  data-offline-banner
+  role="status"
+  class="bg-amber-50 px-3 py-2 text-center text-sm text-amber-950 group-has-[[data-sim-phase=playing]]/site:hidden group-has-[[data-sim-phase=findings]]/site:hidden"
+>
+  {t('オフラインです。練習と採点はできますが、成績は保存されません。')}
+</p>
+<aside
+  hidden
+  data-update-notice
+  aria-label={t('更新の準備ができました')}
+  class="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-ink-900 px-4 py-3 text-sm text-white shadow-2xl"
+>
+  <div role="status">
+    <p class="font-bold">{t('更新の準備ができました')}</p>
+    <p hidden data-versions class="mt-0.5 text-xs text-slate-300">
+      v<span data-current-version></span> → v<span data-next-version></span>
+    </p>
+  </div>
+  <div class="ml-auto flex items-center gap-2">
+    <button type="button" data-update-later class="rounded-lg px-3 py-2.5 hover:bg-white/10">
+      {t('あとで')}
+    </button>
+    <button
+      type="button"
+      data-update-apply
+      class="rounded-lg bg-teal-300 px-3 py-2.5 font-bold text-ink-900 hover:bg-teal-200 disabled:opacity-60"
+    >
+      {t('更新してホームへ')}
+    </button>
+  </div>
+</aside>

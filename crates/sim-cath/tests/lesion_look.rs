@@ -142,6 +142,24 @@ fn an_ulcer_is_a_crater_filled_with_contrast_and_irregular_edges_vary() {
 }
 
 #[test]
+fn multiple_irregularities_preserve_the_specified_diameter_stenosis() {
+    for severity in [50, 75, 90] {
+        let mut irregular = lesion(Segment::S2, severity);
+        irregular.morphology = Morphology::Multiple;
+        // 造影の流量による遠位径の補正前に、病変自体の最小径を検査する。
+        let mut tree = build(vec![]);
+        sim_cath::anatomy::lesion::apply(&mut tree.branches, &[irregular], 4);
+        let narrowest = branch(&tree, "RCA")
+            .points
+            .iter()
+            .filter(|p| p.segment == Some(Segment::S2))
+            .map(|p| p.radius_mm / p.normal_radius_mm)
+            .fold(1.0, f64::min);
+        assert!((100.0 * (1.0 - narrowest) - f64::from(severity)).abs() < 1e-6);
+    }
+}
+
+#[test]
 fn thrombus_grades_grow_and_stay_inside_the_lumen() {
     let length = |grade: u32| -> f64 {
         let mut l = lesion(Segment::S7, 50);
@@ -167,7 +185,12 @@ fn thrombus_grades_grow_and_stay_inside_the_lumen() {
             .iter()
             .any(|p| p.radius_mm == 0.0)
     );
-    assert_eq!(of(&tree, FeatureKind::Stagnant).len(), 1);
+    let stagnant = of(&tree, FeatureKind::Stagnant);
+    assert_eq!(stagnant.len(), 1);
+    let points = &stagnant[0].points;
+    assert!(points[0].level < 0.01);
+    assert!(points.windows(2).all(|pair| pair[0].level < pair[1].level));
+    assert!(points.last().unwrap().level < 0.5);
     assert!(
         branch(&tree, "LAD")
             .points

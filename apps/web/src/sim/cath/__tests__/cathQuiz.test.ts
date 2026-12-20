@@ -90,15 +90,20 @@ describe('答え合わせ', () => {
       { segment: '6', severity: 100, findings: ['thrombus', 'calcification'] },
       thorough
     )
-    expect(judgment.segment.ok).toBe(false)
-    expect(judgment.segment.comments.map(c => c.key)).toContain('同じ冠動脈の、別の区域です。')
-    expect(judgment.severity.comments[0]?.key).toBe(
+    expect(judgment.lesions[0]!.segment.ok).toBe(false)
+    expect(judgment.lesions[0]!.segment.comments.map(c => c.key)).toContain(
+      '同じ冠動脈の、別の区域です。'
+    )
+    expect(judgment.lesions[0]!.severity.comments[0]?.key).toBe(
       '先が遅れて薄く染まるので、閉塞ではなく 99 % です。'
     )
-    expect(judgment.findings.missed).toEqual(['irregular'])
-    expect(judgment.findings.extra).toEqual(['calcification'])
+    expect(judgment.lesions[0]!.findings.missed).toEqual(['irregular'])
+    expect(judgment.lesions[0]!.findings.extra).toEqual(['calcification'])
     const keys = new Set<string>(MESSAGE_KEYS)
-    for (const comment of [...judgment.segment.comments, ...judgment.findings.comments]) {
+    for (const comment of [
+      ...judgment.lesions[0]!.segment.comments,
+      ...judgment.lesions[0]!.findings.comments
+    ]) {
       expect(keys.has(comment.key)).toBe(true)
     }
   })
@@ -112,7 +117,7 @@ describe('答え合わせ', () => {
         views: { lca: [], rca: [] }
       }
     )
-    expect(judgment.segment.comments.map(c => c.key)).toEqual([
+    expect(judgment.lesions[0]!.segment.comments.map(c => c.key)).toEqual([
       '責任病変は{vessel}にあります。',
       'その冠動脈を造影していません。'
     ])
@@ -172,15 +177,23 @@ describe('C アームの模型', () => {
   it.each([
     { lao: 0, cranial: 0 },
     { lao: 45, cranial: 0 },
+    { lao: -45, cranial: 0 },
+    { lao: 90, cranial: 0 },
+    { lao: -90, cranial: 0 },
     { lao: -30, cranial: 30 },
     { lao: 50, cranial: -30 }
   ])('検出器の向きが透視の角度と同じ(%o)', angles => {
     const carm = createCarmModel()
     carm.setAngles(angles)
     const { source, detector } = carm.beam()
+    // 仰向けの患者の左は、頭側(+Z)と胸側(+Y)の外積。管球は検出器と反対側。
+    const left = new Vector3(0, 0, 1).cross(new Vector3(0, 1, 0))
+    if (angles.lao !== 0) {
+      expect(detector.dot(left) * angles.lao).toBeGreaterThan(0)
+      expect(source.dot(left) * angles.lao).toBeLessThan(0)
+    }
     const direction = detector.sub(source).normalize()
-    // 患者の座標(+Y 背中側)を three の座標(+Y 上 = 胸側)に直す
-    const expected = beamDirection(angles).multiply(new Vector3(1, -1, 1))
+    const expected = beamDirection(angles).multiply(new Vector3(-1, -1, 1))
     expect(direction.distanceTo(expected)).toBeLessThan(1e-6)
     carm.dispose()
   })

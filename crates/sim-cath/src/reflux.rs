@@ -54,8 +54,16 @@ pub struct RefluxState {
     pub pool_before_ejection: f64,
 }
 
-/// 注入の立ち上がり・立ち下がりの時間(ms)
-const RAMP_MS: f64 = 150.0;
+/// 手押しの強弱の近似。注入時間に対する割合と、設定流量に対する倍率(表示用の推定値)。
+const PRESSURE: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (0.10, 1.10),
+    (0.33, 0.97),
+    (0.46, 1.00),
+    (0.62, 1.09),
+    (0.83, 0.78),
+    (1.0, 0.0),
+];
 /// 拡張期の洗い流しは、収縮期のこの割合
 const DIASTOLIC_WASHOUT: f64 = 0.1;
 const STEP_MS: f64 = 2.0;
@@ -67,10 +75,19 @@ fn ramp(x: f64) -> f64 {
 impl RefluxSpec {
     /// 時刻 `t_ms` の注入の速さ(µL/秒)
     pub fn injection_rate(&self, t_ms: f64) -> f64 {
-        let since = t_ms - self.start_ms;
-        let rise = ramp(since / RAMP_MS);
-        let fall = ramp((self.start_ms + self.duration_ms - t_ms) / RAMP_MS);
-        self.rate_ul_s * rise.min(fall)
+        let elapsed_ms = t_ms - self.start_ms;
+        if elapsed_ms <= 0.0 || elapsed_ms >= self.duration_ms {
+            return 0.0;
+        }
+        let phase = elapsed_ms / self.duration_ms;
+        for pair in PRESSURE.windows(2) {
+            let ((a, low), (b, high)) = (pair[0], pair[1]);
+            if phase <= b {
+                let w = (phase - a) / (b - a);
+                return self.rate_ul_s * (low + (high - low) * w * w * (3.0 - 2.0 * w));
+            }
+        }
+        0.0
     }
 
     /// 時刻 `t_ms` の冠動脈の流れ(µL/秒)
@@ -84,9 +101,8 @@ impl RefluxSpec {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
-    /// 冠動脈の流れで進む時間(ms): 時刻 0 から `t_ms` までの、流れの重み(1 拍の平均で 1)の積分。
-    /// 造影剤は流れの多い拡張期に速く進み、収縮期にはほとんど止まって見える
-    pub fn flow_time(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+    /// 造影剤の移動時間(ms)を求める。2 ms ごとの流れを 1 拍の平均で正規化して積分する。
+    fn flow_times(&self, cycle: &Cycle, step_ms: f64, count: usize) -> impl Iterator<Item = f64> {
         const STEP: f64 = 2.0;
         let mut mean = 0.0;
         let mut s = 0.0;
@@ -97,12 +113,31 @@ impl RefluxSpec {
         let mean = (mean / (cycle.length_ms / STEP)).max(1.0);
         let mut total = 0.0;
         let mut s = 0.0;
-        while s < t_ms {
-            let step = STEP.min(t_ms - s);
-            total += self.coronary_flow(cycle, s) / mean * step;
-            s += STEP;
-        }
-        total
+        (0..count).map(move |i| {
+            let t = step_ms * i as f64;
+            // 完了した区間だけ積算する。出力時刻が刻みの途中なら端数を次に持ち越さない。
+            while s + STEP <= t {
+                total += self.coronary_flow(cycle, s) / mean * STEP;
+                s += STEP;
+            }
+            if t > s {
+                total + self.coronary_flow(cycle, s) / mean * (t - s)
+            } else {
+                total
+            }
+        })
+    }
+
+    /// 時刻 0 から `t_ms` までの冠動脈の流れで進む時間(ms)。
+    pub fn flow_time(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        self.flow_times(cycle, t_ms, 2).last().unwrap_or_default()
+    }
+
+    /// 最初の時刻を 0 とする移動時間の表(ms)。角度を比較するときも積分は一度で済ませる。
+    pub fn flow_time_curve(&self, cycle: &Cycle, step_ms: f64, count: usize) -> Vec<f32> {
+        self.flow_times(cycle, step_ms, count)
+            .map(|t| t as f32)
+            .collect()
     }
 
     /// 動画の始まりから時刻 `t_ms` までを少しずつ進めて、その時刻の状態を出す

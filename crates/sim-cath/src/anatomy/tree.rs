@@ -12,14 +12,15 @@ use serde::Deserialize;
 use super::pose::{HeartPose, multiply};
 use sim_common::rng::Rng;
 
+use super::clearance::Space;
 use super::feature::{self, Feature};
+use super::inferior::{self, Lateral, Posterior};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
 use super::twigs::HeartAxes;
-use super::{collateral, flow, lesion, twigs};
+use super::{collateral, flow, lesion, tortuosity, twigs, ventricular};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
-    Curve, Vec3, add, add_scaled, cross, distance, dot, length, lerp, perpendicular, scale, sub,
-    unit_or,
+    Curve, Vec3, add, add_scaled, distance, dot, length, lerp, perpendicular, scale, sub, unit_or,
 };
 use crate::motion::HeartFrame;
 use crate::segment::{Dominance, Segment, Vessel};
@@ -56,7 +57,7 @@ pub struct TreeSpec {
     /// 左主幹部の長さ(100 が論文の平均。40〜200。省くと 100)
     #[serde(default)]
     pub lm_length_pct: Option<u32>,
-    /// 枝の細かい蛇行の強さ(0〜100。省くと 0 = これまでの形)。側枝と前下行枝の遠位(#8)を、短い波で曲げる
+    /// 枝の局所的な蛇行の強さ(0〜100。省くと 0)。側枝・前下行枝の遠位・右冠動脈の近位に使う
     #[serde(default)]
     pub branch_tortuosity_pct: Option<u32>,
     /// 対角枝の数(0〜3。論文の D1〜D3 を順に残す。省くと 3)
@@ -65,7 +66,7 @@ pub struct TreeSpec {
     /// 鈍縁枝の数(1〜3。M1〜M3 を順に残す。省くと 3)
     #[serde(default)]
     pub marginals: Option<u32>,
-    /// 右冠動脈の後側壁枝の数(0〜2。RI・RP を順に残す。右優位だけ。省くと 2)
+    /// 右冠動脈の後側壁枝の数(0〜3。RI・RP・RPL3 を順に残す。右優位だけ。省くと 2)
     #[serde(default)]
     pub posterolaterals: Option<u32>,
     /// 中間枝(左主幹部の分岐から、対角枝と鈍縁枝の間を下りる枝)の有無(0・1。省くと 0)
@@ -143,7 +144,7 @@ struct SideBranch {
 
 const ALWAYS: fn(Dominance) -> bool = |_| true;
 
-const SIDE_BRANCHES: [SideBranch; 15] = [
+const SIDE_BRANCHES: [SideBranch; 16] = [
     SideBranch {
         name: "S1",
         segment: None,
@@ -236,6 +237,12 @@ const SIDE_BRANCHES: [SideBranch; 15] = [
         parent: "RCA",
         present: |d| d == Dominance::Right,
     },
+    SideBranch {
+        name: "RPL3",
+        segment: Some(Segment::S4Av),
+        parent: "RCA",
+        present: |d| d == Dominance::Right,
+    },
 ];
 
 /// 中間枝: 左主幹部の分岐から出る(番号の無い枝。クイズの選択肢には無い)。位置は D1 と M1 の点の間
@@ -246,7 +253,7 @@ const RAMUS: SideBranch = SideBranch {
     present: ALWAYS,
 };
 
-/// 枝の数の指定で、この側枝を残すか(D1〜D3・M1〜M3・RI/RP は順に数える)
+/// 枝の数の指定で、この側枝を残すか(D1〜D3・M1〜M3・RI/RP/RPL3 は順に数える)
 fn keep_side(spec: &TreeSpec, name: &str) -> bool {
     let order = |prefix: &str| {
         name.strip_prefix(prefix)
@@ -261,6 +268,7 @@ fn keep_side(spec: &TreeSpec, name: &str) -> bool {
     match name {
         "RI" => spec.posterolaterals.unwrap_or(2) >= 1,
         "RP" => spec.posterolaterals.unwrap_or(2) >= 2,
+        "RPL3" => spec.posterolaterals.unwrap_or(2) >= 3,
         _ => true,
     }
 }
@@ -310,57 +318,6 @@ const START_INSIDE_WALL: f64 = 0.6;
 /// 側枝の先の細さ(m の内径に対する割合)と、いちばん細い半径(mm)
 const TIP_TAPER: f64 = 0.55;
 const MIN_RADIUS_MM: f64 = 0.25;
-/// 蛇行の波長(mm)と、強さ 100 のときの振れ(mm)
-const TORTUOSITY_WAVES_MM: [f64; 2] = [17.0, 29.0];
-const TORTUOSITY_MM: f64 = 1.6;
-/// 枝の細かい蛇行: 強さ 100 で強く曲がる枝の振れ(mm)・波長の範囲(mm)・強く曲がる枝の割合
-/// (45° を超える曲がりが 3 つ以上の枝は、実際の造影で 30〜60 %。ARCADE)
-const FINE_MM: f64 = 2.4;
-const FINE_WAVELENGTH_MM: (f64, f64) = (6.0, 10.0);
-const FINE_TORTUOUS_SHARE: f64 = 0.45;
-/// 主な幹で細かい蛇行を入れる区域と、その強さの割合(実際の造影で、前下行枝の遠位は 29 % が強く曲がり、
-/// 右冠動脈の近位は弧 ÷ 弦が 1.09〜1.10 ほど)
-const FINE_MAIN: [(Segment, f64); 3] = [(Segment::S8, 0.7), (Segment::S1, 0.3), (Segment::S2, 0.4)];
-/// 側枝ごとの細かい蛇行の強さの割合(実際の造影の弧 ÷ 弦に合わせる: 後下行枝 1.06・右の後側壁枝 1.07 は弱く、
-/// 左の後側壁枝 #14 は 1.32 と強い。ARCADE)
-const FINE_SIDE: [(&str, f64); 6] = [
-    ("RD", 0.5),
-    ("CD", 0.5),
-    ("RI", 0.4),
-    ("RP", 0.4),
-    ("M2", 1.5),
-    ("M3", 1.5),
-];
-
-/// 枝の細かい蛇行の、枝ごとの(振れ mm・2 つの波長 mm・位相)。枝の名前と種から決める(木のほかの乱数を変えない)
-fn fine_wiggle(spec: &TreeSpec, name: &str, start_mm: f64) -> Option<(f64, [f64; 2], [f64; 2])> {
-    let pct = spec.branch_tortuosity_pct.unwrap_or(0).min(100);
-    if pct == 0 {
-        return None;
-    }
-    let key = name.bytes().fold(0x4649_4e45_u64, |h, b| {
-        h.wrapping_mul(31).wrapping_add(u64::from(b))
-    }) ^ (start_mm * 10.0) as u64;
-    let mut rng = Rng::new(spec.seed ^ key);
-    let mut unit = || f64::from(rng.below(10_001)) / 10_000.0;
-    let strong = unit() < FINE_TORTUOUS_SHARE;
-    let factor = if strong {
-        0.8 + 0.7 * unit()
-    } else {
-        0.1 + 0.4 * unit()
-    };
-    let span = FINE_WAVELENGTH_MM.1 - FINE_WAVELENGTH_MM.0;
-    let wavelength = FINE_WAVELENGTH_MM.0 + span * unit();
-    let phases = [
-        unit() * core::f64::consts::TAU,
-        unit() * core::f64::consts::TAU,
-    ];
-    Some((
-        f64::from(pct) / 100.0 * FINE_MM * factor,
-        [wavelength, wavelength * 1.7],
-        phases,
-    ))
-}
 /// ばらつき 100 のときの、向き(度)と大きさ(割合)の振れ
 const VARIATION_ROTATE_DEG: f64 = 8.0;
 const VARIATION_SCALE: f64 = 0.07;
@@ -479,6 +436,7 @@ struct Context<'a> {
     variation: Variation,
     ostia: [Vec3; 2],
     phases: Vec<[f64; 2]>,
+    posterior: Posterior,
     /// 左主幹部の長さの倍率と、論文の左主幹部の終わり(左の入口部から。表の座標)
     lm_scale: f64,
     lm_end: Vec3,
@@ -526,7 +484,7 @@ impl Context<'_> {
     fn size(&self, branch: &str) -> f64 {
         let sizes = &self.spec.size_pct;
         let pct = match branch {
-            "RCA" | "RD" | "RI" | "RP" => sizes.rca,
+            "RCA" | "RD" | "RI" | "RP" | "RPL3" => sizes.rca,
             "LCx" | "M1" | "M2" | "M3" | "CP" | "CI" | "CD" => sizes.lcx,
             _ => sizes.lad,
         };
@@ -536,22 +494,18 @@ impl Context<'_> {
 
 /// 通る点を、1 mm ごとの中心線にする。内径は点の間でなめらかに、区域は点と点の中ほどで切り替える
 fn trace(
-    context: &mut Context,
+    context: &Context,
     name: &'static str,
     vessel: Vessel,
     controls: &[Control],
     start_mm: f64,
-    wiggle: bool,
+    phase: Option<[f64; 2]>,
 ) -> TreeBranch {
     let positions: Vec<Vec3> = controls.iter().map(|c| c.position).collect();
     let curve = Curve::through(&positions, 1.0);
     let marks: Vec<f64> = positions.iter().map(|&p| curve.nearest(p).0).collect();
     let size = context.size(name);
-    let phase = context.phases.pop().unwrap_or([0.0, 0.0]);
-    let amount = f64::from(context.spec.tortuosity_pct.min(100)) / 100.0 * TORTUOSITY_MM;
-    let main = ["LM", "LAD", "LCx", "RCA"].contains(&name);
-    let fine = fine_wiggle(context.spec, name, start_mm);
-    let points = curve
+    let mut points: Vec<TreePoint> = curve
         .points
         .iter()
         .zip(&curve.along)
@@ -571,49 +525,9 @@ fn trace(
             } else {
                 controls[k + 1].segment
             };
-            let mut position = point;
-            if wiggle && amount > 0.0 {
-                // 蛇行: 中心線に直交する 2 つの向きへ、波長の違う波で振る(始まりの 10 mm は振らない)
-                let tangent = curve.tangent(s);
-                let u = perpendicular([0.0, 0.0, 1.0], tangent, [1.0, 0.0, 0.0]);
-                let v = cross(tangent, u);
-                let ramp = (s / 10.0).clamp(0.0, 1.0);
-                let tau = core::f64::consts::TAU;
-                let a = libm::sin(tau * s / TORTUOSITY_WAVES_MM[0] + phase[0]);
-                let b = libm::sin(tau * s / TORTUOSITY_WAVES_MM[1] + phase[1]);
-                position = add_scaled(
-                    add_scaled(position, u, a * amount * ramp),
-                    v,
-                    b * amount * ramp,
-                );
-            }
-            if let Some((amplitude, waves, phases)) = fine {
-                // 枝の細かい蛇行: 側枝は全体を、主な幹は決めた区域だけを、短い波で曲げる(始まりの 4 mm は曲げない)
-                let share = if main {
-                    FINE_MAIN
-                        .iter()
-                        .find(|(s, _)| Some(*s) == segment)
-                        .map_or(0.0, |(_, k)| *k)
-                } else {
-                    FINE_SIDE
-                        .iter()
-                        .find(|(n, _)| *n == name)
-                        .map_or(1.0, |(_, k)| *k)
-                };
-                if share > 0.0 {
-                    let tangent = curve.tangent(s);
-                    let u = perpendicular([0.0, 0.0, 1.0], tangent, [1.0, 0.0, 0.0]);
-                    let v = cross(tangent, u);
-                    let ramp = (s / 4.0).clamp(0.0, 1.0) * amplitude * share;
-                    let tau = core::f64::consts::TAU;
-                    let a = libm::sin(tau * s / waves[0] + phases[0]);
-                    let b = libm::sin(tau * s / waves[1] + phases[1]);
-                    position = add_scaled(add_scaled(position, u, a * ramp), v, b * ramp);
-                }
-            }
             let radius_mm = (diameter * 0.5 * size).max(MIN_RADIUS_MM);
             TreePoint {
-                position,
+                position: point,
                 radius_mm,
                 from_ostium_mm: start_mm + s,
                 segment,
@@ -626,6 +540,9 @@ fn trace(
             }
         })
         .collect();
+    if let Some(phase) = phase {
+        tortuosity::apply(context.spec, name, phase, &curve, &mut points);
+    }
     TreeBranch {
         name,
         vessel,
@@ -647,6 +564,7 @@ fn main_branch(
     wiggle: bool,
     groove: Option<&HeartAxes>,
 ) -> TreeBranch {
+    let phase = context.phases.pop().filter(|_| wiggle);
     let column = dominance_column(context.spec.dominance);
     let mut controls = vec![];
     for &(code, segment) in parts {
@@ -685,8 +603,11 @@ fn main_branch(
         segment: controls.first().and_then(|c| c.segment),
     };
     controls.insert(0, first);
+    if name == "RCA" {
+        round_margin(&mut controls);
+    }
     // 右冠動脈の房室枝(R4): 論文の R4 の中・遠位の点は、十字(R4 の近位)から房室弁輪の側・右へ戻り、U 字に折れて見える
-    // (実際の #4AV の弧 ÷ 弦は 1.11、自前は 1.84 だった。ARCADE)。十字から先は論文の点を使わず、同じ高さで房室間溝に沿って、
+    // (実際の #4AV の弧 ÷ 弦は 1.11、自前は 1.84 だった。ARCADE)。十字から先は論文の点を使わず、房室間溝に沿って、
     // 後ろを回って左室の側壁の向き(角度 0)へ延ばす
     if let Some(axes) = groove.filter(|_| parts.last().is_some_and(|p| p.0 == "R4")) {
         while controls.len() > 3 && controls[controls.len() - 2].segment == Some(Segment::S4Av) {
@@ -694,21 +615,19 @@ fn main_branch(
         }
         let crux = controls[controls.len() - 1].clone();
         let (hc, ac, dc) = axes.local(crux.position);
-        let mut toward = -ac;
-        if toward > core::f64::consts::PI {
-            toward -= core::f64::consts::TAU;
-        } else if toward < -core::f64::consts::PI {
-            toward += core::f64::consts::TAU;
-        }
-        let step = GROOVE_STEP_RAD * toward.signum();
-        for k in 1..=GROOVE_STEPS {
+        let posterior = &context.posterior;
+        let steps = (posterior.arc_rad / GROOVE_STEP_RAD).ceil().max(2.0) as u32;
+        for k in 1..=steps {
+            let t = f64::from(k) / f64::from(steps);
+            let h = hc - posterior.drop * t * t;
+            let angle = ac - ac.signum() * posterior.arc_rad * t;
             controls.push(Control {
-                position: axes.world(hc, ac + step * f64::from(k), dc),
-                diameter_mm: crux.diameter_mm * (1.0 - 0.12 * f64::from(k)),
+                position: axes.world(h, angle, dc * twigs::profile(h) / twigs::profile(hc)),
+                diameter_mm: crux.diameter_mm * (1.0 - 0.36 * t),
                 segment: Some(Segment::S4Av),
             });
         }
-        return trace(context, name, vessel, &controls, start.1, wiggle);
+        return trace(context, name, vessel, &controls, start.1, phase);
     }
     // 左優位の回旋枝: 論文の C4 は十字の手前で終わり、#15 が後ろの壁を斜めに横切っていた(弧 ÷ 弦 1.9)。
     // 房室間溝に沿って、後室間溝(#15 の m の角度)まで延ばす(#15 はそこから溝を下りる)
@@ -737,7 +656,7 @@ fn main_branch(
                 segment: last.segment,
             });
         }
-        return trace(context, name, vessel, &controls, start.1, wiggle);
+        return trace(context, name, vessel, &controls, start.1, phase);
     }
     let n = controls.len();
     let (last, before) = (controls[n - 1].position, controls[n - 2].position);
@@ -746,75 +665,42 @@ fn main_branch(
         diameter_mm: controls[n - 1].diameter_mm * 0.92,
         segment: controls[n - 1].segment,
     });
-    trace(context, name, vessel, &controls, start.1, wiggle)
+    trace(context, name, vessel, &controls, start.1, phase)
 }
 
-/// 房室枝(R4)を十字から房室間溝に沿って延ばす 1 歩の角度(rad。約 13°)と歩数
-const GROOVE_STEP_RAD: f64 = 0.22;
-const GROOVE_STEPS: u32 = 3;
-
-/// 後側壁枝の起始の、房室枝(#4AV)の十字から先の長さの中の位置(割合)
-const POSTEROLATERAL_ORIGIN: [(&str, f64); 2] = [("RI", 0.35), ("RP", 0.8)];
-/// 後側壁枝が左室の後壁を下りる 1 歩の高さ(h)と、横へずれる角度(rad)
-const POSTEROLATERAL_STEP: (f64, f64) = (0.16, 0.05);
-
-/// 後側壁枝の起始・p・m(房室枝の十字から先の share の所から、左室の後壁を心尖の方へ)
-fn posterolateral_course(
-    parent: &TreeBranch,
-    axes: &HeartAxes,
-    share: f64,
-) -> Option<(Vec3, Vec3, Vec3)> {
-    let tail: Vec<&TreePoint> = parent
-        .points
-        .iter()
-        .filter(|p| p.segment == Some(Segment::S4Av))
-        .collect();
-    let origin = tail
-        .get(((tail.len() as f64 - 1.0) * share).round() as usize)?
-        .position;
-    let (h, angle, d) = axes.local(origin);
-    let at = |k: f64| {
-        let hk = h - POSTEROLATERAL_STEP.0 * k;
-        let dk = d * twigs::profile(hk) / twigs::profile(h).max(0.2);
-        axes.world(hk, angle + POSTEROLATERAL_STEP.1 * k, dk)
+/// 個体差で鋭縁近くの制御点が逆転すると、幹が自分の内腔を横切り、鋭縁枝が出せない。
+/// 前後の向きが 110° 以上折り返す箇所だけを、弧長・区域の計算より前に丸める。
+fn round_margin(controls: &mut [Control]) {
+    let Some(margin) = controls.iter().position(|c| c.segment == Some(Segment::S3)) else {
+        return;
     };
-    Some((origin, at(1.0), at(2.0)))
+    for i in margin.saturating_sub(1).max(2)..=(margin + 1).min(controls.len().saturating_sub(3)) {
+        let (a, b, c) = (
+            controls[i - 1].position,
+            controls[i].position,
+            controls[i + 1].position,
+        );
+        let (u, v) = (sub(b, a), sub(c, b));
+        if dot(u, v) < -0.342 * length(u) * length(v) {
+            let start = controls[i - 2].position;
+            let end = controls[i + 2].position;
+            for (j, p) in controls[i - 1..=i + 1].iter_mut().enumerate() {
+                let target = lerp(start, end, (j + 1) as f64 * 0.25);
+                p.position = lerp(p.position, target, 0.68);
+            }
+            break;
+        }
+    }
 }
 
+/// 房室枝(R4)を十字から房室間溝に沿って延ばす 1 歩の角度(rad。最大約 13°)
+const GROOVE_STEP_RAD: f64 = 0.22;
 /// 側枝の先を、m からどれだけ伸ばすか(p から m までの距離に対する割合。遠位 1/3 の終わりの目安)
 const TIP_REACH: f64 = 1.5;
 /// 対角枝の先の延ばし方(実際の造影で写る #9 の長さは中央値 35 mm。1.5 では 59 mm と長すぎた。CARDIAG)
 const DIAGONAL_TIP_REACH: f64 = 0.7;
 /// 側枝の先は、心尖のこの高さ(h)より先へは行かない(心尖を回り込むのは前下行枝だけ)
 const SIDE_TIP_MIN_H: f64 = 0.12;
-/// 後下行枝(4PD)が後室間溝を下りる割合の既定(溝の 3/4。解剖では溝の 1/4〜3/4 で終わることが多く、
-/// 心尖まで届くのは 7〜19 %。Vimala 2026 ほか。心尖は前下行枝が回り込んで受け持つ)
-const PD_REACH_DEFAULT: u32 = 75;
-/// 先を短くした枝の、終わりの細り(最後のこの点数で、太さを TIP_TAPER まで細くする)
-const TRIM_TAPER_POINTS: usize = 8;
-
-/// 後室間溝を下りる枝(4PD と、左優位の #15)の終わる高さ h(房室弁輪 1・心尖 0)
-fn groove_end(spec: &TreeSpec) -> f64 {
-    let reach = spec.pd_reach_pct.unwrap_or(PD_REACH_DEFAULT).clamp(20, 100);
-    (1.0 - f64::from(reach) / 100.0).max(0.02)
-}
-
-/// 枝の先を切り、終わりを細くする(心尖の側へ下りる枝の、keep 点より先)
-fn trim_tip(branch: &mut TreeBranch, keep: usize) {
-    let keep = keep.clamp(4, branch.points.len());
-    if keep == branch.points.len() {
-        return;
-    }
-    branch.points.truncate(keep);
-    let taper = TRIM_TAPER_POINTS.min(keep - 1);
-    for k in 0..taper {
-        let point = &mut branch.points[keep - taper + k];
-        let factor = 1.0 + (TIP_TAPER - 1.0) * (k as f64 + 1.0) / taper as f64;
-        point.radius_mm = (point.radius_mm * factor).max(MIN_RADIUS_MM);
-        point.normal_radius_mm = (point.normal_radius_mm * factor).max(MIN_RADIUS_MM);
-    }
-}
-
 /// 前下行枝の終わり方(Ilia 2001 の型)。0〜39 は心尖の手前で終わる(A 型)、40〜59 は心尖まで(B 型)、
 /// 60〜100 は下壁の側へ回り込む(C 型。100 で論文の点まで)
 fn trim_lad(lad: &mut TreeBranch, axes: &HeartAxes, pct: u32) {
@@ -836,19 +722,80 @@ fn trim_lad(lad: &mut TreeBranch, axes: &HeartAxes, pct: u32) {
         let wrap = (h.len() - apex) as f64;
         apex + 2 + ((wrap - 2.0).max(0.0) * (v - 60.0) / 40.0).round() as usize
     };
-    trim_tip(lad, keep);
+    lad.points.truncate(keep.max(4));
+}
+
+/// 自由端のある幹は、細枝や病変を置く前に十分な距離を使って細くする。
+/// 後下行枝に続く終端は分岐部なので保つ。房室枝は最後の後側壁枝より手前から細る。
+fn taper_main(branch: &mut TreeBranch, index: usize, sides: &[TreeBranch]) {
+    let Some(end) = branch.points.last() else {
+        return;
+    };
+    let end_mm = end.from_ostium_mm;
+    let mut forks = Vec::new();
+    for side in sides {
+        let Some((parent, at)) = side.parent else {
+            continue;
+        };
+        if parent != index {
+            continue;
+        }
+        if at == branch.points.len() - 1 {
+            return; // #15、均衡型の #4PD など、幹の終点から続く枝
+        }
+        let source = branch.points[at];
+        if source.segment == end.segment {
+            forks.push((source.from_ostium_mm, side.points[0].radius_mm));
+        }
+    }
+    let last_segment_mm = branch
+        .points
+        .iter()
+        .rev()
+        .take_while(|p| p.segment == end.segment)
+        .last()
+        .map_or(0.0, |p| end_mm - p.from_ostium_mm);
+    let span_mm = (12.0 + 15.0 * end.radius_mm).min(0.72 * last_segment_mm);
+    if span_mm < 1.0 {
+        return;
+    }
+    // 既に細い枝や短い区域では追加の径変化を抑える。
+    let reduction = (end.radius_mm - 0.32)
+        .clamp(0.0, span_mm * 0.025)
+        .min(0.55 * end.radius_mm);
+    // 末梢の分岐が受け持つ流量を半径の3乗で重み付けし、径の減少の一部を
+    // 各分岐の下流に分配する。起始より手前では娘枝を収められる太さを残す。
+    let start_mm = end_mm - span_mm;
+    let smooth = |v: f64| {
+        let t = v.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    forks.retain(|&(s, _)| s >= start_mm);
+    let weight: f64 = forks.iter().map(|&(_, r)| r.powi(3)).sum();
+    for p in branch.points.iter_mut().rev() {
+        let t = 1.0 - (end_mm - p.from_ostium_mm) / span_mm;
+        if t <= 0.0 {
+            break;
+        }
+        let mut amount = smooth(t);
+        let mut floor = MIN_RADIUS_MM;
+        if weight > 0.0 {
+            let mut downstream = 0.0;
+            for &(s, r) in &forks {
+                let after = smooth((p.from_ostium_mm - s) / (end_mm - s).clamp(5.0, 10.0));
+                downstream += r.powi(3) * after;
+                floor = floor.max(r * (1.0 - after));
+            }
+            amount = 0.65 * amount + 0.35 * downstream / weight;
+        }
+        p.radius_mm = (p.radius_mm - reduction * amount).max(floor.min(p.radius_mm));
+        p.normal_radius_mm = p.radius_mm;
+    }
 }
 
 /// 側枝の m より先の点(心臓の表面に沿う)。m から先を、心臓の軸のまわりの座標(高さ h・角度)で伸ばし、
 /// 軸からの距離は卵形の断面に合わせて細らせる(まっすぐ伸ばすと表面から浮いて、心臓の影が角張る)。
-/// 後下行枝は角度を変えずに後室間溝を下りる
-fn surface_tip(
-    axes: &HeartAxes,
-    p_at: Vec3,
-    m_at: Vec3,
-    groove: Option<f64>,
-    reach: f64,
-) -> Vec<Vec3> {
+fn surface_tip(axes: &HeartAxes, p_at: Vec3, m_at: Vec3, reach: f64) -> Vec<Vec3> {
     let (hp, ap, _) = axes.local(p_at);
     let (hm, am, dm) = axes.local(m_at);
     let mut turn = am - ap;
@@ -857,23 +804,13 @@ fn surface_tip(
     } else if turn < -core::f64::consts::PI {
         turn += core::f64::consts::TAU;
     }
-    let (h_tip, a_tip) = if let Some(end) = groove {
-        // 溝の m より手前で終わるときは、ここでは延ばさない(木にしてから切る)
-        if end >= hm {
-            return vec![];
-        }
-        (end, am)
+    let h = hm + reach * (hm - hp);
+    let h_tip = if h < hm {
+        h.max(SIDE_TIP_MIN_H.min(hm))
     } else {
-        let h = hm + reach * (hm - hp);
-        (
-            if h < hm {
-                h.max(SIDE_TIP_MIN_H.min(hm))
-            } else {
-                h
-            },
-            am + reach * turn,
-        )
+        h
     };
+    let a_tip = am + reach * turn;
     let along = |t: f64| {
         let h = hm + (h_tip - hm) * t;
         let distance = dm * twigs::profile(h) / twigs::profile(hm).max(0.2);
@@ -884,74 +821,77 @@ fn surface_tip(
 
 /// 側枝: 起始を親の中心線につなぎ、p・m を通って、m の先(遠位 1/3 の終わりの目安)まで心臓の表面に沿う
 fn side_branch(
-    context: &mut Context,
+    context: &Context,
     branch: &SideBranch,
     parent_index: usize,
     parent: &TreeBranch,
     axes: &HeartAxes,
+    lateral: Option<Lateral>,
+    phase: Option<[f64; 2]>,
 ) -> Option<TreeBranch> {
+    // 第3後側壁枝は RP の径の列を使い、長さに応じて補正する。
+    let code = if branch.name == "RPL3" {
+        "RP"
+    } else {
+        branch.name
+    };
     let row = |point: &str| {
         context
             .side
             .iter()
-            .find(|r| r.segment == branch.name && r.point == point)
+            .find(|r| r.segment == code && r.point == point)
             .cloned()
     };
     let (o, p, m) = (row("o")?, row("p")?, row("m")?);
     let (mut o_at, mut p_at, mut m_at) =
         (context.place(&o)?, context.place(&p)?, context.place(&m)?);
-    // 後側壁枝(RI・RP)は、房室間溝に沿わせた房室枝(#4AV)の途中から出て、左室の後壁を心尖の方へ下りる
-    // (論文の起始は房室枝の元の位置の近くで、そのままでは房室枝へ折り返す)
-    if let Some(&share) = POSTEROLATERAL_ORIGIN
-        .iter()
-        .find(|(name, _)| *name == branch.name)
-        .map(|(_, share)| share)
-        && let Some(points) = posterolateral_course(parent, axes, share)
-    {
-        (o_at, p_at, m_at) = points;
+    let mut caliber = 1.0;
+    if let Some(side) = lateral {
+        (o_at, p_at, m_at, caliber) = side.course(parent, axes)?;
     }
-    // 左優位の後下行枝(#15): 房室間溝に沿わせた回旋枝の終わり(十字)から、後室間溝を下りる
-    if branch.name == "CD"
-        && let Some(end) = parent.points.last()
-    {
-        let (h, angle, d) = axes.local(end.position);
-        let at = |k: f64| {
-            let hk = h - POSTEROLATERAL_STEP.0 * k;
-            axes.world(
-                hk,
-                angle,
-                d * twigs::profile(hk) / twigs::profile(h).max(0.2),
-            )
-        };
-        (o_at, p_at, m_at) = (end.position, at(1.0), at(2.0));
-    }
+    // 房室間溝に沿わせた幹に合わせ、後下行枝も十字から後室間溝を下りる。
+    // 元の座標に最も近い点を使うと、#4AV の途中で後側壁枝と重なってしまう。
+    let crux = match branch.name {
+        "RD" => parent
+            .points
+            .iter()
+            .find(|p| p.segment == Some(Segment::S4Av))
+            .or_else(|| parent.points.last()),
+        "CD" => parent.points.last(),
+        _ => None,
+    };
+    let descending = crux.map(|point| {
+        o_at = point.position;
+        let (p, m, tips) =
+            inferior::descending(axes, o_at, context.spec.pd_reach_pct.unwrap_or(75));
+        p_at = p;
+        m_at = m;
+        tips
+    });
     // 親の中心線の、起始にいちばん近い点につなぐ
     let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
         distance(a.position, o_at).total_cmp(&distance(b.position, o_at))
     })?;
-    let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM];
-    let d_o = diameter(&o)
-        .unwrap_or(1.2)
-        .min(attach.radius_mm * 2.0 * 0.9);
+    let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM].map(|d| d * caliber);
+    let parent_limit = if lateral.is_some() || crux.is_some() {
+        attach.radius_mm * 1.8 / context.size(branch.name)
+    } else {
+        attach.radius_mm * 1.8
+    };
+    let d_o = diameter(&o).unwrap_or(1.2).min(parent_limit);
     let d_p = diameter(&p).unwrap_or(d_o).min(d_o);
     let d_m = diameter(&m).unwrap_or(d_p).min(d_p);
-    let groove = (branch.segment == Some(Segment::S4Pd) || branch.name == "CD")
-        .then(|| groove_end(context.spec));
-    // 中隔枝は心筋の中を走るので、表面には沿わせず、まっすぐ伸ばす
-    let tips = if branch.segment.is_none() && branch.name.starts_with('S') {
+    let tips = if let Some(points) = descending {
+        points
+    } else if branch.segment.is_none() && branch.name.starts_with('S') {
         vec![add_scaled(m_at, sub(m_at, p_at), TIP_REACH)]
     } else {
-        surface_tip(
-            axes,
-            p_at,
-            m_at,
-            groove,
-            if branch.name.starts_with('D') {
-                DIAGONAL_TIP_REACH
-            } else {
-                TIP_REACH
-            },
-        )
+        let reach = if branch.name.starts_with('D') {
+            DIAGONAL_TIP_REACH
+        } else {
+            TIP_REACH
+        };
+        surface_tip(axes, p_at, m_at, reach)
     };
     // 始まりは親の中心ではなく、親の壁の少し内側(継ぎ目で造影剤が二重にならないように)
     let inset = attach.radius_mm * START_INSIDE_WALL;
@@ -991,18 +931,9 @@ fn side_branch(
         parent.vessel,
         &controls,
         attach.from_ostium_mm + inset,
-        true,
+        phase,
     );
     traced.parent = Some((parent_index, attach_index));
-    if let Some(end) = groove {
-        // 溝の途中で終わる: その高さより心尖の側を切る
-        let keep = traced
-            .points
-            .iter()
-            .position(|p| axes.local(p.position).0 < end)
-            .unwrap_or(traced.points.len());
-        trim_tip(&mut traced, keep);
-    }
     Some(traced)
 }
 
@@ -1061,6 +992,56 @@ fn fit_heart(context: &Context) -> HeartFit {
     }
 }
 
+/// 表の小区域と、実際に側枝をつないだ点のずれを病変・造影・3D の全てで解消する。
+/// 分岐点は近位側に含める。第2対角枝がない場合は L2 の終わりを残す。
+fn align_segments(branches: &mut [TreeBranch]) {
+    let origin = |branch: &str| branches.iter().find(|b| b.name == branch)?.parent;
+    let s1 = origin("S1");
+    let d2 = origin("D2");
+    let m1 = origin("M1");
+    let has_posterolateral = origin("CP").is_some();
+    if let Some((lad, start)) = s1 {
+        let points = &mut branches[lad].points;
+        let end = d2
+            .filter(|&(parent, i)| parent == lad && i > start)
+            .map(|(_, i)| i)
+            .or_else(|| points.iter().rposition(|p| p.segment == Some(Segment::S7)));
+        if let Some(end) = end.filter(|&i| i > start && i + 1 < points.len()) {
+            for (i, p) in points.iter_mut().enumerate() {
+                if p.segment != Some(Segment::S5) {
+                    p.segment = Some(if i <= start {
+                        Segment::S6
+                    } else if i <= end {
+                        Segment::S7
+                    } else {
+                        Segment::S8
+                    });
+                }
+            }
+        }
+    }
+    if let Some((lcx, fork)) = m1 {
+        for (i, p) in branches[lcx].points.iter_mut().enumerate() {
+            p.segment = Some(if i <= fork {
+                Segment::S11
+            } else {
+                Segment::S13
+            });
+        }
+    }
+    // 後側壁枝がある木では第2・第3鈍縁枝を #14 の代表にしない。
+    if has_posterolateral {
+        for b in branches
+            .iter_mut()
+            .filter(|b| matches!(b.name, "M2" | "M3"))
+        {
+            for p in &mut b.points {
+                p.segment = Some(Segment::S12);
+            }
+        }
+    }
+}
+
 impl CoronaryTree {
     /// `ostia` は [左の入口部, 右の入口部](患者の座標・mm)
     pub fn build(spec: &TreeSpec, ostia: [Vec3; 2]) -> CoronaryTree {
@@ -1087,6 +1068,7 @@ impl CoronaryTree {
             variation,
             ostia,
             phases,
+            posterior: Posterior::new(spec),
             lm_scale,
             lm_end,
         };
@@ -1176,19 +1158,47 @@ impl CoronaryTree {
             context.side.extend(rows);
         }
         let ramus = with_ramus.then_some(&RAMUS);
+        let mut ci_phase = None;
         for side in SIDE_BRANCHES
             .iter()
             .filter(|b| (b.present)(dominance) && keep_side(spec, b.name))
             .chain(ramus)
         {
-            let found = branches.iter().position(|b| b.name == side.parent);
-            let made = found.and_then(|p| {
+            // 第2後側壁枝は CP と後下行枝を配置してから空き範囲を求める。
+            // 分岐ごとの揺らぎの割り当ては、後続の CD・RD・RM も含めて維持する。
+            if side.name == "CI" {
+                ci_phase = context.phases.pop();
+                continue;
+            }
+            let Some(p) = branches.iter().position(|b| b.name == side.parent) else {
+                continue;
+            };
+            let phase = context.phases.last().copied();
+            let lateral = context.posterior.lateral(side.name);
+            let Some(branch) = side_branch(&context, side, p, &branches[p], &axes, lateral, phase)
+            else {
+                continue;
+            };
+            context.phases.pop();
+            if let (Some(course), Some(origin)) = (lateral, branch.parent) {
+                // 先に置いた枝に近すぎるときだけ、蛇行を抑えて別の走行を試す。
+                // 後続の枝の乱数列は進めない。
                 let parent = branches[p].clone();
-                side_branch(&mut context, side, p, &parent, &axes)
-            });
-            if let Some(branch) = made {
+                let retry = course.alternatives().filter_map(|alt| {
+                    let b = side_branch(&context, side, p, &parent, &axes, Some(alt), None)?;
+                    Some((b.parent?, b.points))
+                });
+                let paths = std::iter::once((origin, branch.points)).chain(retry);
+                Space::new(&branches).place_candidates(&mut branches, side.name, paths);
+            } else {
                 branches.push(branch);
             }
+        }
+        ventricular::grow(&mut branches, &axes, spec, ci_phase);
+        align_segments(&mut branches);
+        let (mains, sides) = branches.split_at_mut(3);
+        for (index, main) in mains.iter_mut().enumerate() {
+            taper_main(main, index, sides);
         }
         twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
         let (marks, mut features) = lesion::apply(&mut branches, &spec.lesions, spec.seed);
@@ -1202,6 +1212,10 @@ impl CoronaryTree {
             scale,
             spec.seed,
         ));
+        // 低流量や側副血行で遠位の描画径が変わった後、最終的な内腔に合わせる。
+        if !marks.is_empty() {
+            inferior::connect_origins(&mut branches);
+        }
         feature::settle(&mut features, &branches);
         CoronaryTree {
             heart,

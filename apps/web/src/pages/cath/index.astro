@@ -18,7 +18,7 @@ import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
 import { readScenarioIndex } from '@/scenarios/buildIndex'
-import { breadcrumbLd, CATH_OG_IMAGE, SITE_NAME } from '@/seo'
+import { breadcrumbLd, CATH_OG_IMAGE, webApplicationLd } from '@/seo'
 import { CE_SITE_URL } from '@/site'
 
 const caseIds = readScenarioIndex('cath').map(entry => entry.id)
@@ -54,7 +54,7 @@ const CHOICES: readonly {
     href: '/cath/explore/',
     icon: mdiCubeOutline,
     title: 'バーチャル冠動脈',
-    body: '造影と 3D を並べ、好きな場所に病変を置いて見比べます',
+    body: '100万通りの冠動脈走行をシミュレーション',
     style:
       'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/15 focus-visible:outline-white',
     track: 'choose_explore',
@@ -82,25 +82,17 @@ const screenAlt = t(
   '心カテマスターの画面。冠動脈造影の透視と、患者と C アームの 3D、C アームの角度と左右のカテーテルの操作'
 )
 
-const appLd = {
-  '@type': 'WebApplication',
-  name: `${title}(${SITE_NAME})`,
-  url: new URL('/cath/', site).href,
+const appLd = webApplicationLd(site, {
+  path: '/cath/',
+  name: title,
   description,
-  applicationCategory: 'EducationalApplication',
-  operatingSystem: 'Web ブラウザ',
-  inLanguage: 'ja',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
-  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
-  image: new URL(CATH_OG_IMAGE.path, site).href,
-  screenshot: new URL(SCREEN.src, site).href,
-  publisher: { '@id': new URL('/#organization', site).href }
-}
+  image: CATH_OG_IMAGE,
+  screenshot: SCREEN.src
+})
 ---
 
 <BaseLayout
-  title={title}
+  title={t('心カテマスター｜冠動脈造影の読影練習')}
   description={description}
   jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/cath/' }])]}
   ogImage={CATH_OG_IMAGE}

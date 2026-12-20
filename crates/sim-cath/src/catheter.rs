@@ -92,7 +92,7 @@ const TILT_COAXIAL_AT_DEG: f64 = 80.0;
 const TILT_SHORT_GAIN_DEG: f64 = 250.0;
 const TILT_LIMIT_DEG: f64 = 30.0;
 /// JR の曲がりの半径(mm)と、先の下向き(度)
-const JR_RADIUS_MM: f64 = 14.0;
+const JR_RADIUS_MM: f64 = 16.0;
 const JR_TILT_DEG: f64 = -10.0;
 
 type Vertex = (Vec3, f64);
@@ -192,8 +192,8 @@ fn brace(aorta: &Aorta, spec: &CatheterSpec, vessel: Vessel) -> Brace {
                 angle_deg,
                 tilt_deg,
                 along_wall_mm: 14.0,
-                secondary_radius_mm: 12.0,
-                primary_radius_mm: 7.0,
+                secondary_radius_mm: 15.0,
+                primary_radius_mm: 8.5,
                 tip_mm: 10.0,
             }
         }

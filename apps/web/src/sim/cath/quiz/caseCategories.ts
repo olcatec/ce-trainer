@@ -6,6 +6,8 @@ import type { Difficulty } from '@/gamification/difficulty'
 import type { CaseInfo, CategoryDef } from '@/gamification/profileTypes'
 
 export const CATH_CATEGORIES = [
+  { id: 'normal', label: '対象病変なし' },
+  { id: 'multiple', label: '分岐部・多枝病変' },
   { id: 'stable', label: '安定した狭窄' },
   { id: 'acute', label: '急性冠症候群' },
   { id: 'complex', label: 'CTO・左主幹部・まれな病変' }
@@ -14,9 +16,11 @@ export const CATH_CATEGORIES = [
 export type CathCategory = (typeof CATH_CATEGORIES)[number]['id']
 
 const _IDS: Record<CathCategory, readonly number[]> = {
-  stable: [1, 2, 3],
-  acute: [4, 5],
-  complex: [6, 7, 8]
+  normal: [25, 26],
+  multiple: [27, 28, 29, 30],
+  stable: [1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 31],
+  acute: [4, 5, 21, 32],
+  complex: [6, 7, 8, 33, 34, 35]
 }
 
 export const CATH_CATEGORY_BY_CASE: Readonly<Record<string, CathCategory>> = Object.fromEntries(
@@ -30,9 +34,9 @@ export const CATH_CATEGORY_BY_CASE: Readonly<Record<string, CathCategory>> = Obj
  * (2026-12-16 オーナー決定)。ランダムは症例の本体を読む前に絞るので、表にも持つ(単体テストが tier と照らす)
  */
 const _DIFFICULTY: Record<Difficulty, readonly number[]> = {
-  1: [1, 2],
-  2: [3, 4, 5],
-  3: [6, 7, 8]
+  1: [1, 2, 9, 10, 25],
+  2: [3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 26, 31, 32],
+  3: [6, 7, 8, 19, 27, 28, 29, 30, 33, 34, 35]
 }
 
 export const CATH_DIFFICULTY_BY_CASE: Readonly<Record<string, Difficulty>> = Object.fromEntries(

@@ -5,14 +5,15 @@
  */
 import type { Rhythm } from './metrics'
 import type { Mode, VpMin } from './modes'
-import type { HeartPatch } from './scenarioDoc'
+import type { HeartPatch, LeadPatch } from './scenarioDoc'
 
 export * from './metrics'
 export * from './modes'
 
 export type Chamber = 'a' | 'v'
 
-export type VOrigin = 'conducted' | 'escape' | 'paced' | 'fusion'
+/** premature は心室期外収縮(エンジン 0.11.0) */
+export type VOrigin = 'conducted' | 'escape' | 'paced' | 'fusion' | 'premature'
 
 export type PaceOutcome =
   'capture' | 'fusion' | 'pseudofusion' | 'no_capture_refractory' | 'no_capture_subthreshold'
@@ -52,11 +53,27 @@ export type Command =
   | ({ type: 'report_rhythm' } & Rhythm)
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   | { type: 'set_activity'; level: number }
-  /** 心臓の設定の一部を変える(エピソードの保存波形を作るときだけ使う) */
+  /** 心臓の設定の一部を変える(エピソードの保存波形・バーチャルペースメーカーの心臓のパネル) */
   | ({ type: 'patch_heart' } & HeartPatch)
+  /** リードの性質を変える(バーチャルペースメーカーの心臓のパネル。エンジン 0.11.0) */
+  | ({ type: 'patch_lead' } & LeadPatch)
+
+/** 心房の興奮のもと(エンジン 0.11.0) */
+export type AtrialSource = 'sinus' | 'paced' | 'fibrillation' | 'retrograde'
+/** 心房の興奮が房室結節でどうなったか(エンジン 0.11.0。busy は前の興奮がまだ通っている・none は逆行性) */
+export type AvOutcome = 'conducted' | 'blocked' | 'busy' | 'none'
 
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
+  /** 心房の興奮と房室結節での行方(バーチャルペースメーカーの刺激伝導系の絵だけが使う) */
+  | {
+      type: 'atrial_activation'
+      tick: number
+      source: AtrialSource
+      av: AvOutcome
+      /** 心室へ着く刻み(伝わるときだけ) */
+      av_due?: number
+    }
   | { type: 'beat'; tick: number; chamber: Chamber; origin?: VOrigin }
   | {
       type: 'pace'
@@ -117,6 +134,10 @@ export interface Settings {
   recovery_time_min: number
   /** オートモードスイッチ */
   mode_switch: boolean
+  /** PVC 応答: PVC の後だけ PVARP を 400 ms に延ばす(エンジン 0.11.0) */
+  pvc_response: boolean
+  /** PMT の停止: AS に追従した上限レートの VP が 8 拍続いたら、次の VP の後の PVARP を 400 ms に延ばす(エンジン 0.11.0) */
+  pmt_intervention: boolean
   ams_detect_rate_bpm: number
   /** モードスイッチ中の下限レート */
   ams_base_rate_bpm: number

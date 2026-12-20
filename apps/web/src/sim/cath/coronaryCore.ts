@@ -39,7 +39,7 @@ export interface TreeSpec {
   diagonals?: number
   /** 鈍縁枝の数(1〜3。省くと 3) */
   marginals?: number
-  /** 右冠動脈の後側壁枝の数(0〜2。省くと 2) */
+  /** 右冠動脈の後側壁枝の数(0〜3。省くと 2) */
   posterolaterals?: number
   /** 中間枝の有無(0・1。省くと 0) */
   ramus?: number
@@ -83,6 +83,8 @@ export interface CoronaryTree {
   features: LesionFeatures
   /** 枝ごとの、最初の点の番号と点の数 */
   branches: { first: number; count: number }[]
+  /** 枝ごとの分岐元の点番号。大動脈から直接出る枝は -1。 */
+  branchOrigins: Int32Array
   /** 枝の名前(論文の記号) */
   names: string[]
   /** 点ごとの冠動脈(0: 左・1: 右) */
@@ -134,6 +136,7 @@ export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): Coronar
       cross: shape.cross(),
       features: readLesionFeatures(shape),
       branches,
+      branchOrigins: shape.branch_origins(),
       names: shape.names().split(','),
       side: shape.sides(),
       segments: shape.segments(),

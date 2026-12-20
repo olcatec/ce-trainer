@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-027
+version: 2
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 63
+  breath: quiet
+anatomy:
+  diagonals: 2
+  dominance: right
+  size_pct:
+    lad: 105
+    lcx: 105
+    rca: 109
+  tortuosity_pct: 57
+  variation_pct: 44
+  seed: 127
+  twigs_pct: 72
+  heart:
+    size_pct: 101
+    frontal_ddeg: 0
+    axial_ddeg: 54
+    roll_ddeg: -32
+lesions:
+  - segment: '7'
+    kind: stenosis
+    position_pct: 50
+    severity_pct: 75
+    length_dmm: 75
+    eccentricity_pct: 20
+  - segment: '9'
+    kind: stenosis
+    position_pct: 14
+    severity_pct: 90
+    length_dmm: 50
+    eccentricity_pct: 25
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '7'
+  accept:
+    - '7'
+  severity: 75
+  severity_accept:
+    - 75
+debrief:
+  diagnosis: '前下行枝と第 1 対角枝の 2 病変（#7 75 %、#9 90 %）'
+  explanation: '第 1 対角枝 #9 はこの例では前下行枝の近位部 #6 から分かれます。対角枝を追うと 90 %、本幹をさらに第 1 中隔枝より先の #7 まで追うと 75 % の狭窄があります。角度を変えて、分岐点から離れた 2 か所を確認します。'
+  views:
+    - vessel: lca
+      lao: -45
+      cranial: 20
+    - vessel: lca
+      lao: 45
+      cranial: 40
+    - vessel: lca
+      lao: -15
+      cranial: -30
+    - vessel: lca
+      lao: 0
+      cranial: 40
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: 東京医科大学八王子医療センター 冠動脈の区域分類(図6)
+      url: https://hachioji.tokyo-med.ac.jp/wp-content/uploads/2023/11/e7827c5d1cb928f0848aab13e5f7acd4.pdf#page=7

@@ -4,13 +4,19 @@
  * ランダムは症例の内容を終わるまで出さない。選ぶときは一覧に内容を出す(2026-12-11 オーナー決定)。
  * 短縮版のペースメーカークイック判定への入口も置く(2026-12-17。横いっぱいの 3 つ目のボタン)
  */
-import { mdiArrowRight, mdiFormatListChecks, mdiHeartFlash, mdiShuffleVariant } from '@mdi/js'
+import {
+  mdiArrowRight,
+  mdiFormatListChecks,
+  mdiHeartFlash,
+  mdiShuffleVariant,
+  mdiTuneVertical
+} from '@mdi/js'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import DailyCase from '@/components/landing/DailyCase.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t, type MessageKey } from '@/i18n'
-import { breadcrumbLd, PACEMAKER_OG_IMAGE, SITE_NAME } from '@/seo'
+import { breadcrumbLd, PACEMAKER_OG_IMAGE, webApplicationLd } from '@/seo'
 import { readScenarioIndex } from '@/scenarios/buildIndex'
 import { CE_SITE_URL } from '@/site'
 
@@ -71,25 +77,17 @@ const screenAlt = t(
   'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
 )
 
-const appLd = {
-  '@type': 'WebApplication',
-  name: `${title}(${SITE_NAME})`,
-  url: new URL('/pacemaker/', site).href,
+const appLd = webApplicationLd(site, {
+  path: '/pacemaker/',
+  name: title,
   description,
-  applicationCategory: 'EducationalApplication',
-  operatingSystem: 'Web ブラウザ',
-  inLanguage: 'ja',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY' },
-  audience: { '@type': 'Audience', audienceType: '臨床工学技士' },
-  image: new URL(PACEMAKER_OG_IMAGE.path, site).href,
-  screenshot: new URL(SCREEN.src, site).href,
-  publisher: { '@id': new URL('/#organization', site).href }
-}
+  image: PACEMAKER_OG_IMAGE,
+  screenshot: SCREEN.src
+})
 ---
 
 <BaseLayout
-  title={title}
+  title={t('ペースメーカーマスター｜ペースメーカーチェックの練習')}
   description={description}
   jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/pacemaker/' }])]}
   ogImage={PACEMAKER_OG_IMAGE}
@@ -157,6 +155,21 @@ const appLd = {
           </a>
         ))}
       </nav>
+      <a
+        href="/pacemaker/explore/"
+        class="mt-4 flex items-center gap-3 rounded-2xl border border-white/20 px-6 py-4 text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        data-track="choose_explore"
+        data-testid="choose-explore"
+      >
+        <SvgIcon path={mdiTuneVertical} size={28} class="shrink-0" />
+        <span class="flex-1">
+          <span class="block text-lg font-bold">{t('バーチャルペースメーカー')}</span>
+          <span class="mt-1 block text-sm opacity-90">
+            {t('心臓の状態を自分で変えて、波形がどう変わるか見ます')}
+          </span>
+        </span>
+        <SvgIcon path={mdiArrowRight} size={24} class="shrink-0" />
+      </a>
       <DailyCase sim="pacemaker" base="/pacemaker/" caseIds={caseIds} />
     </div>
   </section>

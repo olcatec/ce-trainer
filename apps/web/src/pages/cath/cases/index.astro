@@ -21,7 +21,7 @@ const categoryLabel = (id: string) =>
 ---
 
 <BaseLayout
-  title={title}
+  title={t('冠動脈造影の読影練習（全{count}症例）', { count: cases.length })}
   ogImage={CATH_OG_IMAGE}
   description={t(
     '心カテマスターの練習用の症例の一覧。安定した狭窄・急性冠症候群・CTO・左主幹部・特発性冠動脈解離などの冠動脈造影の症例を選んで練習できます。'
