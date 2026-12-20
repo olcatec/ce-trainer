@@ -74,7 +74,8 @@ const _PORTRAIT_QUERY = '(orientation: portrait) and (max-width: 1023px)'
 const _portraitMedia = window.matchMedia(_PORTRAIT_QUERY)
 const portrait = ref(_portraitMedia.matches)
 /** 縦画面で波形の下に出しているもの */
-const pane = ref<PortraitPane>('heart')
+// 最初は「心臓の状態」(プリセットと心臓の値を変えるところ)から始める
+const pane = ref<PortraitPane>('panel')
 const stripCanvas = ref<HTMLCanvasElement | null>(null)
 /** 縦画面の上の段(帯・波形・タブ。ページの上に固定する) */
 const portraitTop = ref<HTMLElement | null>(null)
@@ -646,7 +647,7 @@ onBeforeUnmount(() => {
 
 const _PANE_LABELS: Record<PortraitPane, MessageKey> = {
   device: '設定',
-  heart: '心臓',
+  heart: '伝導の流れ',
   panel: '心臓の状態'
 }
 const PANES = PORTRAIT_PANES.map(id => ({ id, label: _PANE_LABELS[id] }))
@@ -904,12 +905,8 @@ const tabClass = (active: boolean) =>
           ]"
           data-testid="vpm-programmer"
         >
-          <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-between gap-2">
-            <p class="text-xs text-slate-500">
-              {{
-                t('波形の下に、捕捉・伝導・誤感知など心臓で本当に起きていることを出しています。')
-              }}
-            </p>
+          <!-- 説明はページの題の下にまとめた(ここには全画面のボタンだけ) -->
+          <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
             <button
               ref="enterButton"
               type="button"

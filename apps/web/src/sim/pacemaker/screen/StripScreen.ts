@@ -87,7 +87,7 @@ export class StripScreen {
     this._strips.y = PORTRAIT_BAR_HEIGHT
     const tabWidth = (size.width - 16) / PORTRAIT_PANES.length
     this._tabs = new Tabs(
-      [t('設定'), t('心臓'), t('心臓の状態')],
+      [t('設定'), t('伝導の流れ'), t('心臓の状態')],
       tabWidth,
       index => {
         const pane = PORTRAIT_PANES[index]
