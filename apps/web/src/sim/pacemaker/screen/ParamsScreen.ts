@@ -1,7 +1,8 @@
 /**
  * バーチャルペースメーカーの縦画面の「設定」(2026-12-19 オーナー決定: プログラマの画面そのものを縦向きに組み直す・
  * 項目はプログラマと同じ全部・「プログラム」で送る)。プログラマの設定の画面(ParamsView)を縦の並べ方で描く。
- * 動かない画面なので、WebGL ではなく canvas(2D)で描く(波形の WebGL のコンテキストを増やさない)
+ * 動かない画面なので、WebGL ではなく canvas(2D)で描く(波形の WebGL のコンテキストを増やさない)。
+ * 分類の一覧と、選んだ分類だけの 1 画面を切り替え、1 画面は波形の下の空きいっぱいに広げる(2026-12-20 オーナー決定)
  */
 import type { Application } from 'pixi.js'
 import type { View } from '../types'
@@ -43,7 +44,7 @@ export class ParamsScreen {
     actions: Pick<ScreenActions, 'program'>,
     onResize: (size: ScreenSize) => void
   ): Promise<ParamsScreen> {
-    // 高さは分類を選んだときに決め直す(ParamsView の onResize)
+    // 高さは一覧と 1 画面を切り替えたとき・空きが変わったときに決め直す(ParamsView の onResize)
     const app = await createPixiApp(canvas, { width: _WIDTH, height: 600 }, 'canvas')
     // 縦に長いので、キャンバスの上を縦になぞってもページを送れるようにする(押す・離すは Pixi で受ける)
     app.renderer.events.autoPreventDefault = false
@@ -67,9 +68,11 @@ export class ParamsScreen {
     this._params.update(view)
   }
 
-  fitTo(cssWidth: number): void {
+  /** cssHeight は波形の下の空きの高さ(CSS の px)。1 画面をその高さまで広げる */
+  fitTo(cssWidth: number, cssHeight = 0): void {
     this._cssWidth = cssWidth
     fitResolution(this._app, cssWidth, this._size)
+    if (cssHeight > 0) this._params.setAvailableHeight(Math.floor((cssHeight * _WIDTH) / cssWidth))
   }
 
   /** 隠している間は描かない */

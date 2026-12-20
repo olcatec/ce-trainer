@@ -9,7 +9,7 @@ import { makeCard, makeLabel } from './widgets'
 const _ITEM = 78
 const _GAP = 6
 
-/** 並べ方。縦画面(バーチャルペースメーカー)は 2 列にして、項目の上に置く */
+/** 並べ方。縦画面(バーチャルペースメーカー)は 1 列で幅いっぱいにする */
 export interface NavLayout {
   columns: number
   itemHeight: number
@@ -69,7 +69,8 @@ export class ParamsNav extends Container {
       item.addChild(bg, name, summary, badge)
       item.eventMode = 'static'
       item.cursor = 'pointer'
-      item.on('pointerdown', () => {
+      // 離したときに選ぶ(縦画面では、なぞってページを送るときに選ばないように)
+      item.on('pointertap', () => {
         this.select(category)
         onSelect(category)
       })

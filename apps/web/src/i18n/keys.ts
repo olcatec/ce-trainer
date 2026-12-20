@@ -93,6 +93,7 @@ export const MESSAGE_KEYS = [
   'プログラム',
   'まだ送っていない変更',
   '変更はありません',
+  '変更 {count} 件',
   'ほか {count} 件',
   '取り消し',
   'いま {value}',

@@ -7,6 +7,8 @@
  *
  * 縦画面(縦長で幅 1024px 未満。2026-12-19 オーナー決定)は専用の形: 上に小さな帯と幅いっぱいの波形(StripScreen)、
  * その下を「設定(プログラマの設定の画面。「プログラム」で送る)/ 心臓(刺激伝導系の絵)/ 心臓の状態」で切り替える。
+ * 帯・波形・タブは 1 枚のキャンバスに描き、読み上げ・キーボード用に見えないボタンも置く(2026-12-20 オーナー決定)。
+ * 「設定」「心臓の状態」の 1 画面は、上の段の下の空きいっぱいに広げる。
  * 縦画面の全画面は、向きを変えずに帯・波形・タブ・中身を画面いっぱいに出す(2026-12-20 オーナー決定)。
  * プログラマの画面は横向きにしたときだけ作り、隠している方のキャンバスは描かない
  */
@@ -32,7 +34,7 @@ import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { ParamsScreen } from '@/sim/pacemaker/screen/ParamsScreen'
-import { StripScreen } from '@/sim/pacemaker/screen/StripScreen'
+import { PORTRAIT_PANES, StripScreen, type PortraitPane } from '@/sim/pacemaker/screen/StripScreen'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import {
@@ -43,7 +45,7 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
-import { mdiFullscreen, mdiFullscreenExit } from '@mdi/js'
+import { mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
 import HeartPanel from './HeartPanel.vue'
@@ -65,8 +67,12 @@ const _PORTRAIT_QUERY = '(orientation: portrait) and (max-width: 1023px)'
 const _portraitMedia = window.matchMedia(_PORTRAIT_QUERY)
 const portrait = ref(_portraitMedia.matches)
 /** 縦画面で波形の下に出しているもの */
-const pane = ref<'heart' | 'device' | 'panel'>('heart')
+const pane = ref<PortraitPane>('heart')
 const stripCanvas = ref<HTMLCanvasElement | null>(null)
+/** 縦画面の上の段(帯・波形・タブ。ページの上に固定する) */
+const portraitTop = ref<HTMLElement | null>(null)
+/** 縦画面の上の段の下の空きの高さ(CSS の px)。「設定」「心臓の状態」の 1 画面をこの高さまで広げる */
+const lowerHeight = ref(0)
 /** 縦画面の「設定」: プログラマの設定の画面を縦に組み直したもの(ParamsScreen) */
 const paramsCanvas = ref<HTMLCanvasElement | null>(null)
 const paramsAspect = ref('480 / 900')
@@ -88,7 +94,6 @@ const tab = ref<'programmer' | 'heart'>('programmer')
 const immersive = useImmersive(_fit)
 /** 縦画面の全画面(向きは変えない) */
 const portraitImmersive = useImmersive(_fit, { landscape: false })
-const portraitFullscreenButton = ref<HTMLButtonElement | null>(null)
 const status = computed(() => statusText(view.value, t))
 const enterButton = ref<HTMLButtonElement | null>(null)
 const exitButton = ref<{ focus: () => void } | null>(null)
@@ -284,6 +289,7 @@ const actions: ScreenActions = {
     paused.value = value === 0
     if (value > 0) _resumeSpeed = value
     _session?.setSpeed(value)
+    _strip?.syncSpeed(value)
   },
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
@@ -310,6 +316,16 @@ function togglePause(): void {
 
 function toggleFreeze(): void {
   if (_strip) frozen.value = _strip.toggleFreeze()
+}
+
+/** 縦画面の上の絵(帯・タブ)で押したとき */
+const _stripActions = {
+  setSpeed,
+  togglePause,
+  toggleFreeze,
+  openPatient: () => (patientOpen.value = true),
+  toggleFullscreen: () => togglePortraitFullscreen(),
+  selectPane: (next: PortraitPane) => (pane.value = next)
 }
 
 function _fail(message: string): void {
@@ -357,10 +373,15 @@ async function _ensureScreen(): Promise<void> {
   const stale = () => _session !== session
   let creating: Promise<void> | null = null
   if (portrait.value && !_strip && stripCanvas.value) {
-    creating = StripScreen.create(stripCanvas.value, initial, _channels, t).then(strip => {
-      if (stale()) return strip.destroy()
-      _strip = strip
-    })
+    creating = StripScreen.create(stripCanvas.value, initial, _channels, t, _stripActions).then(
+      strip => {
+        if (stale()) return strip.destroy()
+        _strip = strip
+        strip.setPane(pane.value)
+        strip.syncSpeed(paused.value ? 0 : speed.value)
+        strip.setFullscreen(portraitImmersive.active.value)
+      }
+    )
   } else if (!portrait.value && !_screen && canvas.value) {
     creating = PacemakerScreen.create(canvas.value, initial, _channels, t, actions, null, {
       virtual: true
@@ -457,6 +478,7 @@ function _start(): void {
     onView: next => {
       view.value = next
       _screen?.setView(next)
+      _strip?.setView(next)
       _syncParams()
     },
     onError: _fail
@@ -468,14 +490,27 @@ function _start(): void {
 function _fit(): void {
   void nextTick(() =>
     requestAnimationFrame(() => {
+      _measureLower()
       if (canvas.value && canvas.value.clientWidth > 0)
         _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
       if (stripCanvas.value && stripCanvas.value.clientWidth > 0)
         _strip?.fitTo(stripCanvas.value.clientWidth)
       if (paramsCanvas.value && paramsCanvas.value.clientWidth > 0)
-        _params?.fitTo(paramsCanvas.value.clientWidth)
+        _params?.fitTo(paramsCanvas.value.clientWidth, lowerHeight.value)
     })
   )
+}
+
+/**
+ * 縦画面の上の段の下の空き = 窓の高さ − 上の段が固定される位置 − 上の段の高さ − 下の余白。
+ * ページを送って上の段が固定された後の形で測る(ページの頭では、上の段の上に見出しがある)
+ */
+function _measureLower(): void {
+  const top = portraitTop.value
+  if (!portrait.value || !top || top.offsetHeight === 0) return
+  // サイトのヘッダー(3.5rem)の下に固定する。全画面ではいちばん上
+  const stuckAt = portraitImmersive.active.value ? 0 : 56
+  lowerHeight.value = Math.max(240, window.innerHeight - stuckAt - top.offsetHeight - 16)
 }
 
 watch(tab, () => _fit())
@@ -494,9 +529,11 @@ function _onPortraitChange(event: MediaQueryListEvent): void {
 watch(immersive.active, active => {
   void nextTick(() => (active ? exitButton.value : enterButton.value)?.focus())
 })
-watch(portraitImmersive.active, () => {
-  void nextTick(() => portraitFullscreenButton.value?.focus())
+watch(portraitImmersive.active, active => {
+  _strip?.setFullscreen(active)
+  _fit()
 })
+watch(pane, value => _strip?.setPane(value))
 function togglePortraitFullscreen(): void {
   if (portraitImmersive.active.value) void portraitImmersive.exit()
   else void portraitImmersive.enter()
@@ -512,21 +549,25 @@ onMounted(() => {
   if (canvas.value) _resize.observe(canvas.value)
   if (stripCanvas.value) _resize.observe(stripCanvas.value)
   if (paramsCanvas.value) _resize.observe(paramsCanvas.value)
+  if (portraitTop.value) _resize.observe(portraitTop.value)
+  window.addEventListener('resize', _fit)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', _onHashChange)
   _portraitMedia.removeEventListener('change', _onPortraitChange)
   _resize?.disconnect()
+  window.removeEventListener('resize', _fit)
   if (_debounce) clearTimeout(_debounce)
   _cleanup()
 })
 
-const PANES: { id: 'heart' | 'device' | 'panel'; label: MessageKey }[] = [
-  { id: 'device', label: '設定' },
-  { id: 'heart', label: '心臓' },
-  { id: 'panel', label: '心臓の状態' }
-]
+const _PANE_LABELS: Record<PortraitPane, MessageKey> = {
+  device: '設定',
+  heart: '心臓',
+  panel: '心臓の状態'
+}
+const PANES = PORTRAIT_PANES.map(id => ({ id, label: _PANE_LABELS[id] }))
 const ACTIVITY_LABELS: MessageKey[] = ['安静', '歩行', '速歩']
 /** 縦画面の帯: いまのモードとレート・心拍(マーカーの間隔から) */
 const modeText = computed(() => {
@@ -540,11 +581,15 @@ const rateText = computed(() =>
     ? `${t('心拍')} ${t('{value} /分', { value: Math.round(60_000 / intervalMs.value) })}`
     : `${t('心拍')} —`
 )
+/** 縦画面の読み上げ: モード・心拍・速さ */
+const portraitStatus = computed(() =>
+  [modeText.value, rateText.value, paused.value ? t('一時停止') : `×${speed.value}`].join('  ')
+)
 const stripAspect = computed(() => {
   const size = StripScreen.sizeFor(view.value?.has_a_lead ?? true)
   return `${size.width} / ${size.height}`
 })
-const barButton = 'rounded-md bg-slate-800 px-2 py-1 text-white hover:bg-slate-700'
+const barButton = 'rounded-md bg-slate-800 px-2 py-1 text-xs text-white hover:bg-slate-700'
 const barActive = 'ring-2 ring-amber-400'
 
 const tabClass = (active: boolean) =>
@@ -560,7 +605,7 @@ const tabClass = (active: boolean) =>
       {{ t('シミュレーションを始められませんでした。ページを読み込み直してください。') }}
     </p>
 
-    <!-- 縦画面: 上に帯と幅いっぱいの波形、下を「設定 / 心臓 / 心臓の状態」で切り替える。
+    <!-- 縦画面: 帯・幅いっぱいの波形・「設定 / 心臓 / 心臓の状態」のタブを 1 枚のキャンバスに描き、その下に中身を出す。
          全画面では、ページの上に重ねた層の中でスクロールする -->
     <div
       v-show="portrait"
@@ -572,120 +617,109 @@ const tabClass = (active: boolean) =>
       data-testid="vpm-portrait"
     >
       <div
+        ref="portraitTop"
         :class="[
-          'sticky z-20 -mx-2 space-y-2 bg-white/95 px-2 pt-1 pb-2 backdrop-blur sm:-mx-4 sm:px-4',
+          'sticky z-20 -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur sm:-mx-4 sm:px-4',
           portraitImmersive.active.value ? 'top-0' : 'top-14'
         ]"
       >
-        <div class="overflow-hidden rounded-lg bg-ink-950">
-          <div
-            class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-xs text-slate-300"
-            data-testid="vpm-bar"
+        <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
+        <div
+          class="sr-only mb-1 flex flex-wrap gap-1 focus-within:not-sr-only"
+          data-testid="vpm-bar"
+        >
+          <button
+            type="button"
+            :class="barButton"
+            data-testid="vpm-patient"
+            @click="patientOpen = true"
           >
-            <span class="font-bold text-white">{{ modeText }}</span>
-            <span class="font-bold text-emerald-400" data-testid="vpm-rate">{{ rateText }}</span>
+            {{ t('患者: {level}', { level: t(ACTIVITY_LABELS[view?.activity ?? 0] ?? '安静') }) }}
+          </button>
+          <button
+            v-for="value in [1, 2, 4]"
+            :key="value"
+            type="button"
+            :class="[barButton, !paused && speed === value ? barActive : '']"
+            :aria-pressed="!paused && speed === value"
+            :data-testid="`vpm-speed-${value}`"
+            @click="setSpeed(value)"
+          >
+            ×{{ value }}
+          </button>
+          <button
+            type="button"
+            :class="[barButton, paused ? barActive : '']"
+            :aria-pressed="paused"
+            data-testid="vpm-pause"
+            @click="togglePause"
+          >
+            {{ paused ? t('再開') : t('一時停止') }}
+          </button>
+          <button
+            type="button"
+            :class="[barButton, frozen ? barActive : '']"
+            :aria-pressed="frozen"
+            data-testid="vpm-freeze"
+            @click="toggleFreeze"
+          >
+            {{ frozen ? t('フリーズ解除') : t('フリーズ') }}
+          </button>
+          <button
+            type="button"
+            :class="barButton"
+            data-testid="vpm-portrait-fullscreen"
+            @click="togglePortraitFullscreen"
+          >
+            {{ portraitImmersive.active.value ? t('全画面を終える') : t('全画面で表示') }}
+          </button>
+          <div class="flex gap-1" role="tablist">
             <button
+              v-for="item in PANES"
+              :key="item.id"
               type="button"
-              class="rounded-md bg-slate-800 px-2 py-1 text-white hover:bg-slate-700"
-              data-testid="vpm-patient"
-              @click="patientOpen = true"
+              role="tab"
+              :aria-selected="pane === item.id"
+              :class="[barButton, pane === item.id ? barActive : '']"
+              :data-testid="`vpm-pane-${item.id}`"
+              @click="pane = item.id"
             >
-              {{ t('患者: {level}', { level: t(ACTIVITY_LABELS[view?.activity ?? 0] ?? '安静') }) }}
+              {{ t(item.label) }}
             </button>
-            <div class="ml-auto flex gap-1">
-              <button
-                v-for="value in [1, 2, 4]"
-                :key="value"
-                type="button"
-                :class="[barButton, !paused && speed === value ? barActive : '']"
-                :aria-pressed="!paused && speed === value"
-                :data-testid="`vpm-speed-${value}`"
-                @click="setSpeed(value)"
-              >
-                ×{{ value }}
-              </button>
-              <button
-                type="button"
-                :class="[barButton, paused ? barActive : '']"
-                :aria-pressed="paused"
-                data-testid="vpm-pause"
-                @click="togglePause"
-              >
-                {{ paused ? t('再開') : t('一時停止') }}
-              </button>
-              <button
-                type="button"
-                :class="[barButton, frozen ? barActive : '']"
-                :aria-pressed="frozen"
-                data-testid="vpm-freeze"
-                @click="toggleFreeze"
-              >
-                {{ frozen ? t('フリーズ解除') : t('フリーズ') }}
-              </button>
-              <button
-                ref="portraitFullscreenButton"
-                type="button"
-                :class="[barButton, 'inline-flex items-center']"
-                :aria-label="
-                  portraitImmersive.active.value ? t('全画面を終える') : t('全画面で表示')
-                "
-                :title="portraitImmersive.active.value ? t('全画面を終える') : t('全画面で表示')"
-                data-testid="vpm-portrait-fullscreen"
-                @click="togglePortraitFullscreen"
-              >
-                <SvgIcon
-                  :path="portraitImmersive.active.value ? mdiFullscreenExit : mdiFullscreen"
-                  :size="16"
-                />
-              </button>
-            </div>
-          </div>
-          <div class="relative">
-            <canvas
-              ref="stripCanvas"
-              class="block w-full touch-none"
-              :style="{ aspectRatio: stripAspect }"
-              data-testid="vpm-strip-canvas"
-            />
-            <PatientDialog
-              v-if="patientOpen && portrait"
-              :level="view?.activity ?? 0"
-              @select="level => setActivity(level)"
-              @close="patientOpen = false"
-            />
           </div>
         </div>
-        <div class="flex gap-1" role="tablist">
-          <button
-            v-for="item in PANES"
-            :key="item.id"
-            type="button"
-            role="tab"
-            :aria-selected="pane === item.id"
-            :class="tabClass(pane === item.id)"
-            :data-testid="`vpm-pane-${item.id}`"
-            @click="pane = item.id"
-          >
-            {{ t(item.label) }}
-          </button>
+        <p class="sr-only" aria-live="polite" data-testid="vpm-rate">{{ portraitStatus }}</p>
+        <div class="relative overflow-hidden rounded-lg bg-ink-950">
+          <canvas
+            ref="stripCanvas"
+            class="block w-full touch-none"
+            :style="{ aspectRatio: stripAspect }"
+            data-testid="vpm-strip-canvas"
+          />
+          <PatientDialog
+            v-if="patientOpen && portrait"
+            :level="view?.activity ?? 0"
+            @select="level => setActivity(level)"
+            @close="patientOpen = false"
+          />
         </div>
       </div>
       <div class="pt-2">
-        <!-- 「設定」のキャンバスは一度作ったら残す(まだ送っていない変更を、タブを替えても残す) -->
+        <!-- 「設定」のキャンバスは一度作ったら残す(まだ送っていない変更と、開いている分類を、タブを替えても残す) -->
         <div v-show="pane === 'device'" data-testid="vpm-device">
-          <p class="mb-2 text-xs text-slate-500">
-            {{
-              t(
-                '値を変えて「プログラム」で機器に送ります。閾値テスト・波高テストは、画面を横向きにしたプログラマで行えます。'
-              )
-            }}
-          </p>
           <canvas
             ref="paramsCanvas"
             class="block w-full rounded-lg"
             :style="{ aspectRatio: paramsAspect }"
             data-testid="vpm-params-canvas"
           />
+          <p class="mt-2 text-xs text-slate-500">
+            {{
+              t(
+                '値を変えて「プログラム」で機器に送ります。閾値テスト・波高テストは、画面を横向きにしたプログラマで行えます。'
+              )
+            }}
+          </p>
         </div>
         <ConductionHeart
           v-if="portrait && pane === 'heart'"
@@ -698,10 +732,10 @@ const tabClass = (active: boolean) =>
           v-else-if="portrait && pane === 'panel'"
           v-model:state="state"
           :preset="preset"
-          :activity="view?.activity ?? 0"
           :device-note="deviceNote"
+          :has-a-lead="view?.has_a_lead ?? true"
+          :fill-height="lowerHeight"
           @preset="selectPreset"
-          @activity="setActivity"
         />
       </div>
     </div>
@@ -828,10 +862,9 @@ const tabClass = (active: boolean) =>
               v-if="!portrait"
               v-model:state="state"
               :preset="preset"
-              :activity="view?.activity ?? 0"
               :device-note="deviceNote"
+              :has-a-lead="view?.has_a_lead ?? true"
               @preset="selectPreset"
-              @activity="setActivity"
             />
           </div>
         </aside>
