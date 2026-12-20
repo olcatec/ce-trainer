@@ -38,7 +38,7 @@ import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { ParamsScreen } from '@/sim/pacemaker/screen/ParamsScreen'
 import { PORTRAIT_PANES, StripScreen, type PortraitPane } from '@/sim/pacemaker/screen/StripScreen'
 import { BASE_PAPER_SPEED, PAPER_SPEEDS, VIRTUAL_SPEEDS } from '@/sim/pacemaker/screen/speeds'
-import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
+import { SCREEN } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
 import {
   modeLabel,
@@ -108,7 +108,19 @@ const link = useShareLink(() => t('バーチャルペースメーカー'), 'pace
 const shareLink = () => void link.share()
 const failed = ref(false)
 /** スマホで出している側 */
-const tab = ref<'programmer' | 'heart'>('programmer')
+/** 横画面の右の列のタブ(伝導の流れ / 心臓の状態) */
+type SideTab = 'flow' | 'panel'
+const SIDE_TABS: { id: SideTab; label: MessageKey }[] = [
+  { id: 'flow', label: '伝導の流れ' },
+  { id: 'panel', label: '心臓の状態' }
+]
+const sideTab = ref<SideTab>('panel')
+/** 横画面の枠。広ければ右に列を並べ(stageWide)、狭ければ列をプログラマの上に重ねて開く(sideOpen) */
+const stage = ref<HTMLElement>()
+const stageWide = ref(true)
+const sideOpen = ref(false)
+const sideHeight = ref(480)
+const stageCanvasStyle = ref<{ width: string; height: string }>()
 const immersive = useImmersive(_fit)
 /** 縦画面の全画面(向きは変えない) */
 const portraitImmersive = useImmersive(_fit, { landscape: false })
@@ -301,7 +313,6 @@ const actions: ScreenActions = {
   stopSensing: () => void _send({ type: 'stop_sensing_test' }),
   reportRhythm: rhythm => void _send({ type: 'report_rhythm', ...rhythm }),
   setActivity,
-  emergency: () => void _emergency(),
   setSpeed: value => {
     speed.value = value
     paused.value = value === 0
@@ -318,11 +329,6 @@ const actions: ScreenActions = {
   // ホームの大きいボタンは「心臓を初めに戻す」にする
   finish: () => selectPreset('normal'),
   finishLabel: '心臓を初めに戻す'
-}
-
-async function _emergency(): Promise<void> {
-  await _stopTests()
-  await _program(EMERGENCY)
 }
 
 /** 縦画面の帯の速さ・一時停止(プログラマの帯のボタンにも映す) */
@@ -527,13 +533,50 @@ function _start(): void {
 }
 
 /** 表示の幅に合わせて描く細かさを変える(全画面の出入り・窓の大きさ・タブの切り替え) */
+/** 列を右に並べる幅(これより狭ければ、列はプログラマの上に重ねて開く) */
+const _STAGE_WIDE_MIN = 1200
+/** 右の列の幅(22rem)と、キャンバスとの間 */
+const _SIDE_PX = 352
+const _STAGE_GAP = 8
+/** 全画面の上の「全画面を終える」の段と、下の余白 */
+const _EXIT_BAR = 28 + 8
+
+/** 横画面の枠: キャンバスの大きさと、右の列を並べるか重ねるかを決める */
+function _layoutStage(): void {
+  const el = stage.value
+  if (!el || portrait.value) return
+  const full = immersive.active.value
+  const width = full ? window.innerWidth - 16 : el.clientWidth - 16
+  if (width <= 0) return
+  const wide = width >= _STAGE_WIDE_MIN
+  stageWide.value = wide
+  const aspect = SCREEN.height / SCREEN.width
+  if (full) {
+    const height = window.innerHeight - _EXIT_BAR
+    const room = wide ? width - _SIDE_PX - _STAGE_GAP : width
+    const canvasWidth = Math.floor(Math.min(room, height / aspect))
+    const canvasHeight = Math.floor(canvasWidth * aspect)
+    stageCanvasStyle.value = { width: `${canvasWidth}px`, height: `${canvasHeight}px` }
+    sideHeight.value = wide ? height : canvasHeight
+  } else if (wide) {
+    const canvasWidth = width - _SIDE_PX - _STAGE_GAP
+    const canvasHeight = Math.floor(canvasWidth * aspect)
+    stageCanvasStyle.value = { width: `${canvasWidth}px`, height: `${canvasHeight}px` }
+    sideHeight.value = canvasHeight
+  } else {
+    stageCanvasStyle.value = undefined
+    sideHeight.value = Math.floor(width * aspect)
+  }
+}
+
 function _fit(): void {
+  _layoutStage()
   void nextTick(() =>
     requestAnimationFrame(() => {
       scale.refresh()
       _measureLower()
       if (canvas.value && canvas.value.clientWidth > 0)
-        _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
+        _screen?.fitTo(canvas.value.clientWidth, false)
       if (stripCanvas.value && stripCanvas.value.clientWidth > 0)
         _strip?.fitTo(stripCanvas.value.clientWidth)
       if (paramsCanvas.value && paramsCanvas.value.clientWidth > 0)
@@ -559,7 +602,7 @@ function _measureLower(): void {
   )
 }
 
-watch(tab, () => _fit())
+watch(sideTab, () => _fit())
 watch([portrait, pane], () => {
   void nextTick(() => _ensureParams().catch((error: unknown) => _fail(String(error))))
 })
@@ -630,6 +673,7 @@ onMounted(() => {
   _portraitMedia.addEventListener('change', _onPortraitChange)
   _resize = new ResizeObserver(() => _fit())
   if (canvas.value) _resize.observe(canvas.value)
+  if (stage.value) _resize.observe(stage.value)
   if (stripCanvas.value) _resize.observe(stripCanvas.value)
   if (paramsCanvas.value) _resize.observe(paramsCanvas.value)
   if (portraitTop.value) _resize.observe(portraitTop.value)
@@ -840,11 +884,7 @@ const tabClass = (active: boolean) =>
               portraitImmersive.active.value ? 'px-3 pb-3 text-slate-400' : 'text-slate-500'
             ]"
           >
-            {{
-              t(
-                '値を変えて「プログラム」で機器に送ります。閾値テスト・波高テストは、画面を横向きにしたプログラマで行えます。'
-              )
-            }}
+            {{ t('値を変えて「プログラム」で機器に送ります。') }}
           </p>
         </div>
         <ConductionHeart
@@ -866,77 +906,55 @@ const tabClass = (active: boolean) =>
       </div>
     </div>
 
-    <!-- 横画面(PC・タブレットの横・スマホの横): プログラマと心臓のパネル -->
+    <!-- 横画面(PC・タブレットの横・スマホの横): 1 つの暗い枠に、プログラマと「伝導の流れ / 心臓の状態」の列をまとめる。
+         全画面では、この枠ごと画面いっぱいに広げる。広いときは右に列を並べ、狭いときは列をプログラマの上に重ねて開く -->
     <div v-show="!portrait" data-testid="vpm-landscape">
-      <div
-        class="sticky top-(--header-offset,3.5rem) z-20 -mx-2 mb-2 flex transition-[top] duration-200 motion-reduce:transition-none gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 lg:hidden"
-        role="tablist"
-      >
+      <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
         <button
+          ref="enterButton"
           type="button"
-          role="tab"
-          :aria-selected="tab === 'programmer'"
-          :class="tabClass(tab === 'programmer')"
-          data-testid="vpm-tab-programmer"
-          @click="tab = 'programmer'"
+          class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          data-testid="vpm-fullscreen"
+          @click="immersive.enter()"
         >
-          {{ t('プログラマ') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'heart'"
-          :class="tabClass(tab === 'heart')"
-          data-testid="vpm-tab-heart"
-          @click="tab = 'heart'"
-        >
-          {{ t('心臓') }}
+          <SvgIcon :path="mdiFullscreen" :size="20" />
+          {{ t('全画面で表示') }}
         </button>
       </div>
-
-      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <!-- プログラマ(スマホでは「心臓」を選んでいる間は隠す。シミュレーションは止めない) -->
+      <div
+        ref="stage"
+        :class="[
+          'bg-ink-950',
+          immersive.active.value
+            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden'
+            : 'relative rounded-xl p-2'
+        ]"
+        data-testid="vpm-stage"
+      >
+        <FullscreenBar
+          v-if="immersive.active.value"
+          ref="exitButton"
+          class="self-end"
+          no-finish
+          @exit="immersive.exit()"
+        />
         <div
           :class="[
-            tab === 'programmer' ? '' : 'max-lg:hidden',
+            'relative flex gap-2',
             immersive.active.value
-              ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
-              : ''
+              ? 'min-h-0 flex-1 items-center justify-center px-2 pb-2'
+              : 'items-start'
           ]"
           data-testid="vpm-programmer"
         >
-          <!-- 説明はページの題の下にまとめた(ここには全画面のボタンだけ) -->
-          <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
-            <button
-              ref="enterButton"
-              type="button"
-              class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              data-testid="vpm-fullscreen"
-              @click="immersive.enter()"
-            >
-              <SvgIcon :path="mdiFullscreen" :size="20" />
-              {{ t('全画面で表示') }}
-            </button>
-          </div>
-          <div
-            :class="[
-              'relative flex shrink-0 flex-col items-end',
-              immersive.rotated.value ? 'rotate-90' : ''
-            ]"
-          >
-            <FullscreenBar
-              v-if="immersive.active.value"
-              ref="exitButton"
-              no-finish
-              @exit="immersive.exit()"
-            />
+          <div :class="['relative', stageWide || immersive.active.value ? 'shrink-0' : 'w-full']">
             <canvas
               ref="canvas"
               :class="[
                 'block touch-none rounded-lg',
-                immersive.active.value ? '' : 'aspect-[1280/760] w-full'
+                stageCanvasStyle ? '' : 'aspect-[1280/760] w-full'
               ]"
-              :style="immersive.canvasStyle.value"
+              :style="stageCanvasStyle"
               data-testid="vpm-canvas"
             />
             <PatientDialog
@@ -946,52 +964,86 @@ const tabClass = (active: boolean) =>
               @close="patientOpen = false"
             />
           </div>
-          <p class="sr-only" aria-live="polite">{{ status }}</p>
-          <PacemakerDomControls
-            :class="
-              immersive.active.value
-                ? 'absolute bottom-2 left-2 z-10 max-w-[90vw] bg-white p-2 text-sm'
-                : ''
-            "
-            :screen="() => _screen"
-            :actions="actions"
-            :view="view"
-            :paused="paused"
-            :paper-speed="paperSpeed"
-          />
-        </div>
-
-        <!-- 心臓のパネル -->
-        <aside
-          :class="[
-            'rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col',
-            tab === 'heart' ? '' : 'max-lg:hidden'
-          ]"
-          data-testid="vpm-panel"
-        >
-          <!-- 刺激伝導系の絵(PC は列の上に固定してパネルだけを送る・スマホはタブの下に固定) -->
-          <div
-            class="sticky top-[6.5rem] z-10 rounded-t-xl border-b border-slate-200 bg-white/95 px-3 pt-2 pb-1.5 backdrop-blur lg:static lg:shrink-0"
+          <!-- 狭いときに列を開くボタン(列を閉じている間だけ) -->
+          <button
+            v-if="!stageWide && !sideOpen"
+            type="button"
+            class="absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-l-lg bg-teal-700 px-1.5 py-3 text-xs font-bold text-white shadow-lg [writing-mode:vertical-rl]"
+            :aria-label="t('心臓の状態を開く')"
+            data-testid="vpm-side-open"
+            @click="sideOpen = true"
           >
-            <ConductionHeart
-              v-if="!portrait"
-              ref="conductionWide"
-              :speed="speed"
-              :context="conductionContext"
-            />
-          </div>
-          <div class="p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            <HeartPanel
-              v-if="!portrait"
-              v-model:state="state"
-              :preset="preset"
-              :device-note="deviceNote"
-              :has-a-lead="view?.has_a_lead ?? true"
-              @preset="selectPreset"
-            />
-          </div>
-        </aside>
+            {{ t('心臓') }}
+          </button>
+          <aside
+            v-show="stageWide || sideOpen"
+            :class="[
+              'flex flex-col overflow-hidden rounded-lg bg-white',
+              stageWide
+                ? 'w-[22rem] shrink-0'
+                : 'absolute top-0 right-0 z-20 w-[min(22rem,92%)] shadow-2xl'
+            ]"
+            :style="{ height: `${sideHeight}px` }"
+            data-testid="vpm-panel"
+          >
+            <div class="flex shrink-0 gap-1 border-b border-slate-200 p-1.5" role="tablist">
+              <button
+                v-for="item in SIDE_TABS"
+                :key="item.id"
+                type="button"
+                role="tab"
+                :aria-selected="sideTab === item.id"
+                :class="['flex-1', tabClass(sideTab === item.id)]"
+                :data-testid="`vpm-side-${item.id}`"
+                @click="sideTab = item.id"
+              >
+                {{ t(item.label) }}
+              </button>
+              <button
+                v-if="!stageWide"
+                type="button"
+                class="shrink-0 rounded-lg px-2 text-lg leading-none text-slate-500 hover:bg-slate-100"
+                :aria-label="t('閉じる')"
+                data-testid="vpm-side-close"
+                @click="sideOpen = false"
+              >
+                ×
+              </button>
+            </div>
+            <div class="min-h-0 flex-1 overflow-y-auto p-3">
+              <ConductionHeart
+                v-if="!portrait && sideTab === 'flow'"
+                ref="conductionWide"
+                :speed="speed"
+                :context="conductionContext"
+                :max-height="Math.max(160, sideHeight - 110)"
+              />
+              <HeartPanel
+                v-else-if="!portrait"
+                v-model:state="state"
+                :preset="preset"
+                :device-note="deviceNote"
+                :has-a-lead="view?.has_a_lead ?? true"
+                @preset="selectPreset"
+              />
+            </div>
+          </aside>
+        </div>
       </div>
+      <p class="sr-only" aria-live="polite">{{ status }}</p>
+      <PacemakerDomControls
+        :class="
+          immersive.active.value
+            ? 'fixed bottom-2 left-2 z-[55] max-w-[90vw] bg-white p-2 text-sm'
+            : ''
+        "
+        :screen="() => _screen"
+        :actions="actions"
+        :view="view"
+        :paused="paused"
+        :paper-speed="paperSpeed"
+        no-tests
+      />
     </div>
     <!-- ページの上(見出しの右)の共有のボタン。見出しは Astro のページにある -->
     <Teleport to="#vpm-share-top">

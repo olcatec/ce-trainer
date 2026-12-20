@@ -13,8 +13,8 @@ export interface ScreenActions {
   stopSensing(): void
   /** 見分けた所見(自己調律と機器・リードの問題)を記録する */
   reportRhythm(rhythm: Rhythm): void
-  /** テストを止めて、緊急 VVI の設定にする */
-  emergency(): void
+  /** テストを止めて、緊急 VVI の設定にする(無ければ帯に緊急 VVI を出さない。バーチャルペースメーカー) */
+  emergency?(): void
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   setActivity(level: number): void
   /** 患者のダイアログ(顔と、安静・歩行・速歩)を開く */
