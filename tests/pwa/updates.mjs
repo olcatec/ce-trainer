@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkNewPage } from './recovery.mjs'
 
 /** 制限中と一時的な応答の失敗を分け、更新要求の回数と結果を確認する。 */
 async function _observe(home) {
@@ -45,69 +46,90 @@ export async function checkUpdates({ home, context, open, state, session, cached
   assert.equal(await update(), false)
   assert.equal(await home.locator('[data-update-notice]').isVisible(), false)
   state.requests.length = 0
-  const apply = home.locator('[data-update-apply]')
   const notice = '[data-update-notice]'
-  const publish = async name => {
-    state.version = name
-    await update()
-    await apply.waitFor()
-  }
   await _observe(home)
-  await publish('playing')
+  const expectBusy = async name => {
+    await home.evaluate(() => {
+      window.attempts = []
+    })
+    state.version = name
+    assert(await update())
+    await home.waitForFunction(() => window.attempts.includes('busy'))
+    assert.equal(await home.locator(notice).isVisible(), false)
+    assert.equal(await home.locator('#new-version').count(), 0)
+  }
+  await expectBusy('playing')
   assert.deepEqual(
     state.requests.filter(path => path !== '/sw.js'),
     ['/']
   )
-  const expectDeferred = async responses => {
-    await home.evaluate(() => {
-      window.attempts = []
-    })
-    await apply.click()
-    await home.waitForFunction(n => window.attempts.length >= n, responses.length)
-    assert.deepEqual(await home.evaluate(() => window.attempts), responses)
-    assert.equal(await home.locator(notice).isVisible(), false)
-    assert.equal(await home.locator('[data-update-busy], [data-update-failed]').count(), 0)
-    assert.equal(
-      await home.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
-      true
-    )
-    assert.equal(await home.locator('#new-version').count(), 0)
-  }
-  await expectDeferred(['busy'])
   await lesson.getByTestId('pm-finish-html').click()
-  await publish('findings')
-  await expectDeferred(['busy'])
+  await lesson.locator('[data-sim-phase="findings"]').waitFor()
+  await expectBusy('findings')
+  await checkNewPage({ home, open, state })
+
+  // 以降は時計だけを進めて、30分の放置と直後の操作を再現する。
+  await lesson.evaluate(() => {
+    const now = Date.now
+    Date.now = () => now() + 31 * 60 * 1000
+    document.dispatchEvent(new Event('keydown'))
+  })
+  await expectBusy('active-again')
+  const list = await open('/cath/cases/?test=1#cases')
+  const url = list.url()
+  const navigation = list.waitForEvent('framenavigated', {
+    predicate: frame => frame === list.mainFrame()
+  })
+  await lesson.evaluate(() => {
+    const now = Date.now
+    Date.now = () => now() + 31 * 60 * 1000
+  })
+  await home.evaluate(() => window.dispatchEvent(new Event('online')))
+  await home.locator('#new-version').waitFor({ state: 'attached' })
+  await navigation
+  assert.equal(list.url(), url)
+  await list.close()
+  await lesson.locator('[data-sim-phase="findings"]').waitFor()
+  console.log('idle answer preserved and list reloaded at the same URL OK')
+  await lesson.locator('[data-sim-phase]').evaluate(el => el.setAttribute('aria-busy', 'true'))
   await lesson.getByTestId('pm-findings-skip').click()
   await lesson.getByTestId('pm-retry').waitFor()
-  const result = lesson.locator('[data-sim-phase="result"]')
-  await result.evaluate(el => el.firstElementChild.setAttribute('aria-busy', 'true'))
-  await publish('saving')
-  await expectDeferred(['busy'])
-  await result.evaluate(el => el.firstElementChild.removeAttribute('aria-busy'))
-  assert.equal(await lesson.locator(notice).isVisible(), false)
-  console.log('exercise, findings and saving defer silently OK')
-
-  await publish('later')
-  await lesson.locator('[data-update-later]').click()
-  await home.locator(notice).waitFor({ state: 'hidden' })
-  await home.reload()
-  await home.locator('[data-cache-state="ready"]').waitFor()
-  assert.equal(await home.locator(notice).isVisible(), false)
+  await lesson.evaluate(() => {
+    const now = Date.now
+    Date.now = () => now() + 31 * 60 * 1000
+  })
+  state.version = 'saving'
   await _observe(home)
-  console.log('dismissal across tabs and reload OK')
+  assert(await update())
+  await home.waitForFunction(() => window.attempts.includes('busy'))
+  const reload = home.waitForEvent('domcontentloaded')
+  await lesson.locator('[data-sim-phase]').evaluate(el => el.removeAttribute('aria-busy'))
+  await reload
+  await home.locator('[data-cache-state="ready"]').waitFor()
+  await lesson.getByTestId('pm-retry').waitFor()
+  console.log('saving defers activation until completion OK')
 
-  // 開始前画面にいるタブが一時的に応答しない状況を作る。
+  await lesson.getByTestId('pm-retry').click()
+  await lesson.getByTestId('pm-finish-html').click()
+  await lesson.locator('[data-sim-phase="findings"]').waitFor()
+  state.version = 'frozen'
+  const activated = home.waitForEvent('domcontentloaded')
+  await update()
+  await activated
+  await lesson.getByTestId('pm-findings-skip').click()
+  await lesson.getByTestId('pm-retry').waitFor()
+  console.log('frozen background answer resumed after update OK')
+
   const intro = await context.newPage()
   await intro.addInitScript(() => {
-    window.misses = 3
+    window.misses = Infinity
     navigator.serviceWorker.addEventListener(
       'message',
       e => {
         if (e.data === 'ce:probe' && window.misses > 0) {
           e.stopImmediatePropagation()
           window.misses--
-          // 1 回目は無応答、残りは不正な応答を返す。
-          if (window.misses !== 2) e.ports[0].postMessage(null)
+          e.ports[0].postMessage(null)
         }
       },
       { capture: true }
@@ -115,18 +137,22 @@ export async function checkUpdates({ home, context, open, state, session, cached
   })
   await intro.goto(new URL('/ventilator/vt-001/', home.url()).href)
   await intro.getByTestId('vent-start').waitFor()
-  await publish('unreachable')
-  await expectDeferred(['retry', 'retry', 'retry'])
-  assert.equal(await home.evaluate(() => document.body.inert), false)
+  state.version = 'unreachable'
+  await update()
+  await home.locator('[data-update-later]').click()
+  await lesson.locator(notice).waitFor({ state: 'hidden' })
+  await home.reload()
+  await home.locator('[data-cache-state="ready"]').waitFor()
+  assert.equal(await home.locator(notice).isVisible(), false)
   await intro.evaluate(() => {
     window.misses = 1
   })
-  await publish('new')
   await home.evaluate(() => setInterval(() => fetch('/favicon.svg').then(r => r.arrayBuffer()), 65))
-  await apply.click()
-  await home.locator('#new-version').waitFor({ state: 'attached' })
+  state.version = 'new'
+  const fresh = home.waitForEvent('domcontentloaded')
+  await update()
+  await fresh
   await home.locator('[data-cache-state="ready"]').waitFor()
-  assert.equal(await intro.evaluate(() => window.misses), 0)
   await intro.close()
   const homeKeys = await home.evaluate(async () => {
     const cache = await caches.open('ce-learning-v1')
@@ -139,6 +165,9 @@ export async function checkUpdates({ home, context, open, state, session, cached
   await session.send('Network.clearBrowserCache')
   state.offline = true
   await context.setOffline(true)
+  const newPage = await open('/cath/ca-999/')
+  await newPage.locator('#new-version').waitFor({ state: 'attached' })
+  await newPage.close()
   for (const step of ['pm-retry', 'pm-finish-html', 'pm-findings-skip']) {
     await lesson.getByTestId(step).click()
   }
@@ -147,20 +176,11 @@ export async function checkUpdates({ home, context, open, state, session, cached
 
   // オフラインの間に次の版を配布し、通信復帰時の自動確認だけで準備する。
   state.version = 'current'
+  state.added = false
   state.offline = false
   await context.setOffline(false)
-  await home.locator('[data-update-later]').click()
-  assert.equal(await home.locator('#new-version').count(), 1)
-  await context.setOffline(true)
-  state.offline = true
-  await home.close()
-  assert.equal(
-    await lesson.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
-    true
-  )
-  await lesson.close()
-  const reopened = await open('/')
-  await reopened.locator('[data-cache-state="ready"]').waitFor()
-  assert.equal(await reopened.locator('#new-version').count(), 0)
-  console.log('automatic activation after the last tab closes OK')
+  await home.locator('#new-version').waitFor({ state: 'detached' })
+  await home.locator('[data-cache-state="ready"]').waitFor()
+  await lesson.getByTestId('pm-retry').waitFor()
+  console.log('automatic activation on reconnect OK')
 }

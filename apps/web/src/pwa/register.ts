@@ -39,7 +39,7 @@ export function startOfflineLearning(): void {
       if (registration.active) {
         void check()
         // インストールしたアプリの起動時にも、ブラウザの自動確認を待たず更新を調べる。
-        if (panel && !registration.waiting) refresh()
+        if (panel) refresh()
       }
     } catch {
       status('incomplete')

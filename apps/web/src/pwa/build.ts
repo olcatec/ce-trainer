@@ -83,7 +83,7 @@ export function offlineLearning(): AstroIntegration {
         }
         _checkLessons(root, files)
         // sw.js 自体に一覧を含める。教材だけを更新した場合もブラウザが差分を検出する。
-        const source = ['worker', 'activation']
+        const source = ['worker', 'recovery', 'activation']
           .map(name => readFileSync(new URL(`./sw/${name}.ts`, import.meta.url), 'utf8'))
           .join('\n')
         const { outputText } = ts.transpileModule(source, {

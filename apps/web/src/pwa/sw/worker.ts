@@ -37,10 +37,10 @@ function _key(path: string): string {
   return `${_sw.location.origin}${path}?ce-rev=${encodeURIComponent(_release.files[path]!)}`
 }
 
-async function _download(path: string): Promise<Response> {
+async function _download(path: string, reload = false): Promise<Response> {
   const response = await fetch(path, {
     credentials: 'omit',
-    cache: path.startsWith('/_astro/') ? 'default' : 'no-cache',
+    cache: reload ? 'reload' : path.startsWith('/_astro/') ? 'default' : 'no-cache',
     redirect: 'error',
     integrity: `sha256-${_release.files[path]}`
   })
@@ -80,7 +80,10 @@ function _immutable(path: string): boolean {
 async function _activate(): Promise<void> {
   const cache = await caches.open(_cacheName)
   const keep = new Set(_paths.map(_key))
-  const shared = (await _tabs()).length > 1
+  // 結果や3Dを表示したまま切り替えた場合は、1タブでも旧版の遅延読み込みが必要。
+  const shared = (await _tabs()).some(client =>
+    /^\/(cath|cath-quick|pacemaker|ventilator)\//.test(new URL(client.url).pathname)
+  )
   const old = (await cache.keys()).filter(request => {
     const path = new URL(request.url).pathname
     if (shared && _immutable(path) && !Object.hasOwn(_release.files, path)) return false
@@ -92,57 +95,23 @@ async function _activate(): Promise<void> {
 
 _sw.addEventListener('activate', event => event.waitUntil(_activate()))
 
-async function _serve(path: string): Promise<Response> {
-  const key = _key(path)
-  const cache = await caches.open(_cacheName).catch(() => null)
-  const saved = await cache?.match(key, { ignoreVary: true })
-  if (saved) return saved
-  // 消去された場合も、この画面と同じ版のファイルだけを復旧する。
-  const response = await _download(path)
-  await cache?.put(key, response.clone()).catch(() => {})
-  return response
-}
-
-async function _previous(request: Request): Promise<Response> {
-  const cache = await caches.open(_cacheName).catch(() => null)
-  const saved = await cache?.match(request, { ignoreSearch: true, ignoreVary: true })
-  return saved ?? fetch(request)
-}
-
-_sw.addEventListener('fetch', event => {
-  const request = event.request
-  if (
-    request.method !== 'GET' ||
-    request.headers.has('Range') ||
-    request.headers.has('Authorization')
-  )
-    return
-  const url = new URL(request.url)
-  if (url.origin !== _sw.location.origin) return
-  const path = url.pathname
-  if (Object.hasOwn(_release.files, path)) {
-    // アイコンの再取得など、後続の読み込みを起こさない通信で待ち時間を延ばさない。
-    const settle = request.mode === 'navigate' || /\.(js|wasm|json)$/.test(path)
-    event.respondWith(_track(_serve(path), settle))
-  } else if (request.mode !== 'navigate' && _immutable(path)) {
-    event.respondWith(_track(_previous(request)))
-  } else if (request.mode === 'navigate' && Object.hasOwn(_release.files, path + '/')) {
-    url.pathname += '/'
-    event.respondWith(Response.redirect(url.href, 308))
-  }
-})
-
 _sw.addEventListener('message', event => {
   const port = event.ports[0]
   if (!port) return
   if (event.data === 'ce:version') port.postMessage(_release.version)
   if (event.data === 'ce:release') port.postMessage({ id: _release.id, version: _release.version })
+  if (event.data === 'ce:has-page' && event.source && 'url' in event.source) {
+    port.postMessage(Object.hasOwn(_release.files, new URL(event.source.url).pathname))
+  }
   if (event.data === 'ce:idle') event.waitUntil(_whenIdle(port))
   if (event.data === 'ce:check') {
     event.waitUntil(
       _track(_prepare(), false).then(
         () => port.postMessage('ready'),
-        () => port.postMessage('incomplete')
+        () => {
+          port.postMessage('incomplete')
+          return _refreshRelease()
+        }
       )
     )
   }

@@ -25,49 +25,59 @@ async function _tabs(): Promise<WindowClient[]> {
   return clients.filter(client => client.frameType !== 'nested')
 }
 
-let _switching = false
+let _switching: ReturnType<typeof _apply> | undefined
 
 async function _apply(probe: boolean): Promise<'busy' | 'retry' | 'updating'> {
   // 保存後に端末から削除された教材があれば、タブの操作を止める前に補う。
   await _prepare()
   const windows = await _tabs()
+  let responsive = windows
   if (probe) {
     // 応答がないタブのタイムアウトを待つ間も、ほかのタブは操作可能にしておく。
     const state = await Promise.all(windows.map(client => _canUpdate(client, 'ce:probe')))
     if (state.includes(false)) return 'busy'
-    if (state.includes(null)) return 'retry'
+    // OS がバックグラウンドのタブを凍結すると応答できない。再開時も画面は残す。
+    if (windows.some((client, i) => state[i] === null && client.visibilityState !== 'hidden'))
+      return 'retry'
+    responsive = windows.filter((_, i) => state[i] === true)
   }
 
   let activated = false
   try {
-    const ready = await Promise.all(windows.map(client => _canUpdate(client, 'ce:prepare-update')))
+    const ready = await Promise.all(
+      responsive.map(client => _canUpdate(client, 'ce:prepare-update'))
+    )
     if (ready.includes(false)) return 'busy'
     const active = _sw.registration.active
     if (ready.includes(null) || !active || !(await _canUpdate(active, 'ce:idle'))) return 'retry'
     const ids = new Set(windows.map(client => client.id))
-    if ((await _tabs()).some(client => !ids.has(client.id))) return 'retry'
+    const locked = new Set(responsive.map(client => client.id))
+    if (
+      (await _tabs()).some(
+        client =>
+          !ids.has(client.id) || (!locked.has(client.id) && client.visibilityState !== 'hidden')
+      )
+    )
+      return 'retry'
     await _sw.skipWaiting()
     activated = true
     return 'updating'
   } finally {
     if (!activated) {
-      for (const client of windows) client.postMessage('ce:cancel-update')
+      for (const client of responsive) client.postMessage('ce:cancel-update')
     }
   }
 }
 
 async function _request(port: MessagePort, probe: boolean): Promise<void> {
-  if (_switching) {
-    port.postMessage('retry')
-    return
-  }
-  _switching = true
+  // 各タブの自動更新が重なっても、確認と切り替えは一度だけ行う。
+  _switching ??= _apply(probe).finally(() => {
+    _switching = undefined
+  })
   try {
-    port.postMessage(await _apply(probe))
+    port.postMessage(await _switching)
   } catch {
     port.postMessage('retry')
-  } finally {
-    _switching = false
   }
 }
 

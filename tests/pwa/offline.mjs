@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { checkInstallIcons, checkInstallTip } from './install.mjs'
 import { checkUpdates } from './updates.mjs'
+import { checkRecovery } from './recovery.mjs'
 import { serveBuild } from './server.mjs'
 
 const { state, url, close } = await serveBuild(process.argv[2] ?? 'apps/web/dist')
@@ -84,6 +85,7 @@ try {
   }
   state.offline = false
   await context.setOffline(false)
+  await checkRecovery({ home, state, context })
   await checkUpdates({ home, context, open, state, session, cached })
   assert.deepEqual(errors, [])
 } finally {

@@ -1,17 +1,7 @@
 import { askWorker, tryUpdate } from '@/pwa/workerMessage'
+import { listenForActivation, safeToUpdate } from '@/pwa/updateSafety'
 
 const _deferredKey = 'cet:deferred-update'
-
-export function canUpdate(phase?: string, saving = false): boolean {
-  return !saving && phase !== 'playing' && phase !== 'findings'
-}
-
-function _safe(): boolean {
-  return canUpdate(
-    document.querySelector<HTMLElement>('[data-sim-phase]')?.dataset.simPhase,
-    !!document.querySelector('[data-sim-phase] [aria-busy="true"]')
-  )
-}
 
 function _deferred(): string | null {
   try {
@@ -27,17 +17,44 @@ export function setupUpdates() {
   const versions = notice.querySelector<HTMLElement>('[data-versions]')!
   let waiting: ServiceWorker | null = null
   let releaseId = ''
-  let applying: ServiceWorker | null = null
-  let timer: number | undefined
+  let applying = false
+  let manual = false
+  let fallback = false
+  let ready = false
+  let retry: number | undefined
 
   const show = () => {
     const home = location.pathname === '/'
     const result = document.querySelector('[data-sim-phase="result"]')
-    notice.hidden = !releaseId || (!home && !result) || !_safe()
+    notice.hidden = !fallback || !releaseId || (!home && !result) || !safeToUpdate()
   }
-  const observer = new MutationObserver(show)
+  const requestUpdate = async (fromButton = false) => {
+    if (!waiting || !releaseId || applying || !safeToUpdate(!fromButton)) return
+    const worker = waiting
+    manual = fromButton
+    applying = true
+    fallback = false
+    show()
+    const result = await tryUpdate(
+      worker,
+      () => waiting === worker && !!releaseId && safeToUpdate(!fromButton)
+    )
+    if (waiting !== worker || result === 'updating') return
+    applying = manual = false
+    fallback = result === 'retry'
+    show()
+  }
+  const check = () => {
+    const previous = ready
+    ready = safeToUpdate(true)
+    if (!previous && ready) void requestUpdate()
+    show()
+  }
+  const observer = new MutationObserver(check)
   const hide = () => {
     releaseId = ''
+    clearInterval(retry)
+    fallback = ready = false
     observer.disconnect()
     notice.hidden = true
   }
@@ -60,7 +77,7 @@ export function setupUpdates() {
   const watch = async (worker: ServiceWorker) => {
     if (worker === waiting) return
     hide()
-    applying = null
+    applying = manual = false
     waiting = worker
     const current = navigator.serviceWorker.controller
     const [now, next] = await Promise.all([
@@ -91,44 +108,22 @@ export function setupUpdates() {
       childList: true,
       attributeFilter: ['data-sim-phase', 'aria-busy']
     })
-    show()
+    // 別タブの終了や、長時間操作されていない回答も検出する。
+    retry = window.setInterval(() => void requestUpdate(), 30000)
+    check()
   }
 
-  const unlock = () => {
-    if (timer === undefined) return
-    clearTimeout(timer)
-    timer = undefined
-    document.body.inert = false
-  }
-  navigator.serviceWorker.addEventListener('message', (event: MessageEvent<unknown>) => {
-    if (event.data === 'ce:cancel-update') unlock()
-    if (event.data === 'ce:probe') event.ports[0]?.postMessage(_safe())
-    if (event.data !== 'ce:prepare-update') return
-    const ready = _safe() && !document.body.inert
-    if (ready) {
-      document.body.inert = true
-      timer = window.setTimeout(unlock, 8000)
-    }
-    event.ports[0]?.postMessage(ready)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void requestUpdate()
   })
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    unlock()
-    const requested = applying && applying === waiting
-    waiting = applying = null
+  window.addEventListener('online', () => void requestUpdate())
+  listenForActivation(() => {
+    waiting = null
     hide()
-    if (requested && _safe()) location.replace('/')
+    return manual
   })
 
   notice.querySelector('[data-update-later]')!.addEventListener('click', defer)
-  const requestUpdate = async () => {
-    if (!waiting || !releaseId || !_safe() || applying) return
-    const worker = waiting
-    applying = worker
-    // 更新を依頼した時点で全タブの通知を閉じる。保留時は通常の自動更新に任せる。
-    defer()
-    const accepted = await tryUpdate(worker, () => waiting === worker && _safe())
-    if (!accepted && applying === worker) applying = null
-  }
-  apply.addEventListener('click', () => void requestUpdate())
+  apply.addEventListener('click', () => void requestUpdate(true))
   return watch
 }
