@@ -44,7 +44,8 @@
             "insulation_failure",
             "battery_depletion",
             "pmt",
-            "pacemaker_syndrome"
+            "pacemaker_syndrome",
+            "rnrvas"
           ]
         },
         "references": {

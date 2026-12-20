@@ -255,6 +255,15 @@ export const PRESETS: readonly Preset[] = [
     device: { av_delay_ms: 200, pvarp_ms: 275, upper_rate_bpm: 120 }
   },
   {
+    id: 'rnrvas',
+    group: 'event',
+    label: 'RNRVAS(反復性非リエントリー性室房同期)',
+    note: '心室の刺激が室房伝導(300 ms)で心房へ戻りますが、PVARP(350 ms)の中なので追従しません。次の心房の刺激は心房の不応期に当たって捕捉せず、また心室を刺激します。',
+    source: 'pm-030',
+    heart: { sinusRate: 50, avConductionMs: 320, vaConductionMs: 300, aErpMs: 280 },
+    device: { lower_rate_bpm: 70, av_delay_ms: 300, pv_delay_ms: 280, pvarp_ms: 350 }
+  },
+  {
     id: 'va-conduction',
     group: 'event',
     label: 'VVI での室房伝導',

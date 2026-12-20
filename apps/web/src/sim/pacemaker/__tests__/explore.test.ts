@@ -212,6 +212,16 @@ const EXPECT: Record<
     // 上限レート(120 /分)近くで心室を刺激する
     expect(paces(events, 'v').length).toBeGreaterThanOrEqual(35)
   },
+  rnrvas: events => {
+    // 心房の刺激が不応期で捕捉せず、心室の刺激は下限レート(70 /分)のまま
+    const a = paces(events, 'a')
+    expect(a.length).toBeGreaterThan(0)
+    expect(a.every(pace => pace.outcome === 'no_capture_refractory')).toBe(true)
+    expect(
+      events.some(event => event.type === 'atrial_activation' && event.source === 'retrograde')
+    ).toBe(true)
+    expect(paces(events, 'v').length).toBeLessThanOrEqual(25)
+  },
   'va-conduction': events => {
     const v = paces(events, 'v')
     const a = beats(events, 'a')
