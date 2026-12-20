@@ -7,7 +7,7 @@ import {
   panelGroups,
   type PanelGroup
 } from '../explore/panelGroups'
-import { presetById, presetState, PRESETS } from '../explore/presets'
+import { PRESET_CATEGORIES, presetById, presetState, PRESETS } from '../explore/presets'
 import type { Translate } from '../screen/actions'
 
 /** 文言はキーのまま、{name} だけ埋める */
@@ -91,5 +91,19 @@ describe('心臓の状態の分類', () => {
       for (const group of PANEL_GROUPS)
         expect(groupSummary(group.id, presetState(preset), t), preset.id).not.toBe('')
     }
+  })
+})
+
+describe('プリセットの分類', () => {
+  it('どのプリセットも、病態・事象の同じ側の分類に入り、空の分類は無い', () => {
+    for (const preset of PRESETS) {
+      const category = PRESET_CATEGORIES.find(item => item.id === preset.category)
+      expect(category?.group, preset.id).toBe(preset.group)
+    }
+    for (const category of PRESET_CATEGORIES)
+      expect(
+        PRESETS.some(preset => preset.category === category.id),
+        category.id
+      ).toBe(true)
   })
 })

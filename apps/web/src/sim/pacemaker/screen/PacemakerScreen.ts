@@ -12,8 +12,8 @@ import { StageViews, type Navigation, type Stage } from './stages'
 import { createPixiApp, fitResolution, installRotatedPointer } from './viewportFit'
 import { programmerChannels, StripView } from './StripView'
 import { truthLabels } from './stripMarks'
-import { LAYOUT } from './theme'
-import { windowForPaperSpeed } from './speeds'
+import { LAYOUT, SCREEN } from './theme'
+import { BASE_PAPER_SPEED } from './speeds'
 
 export type { Stage } from './stages'
 
@@ -31,6 +31,10 @@ export class PacemakerScreen implements Navigation {
   private _stage: Stage = 'before'
   private _dirty = true
   private _rotated = false
+  /** 表示の幅(CSS の px)・CSS の 1 px の実寸(mm。null は実寸にしない)・ペーパースピード */
+  private _cssWidth = 0
+  private _mmPerCssPx: number | null = null
+  private _mmPerSecond = BASE_PAPER_SPEED
   private _view: View
   private readonly _virtual: boolean
 
@@ -118,8 +122,25 @@ export class PacemakerScreen implements Navigation {
 
   /** ペーパースピード(mm/s)を波形に当て、上の帯のドロップダウンに映す(バーチャルペースメーカー) */
   setPaperSpeed(mmPerSecond: number): void {
-    this._strips.setWindow(windowForPaperSpeed(mmPerSecond))
+    this._mmPerSecond = mmPerSecond
     this._header.syncPaperSpeed(mmPerSecond)
+    this._applyPaper()
+  }
+
+  /** CSS の 1 px の実寸(mm)。null で実寸にしない(症例の画面。バーチャルペースメーカーは実寸) */
+  setScreenScale(mmPerCssPx: number | null): void {
+    this._mmPerCssPx = mmPerCssPx
+    this._applyPaper()
+  }
+
+  /** 波形の 1 mm に当たる論理の px を、表示の幅と CSS の 1 px の実寸から出して、波形に当てる */
+  private _applyPaper(): void {
+    const pxPerMm =
+      this._mmPerCssPx === null || this._cssWidth <= 0
+        ? null
+        : SCREEN.width / this._cssWidth / this._mmPerCssPx
+    this._strips.setPaperScale(this._mmPerSecond, pxPerMm)
+    this._dirty = true
   }
 
   /** 隠している間は描かない(縦画面と横画面の切り替え) */
@@ -218,6 +239,10 @@ export class PacemakerScreen implements Navigation {
   fitTo(cssWidth: number, rotated = false): void {
     this._rotated = rotated
     fitResolution(this._app, cssWidth)
+    if (cssWidth !== this._cssWidth) {
+      this._cssWidth = cssWidth
+      if (this._mmPerCssPx !== null) this._applyPaper()
+    }
   }
 
   destroy(): void {

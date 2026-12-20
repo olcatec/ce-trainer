@@ -9,7 +9,13 @@ import type { Translate } from './actions'
 import { Calipers } from './calipers'
 import { makeStripGrid, StripMarks, type TruthLabels } from './stripMarks'
 import { drawTraces } from './stripTraces'
-import { MAX_WINDOW_MS } from './speeds'
+import {
+  BASE_PAPER_SPEED,
+  ECG_MM_PER_MV,
+  MAX_WINDOW_MS,
+  windowForPaperSpeed,
+  windowForPhysical
+} from './speeds'
 import { LAYOUT, THEME } from './theme'
 import { makeLabel } from './widgets'
 
@@ -50,6 +56,11 @@ export interface StripOptions {
   splitTruth?: boolean
   /** 重なる文字を隠す(バーチャルペースメーカー。ペーパースピードを遅くすると拍の間が狭くなる) */
   avoidOverlap?: boolean
+  /**
+   * 体表心電図のレーンの高さ(既定は、ほかのレーンと同じ)。実寸の感度(5 mm/mV)で QRS が収まるように、
+   * 縦画面の幅の狭い波形で高くする
+   */
+  ecgLaneHeight?: number
 }
 
 export class StripView extends Container {
@@ -65,7 +76,9 @@ export class StripView extends Container {
   private readonly _frame = new Graphics()
   private readonly _clip = new Graphics()
   private _height: number
-  private _laneHeight = 0
+  /** 出しているレーンの高さ(上から) */
+  private _laneHeights: number[] = []
+  private readonly _ecgLaneHeight: number | null
   /** 出しているレーンの数。設定の画面では 1(体表心電図だけ) */
   private _lanes: number
   private readonly _band = new Graphics()
@@ -83,6 +96,9 @@ export class StripView extends Container {
   private _window: number = _WINDOW
   private _gap: number = LAYOUT.eraseGapMs
   private _visible = _WINDOW - LAYOUT.eraseGapMs
+  /** ペーパースピード(mm/s)と、実寸のときの 1 mm に当たる px(null は実寸にしない: 25 mm/s で 6 秒) */
+  private _mmPerSecond = BASE_PAPER_SPEED
+  private _pxPerMm: number | null = null
 
   constructor(
     width: number,
@@ -94,6 +110,7 @@ export class StripView extends Container {
   ) {
     super()
     this._markerLane = options.markerLane ?? _MARKER_LANE
+    this._ecgLaneHeight = options.ecgLaneHeight ?? null
     this._width = width
     this.fullHeight = height
     this.laneCount = channels.length
@@ -119,13 +136,19 @@ export class StripView extends Container {
   private _layout(): void {
     const { _width: width, _height: height } = this
     for (const child of this._back.removeChildren()) child.destroy()
-    this._laneHeight = (height - this._markerLane) / this._lanes
+    this._laneHeights = this._measureLanes(height - this._markerLane)
     const bg = new Graphics().roundRect(0, 0, width, height, LAYOUT.radius).fill(THEME.stripBg)
-    this._back.addChild(bg, makeStripGrid(width, this._laneHeight, this._lanes, this._window))
+    this._back.addChild(bg, makeStripGrid(width, this._laneHeights, this._window))
+    let top = 0
     this._channels.slice(0, this._lanes).forEach((channel, lane) => {
-      // 波形と重なっても読めるように、名前の下に地を敷く
-      const label = makeLabel(channel.label, 12, channel.color, true)
-      const y = lane * this._laneHeight + 8
+      // 波形と重なっても読めるように、名前の下に地を敷く。実寸のときは体表心電図に感度を添える
+      const text =
+        this._pxPerMm !== null && channel.index === 0
+          ? `${channel.label}  ${ECG_MM_PER_MV} mm/mV`
+          : channel.label
+      const label = makeLabel(text, 12, channel.color, true)
+      const y = top + 8
+      top += this._laneHeights[lane] ?? 0
       label.position.set(20, y + 4)
       const plate = new Graphics()
         .roundRect(10, y, label.width + 20, 24, 12)
@@ -138,7 +161,17 @@ export class StripView extends Container {
       .roundRect(0, 0, width, height, LAYOUT.radius)
       .stroke({ width: 1, color: THEME.border })
     this._clip.clear().roundRect(0, 0, width, height, LAYOUT.radius).fill(0xffffff)
-    this._marks.y = this._lanes * this._laneHeight
+    this._marks.y = top
+  }
+
+  /** レーンの高さ。体表心電図のレーンの高さが決まっていれば、残りをほかのレーンで分ける */
+  private _measureLanes(total: number): number[] {
+    const ecg = this._ecgLaneHeight
+    const lanes = this._lanes
+    if (ecg === null || lanes < 2 || this._channels[0]?.index !== 0)
+      return Array.from({ length: lanes }, () => total / lanes)
+    const rest = (total - ecg) / (lanes - 1)
+    return [ecg, ...Array.from({ length: lanes - 1 }, () => rest)]
   }
 
   /**
@@ -192,12 +225,36 @@ export class StripView extends Container {
   }
 
   /**
-   * ペーパースピード(画面の幅に当たる時間 ms)を変える。ためてある波形とマーカーで、すぐ描き直す。
+   * ペーパースピード(mm/s)と実寸の縮尺を変える。`pxPerMm` は 1 mm に当たる論理の px で、null なら実寸にしない
+   * (25 mm/s で画面の幅が 6 秒)。実寸のときは、波形の幅を mm に直して、見える時間を決め、
+   * 体表心電図を 5 mm/mV で描く(2026-12-20 オーナー決定)
+   */
+  setPaperScale(mmPerSecond: number, pxPerMm: number | null): void {
+    const scaleChanged = pxPerMm !== this._pxPerMm
+    this._mmPerSecond = mmPerSecond
+    this._pxPerMm = pxPerMm
+    const windowMs =
+      pxPerMm === null
+        ? windowForPaperSpeed(mmPerSecond)
+        : windowForPhysical(this._width, pxPerMm, mmPerSecond)
+    if (!this._setWindow(windowMs) && scaleChanged) {
+      this._layout()
+      this.redraw()
+    }
+  }
+
+  /** いまのペーパースピード(mm/s) */
+  get mmPerSecond(): number {
+    return this._mmPerSecond
+  }
+
+  /**
+   * 画面の幅に当たる時間(ms)を変える。ためてある波形とマーカーで、すぐ描き直す。変わらなければ false。
    * マーカーの文字は、拍の間が狭くなると重なるので、間隔の数字・札・マーカーの順に省く(StripMarks.setDensity)
    */
-  setWindow(windowMs: number): void {
+  private _setWindow(windowMs: number): boolean {
     const next = Math.max(500, Math.min(_BUFFER, windowMs))
-    if (next === this._window) return
+    if (next === this._window) return false
     this._window = next
     this._gap = Math.round(next * _GAP_RATIO)
     this._visible = next - this._gap
@@ -205,6 +262,7 @@ export class StripView extends Container {
     this._marks.setDensity(next / this._width)
     this._layout()
     this.redraw()
+    return true
   }
 
   /** 刻みの、画面の中の横の位置。1 周(画面の幅に当たる時間)ごとに左端へ戻る */
@@ -238,14 +296,16 @@ export class StripView extends Container {
         this._traces,
         channels,
         buffers,
-        this._laneHeight,
+        this._laneHeights,
         latest,
         this._x,
         this._channels,
         {
           window: this._window,
-          visible: this._visible
-        }
+          visible: this._visible,
+          msPerPx: this._window / this._width
+        },
+        this._pxPerMm === null ? null : ECG_MM_PER_MV * this._pxPerMm
       )
     }
     this._drawBand(latest)

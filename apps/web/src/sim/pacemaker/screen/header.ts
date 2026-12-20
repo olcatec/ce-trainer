@@ -111,8 +111,11 @@ export class Header extends Container {
         options: PAPER_SPEEDS,
         value: BASE_PAPER_SPEED,
         fontSize: 13,
-        listWidth: 112,
-        onChange: value => actions.setPaperSpeed?.(value)
+        listWidth: 132,
+        onChange: value => actions.setPaperSpeed?.(value),
+        footer: actions.openScreenScale
+          ? { label: t('縮尺を合わせる'), onSelect: () => actions.openScreenScale?.() }
+          : undefined
       })
       this._paper.position.set(1044, 10)
     }

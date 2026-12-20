@@ -20,6 +20,8 @@ export interface DropdownOptions<T> {
   fontSize?: number
   /** 開いた選択肢の幅(既定はボタンと同じ) */
   listWidth?: number
+  /** 選択肢の下に、線で分けて置くボタン(ペーパースピードの「縮尺を合わせる」) */
+  footer?: { label: string; onSelect: () => void }
 }
 
 const _ITEM = 36
@@ -79,7 +81,9 @@ export class Dropdown<T> extends Container {
       .fill({ color: 0, alpha: 0.001 })
     backdrop.eventMode = 'static'
     backdrop.on('pointerdown', () => this.close())
-    const height = _PAD * 2 + items.length * _ITEM + (items.length - 1) * _GAP
+    const footer = this._options.footer
+    const listHeight = items.length * _ITEM + (items.length - 1) * _GAP
+    const height = _PAD * 2 + listHeight + (footer ? _GAP * 3 + _ITEM : 0)
     const card = makeCard(width, height, THEME.cardRaised)
     card.position.set(at.x, at.y + this._options.height + 4)
     card.eventMode = 'static'
@@ -102,6 +106,25 @@ export class Dropdown<T> extends Container {
       button.position.set(_PAD, _PAD + index * (_ITEM + _GAP))
       card.addChild(button)
     })
+    if (footer) {
+      const y = _PAD + listHeight + _GAP * 1.5
+      const line = new Graphics()
+        .moveTo(_PAD, y)
+        .lineTo(width - _PAD, y)
+        .stroke({ width: 1, color: THEME.border })
+      const button = new Button({
+        width: width - _PAD * 2,
+        height: _ITEM,
+        text: footer.label,
+        fontSize: Math.min(13, this._options.fontSize ?? 15),
+        onRelease: () => {
+          this.close()
+          footer.onSelect()
+        }
+      })
+      button.position.set(_PAD, y + _GAP * 1.5)
+      card.addChild(line, button)
+    }
     root.addChild(popup)
     this._popup = popup
   }

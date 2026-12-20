@@ -25,6 +25,8 @@ export interface PortraitBarActions {
   openPatient(): void
   toggleFullscreen(): void
   setPaperSpeed(mmPerSecond: number): void
+  /** 画面の縮尺(実寸)を合わせるダイアログを開く */
+  openScreenScale(): void
 }
 
 /** 一時停止(2 本の棒)と再開(右向きの三角)の印 */
@@ -102,7 +104,9 @@ export class PortraitBar extends Container {
       options: PAPER_SPEEDS,
       value: BASE_PAPER_SPEED,
       fontSize: 14,
-      onChange: value => actions.setPaperSpeed(value)
+      listWidth: 132,
+      onChange: value => actions.setPaperSpeed(value),
+      footer: { label: t('縮尺を合わせる'), onSelect: () => actions.openScreenScale() }
     })
     this._paper.position.set(x, second)
     x += 108 + 6

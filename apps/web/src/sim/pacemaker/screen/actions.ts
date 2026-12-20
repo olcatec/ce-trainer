@@ -25,6 +25,8 @@ export interface ScreenActions {
   setSpeed(speed: number): void
   /** ペーパースピード(mm/s)を変えた(バーチャルペースメーカーだけ。縦と横の波形をそろえる) */
   setPaperSpeed?(mmPerSecond: number): void
+  /** 画面の縮尺(実寸)を合わせるダイアログを開く(バーチャルペースメーカーだけ) */
+  openScreenScale?(): void
   finish(): void
   /** ホームの「チェックを終える」のボタンの文言を替える(バーチャルペースメーカーは「心臓を初めに戻す」) */
   finishLabel?: MessageKey

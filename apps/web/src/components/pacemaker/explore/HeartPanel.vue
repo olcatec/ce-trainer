@@ -26,7 +26,12 @@ import {
   panelGroups,
   type PanelGroup
 } from '@/sim/pacemaker/explore/panelGroups'
-import { PRESETS, presetState, type Preset } from '@/sim/pacemaker/explore/presets'
+import {
+  PRESET_CATEGORIES,
+  PRESETS,
+  presetState,
+  type Preset
+} from '@/sim/pacemaker/explore/presets'
 import { computed, ref } from 'vue'
 
 const props = defineProps<{
@@ -55,9 +60,10 @@ const summary = (group: PanelGroup) =>
     props.preset ? `${t(props.preset.label)}${edited.value ? t('(値を変えています)') : ''}` : ''
   )
 
-const GROUPS: { id: Preset['group']; label: MessageKey }[] = [
-  { id: 'condition', label: '病態' },
-  { id: 'event', label: '事象' }
+/** 病態と事象。見出しの印の色で分ける(2026-12-20 オーナー指示: 分類で段落を切る) */
+const GROUPS: { id: Preset['group']; label: MessageKey; bar: string }[] = [
+  { id: 'condition', label: '病態', bar: 'bg-teal-600' },
+  { id: 'event', label: '事象', bar: 'bg-amber-500' }
 ]
 const AV_BLOCKS: { id: AvBlockType; label: MessageKey }[] = [
   { id: 'none', label: 'なし' },
@@ -267,24 +273,42 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
           </option>
         </select>
       </div>
-      <section v-if="open === 'preset'" class="space-y-1.5">
-        <div v-for="group in GROUPS" :key="group.id" class="mt-2">
-          <h3 class="text-xs font-bold text-slate-500">{{ t(group.label) }}</h3>
-          <div class="mt-1 flex flex-wrap gap-1.5">
-            <button
-              v-for="item in PRESETS.filter(p => p.group === group.id)"
-              :key="item.id"
-              type="button"
-              :aria-pressed="preset?.id === item.id"
-              :class="[
-                'rounded-lg border px-2.5 py-1 text-xs',
-                preset?.id === item.id ? pressed : idle
-              ]"
-              :data-testid="`vpm-preset-${item.id}`"
-              @click="emit('preset', item.id)"
+      <section v-if="open === 'preset'">
+        <div v-for="group in GROUPS" :key="group.id" class="mt-4 first:mt-1">
+          <h3
+            class="flex items-center gap-2 text-sm font-bold text-slate-900"
+            :data-testid="`vpm-preset-group-${group.id}`"
+          >
+            <span :class="['h-4 w-1 rounded-full', group.bar]" aria-hidden="true" />
+            {{ t(group.label) }}
+          </h3>
+          <div class="mt-1.5 space-y-2">
+            <div
+              v-for="category in PRESET_CATEGORIES.filter(item => item.group === group.id)"
+              :key="category.id"
+              class="rounded-xl border border-slate-200 bg-slate-50 p-2.5"
+              role="group"
+              :aria-label="t(category.label)"
+              :data-testid="`vpm-preset-category-${category.id}`"
             >
-              {{ t(item.label) }}
-            </button>
+              <h4 class="text-xs font-bold text-slate-500">{{ t(category.label) }}</h4>
+              <div class="mt-1.5 grid grid-cols-2 gap-1.5">
+                <button
+                  v-for="item in PRESETS.filter(p => p.category === category.id)"
+                  :key="item.id"
+                  type="button"
+                  :aria-pressed="preset?.id === item.id"
+                  :class="[
+                    'rounded-lg border bg-white px-2 py-1.5 text-left text-xs leading-snug',
+                    preset?.id === item.id ? pressed : idle
+                  ]"
+                  :data-testid="`vpm-preset-${item.id}`"
+                  @click="emit('preset', item.id)"
+                >
+                  {{ t(item.label) }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <div

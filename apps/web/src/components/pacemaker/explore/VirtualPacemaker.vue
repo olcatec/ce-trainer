@@ -46,10 +46,17 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
+import {
+  estimateMmPerCssPx,
+  loadCalibratedMmPerCssPx,
+  readScreenInfo,
+  saveCalibratedMmPerCssPx
+} from '@/sim/pacemaker/explore/screenScale'
 import { mdiFullscreen } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
 import HeartPanel from './HeartPanel.vue'
+import ScreenScaleDialog from './ScreenScaleDialog.vue'
 
 const t = useT()
 const toast = ref<{ show: (text: string) => void } | null>(null)
@@ -93,6 +100,36 @@ const conductionContext = computed(() => ({
   vaConductionMs: state.value.heart.vaConductionMs
 }))
 const patientOpen = ref(false)
+/**
+ * 画面の実寸(CSS の 1 px の mm)。波形をいつも実寸で描く(2026-12-20 オーナー決定)。
+ * 端末の種類から推定し、カードに合わせた値があればそれを使う(screenScale.ts)
+ */
+const scaleOpen = ref(false)
+const estimatedScale = ref(0.25)
+const calibratedScale = ref<number | null>(null)
+const mmPerCssPx = computed(() => calibratedScale.value ?? estimatedScale.value)
+const _storage = (() => {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+})()
+/** 推定と覚えた値を読み直す(ブラウザの拡大率を変えると CSS の 1 px の大きさが変わる) */
+function _readScale(): void {
+  estimatedScale.value = estimateMmPerCssPx(readScreenInfo())
+  calibratedScale.value = loadCalibratedMmPerCssPx(_storage, window.devicePixelRatio || 1)
+}
+_readScale()
+function saveScale(value: number | null): void {
+  saveCalibratedMmPerCssPx(_storage, value, window.devicePixelRatio || 1)
+  calibratedScale.value = value
+  scaleOpen.value = false
+}
+watch(mmPerCssPx, value => {
+  _screen?.setScreenScale(value)
+  _strip?.setScreenScale(value)
+})
 const failed = ref(false)
 /** スマホで出している側 */
 const tab = ref<'programmer' | 'heart'>('programmer')
@@ -297,6 +334,7 @@ const actions: ScreenActions = {
     _strip?.syncSpeed(value)
   },
   setPaperSpeed: value => setPaperSpeed(value),
+  openScreenScale: () => (scaleOpen.value = true),
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
   recordEpisode: () => Promise.reject(new Error('no episodes')),
@@ -339,6 +377,7 @@ const _stripActions = {
   openPatient: () => (patientOpen.value = true),
   toggleFullscreen: () => togglePortraitFullscreen(),
   setPaperSpeed,
+  openScreenScale: () => (scaleOpen.value = true),
   selectPane: (next: PortraitPane) => (pane.value = next)
 }
 
@@ -394,6 +433,7 @@ async function _ensureScreen(): Promise<void> {
         strip.setPane(pane.value)
         strip.syncSpeed(paused.value ? 0 : speed.value)
         strip.setFullscreen(portraitImmersive.active.value)
+        strip.setScreenScale(mmPerCssPx.value)
         strip.setPaperSpeed(paperSpeed.value)
       }
     )
@@ -407,6 +447,7 @@ async function _ensureScreen(): Promise<void> {
       // 問い合わせの手間を省き、開いたらすぐ波形とホームを出す
       screen.interrogate()
       screen.syncSpeed(paused.value ? 0 : speed.value)
+      screen.setScreenScale(mmPerCssPx.value)
       screen.setPaperSpeed(paperSpeed.value)
     })
   }
@@ -506,6 +547,7 @@ function _start(): void {
 function _fit(): void {
   void nextTick(() =>
     requestAnimationFrame(() => {
+      _readScale()
       _measureLower()
       if (canvas.value && canvas.value.clientWidth > 0)
         _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
@@ -686,6 +728,14 @@ const tabClass = (active: boolean) =>
               {{ item.label }}
             </option>
           </select>
+          <button
+            type="button"
+            :class="barButton"
+            data-testid="vpm-scale-open"
+            @click="scaleOpen = true"
+          >
+            {{ t('縮尺を合わせる') }}
+          </button>
           <button
             type="button"
             :class="[barButton, paused ? barActive : '']"
@@ -927,6 +977,14 @@ const tabClass = (active: boolean) =>
         </aside>
       </div>
     </div>
+    <ScreenScaleDialog
+      v-if="scaleOpen"
+      :mm-per-css-px="mmPerCssPx"
+      :estimated="estimatedScale"
+      :calibrated="calibratedScale !== null"
+      @save="saveScale"
+      @close="scaleOpen = false"
+    />
     <ErrorToast ref="toast" />
   </div>
 </template>

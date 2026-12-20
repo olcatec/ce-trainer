@@ -11,7 +11,7 @@ import type { Translate } from './actions'
 import { intervalChamber } from './header'
 import { truthLabels } from './stripMarks'
 import { PORTRAIT_BAR_HEIGHT, PortraitBar, type PortraitBarActions } from './portraitBar'
-import { windowForPaperSpeed } from './speeds'
+import { BASE_PAPER_SPEED } from './speeds'
 import { programmerChannels, StripView } from './StripView'
 import { Tabs } from './tabs'
 import { createPixiApp, fitResolution, type ScreenSize } from './viewportFit'
@@ -20,6 +20,11 @@ import { createPixiApp, fitResolution, type ScreenSize } from './viewportFit'
 const _WIDTH = 480
 /** 1 本の波形の高さ。マーカーと札の段は別 */
 const _LANE_HEIGHT = 84
+/**
+ * 体表心電図の高さ。実寸の 5 mm/mV で ±1.6 mV(刺激のスパイク・期外収縮の QRS)が、幅 360 px ほどの
+ * スマホでも収まる高さ(2026-12-20 オーナー決定: 帯を少し高くする)
+ */
+const _ECG_LANE_HEIGHT = 124
 /** マーカーと札の段。札を心房と心室で 2 段に分けるので、プログラマ(68)より高い */
 const _MARKER_LANE = 82
 /** 波形の下のタブの段 */
@@ -35,7 +40,8 @@ export interface StripScreenActions extends PortraitBarActions {
 }
 
 /** 波形の高さ(心房リードが無ければ 2 本) */
-const _stripHeight = (hasALead: boolean) => _MARKER_LANE + (hasALead ? 3 : 2) * _LANE_HEIGHT
+const _stripHeight = (hasALead: boolean) =>
+  _MARKER_LANE + _ECG_LANE_HEIGHT + (hasALead ? 2 : 1) * _LANE_HEIGHT
 
 export class StripScreen {
   private readonly _app: Application
@@ -45,6 +51,10 @@ export class StripScreen {
   private readonly _tabs: Tabs
   readonly size: ScreenSize
   private _dirty = true
+  /** 表示の幅(CSS の px)・CSS の 1 px の実寸(mm。null は実寸にしない)・ペーパースピード */
+  private _cssWidth = 0
+  private _mmPerCssPx: number | null = null
+  private _mmPerSecond = BASE_PAPER_SPEED
 
   private constructor(
     app: Application,
@@ -66,7 +76,12 @@ export class StripScreen {
       programmerChannels(view.has_a_lead, t),
       value => t('{value} /分', { value }),
       t('フリーズ中'),
-      { markerLane: _MARKER_LANE, splitTruth: true, avoidOverlap: true }
+      {
+        markerLane: _MARKER_LANE,
+        splitTruth: true,
+        avoidOverlap: true,
+        ecgLaneHeight: _ECG_LANE_HEIGHT
+      }
     )
     this._strips.setTruth(truthLabels(t))
     this._strips.y = PORTRAIT_BAR_HEIGHT
@@ -126,8 +141,24 @@ export class StripScreen {
 
   /** ペーパースピード(mm/s)を波形に当て、帯のドロップダウンに映す */
   setPaperSpeed(mmPerSecond: number): void {
-    this._strips.setWindow(windowForPaperSpeed(mmPerSecond))
+    this._mmPerSecond = mmPerSecond
     this._bar.syncPaperSpeed(mmPerSecond)
+    this._applyPaper()
+  }
+
+  /** CSS の 1 px の実寸(mm)。null で実寸にしない(screenScale.ts) */
+  setScreenScale(mmPerCssPx: number | null): void {
+    this._mmPerCssPx = mmPerCssPx
+    this._applyPaper()
+  }
+
+  /** 波形の 1 mm に当たる論理の px を、表示の幅と CSS の 1 px の実寸から出して、波形に当てる */
+  private _applyPaper(): void {
+    const pxPerMm =
+      this._mmPerCssPx === null || this._cssWidth <= 0
+        ? null
+        : this.size.width / this._cssWidth / this._mmPerCssPx
+    this._strips.setPaperScale(this._mmPerSecond, pxPerMm)
     this._dirty = true
   }
 
@@ -158,6 +189,10 @@ export class StripScreen {
 
   fitTo(cssWidth: number): void {
     fitResolution(this._app, cssWidth, this.size)
+    if (cssWidth !== this._cssWidth) {
+      this._cssWidth = cssWidth
+      this._applyPaper()
+    }
     this._dirty = true
   }
 

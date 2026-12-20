@@ -299,11 +299,10 @@ export class StripMarks extends Container {
 /** 波形の目盛り(200 ms と 1 秒)とレーンの境目。波形が流れないので、位置は変わらない */
 export function makeStripGrid(
   width: number,
-  laneHeight: number,
-  lanes: number,
+  laneHeights: readonly number[],
   windowMs: number
 ): Graphics {
-  const bottom = lanes * laneHeight
+  const bottom = laneHeights.reduce((sum, height) => sum + height, 0)
   const g = new Graphics()
   // 200 ms の線が詰まりすぎるペーパースピードでは、1 秒の線だけにする
   const step = (200 * width) / windowMs >= 5 ? 200 : 1000
@@ -312,8 +311,10 @@ export function makeStripGrid(
     g.moveTo(x, 0).lineTo(x, bottom)
     g.stroke({ width: 1, color: tick % 1000 === 0 ? THEME.gridMajor : THEME.gridMinor })
   }
-  for (let lane = 1; lane <= lanes; lane++) {
-    g.moveTo(0, lane * laneHeight).lineTo(width, lane * laneHeight)
+  let y = 0
+  for (const height of laneHeights) {
+    y += height
+    g.moveTo(0, y).lineTo(width, y)
     g.stroke({ width: 1, color: THEME.border })
   }
   return g
