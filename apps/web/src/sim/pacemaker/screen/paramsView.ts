@@ -35,9 +35,7 @@ const _PORTRAIT_SIDE = 52 + _PORTRAIT_LINES * 22 + 12 + 44 + 16
 const _HEAD = 56
 /** 縦画面の 1 画面の下の段(変更の数・取り消し・プログラム) */
 const _FOOT = 68
-/** 縦画面の分類の一覧の 1 項目の高さ */
-const _PORTRAIT_ITEM = 64
-/** 縦画面の題から開く一覧の並べ方 */
+/** 縦画面の分類の一覧と、題から開く一覧の並べ方(2 列) */
 const _DROPDOWN = { columns: 2, itemHeight: 60 }
 
 export class ParamsView extends Container {
@@ -110,7 +108,7 @@ export class ParamsView extends Container {
       this._fields.some(field => field.category === category)
     )
     const navLayout = portrait
-      ? { columns: 1, itemHeight: _PORTRAIT_ITEM }
+      ? _DROPDOWN
       : { columns: 1, itemHeight: fitItemHeight(shown.length, height) }
     const navH = portrait ? navHeight(shown.length, navLayout) : height
     this._pageWidth = width
