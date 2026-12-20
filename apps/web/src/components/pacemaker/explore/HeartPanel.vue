@@ -275,6 +275,22 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         </select>
       </div>
       <section v-if="open === 'preset'">
+        <!-- 押したプリセットの説明は、一覧の上に出す(下に出すと、長い一覧の外になって気づきにくい) -->
+        <div
+          v-if="preset"
+          class="mb-3 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs leading-relaxed text-slate-700"
+          aria-live="polite"
+          data-testid="vpm-note"
+        >
+          <p class="font-bold text-slate-900">
+            {{ t(preset.label) }}
+            <span v-if="edited" class="ml-1 font-normal text-amber-700">{{
+              t('(値を変えています)')
+            }}</span>
+          </p>
+          <p class="mt-1">{{ t(preset.note) }}</p>
+          <p v-if="deviceNote" class="mt-1 text-slate-500">{{ deviceNote }}</p>
+        </div>
         <div v-for="group in GROUPS" :key="group.id" class="mt-4 first:mt-1">
           <h3
             class="flex items-center gap-2 text-sm font-bold text-slate-900"
@@ -311,20 +327,6 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
               </div>
             </div>
           </div>
-        </div>
-        <div
-          v-if="preset"
-          class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700"
-          data-testid="vpm-note"
-        >
-          <p class="font-bold text-slate-900">
-            {{ t(preset.label) }}
-            <span v-if="edited" class="ml-1 font-normal text-amber-700">{{
-              t('(値を変えています)')
-            }}</span>
-          </p>
-          <p class="mt-1">{{ t(preset.note) }}</p>
-          <p v-if="deviceNote" class="mt-1 text-slate-500">{{ deviceNote }}</p>
         </div>
       </section>
       <section v-else-if="open === 'sinus'" class="space-y-1.5">

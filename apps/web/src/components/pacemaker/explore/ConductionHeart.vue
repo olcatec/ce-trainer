@@ -23,6 +23,8 @@ const props = defineProps<{
   context: ConductionContext
   /** 縦画面の「心臓」: 波形の下を広く使う */
   tall?: boolean
+  /** 図の高さの上限(px)。横画面の右の列の高さに合わせる(渡さなければ画面の高さの割合) */
+  maxHeight?: number
 }>()
 
 const timeline = new ConductionTimeline(() => props.context)
@@ -106,7 +108,11 @@ const LEGEND = [
   <div ref="root" data-testid="vpm-conduction">
     <svg
       viewBox="0 0 320 300"
-      :class="['mx-auto block h-auto w-full', tall ? 'max-h-[44svh]' : 'max-h-[30svh] lg:max-h-64']"
+      :class="[
+        'mx-auto block h-auto w-full',
+        maxHeight ? '' : tall ? 'max-h-[44svh]' : 'max-h-[30svh] lg:max-h-64'
+      ]"
+      :style="maxHeight ? { maxHeight: `${maxHeight}px` } : undefined"
       role="img"
       :aria-label="t('刺激伝導系を興奮が伝わる様子の図')"
     >

@@ -90,7 +90,11 @@ const menuItem =
     {graph && <script type="application/ld+json" set:html={graph} />}
   </head>
   <body class="group/site flex min-h-dvh lg:has-[[data-vent-live]]:h-dvh lg:has-[[data-vent-live]]:overflow-hidden flex-col bg-white font-sans text-slate-900 antialiased">
-    <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
+    <!-- スマホでは下へスクロールすると隠れ、上へスクロールすると出る(scripts/headerAutoHide.ts) -->
+    <header
+      data-site-header
+      class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur transition-transform duration-200 data-[hidden=true]:-translate-y-full motion-reduce:transition-none"
+    >
       <div
         class:list={[
           'mx-auto flex h-14 items-center gap-2 px-3 max-[360px]:px-2 sm:gap-4 sm:px-4',
@@ -345,12 +349,14 @@ const menuItem =
 
     <script>
       import { startAnalytics } from '@/scripts/analytics'
+      import { startHeaderAutoHide } from '@/scripts/headerAutoHide'
       import { startHeaderMenu } from '@/scripts/headerMenu'
       import { startOfflineLearning } from '@/pwa/register'
       import { startUserMenu } from '@/scripts/userMenu'
       startAnalytics()
       startUserMenu()
       startHeaderMenu()
+      startHeaderAutoHide()
       if (import.meta.env.PROD) startOfflineLearning()
     </script>
   </body>

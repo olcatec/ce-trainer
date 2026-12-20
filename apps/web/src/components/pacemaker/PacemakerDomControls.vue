@@ -17,6 +17,8 @@ const props = defineProps<{
   paused: boolean
   /** ペーパースピード(mm/s)。actions.setPaperSpeed があるときに選べる */
   paperSpeed?: number
+  /** 閾値・波高のテストの操作を出さない(バーチャルペースメーカー) */
+  noTests?: boolean
 }>()
 
 const t = useT()
@@ -64,7 +66,7 @@ function toggleSensing(): void {
       {{ t('インテロゲート') }}
     </button>
     <template
-      v-for="chamber in view?.has_a_lead ? (['a', 'v'] as const) : (['v'] as const)"
+      v-for="chamber in noTests ? [] : view?.has_a_lead ? (['a', 'v'] as const) : (['v'] as const)"
       :key="chamber"
     >
       <button
@@ -94,18 +96,20 @@ function toggleSensing(): void {
     <button type="button" data-testid="pm-dom-home" @click="navigate('home')">
       {{ t('ホームへ戻る') }}
     </button>
-    <button type="button" data-testid="pm-dom-test-start" @click="startTest">
-      {{ t('テスト開始') }}
-    </button>
-    <button type="button" data-testid="pm-dom-test-stop" @click="actions.stopTest()">
-      {{ t('テスト停止') }}
-    </button>
-    <button type="button" data-testid="pm-dom-report" @click="saveThreshold">
-      {{ t('閾値を保存') }}
-    </button>
-    <button type="button" data-testid="pm-dom-sensing-toggle" @click="toggleSensing">
-      {{ view?.sensing ? t('テストを止める') : t('テスト開始') }}
-    </button>
+    <template v-if="!noTests">
+      <button type="button" data-testid="pm-dom-test-start" @click="startTest">
+        {{ t('テスト開始') }}
+      </button>
+      <button type="button" data-testid="pm-dom-test-stop" @click="actions.stopTest()">
+        {{ t('テスト停止') }}
+      </button>
+      <button type="button" data-testid="pm-dom-report" @click="saveThreshold">
+        {{ t('閾値を保存') }}
+      </button>
+      <button type="button" data-testid="pm-dom-sensing-toggle" @click="toggleSensing">
+        {{ view?.sensing ? t('テストを止める') : t('テスト開始') }}
+      </button>
+    </template>
     <button type="button" data-testid="pm-dom-freeze" @click="screen()?.toggleFreeze()">
       {{ t('フリーズ') }}
     </button>

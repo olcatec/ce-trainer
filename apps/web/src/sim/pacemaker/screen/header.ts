@@ -144,17 +144,20 @@ export class Header extends Container {
     share?.position.set(x, 10)
 
     // 緊急 VVI は、どの状態からも押せる場所に置く(インテロゲートの前でも押せる)
-    const emergency = new Button({
-      width: 126,
-      height: 36,
-      text: t('緊急 VVI'),
-      variant: 'danger',
-      onRelease: () => actions.emergency()
-    })
-    emergency.position.set(SCREEN.width - LAYOUT.pad - 126, 10)
+    const emergency = actions.emergency
+      ? new Button({
+          width: 126,
+          height: 36,
+          text: t('緊急 VVI'),
+          variant: 'danger',
+          onRelease: () => actions.emergency?.()
+        })
+      : null
+    emergency?.position.set(SCREEN.width - LAYOUT.pad - 126, 10)
 
     this.addChild(this._mode, rateTitle, this._rate, this._clock, this._patient)
-    this.addChild(this._freeze, pause, emergency)
+    this.addChild(this._freeze, pause)
+    if (emergency) this.addChild(emergency)
     if (share) this.addChild(share)
     // PixiJS の addChild は、引数が無いと落ちる(バーチャルペースメーカーでは速さのボタンが無い)
     if (speedButtons.length > 0) this.addChild(...speedButtons.map(item => item.button))
