@@ -4,6 +4,7 @@
  * キャンバスの中のボタンと同じ操作を、同じ口(画面と ScreenActions)から呼ぶ。
  */
 import { useT } from '@/i18n'
+import { PAPER_SPEEDS } from '@/sim/pacemaker/screen/speeds'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import type { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import type { Chamber, View } from '@/sim/pacemaker/types'
@@ -14,6 +15,8 @@ const props = defineProps<{
   actions: ScreenActions
   view: View | null
   paused: boolean
+  /** ペーパースピード(mm/s)。actions.setPaperSpeed があるときに選べる */
+  paperSpeed?: number
 }>()
 
 const t = useT()
@@ -109,8 +112,28 @@ function toggleSensing(): void {
     <button type="button" data-testid="pm-dom-pause" @click="screen()?.togglePause()">
       {{ paused ? t('再開') : t('一時停止') }}
     </button>
+    <template v-if="actions.setPaperSpeed">
+      <select
+        :value="paperSpeed"
+        :aria-label="t('ペーパースピード')"
+        data-testid="pm-dom-paper-speed"
+        @change="actions.setPaperSpeed(Number(($event.target as HTMLSelectElement).value))"
+      >
+        <option v-for="item in PAPER_SPEEDS" :key="item.value" :value="item.value">
+          {{ item.label }}
+        </option>
+      </select>
+      <button
+        v-if="actions.openScreenScale"
+        type="button"
+        data-testid="pm-dom-scale"
+        @click="actions.openScreenScale()"
+      >
+        {{ t('縮尺を合わせる') }}
+      </button>
+    </template>
     <button type="button" data-testid="pm-dom-finish" @click="actions.finish()">
-      {{ t('チェックを終える') }}
+      {{ actions.finishLabel ? t(actions.finishLabel) : t('チェックを終える') }}
     </button>
   </div>
 </template>

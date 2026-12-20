@@ -733,10 +733,11 @@
           "maximum": 5000
         },
         "pvc_every": {
-          "description": "心室期外収縮: この数の心室の拍ごとに 1 つ。0 で止める(エンジン 0.11.0)",
+          "description": "心室期外収縮: この数の心室の拍ごとに 1 つ。0 で止める。1 は不可(エンジン 0.11.0)",
           "type": "integer",
           "minimum": 0,
-          "maximum": 10
+          "maximum": 10,
+          "not": { "const": 1 }
         },
         "pvc_percent": {
           "description": "心室期外収縮: PVC でない心室の拍の後に出る確率(%)。0 で止める(エンジン 0.11.0)",

@@ -389,6 +389,16 @@ describe('バーチャルペースメーカーの URL の #', () => {
     expect(parseDeviceValue('activity_threshold', '9')).toEqual(['activity_threshold', 5])
     expect(parseDeviceValue('toString', '1')).toBeNull()
   })
+
+  it('コアが断る組み合わせ(上限 ≤ 下限・PVAB > PVARP)になる機器の設定は捨てる', () => {
+    const back = decodeHash(
+      '#preset=normal&device.lower_rate_bpm=150&device.pvab_ms=300&device.v_amplitude_cv=150'
+    )
+    expect(back.device).toEqual({ v_amplitude_cv: 150 })
+    // 上限も一緒に上げてあれば通す
+    const ok = decodeHash('#preset=normal&device.lower_rate_bpm=100&device.upper_rate_bpm=140')
+    expect(ok.device).toEqual({ lower_rate_bpm: 100, upper_rate_bpm: 140 })
+  })
 })
 
 describe('バーチャルペースメーカーの機器の設定', () => {

@@ -161,7 +161,7 @@ impl Heart {
         self.pvc_rng = Rng::new(seed ^ 0x5851_f42d_4c95_7f2d);
     }
 
-    fn pvc_enabled(&self) -> bool {
+    pub fn pvc_enabled(&self) -> bool {
         self.cfg.pvc_every.is_some() || self.cfg.pvc_percent.is_some()
     }
 
@@ -295,7 +295,7 @@ impl Heart {
         }
         // 洞停止を変えたら、いま止まっている分は打ち切る(次の興奮の予定はそのまま)
         if patch.sinus_pause_every.is_some() || patch.sinus_pause_ms.is_some() {
-            self.atria.end_arrest();
+            self.atria.end_arrest(t, &self.cfg, activity);
         }
         if let Some(active) = patch.sinus_cycle_active_ms {
             self.cfg.sinus_cycle_active_ms = (active > 0).then_some(active);
@@ -461,6 +461,15 @@ impl Heart {
         // 房室結節を通って来た興奮でなければ、心房へ逆行性に伝わりうる。
         // 心房の興奮が房室結節を順行性に通っている途中なら、ぶつかって逆行性には伝わらない(エンジン 0.11.0)
         let antegrade_in_flight = self.conducted_due.is_some_and(|due| due > t);
+        // ぶつかった順行性の興奮も心室へは届かない。不応期の中に届く分は前から捨てられるので、
+        // 不応期の後に届く分だけを消す(長い房室伝導で、心室の拍の直後に自己の QRS が出ないように)
+        if origin != VOrigin::Conducted
+            && self
+                .conducted_due
+                .is_some_and(|due| due >= self.v_refractory_until)
+        {
+            self.conducted_due = None;
+        }
         if origin != VOrigin::Conducted
             && !antegrade_in_flight
             && let Some(va) = self.cfg.va_conduction_ms
@@ -705,6 +714,23 @@ mod tests {
         assert_eq!(heart.pace_v(1000, true), PaceOutcome::Fusion);
         // 差し込んだ拍は不応期に当たって出ない
         let later: Vec<_> = (1001..1300)
+            .filter_map(|t| heart.tick(t).ventricular)
+            .collect();
+        assert!(later.is_empty());
+    }
+
+    /// 長い房室伝導の途中で心室を刺激したら、順行性の興奮はぶつかって消え、刺激の後に自己の QRS は出ない
+    #[test]
+    fn pace_during_long_av_conduction_cancels_the_conducted_beat() {
+        let mut cfg = config(AvBlock::None, None);
+        cfg.av_conduction_ms = Some(450);
+        let mut heart = Heart::new(cfg, 1);
+        // 洞は 400 ms に興奮し、伝わると 850 ms に届く。550 ms に心室を刺激する
+        for t in 0..550 {
+            assert_eq!(heart.tick(t).ventricular, None);
+        }
+        assert_eq!(heart.pace_v(550, true), PaceOutcome::Capture);
+        let later: Vec<_> = (551..1100)
             .filter_map(|t| heart.tick(t).ventricular)
             .collect();
         assert!(later.is_empty());

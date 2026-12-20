@@ -16,6 +16,8 @@ export function useScreenScale(apply: (mmPerCssPx: number) => void) {
   const estimated = ref(0.25)
   const calibrated = ref<number | null>(null)
   const mmPerCssPx = computed(() => calibrated.value ?? estimated.value)
+  /** このページで合わせた値(端末の画素あたりの mm)。端末に保存できなくても、ページを開いている間は使う */
+  let session: number | null = null
   const storage = (() => {
     try {
       return window.localStorage
@@ -27,12 +29,16 @@ export function useScreenScale(apply: (mmPerCssPx: number) => void) {
   /** 推定と覚えた値を読み直す(ブラウザの拡大率を変えると CSS の 1 px の大きさが変わる) */
   function refresh(): void {
     estimated.value = estimateMmPerCssPx(readScreenInfo())
-    calibrated.value = loadCalibratedMmPerCssPx(storage, window.devicePixelRatio || 1)
+    const dpr = window.devicePixelRatio || 1
+    calibrated.value =
+      loadCalibratedMmPerCssPx(storage, dpr) ?? (session === null ? null : session * dpr)
   }
 
   /** カードに合わせた値を覚える。null で推定に戻す */
   function save(value: number | null): void {
-    saveCalibratedMmPerCssPx(storage, value, window.devicePixelRatio || 1)
+    const dpr = window.devicePixelRatio || 1
+    saveCalibratedMmPerCssPx(storage, value, dpr)
+    session = value === null ? null : value / dpr
     calibrated.value = value
     open.value = false
   }

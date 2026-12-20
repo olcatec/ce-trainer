@@ -456,6 +456,7 @@ onBeforeUnmount(_cleanup)
         :actions="actions"
         :view="view"
         :paused="paused"
+        :paper-speed="paperSpeed"
       />
     </div>
 

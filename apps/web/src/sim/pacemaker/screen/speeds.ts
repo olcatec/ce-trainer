@@ -36,6 +36,10 @@ export function windowForPhysical(widthPx: number, pxPerMm: number, mmPerSecond:
 
 /** 体表心電図の感度(mm/mV)。実寸のときに使う(2026-12-20 オーナー決定: 心電計の 1/2 感度) */
 export const ECG_MM_PER_MV = 5
+/** 体表心電図のレーンが低くて 5 mm/mV では QRS が収まらないときの感度(心電計の 1/4 感度) */
+export const ECG_MM_PER_MV_LOW = 2.5
+/** 収まるかを見る振れ(mV)。ふだんの QRS とペーシングの QRS(約 1.2 mV)が入れば足りる */
+export const ECG_FIT_MV = 1.2
 
 /**
  * 波形をためておく長さ(ms)。実寸では、PC の広い画面を 6.25 mm/s にすると 50 秒ほどになるので、

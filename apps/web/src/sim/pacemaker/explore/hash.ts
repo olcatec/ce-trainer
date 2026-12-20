@@ -13,7 +13,7 @@ import {
   type LeadState,
   type VirtualState
 } from './heartState'
-import { parseDeviceValue, type DeviceOverrides } from './device'
+import { dropConflicting, parseDeviceValue, type DeviceOverrides } from './device'
 import { presetById, presetState, type Preset } from './presets'
 
 const _AV_BLOCKS: readonly AvBlockType[] = ['none', 'wenckebach', 'mobitz2', 'complete']
@@ -76,5 +76,5 @@ export function decodeHash(hash: string): {
         )
     }
   }
-  return { preset, state, device: device }
+  return { preset, state, device: dropConflicting(preset, device) }
 }

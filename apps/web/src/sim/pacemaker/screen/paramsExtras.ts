@@ -97,7 +97,8 @@ export function buildExtras(
   rate.addChild(chart, caption)
   const modeSwitch = _lines(2, 14, wrap)
   const vpMin = _lines(3, 13, wrap)
-  const pmt = _lines(2, 13, wrap)
+  // PMT の対策の説明は長いので、横画面でも幅で折り返す
+  const pmt = _lines(2, 13, wrap ?? width)
 
   const ratio = (numerator: number, denominator: number | null) =>
     denominator ? (numerator / denominator).toFixed(1) : '—'

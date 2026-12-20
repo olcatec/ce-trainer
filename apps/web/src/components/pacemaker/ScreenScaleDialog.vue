@@ -5,7 +5,7 @@
  * スマホの幅にも収まるよう、短い辺で合わせる。高さは見える分だけ出す
  */
 import { mdiClose } from '@mdi/js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LabSlider from '@/components/cath/lab/LabSlider.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
@@ -35,7 +35,12 @@ function nudge(delta: number): void {
 }
 
 const closeButton = ref<HTMLButtonElement | null>(null)
+/** 開く前にフォーカスがあった所(閉じたら戻す。見えないボタンから開いたときに位置を見失わない) */
+const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
 onMounted(() => closeButton.value?.focus())
+onBeforeUnmount(() => {
+  if (opener?.isConnected) opener.focus()
+})
 </script>
 
 <template>

@@ -83,7 +83,6 @@ const lowerHeight = ref(0)
 const paramsCanvas = ref<HTMLCanvasElement | null>(null)
 const paramsAspect = ref('480 / 900')
 /** 縦画面の帯に出す心拍の間隔(ms)と、フリーズしているか */
-const intervalMs = ref<number | null>(null)
 const frozen = ref(false)
 /** 一時停止を解いたときに戻す速さ */
 let _resumeSpeed = 1
@@ -447,7 +446,6 @@ async function _ensureScreen(): Promise<void> {
 function _push(frame: FrameMessage): void {
   _screen?.pushFrame(frame)
   _strip?.pushFrame(frame)
-  if (_strip && portrait.value) intervalMs.value = _strip.intervalMs
 }
 
 const _paramsShown = () => portrait.value && pane.value === 'device'
@@ -465,7 +463,13 @@ async function _ensureParams(): Promise<void> {
     paramsCanvas.value,
     view.value,
     t,
-    { program: change => void _program(change) },
+    // 縦画面にはテストを止める操作が無いので、横で始めたテストを止めてから送る(コアはテスト中の変更を断る)
+    {
+      program: change =>
+        void _stopTests()
+          .then(() => _program(change))
+          .catch((error: unknown) => toast.value?.show(String(error)))
+    },
     size => (paramsAspect.value = `${size.width} / ${size.height}`)
   ).then(screen => {
     if (_session !== session) return screen.destroy()
@@ -616,16 +620,10 @@ const modeText = computed(() => {
   const switched = output.mode_switched ? ' ⇄' : ''
   return `${modeLabel(output.mode, output.rate_response)}${switched}  ${t('{value} /分', { value: output.rate_bpm })}`
 })
-const rateText = computed(() =>
-  intervalMs.value
-    ? `${t('心拍')} ${t('{value} /分', { value: Math.round(60_000 / intervalMs.value) })}`
-    : `${t('心拍')} —`
-)
-/** 縦画面の読み上げ: モード・心拍・速さ */
+/** 縦画面の読み上げ: モード・速さ(心拍は拍ごとに変わり読み上げが鳴りやまないので入れない) */
 const portraitStatus = computed(() =>
   [
     modeText.value,
-    rateText.value,
     paused.value ? t('一時停止') : `×${speed.value}`,
     `${paperSpeed.value} mm/s`
   ].join('  ')
@@ -922,6 +920,7 @@ const tabClass = (active: boolean) =>
             :actions="actions"
             :view="view"
             :paused="paused"
+            :paper-speed="paperSpeed"
           />
         </div>
 

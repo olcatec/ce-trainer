@@ -574,7 +574,10 @@ impl Sim {
         self.wave.add(t, shape);
         let result = self.device.sense_v(t, r_wave_uv);
         self.push_sense(t, Chamber::V, result);
-        self.measure(t, Chamber::V);
+        // 波高テストで測るのはふだんの QRS だけ。PVC の拍は数えない
+        if origin != VOrigin::Premature {
+            self.measure(t, Chamber::V);
+        }
     }
 
     fn pace(&mut self, t: u64, chamber: Chamber) {
@@ -1021,8 +1024,8 @@ impl Sim {
     /// (波高テストで測れるのはふだんの QRS だけなので、PVC のアンダーセンシングは見落としやすい。エンジン 0.11.0)
     fn v_wave_to_sense(&self) -> Option<u32> {
         let lead = &self.scenario.leads.v;
-        let heart = &self.scenario.heart;
-        let pvc = heart.pvc_every.is_some() || heart.pvc_percent.is_some();
+        // patch で変えた後の心臓の設定で見る
+        let pvc = self.heart.pvc_enabled();
         match (lead.r_wave_uv, lead.pvc_r_wave_uv) {
             (Some(r_wave), Some(pvc_wave)) if pvc => Some(r_wave.min(pvc_wave)),
             (r_wave, _) => r_wave,

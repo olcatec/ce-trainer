@@ -90,3 +90,27 @@ export function parseDeviceValue(
       : SETTING_RANGES[deviceKey as RangedSetting]
   return [deviceKey, _clampStep(value, range)]
 }
+
+/** コアが断る組み合わせ(engine.rs の program): 上限 > 下限・最大センサー ≥ 下限・PVAB ≤ PVARP */
+const _CONSTRAINTS: readonly [readonly DeviceKey[], (device: DeviceValues) => boolean][] = [
+  [['upper_rate_bpm', 'lower_rate_bpm'], d => d.upper_rate_bpm > d.lower_rate_bpm],
+  [['max_sensor_rate_bpm', 'lower_rate_bpm'], d => d.max_sensor_rate_bpm >= d.lower_rate_bpm],
+  [['pvab_ms', 'pvarp_ms'], d => d.pvab_ms <= d.pvarp_ms]
+]
+
+/**
+ * URL から読んだ変更のうち、プリセットの設定と重ねるとコアが断る組み合わせになる項目を捨てる
+ * (1 つでも断られると、プリセットの設定ごと送れなくなるため)
+ */
+export function dropConflicting(
+  preset: Preset | undefined,
+  overrides: DeviceOverrides
+): DeviceOverrides {
+  const next: Record<string, unknown> = { ...overrides }
+  for (const [keys, valid] of _CONSTRAINTS) {
+    const merged = { ...presetDevice(preset), ...next }
+    if (valid(merged)) continue
+    for (const key of keys) delete next[key]
+  }
+  return next
+}

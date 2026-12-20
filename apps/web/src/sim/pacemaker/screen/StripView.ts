@@ -11,7 +11,9 @@ import { makeStripGrid, StripMarks, type TruthLabels } from './stripMarks'
 import { drawTraces } from './stripTraces'
 import {
   BASE_PAPER_SPEED,
+  ECG_FIT_MV,
   ECG_MM_PER_MV,
+  ECG_MM_PER_MV_LOW,
   MAX_WINDOW_MS,
   windowForPaperSpeed,
   windowForPhysical
@@ -99,6 +101,8 @@ export class StripView extends Container {
   /** ペーパースピード(mm/s)と、実寸のときの 1 mm に当たる px(null は実寸にしない: 25 mm/s で 6 秒) */
   private _mmPerSecond = BASE_PAPER_SPEED
   private _pxPerMm: number | null = null
+  /** 実寸のときの体表心電図の感度(mm/mV)。レーンが低ければ 1/4 感度に下げる */
+  private _ecgMmPerMv = ECG_MM_PER_MV
 
   constructor(
     width: number,
@@ -139,12 +143,17 @@ export class StripView extends Container {
     this._laneHeights = this._measureLanes(height - this._markerLane)
     const bg = new Graphics().roundRect(0, 0, width, height, LAYOUT.radius).fill(THEME.stripBg)
     this._back.addChild(bg, makeStripGrid(width, this._laneHeights, this._window))
+    const ecgHalf = (this._laneHeights[0] ?? 0) * 0.48
+    this._ecgMmPerMv =
+      this._pxPerMm !== null && ECG_FIT_MV * ECG_MM_PER_MV * this._pxPerMm > ecgHalf
+        ? ECG_MM_PER_MV_LOW
+        : ECG_MM_PER_MV
     let top = 0
     this._channels.slice(0, this._lanes).forEach((channel, lane) => {
       // 波形と重なっても読めるように、名前の下に地を敷く。実寸のときは体表心電図に感度を添える
       const text =
         this._pxPerMm !== null && channel.index === 0
-          ? `${channel.label}  ${ECG_MM_PER_MV} mm/mV`
+          ? `${channel.label}  ${this._ecgMmPerMv} mm/mV`
           : channel.label
       const label = makeLabel(text, 12, channel.color, true)
       const y = top + 8
@@ -305,7 +314,7 @@ export class StripView extends Container {
           visible: this._visible,
           msPerPx: this._window / this._width
         },
-        this._pxPerMm === null ? null : ECG_MM_PER_MV * this._pxPerMm
+        this._pxPerMm === null ? null : this._ecgMmPerMv * this._pxPerMm
       )
     }
     this._drawBand(latest)

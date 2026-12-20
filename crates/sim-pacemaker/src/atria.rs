@@ -88,8 +88,12 @@ impl Atria {
         self.sa_due = (t + Self::sinus_cycle(cfg, activity)).max(self.arrest_until);
     }
 
-    /// 洞停止で止まっている間を打ち切る(洞停止の設定を変えたとき)
-    pub fn end_arrest(&mut self) {
+    /// 洞停止で止まっている間を打ち切る(洞停止の設定を変えたとき)。
+    /// 止まっている途中なら、次の洞の興奮を今から 1 周期の後に早める
+    pub fn end_arrest(&mut self, t: u64, cfg: &HeartConfig, activity: u32) {
+        if self.arrest_until > t {
+            self.sa_due = self.sa_due.min(t + Self::sinus_cycle(cfg, activity));
+        }
         self.arrest_until = 0;
     }
 
@@ -210,6 +214,16 @@ mod tests {
         let mut atria = Atria::new(&cfg, 1);
         atria.reset_sinus(1000, &cfg, 0);
         assert_eq!(sinus_beats(&mut atria, &cfg, 0, 20_000), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn ending_the_arrest_restarts_the_sinus_node() {
+        let cfg = arrest_config();
+        let mut atria = Atria::new(&cfg, 1);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 0, 2200), vec![400, 1200]);
+        // 止まっている途中で洞停止の設定を変えたら、今から 1 周期の後に打ち出す(5000 まで待たない)
+        atria.end_arrest(2200, &cfg, 0);
+        assert_eq!(sinus_beats(&mut atria, &cfg, 2200, 3100), vec![3000]);
     }
 
     #[test]

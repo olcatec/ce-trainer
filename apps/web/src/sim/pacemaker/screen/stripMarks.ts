@@ -96,11 +96,16 @@ export class StripMarks extends Container {
 
   /**
    * 1 px あたりの時間(ms)から、出す文字を決める。13 ms までは全部、26 ms までは数字と札を省いてマーカーだけ、
-   * それより遅ければ文字を出さず、マーカーの位置の短い線だけにする
+   * それより遅ければマーカーの文字も出さず、マーカーの位置の短い線だけにする。
+   * まばらな状態の文字(閾値テストの電圧など)は、いつも出す(重なりは avoidOverlap で避ける)
    */
   setDensity(msPerPx: number): void {
     const kinds: MarkKind[] =
-      msPerPx <= 13 ? ['marker', 'number', 'truth', 'state'] : msPerPx <= 26 ? ['marker'] : []
+      msPerPx <= 13
+        ? ['marker', 'number', 'truth', 'state']
+        : msPerPx <= 26
+          ? ['marker', 'state']
+          : ['state']
     this._shown = new Set(kinds)
   }
 
@@ -251,7 +256,7 @@ export class StripMarks extends Container {
       const inside = mark.tick <= latest && latest - mark.tick < visible
       const shown = inside && this._shown.has(mark.kind)
       mark.text.visible = shown
-      if (inside && !shown && mark.kind === 'marker' && this._shown.size === 0) tick(mark)
+      if (inside && !shown && mark.kind === 'marker' && !this._shown.has('marker')) tick(mark)
       if (!shown) continue
       const at = x(mark.tick)
       const half = mark.text.width / 2
