@@ -1,6 +1,6 @@
 /**
  * ペースメーカークイック判定の答え: 症例ごとの「現象」と「対処」、まぎらわしい組み、選択肢の作り方。
- * 2026-12-17 オーナー決定: 現象は症例ごと(全症例を出題)・設問は現象+対処・選択肢は難易度で 3 / 4 / 6。
+ * 2026-12-17 オーナー決定: 現象は症例ごと(全症例を出題)・設問は現象+対処・選択肢は難易度で 3 / 4 / 5(2026-12-21 に上級を 6 から 5 へ減らした)。
  * シナリオの YAML はコアが知らない項目を断るので、caseCategories.ts と同じくここに表で持つ。
  * 症例を足したら、ここにも足す(単体テストが、すべての YAML が表にあることを確かめる)。
  * 文言は各症例の debrief.explanation から起こした(公開の前にオーナーが監修する)。
@@ -254,8 +254,8 @@ export const SIMILAR_ACTIONS: readonly (readonly ActionId[])[] = [
   ['treat_cause', 'keep_settings', 'report_progression', 'program_ddi']
 ]
 
-/** 難易度ごとの選択肢の数(初級 3・中級 4・上級 6) */
-export const CHOICE_COUNT: Record<Difficulty, number> = { 1: 3, 2: 4, 3: 6 }
+/** 難易度ごとの選択肢の数(初級 3・中級 4・上級 5) */
+export const CHOICE_COUNT: Record<Difficulty, number> = { 1: 3, 2: 4, 3: 5 }
 
 export interface QuickChoices {
   answer: QuickAnswer

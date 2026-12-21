@@ -2,8 +2,9 @@
 /**
  * ペースメーカークイック判定(ペースメーカーマスターの短縮版。2026-12-17 オーナー決定)。
  * 開いたらすぐ、ランダムの症例の見どころの波形(先に録って繰り返し流す)と機器の情報を出し、
- * 現象 → 対処 を絞った選択肢(初級 3・中級 4・上級 6)から選んで、そのまま結果と解説へ進む。
- * どの症例かは結果まで出さない。記録はペースメーカーマスターと共通(mode quick)
+ * 現象 → 対処 を絞った選択肢(初級 3・中級 4・上級 5)から選んで、そのまま結果と解説へ進む。
+ * どの症例かは結果まで出さない。記録はペースメーカーマスターと共通(mode quick)。
+ * 答える前も機器の設定を変えて、その設定で録り直した見どころを確かめられる(2026-12-21 オーナー決定・点は変えない)
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
@@ -31,11 +32,13 @@ import {
 } from '@/sim/pacemaker/quick/phenomena'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import { PacemakerSession, type Recording } from '@/sim/pacemaker/session'
-import type { View } from '@/sim/pacemaker/types'
+import type { SettingsChange, View } from '@/sim/pacemaker/types'
 import { pickRandomEntry } from '../randomCase'
 import PacemakerQuickResult from './PacemakerQuickResult.vue'
 import QuickDevicePanel from './QuickDevicePanel.vue'
+import QuickProgramPanel from './QuickProgramPanel.vue'
 import QuickStrip from './QuickStrip.vue'
+import { programmedView, useQuickProgram } from './useQuickProgram'
 
 const t = useT()
 
@@ -45,6 +48,8 @@ const current = shallowRef<ScenarioEntry | null>(null)
 const doc = shallowRef<ScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const clip = shallowRef<(Recording & { fromTick: number; activity: number }) | null>(null)
+/** 見どころを録った指定(設定を変えたときに録り直す) */
+const clipRequest = shallowRef<RecordingRequest | null>(null)
 const choices = shallowRef<QuickChoices | null>(null)
 const phenomenon = ref<PhenomenonId | null>(null)
 const action = ref<ActionId | null>(null)
@@ -57,6 +62,9 @@ const round = ref(0)
 const scenarioId = computed(() => current.value?.id ?? '')
 const difficulty = computed(() => difficultyOf('pacemaker', scenarioId.value))
 const atrialLead = computed(() => view.value?.has_a_lead ?? false)
+/** 「設定を変える」を開いているか */
+const programOpen = ref(false)
+const stripBox = ref<HTMLElement | null>(null)
 const step = computed<'phenomenon' | 'action'>(() =>
   phenomenon.value === null ? 'phenomenon' : 'action'
 )
@@ -66,9 +74,23 @@ let _session: PacemakerSession | null = null
 let _startedAt = 0
 let _generation = 0
 
-/** 同じコアをこの症例で回して記録する(結果の解説の決め手の波形) */
+/** 同じコアをこの症例で回して記録する(結果の解説の決め手の波形・設定を変えた見どころ) */
 const recordStrip = (request: RecordingRequest) =>
   _session?.record(_json, request) ?? Promise.reject(new Error('session'))
+
+const programming = useQuickProgram(clip, clipRequest, recordStrip)
+/** いまの設定(変えた設定を重ねたもの) */
+const shownView = computed(() =>
+  view.value ? programmedView(view.value, programming.change.value) : null
+)
+
+/** 送った設定で録り直す。録り直せたら、スマホでは波形が見える所まで戻す */
+async function program(change: SettingsChange): Promise<void> {
+  if (!(await programming.program(change))) return
+  track('quick_program', { sim: 'pacemaker', scenario_id: scenarioId.value, phase: 'question' })
+  const box = stripBox.value
+  if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ behavior: 'smooth' })
+}
 
 const _levelParams = () => levelParams(difficulty.value, range.value)
 
@@ -94,6 +116,8 @@ async function load(): Promise<void> {
   phase.value = 'loading'
   phenomenon.value = null
   action.value = null
+  programOpen.value = false
+  programming.reset()
   try {
     const entry = pickRandomEntry(await loadScenarioIndex('pacemaker'), scenarioId.value, item =>
       withinRange(difficultyOf('pacemaker', item.id), range.value)
@@ -110,6 +134,7 @@ async function load(): Promise<void> {
     doc.value = parsed
     view.value = initial
     clip.value = { ...recording, fromTick: spec.fromTick, activity: spec.activity }
+    clipRequest.value = spec.request
     choices.value = quickChoices(entry.id, difficultyOf('pacemaker', entry.id))
     round.value++
     phase.value = 'playing'
@@ -199,25 +224,54 @@ onBeforeUnmount(() => {
           </span>
           <span class="text-slate-500">{{ t('見どころを繰り返し再生しています') }}</span>
         </div>
-        <QuickStrip
-          :key="`strip-${round}`"
-          :samples="clip.samples"
-          :events="clip.events"
-          :channels="clip.channels"
-          :from-tick="clip.fromTick"
-          :atrial-lead="atrialLead"
-        />
+        <div ref="stripBox" class="scroll-mt-16">
+          <QuickStrip
+            v-if="programming.clip.value"
+            :key="`strip-${round}-${programming.revision.value}`"
+            :samples="programming.clip.value.samples"
+            :events="programming.clip.value.events"
+            :channels="programming.clip.value.channels"
+            :from-tick="programming.clip.value.fromTick"
+            :atrial-lead="atrialLead"
+          />
+        </div>
         <!-- スマホ・タブレットは、いまの設定を常に出し、リード・電池・推移は畳む(2026-12-17 オーナー指示) -->
-        <QuickDevicePanel class="lg:hidden" :view="view" :history="doc.history" part="settings" />
+        <QuickDevicePanel
+          class="lg:hidden"
+          :view="shownView"
+          :history="doc.history"
+          part="settings"
+        />
+        <div class="rounded-xl border border-slate-200" data-testid="pmq-program-toggle">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-bold text-slate-700"
+            :aria-expanded="programOpen"
+            @click="programOpen = !programOpen"
+          >
+            <span>{{ t('設定を変える') }}</span>
+            <span aria-hidden="true">{{ programOpen ? '−' : '+' }}</span>
+          </button>
+          <QuickProgramPanel
+            v-if="programOpen && shownView"
+            class="px-3 pb-3"
+            :view="shownView"
+            :busy="programming.busy.value"
+            :failed="programming.failed.value"
+            :changed="programming.changed.value"
+            @program="program"
+            @reset="programming.reset()"
+          />
+        </div>
         <details class="group rounded-xl lg:hidden" data-testid="pmq-device-toggle">
           <summary
             class="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700"
           >
             {{ t('リード・電池・測定値の推移') }}
           </summary>
-          <QuickDevicePanel class="mt-3" :view="view" :history="doc.history" part="rest" />
+          <QuickDevicePanel class="mt-3" :view="shownView" :history="doc.history" part="rest" />
         </details>
-        <QuickDevicePanel class="hidden lg:block" :view="view" :history="doc.history" />
+        <QuickDevicePanel class="hidden lg:block" :view="shownView" :history="doc.history" />
       </div>
 
       <aside
@@ -278,6 +332,9 @@ onBeforeUnmount(() => {
       :report="{ phenomenon, action }"
       :duration-s="durationS"
       :record-strip="recordStrip"
+      :clip="clip"
+      :clip-request="clipRequest"
+      :view="view"
       @next="load()"
     >
       <template #range>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * ペースメーカークイック判定の結果: 点と星・現象と対処の答え合わせ・症例の解説(解説の図は通常版と同じ)・記録・アンケート。
- * 通常版の結果(PacemakerResult)と同じ部品を使い回す(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm)
+ * 通常版の結果(PacemakerResult)と同じ部品を使い回す(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm)。
+ * 結果でも機器の設定を変えて、選んだ対処や解説の設定を見どころで確かめられる(2026-12-21 オーナー決定)
  */
-import { computed } from 'vue'
+import { computed, ref, toRef } from 'vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import ScoreCard from '@/components/gamification/ScoreCard.vue'
 import ShareResult from '@/components/gamification/ShareResult.vue'
@@ -24,6 +25,12 @@ import {
   type QuickReport
 } from '@/sim/pacemaker/quick/score'
 import type { ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
+import { track } from '@/scripts/analytics'
+import type { SettingsChange, View } from '@/sim/pacemaker/types'
+import QuickDevicePanel from './QuickDevicePanel.vue'
+import QuickProgramPanel from './QuickProgramPanel.vue'
+import QuickStrip from './QuickStrip.vue'
+import { programmedView, useQuickProgram, type QuickClipState } from './useQuickProgram'
 import DebriefFigures, { type StripRecording } from '../debrief/DebriefFigures.vue'
 import LoginPrompt from '../LoginPrompt.vue'
 import ResultItem from '../result/ResultItem.vue'
@@ -37,9 +44,27 @@ const props = defineProps<{
   durationS: number
   /** 解説の注釈つきの波形を作る(同じコアをこの症例で回す) */
   recordStrip: (request: RecordingRequest) => Promise<StripRecording>
+  /** 出題した見どころ(設定を変えて録り直す元) */
+  clip: QuickClipState | null
+  clipRequest: RecordingRequest | null
+  view: View | null
 }>()
 const emit = defineEmits<{ next: [] }>()
 const t = useT()
+
+/** 「設定を変えて確かめる」を開いているか(開いたときだけ波形を作る) */
+const programOpen = ref(false)
+const programming = useQuickProgram(toRef(props, 'clip'), toRef(props, 'clipRequest'), request =>
+  props.recordStrip(request)
+)
+const shownView = computed(() =>
+  props.view ? programmedView(props.view, programming.change.value) : null
+)
+
+async function program(change: SettingsChange): Promise<void> {
+  if (await programming.program(change))
+    track('quick_program', { sim: 'pacemaker', scenario_id: props.scenarioId, phase: 'result' })
+}
 
 const score = computed(() =>
   scorePacemakerQuick(props.report, props.answer, difficultyOf('pacemaker', props.scenarioId))
@@ -133,6 +158,46 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
                   : t('記録しています…')
             }}
           </p>
+        </div>
+      </div>
+      <div
+        v-if="clip && shownView"
+        class="border-t border-slate-200 px-6 py-5"
+        data-testid="pmq-result-program"
+      >
+        <button
+          type="button"
+          class="flex w-full items-center justify-between text-left text-sm font-bold text-slate-700"
+          :aria-expanded="programOpen"
+          data-testid="pmq-result-program-toggle"
+          @click="programOpen = !programOpen"
+        >
+          <span>{{ t('設定を変えて確かめる') }}</span>
+          <span aria-hidden="true">{{ programOpen ? '−' : '+' }}</span>
+        </button>
+        <div
+          v-if="programOpen && programming.clip.value"
+          class="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"
+        >
+          <div class="space-y-3">
+            <QuickStrip
+              :key="`result-strip-${programming.revision.value}`"
+              :samples="programming.clip.value.samples"
+              :events="programming.clip.value.events"
+              :channels="programming.clip.value.channels"
+              :from-tick="programming.clip.value.fromTick"
+              :atrial-lead="shownView.has_a_lead"
+            />
+            <QuickDevicePanel :view="shownView" :history="null" part="settings" />
+          </div>
+          <QuickProgramPanel
+            :view="shownView"
+            :busy="programming.busy.value"
+            :failed="programming.failed.value"
+            :changed="programming.changed.value"
+            @program="program"
+            @reset="programming.reset()"
+          />
         </div>
       </div>
       <div class="border-t border-slate-200 px-6 py-5" data-testid="pmq-result-debrief">

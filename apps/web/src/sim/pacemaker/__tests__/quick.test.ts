@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { programmedRequest } from '@/components/pacemaker/quick/useQuickProgram'
 import { DIFFICULTY_BY_CASE } from '../caseCategories'
 import { channelCount, loadCore, PacemakerEngine } from '../engine'
 import { runRecording } from '../episodes'
@@ -105,8 +106,8 @@ describe('ペースメーカークイック判定の答えの表', () => {
         expect(quickChoices(id, 3, _random(seed)).phenomena).not.toContain('wenckebach')
   })
 
-  it('選択肢の数は初級 3・中級 4・上級 6', () => {
-    expect(CHOICE_COUNT).toEqual({ 1: 3, 2: 4, 3: 6 })
+  it('選択肢の数は初級 3・中級 4・上級 5', () => {
+    expect(CHOICE_COUNT).toEqual({ 1: 3, 2: 4, 3: 5 })
   })
 })
 
@@ -201,6 +202,37 @@ describe('ペースメーカークイック判定の見どころの波形', () =
     const aPaces = shown.filter(event => event.type === 'pace' && event.chamber === 'a').length
     const vBeats = shown.filter(event => event.type === 'beat' && event.chamber === 'v').length
     expect(aPaces).toBeGreaterThan(vBeats)
+  })
+
+  it('設定を変えたら、見どころの初めに「プログラム」を入れて録り直す', () => {
+    const base = {
+      ticks: 1000,
+      seed: '1',
+      commands: [{ tick: 5, command: { type: 'set_activity' as const, level: 1 } }]
+    }
+    expect(programmedRequest(base, {})).toBe(base)
+    const request = programmedRequest(base, { lower_rate_bpm: 50 })
+    expect(request.commands[0]).toEqual({
+      tick: 0,
+      command: { type: 'program', lower_rate_bpm: 50 }
+    })
+    expect(request.commands[1]).toEqual(base.commands[0])
+  })
+
+  it('pm-026: DDD に変えて録り直すと、心室が抜けなくなる(元の設定の表示も重ねる)', () => {
+    const scenario = _scenarios.find(item => item.id === 'pm-026')!
+    const doc = parseScenarioDoc(scenario.json)
+    const clip = quickClip(doc, scenario.id)
+    const request = programmedRequest(clip.request, { mode: 'DDD' })
+    const engine = new PacemakerEngine(scenario.json, request.seed)
+    const { events } = runRecording(engine, request)
+    engine.free()
+    const shown = _within(events, clip.fromTick, request.ticks)
+    const aBeats = shown.filter(event => event.type === 'pace' && event.chamber === 'a').length
+    const vBeats = shown.filter(
+      event => (event.type === 'beat' || event.type === 'pace') && event.chamber === 'v'
+    ).length
+    expect(vBeats).toBeGreaterThanOrEqual(aBeats)
   })
 
   it('pm-028: f 波に追従して心室を速く刺激する(100 /分以上)', () => {
