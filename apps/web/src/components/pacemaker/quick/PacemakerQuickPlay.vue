@@ -254,18 +254,22 @@ onBeforeUnmount(() => {
       </div>
 
       <aside
-        class="sticky bottom-0 z-10 -mx-2 border-t border-slate-200 bg-white/95 px-2 pt-3 pb-4 backdrop-blur sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:self-start lg:rounded-2xl lg:border lg:p-4"
+        class="sticky bottom-0 z-10 -mx-2 border-t-4 border-teal-600 bg-teal-50/95 px-2 pt-3 pb-4 shadow-[0_-6px_16px_rgba(15,23,42,0.12)] backdrop-blur sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:self-start lg:rounded-2xl lg:border-2 lg:p-4 lg:shadow-md"
         data-testid="pmq-answer"
         :data-step="step"
       >
         <template v-if="step === 'phenomenon'">
-          <h2 class="text-sm font-bold text-slate-800">{{ t('起きている現象は?') }}</h2>
+          <!-- 答える所は目立たせる(2026-12-21 オーナー指示) -->
+          <h2 class="flex items-center gap-2 text-base font-bold text-teal-900">
+            <span class="rounded-full bg-teal-600 px-2 py-0.5 text-xs text-white">1/2</span>
+            {{ t('起きている現象は?') }}
+          </h2>
           <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <button
               v-for="id in choices.phenomena"
               :key="id"
               type="button"
-              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium hover:border-teal-600 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-teal-600"
+              class="rounded-xl border-2 border-teal-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-800 shadow-sm hover:border-teal-600 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 active:bg-teal-100"
               :data-testid="`pmq-phenomenon-${id}`"
               @click="choosePhenomenon(id)"
             >
@@ -278,13 +282,16 @@ onBeforeUnmount(() => {
             {{ t('現象') }}:
             <span class="font-bold text-slate-800">{{ t(phenomenonLabel(phenomenon!)) }}</span>
           </p>
-          <h2 class="mt-1 text-sm font-bold text-slate-800">{{ t('対処は?') }}</h2>
+          <h2 class="mt-1 flex items-center gap-2 text-base font-bold text-teal-900">
+            <span class="rounded-full bg-teal-600 px-2 py-0.5 text-xs text-white">2/2</span>
+            {{ t('対処は?') }}
+          </h2>
           <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <button
               v-for="id in choices.actions"
               :key="id"
               type="button"
-              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium hover:border-teal-600 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-teal-600"
+              class="rounded-xl border-2 border-teal-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-800 shadow-sm hover:border-teal-600 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 active:bg-teal-100"
               :data-testid="`pmq-action-${id}`"
               @click="chooseAction(id)"
             >

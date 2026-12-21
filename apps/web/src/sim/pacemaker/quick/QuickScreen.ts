@@ -1,13 +1,16 @@
 /**
  * クイック判定の 1 枚の絵(2026-12-21 オーナー決定: 波形・いまの設定・「設定を変える」と設定の画面を 2D で一体に描く)。
- * 上: 見どころの波形(先に録ったものを実時間の掃引で繰り返し流す)。
- * 下: 「いまの設定」のカード(見出しにリアルタイムのモードと心拍・「設定を変える」)。開くと、いまの設定の行を消して、
+ * 上: 帯(左にリアルタイムのモードと心拍、右にペーパースピードとフリーズ。バーチャルペースメーカーと同じ。2026-12-21 オーナー指示)。
+ * その下: 見どころの波形(先に録ったものを実時間の掃引で繰り返し流す)。
+ * 下: 「いまの設定」のカード(見出しに「設定を変える」)。開くと、いまの設定の行を消して、
  * バーチャルペースメーカーの縦画面の「設定」(ParamsView)をカードの下に出す(2026-12-21 オーナー指示)。
  * WebGL のコンテキストはこの 1 つだけ
  */
 import { Container, Graphics, type Application, type Text } from 'pixi.js'
 import type { Translate } from '../screen/actions'
+import { Dropdown } from '../screen/dropdown'
 import { ParamsView } from '../screen/paramsView'
+import { BASE_PAPER_SPEED, PAPER_SPEEDS } from '../screen/speeds'
 import { StripView, type StripChannel } from '../screen/StripView'
 import { LAYOUT, THEME } from '../screen/theme'
 import { createPixiApp, fitResolution, type ScreenSize } from '../screen/viewportFit'
@@ -44,6 +47,9 @@ export interface QuickScreenOptions {
   toggle(open: boolean): void
   /** 絵の高さが変わった(キャンバスの縦横比を合わせる) */
   onResize(size: ScreenSize): void
+  /** フリーズ・ペーパースピードが変わった(見えない HTML のボタンに映す) */
+  onFreeze?(frozen: boolean): void
+  onPaper?(mmPerSecond: number): void
 }
 
 /** 1 回の描画で進める刻みの上限(タブを戻したときに一気に進めない) */
@@ -65,6 +71,9 @@ const _COLUMN_GAP = 20
 /** ラベルと値の間 */
 const _LABEL_GAP = 10
 const _STATUS = 52
+/** 上の帯(単位) */
+const _BAR_ROW = 36
+const _BAR = 8 + _BAR_ROW + 8
 
 export class QuickScreen {
   private readonly _app: Application
@@ -80,6 +89,11 @@ export class QuickScreen {
   private _last = 0
   private _due = 0
 
+  /** 上の帯(単位で描き、幅に合わせて縮める) */
+  private readonly _bar = new Container()
+  private readonly _paper: Dropdown<number>
+  private readonly _freeze: Button
+  private _mmPerSecond = BASE_PAPER_SPEED
   /** 下の段(単位で描き、幅に合わせて縮める) */
   private readonly _lower = new Container()
   private readonly _card = new Graphics()
@@ -125,8 +139,27 @@ export class QuickScreen {
     ]
 
     this._title = makeLabel(t('いまの設定'), 17, THEME.text, true)
-    this._modeText = makeLabel('', 17, THEME.text, true)
+    this._modeText = makeLabel('—', 17, THEME.text, true)
+    this._modeText.anchor.set(0, 0.5)
     this._rateText = makeLabel('', 16, THEME.ecg, true)
+    this._rateText.anchor.set(0, 0.5)
+    this._paper = new Dropdown<number>({
+      width: 108,
+      height: _BAR_ROW,
+      options: PAPER_SPEEDS,
+      value: BASE_PAPER_SPEED,
+      fontSize: 14,
+      listWidth: 132,
+      onChange: value => this.setPaperSpeed(value)
+    })
+    this._freeze = new Button({
+      width: 110,
+      height: _BAR_ROW,
+      text: t('フリーズ'),
+      fontSize: 14,
+      onRelease: () => this.toggleFreeze()
+    })
+    this._bar.addChild(this._modeText, this._rateText, this._freeze, this._paper)
     this._openButton = new Button({
       width: 140,
       height: 44,
@@ -159,8 +192,6 @@ export class QuickScreen {
     this._lower.addChild(
       this._card,
       this._title,
-      this._modeText,
-      this._rateText,
       this._openButton,
       this._closeButton,
       this._rows,
@@ -168,8 +199,8 @@ export class QuickScreen {
       this._statusText,
       this._help
     )
-    this._lower.y = this._stripHeight + _GAP
-    app.stage.addChild(this._lower)
+    // 帯はいちばん上に重ねる(ペーパースピードの一覧が波形の上に開く)
+    app.stage.addChild(this._lower, this._bar)
 
     this._buildStrip()
     this._buildRows()
@@ -192,6 +223,37 @@ export class QuickScreen {
 
   get size(): ScreenSize {
     return this._size
+  }
+
+  get frozen(): boolean {
+    return this._strip?.frozen ?? false
+  }
+
+  get paperSpeed(): number {
+    return this._mmPerSecond
+  }
+
+  /** ペーパースピード(mm/s)。実寸にはしない(25 mm/s で波形の幅が 6 秒。見どころの長さに合わせる) */
+  setPaperSpeed(mmPerSecond: number): void {
+    this._mmPerSecond = mmPerSecond
+    this._paper.setValue(mmPerSecond)
+    this._strip?.setPaperScale(mmPerSecond, null)
+    this._options.onPaper?.(mmPerSecond)
+  }
+
+  /** フリーズする・解く(フリーズの間はキャリパーで測れる) */
+  toggleFreeze(): boolean {
+    const frozen = !this.frozen
+    this._strip?.setFrozen(frozen)
+    this._syncFreeze()
+    return frozen
+  }
+
+  private _syncFreeze(): void {
+    const frozen = this.frozen
+    this._freeze.setText(frozen ? this._options.t('フリーズ解除') : this._options.t('フリーズ'))
+    this._freeze.setActive(frozen)
+    this._options.onFreeze?.(frozen)
   }
 
   /** 設定を変えて録り直した見どころ(元に戻したときも)。流し直す */
@@ -309,6 +371,8 @@ export class QuickScreen {
       t('フリーズ中')
     )
     strip.setConnected(true)
+    strip.setPaperScale(this._mmPerSecond, null)
+    strip.y = Math.round(_BAR * this._scale().scale)
     this._app.stage.addChildAt(strip, 0)
     this._strip = strip
     this._pos = this._clip.fromTick
@@ -317,6 +381,8 @@ export class QuickScreen {
     this._interval = null
     this._resetOutputState()
     this._updateMode()
+    // 録り直したら、フリーズは解く(新しい波形を流す)
+    this._syncFreeze()
     // 開いたらすぐ見えるように、1 画面分(消去の帯を除く)をまとめて描く
     this._feed(LAYOUT.windowMs - LAYOUT.eraseGapMs * 2)
     strip.redraw()
@@ -455,16 +521,19 @@ export class QuickScreen {
     const cardWidth = units
     this._lower.scale.set(scale)
 
-    // 見出し: いまの設定・リアルタイムのモードと心拍 と 設定を変える / 閉じる
+    // 上の帯: 左にモードと心拍、右にペーパースピードとフリーズ
+    this._bar.scale.set(scale)
+    const middle = 8 + _BAR_ROW / 2
+    this._modeText.position.set(_PAD, middle)
+    this._rateText.position.set(this._modeText.x + this._modeText.width + 14, middle)
+    this._freeze.position.set(units - _PAD - this._freeze.width, 8)
+    this._paper.position.set(this._freeze.x - 8 - 108, 8)
+    const stripY = Math.round(_BAR * scale)
+    if (this._strip) this._strip.y = stripY
+    this._lower.y = stripY + this._stripHeight + _GAP
+
+    // 見出し: いまの設定 と 設定を変える / 閉じる
     this._title.position.set(_PAD, (_HEAD - this._title.height) / 2)
-    this._modeText.position.set(
-      this._title.x + this._title.width + 16,
-      (_HEAD - this._modeText.height) / 2
-    )
-    this._rateText.position.set(
-      this._modeText.x + this._modeText.width + 14,
-      (_HEAD - this._rateText.height) / 2
-    )
     const toggle = this._open ? this._closeButton : this._openButton
     this._openButton.visible = !this._open
     this._closeButton.visible = this._open
@@ -519,7 +588,7 @@ export class QuickScreen {
       }
     }
 
-    const height = Math.ceil(this._stripHeight + _GAP + lowerHeight * scale)
+    const height = Math.ceil(stripY + this._stripHeight + _GAP + lowerHeight * scale)
     if (height !== this._size.height) {
       this._size = { width: this._width, height }
       this._app.renderer.resize(this._width, height)

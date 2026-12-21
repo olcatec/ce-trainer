@@ -7,6 +7,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT } from '@/i18n'
 import { QuickScreen, type QuickScreenClip } from '@/sim/pacemaker/quick/QuickScreen'
 import { settingsRows } from '@/sim/pacemaker/quick/settingsRows'
+import { BASE_PAPER_SPEED, PAPER_SPEEDS } from '@/sim/pacemaker/screen/speeds'
 import type { SettingsChange, View } from '@/sim/pacemaker/types'
 
 const props = defineProps<{
@@ -32,6 +33,8 @@ const t = useT()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const failedToStart = ref(false)
 const open = ref(false)
+const frozen = ref(false)
+const paperSpeed = ref(BASE_PAPER_SPEED)
 /** スマホ(幅 640 px 未満)は波形の線・名前・マーカーを大きく見せる(開いたときの幅で決める) */
 const _compact = window.matchMedia('(max-width: 639px)').matches
 const aspect = ref(`${_compact ? 640 : 1200} / 400`)
@@ -57,7 +60,9 @@ onMounted(async () => {
         open.value = next
         emit('toggle', next)
       },
-      onResize: size => (aspect.value = `${size.width} / ${size.height}`)
+      onResize: size => (aspect.value = `${size.width} / ${size.height}`),
+      onFreeze: value => (frozen.value = value),
+      onPaper: value => (paperSpeed.value = value)
     })
     if (_disposed) return screen.destroy()
     _screen = screen
@@ -121,8 +126,29 @@ const statusText = () =>
       {{ t('波形を表示できませんでした。') }}
     </p>
     <div
-      class="sr-only focus-within:not-sr-only focus-within:flex focus-within:gap-2 focus-within:p-2"
+      class="sr-only focus-within:not-sr-only focus-within:flex focus-within:flex-wrap focus-within:gap-2 focus-within:p-2 [&>*]:whitespace-nowrap"
     >
+      <label class="flex items-center gap-1 rounded-lg bg-white px-2 text-sm text-slate-800">
+        {{ t('ペーパースピード') }}
+        <select
+          :value="paperSpeed"
+          data-testid="pmq-paper"
+          @change="_screen?.setPaperSpeed(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="option in PAPER_SPEEDS" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
+      <button
+        type="button"
+        class="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-slate-800"
+        :aria-pressed="frozen"
+        data-testid="pmq-freeze"
+        @click="_screen?.toggleFreeze()"
+      >
+        {{ frozen ? t('フリーズ解除') : t('フリーズ') }}
+      </button>
       <button
         type="button"
         class="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-slate-800"
