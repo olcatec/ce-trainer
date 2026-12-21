@@ -73,7 +73,7 @@ export class StripMarks extends Container {
   /** 出す文字の種類(ペーパースピードを遅くして拍の間が狭くなると減らす) */
   private _shown: ReadonlySet<MarkKind> = new Set<MarkKind>(['marker', 'number', 'truth', 'state'])
 
-  /** 文字が重なるときは、後から並べる方の文字を出さない(バーチャルペースメーカー。ペーパースピードを変えられる) */
+  /** 文字が重なるときは、後から並べる方の文字を出さない(バーチャルペースメーカプログラマ。ペーパースピードを変えられる) */
   private readonly _avoidOverlap: boolean
 
   constructor(width: number, dual: boolean, splitTruth = false, avoidOverlap = false) {

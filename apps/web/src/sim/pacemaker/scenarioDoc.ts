@@ -11,7 +11,7 @@ export interface HeartPatch {
   av_node_erp_ms?: number
   af_cycle_ms?: [number, number]
   va_conduction_ms?: number
-  // ここから下はエンジン 0.11.0(バーチャルペースメーカーの心臓のパネル)。escape_cycle_ms・va_conduction_ms は 0 で「なし」
+  // ここから下はエンジン 0.11.0(バーチャルペースメーカプログラマの心臓のパネル)。escape_cycle_ms・va_conduction_ms は 0 で「なし」
   av_block?: 'none' | 'wenckebach' | 'mobitz2' | 'complete'
   av_conduction_ms?: number
   block_every?: number

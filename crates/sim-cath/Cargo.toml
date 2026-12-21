@@ -1,7 +1,7 @@
 [package]
 name = "sim-cath"
 description = "心カテマスター(冠動脈造影の学習シミュレータ)のコア"
-# エンジンの版。ペースメーカーのコア(ワークスペースの版)とは別に進める
+# エンジンの版。ペースメーカのコア(ワークスペースの版)とは別に進める
 version = "0.1.5"
 edition.workspace = true
 license.workspace = true

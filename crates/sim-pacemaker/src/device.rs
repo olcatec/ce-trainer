@@ -1,4 +1,4 @@
-//! ペースメーカー(AAI・VVI・DDD・DDI と、非同期の AOO・VOO・DOO)と閾値テスト。仕様は docs/models/pacemaker.md。
+//! ペースメーカ(AAI・VVI・DDD・DDI と、非同期の AOO・VOO・DOO)と閾値テスト。仕様は docs/models/pacemaker.md。
 //!
 //! DDD は心室の出来事を基準に時間を計る。
 //! 心室の出来事 →(下限レートの周期 − AV ディレイ)→ 心房の刺激 →(AV ディレイ)→ 心室の刺激。

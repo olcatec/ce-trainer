@@ -1,6 +1,6 @@
 ---
 /**
- * ペースメーカーマスターの「バーチャルペースメーカー」(2026-12-19)。プログラマの横に心臓のパネルを置き、
+ * ペースメーカマスターの「バーチャルペースメーカプログラマ」(2026-12-19)。プログラマの横に心臓のパネルを置き、
  * 心臓の状態(ブロック・自己調律・不応期・閾値)を変えると流れている波形がその場で変わる。
  * 点数・記録は無い。状態は URL の # の後ろ(リンクで共有)。検索エンジンに載せる
  */
@@ -11,15 +11,15 @@ import { t } from '@/i18n'
 import { breadcrumbLd, PACEMAKER_EXPLORE_OG_IMAGE, webApplicationLd } from '@/seo'
 
 const site = Astro.site!
-const title = t('バーチャルペースメーカー')
+const title = t('バーチャルペースメーカプログラマ')
 const screenshot = '/images/pacemaker/explore.jpg'
 const description = t(
-  'ペースメーカーのプログラマと心臓の状態のパネルを並べた学習用の画面。房室ブロック・洞停止・心房細動・閾値上昇・オーバーセンシングなどのプリセットを押すと、心内心電図とマーカーがその場で変わります。無料・登録不要。'
+  'ペースメーカのプログラマと心臓の状態のパネルを並べた学習用の画面。房室ブロック・洞停止・心房細動・閾値上昇・オーバーセンシングなどのプリセットを押すと、心内心電図とマーカーがその場で変わります。無料・登録不要。'
 )
 ---
 
 <BaseLayout
-  title={t('バーチャルペースメーカー｜心臓の状態とペースメーカーの動きを確かめる')}
+  title={t('バーチャルペースメーカプログラマ｜心臓の状態とペースメーカの動きを確かめる')}
   description={description}
   jsonLd={[
     webApplicationLd(site, {
@@ -30,7 +30,7 @@ const description = t(
       screenshot
     }),
     breadcrumbLd(site, [
-      { name: t('ペースメーカーマスター'), path: '/pacemaker/' },
+      { name: t('ペースメーカマスター'), path: '/pacemaker/' },
       { name: title, path: '/pacemaker/explore/' }
     ])
   ]}
@@ -40,7 +40,7 @@ const description = t(
   <div class="mb-3 max-sm:px-2">
     <p class="text-xs font-bold text-teal-700">
       <a href="/pacemaker/" class="hover:underline">
-        {t('ペースメーカーマスター')}
+        {t('ペースメーカマスター')}
       </a>
     </p>
     <div class="mt-1 flex items-center justify-between gap-3">
@@ -71,7 +71,7 @@ const description = t(
     </noscript>
   </div>
   <section class="mx-auto mt-10 max-w-3xl border-t border-slate-200 pt-6 max-sm:px-2">
-    <h2 class="font-bold">{t('心臓を変えて、ペースメーカーの動きを確かめる')}</h2>
+    <h2 class="font-bold">{t('心臓を変えて、ペースメーカの動きを確かめる')}</h2>
     <p class="mt-2 text-sm leading-relaxed text-slate-700">
       {t(
         'まず「病態」のプリセットで、自己の調律とペーシングの関係を見ます。次に「事象」で、捕捉不全・アンダーセンシング・オーバーセンシングがマーカーにどう出るか確かめましょう。プログラマの「設定を変える」で、機器の設定を変えて確かめることもできます。'
@@ -81,7 +81,7 @@ const description = t(
       href="/pacemaker/random/"
       class="mt-3 inline-block text-sm font-medium text-teal-700 underline underline-offset-4"
     >
-      {t('ペースメーカーマスターで未知の症例を解く')}
+      {t('ペースメーカマスターで未知の症例を解く')}
     </a>
   </section>
   <div class="mt-8 max-sm:px-2">

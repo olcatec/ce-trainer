@@ -56,7 +56,7 @@ export interface StripOptions {
   markerLane?: number
   /** 本当に起きていることの札を、心房と心室で別の段に出す(幅が狭いと AV の間で重なる) */
   splitTruth?: boolean
-  /** 重なる文字を隠す(バーチャルペースメーカー。ペーパースピードを遅くすると拍の間が狭くなる) */
+  /** 重なる文字を隠す(バーチャルペースメーカプログラマ。ペーパースピードを遅くすると拍の間が狭くなる) */
   avoidOverlap?: boolean
   /**
    * 体表心電図のレーンの高さ(既定は、ほかのレーンと同じ)。実寸の感度(5 mm/mV)で QRS が収まるように、
@@ -218,7 +218,7 @@ export class StripView extends Container {
     this._marks.setIntervalChamber(chamber)
   }
 
-  /** 本当に起きていること(捕捉・伝導・誤感知など)の札を出す。null で出さない(バーチャルペースメーカーだけ) */
+  /** 本当に起きていること(捕捉・伝導・誤感知など)の札を出す。null で出さない(バーチャルペースメーカプログラマだけ) */
   setTruth(labels: TruthLabels | null): void {
     this._marks.setTruth(labels)
   }

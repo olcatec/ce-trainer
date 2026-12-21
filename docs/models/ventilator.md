@@ -729,7 +729,7 @@ Vcap_i = w_i·Vcap、Vs_i = w_i·Vs
 | 2 何が起きていたか             | 1〜2 個        | 1 回換気量が大きすぎる `excessive_vt`・PEEP が足りず肺がつぶれる `derecruitment`・内因性 PEEP `auto_peep`・気管支攣縮 `bronchospasm`・痰による狭窄 `secretions`・片肺挿管 `mainstem_intubation`・緊張性気胸 `tension_pneumothorax`・カフ漏れ `cuff_leak`・回路のリーク `circuit_leak`・回路の水 `circuit_water`・人工鼻・フィルターの目詰まり `hme_filter_clog`・換気が足りない `hypoventilation`・換気が多すぎる `hyperventilation`・酸素化が足りない `hypoxemia`・サポートが多すぎる `over_support`・サポートが足りない `under_support`・離脱できる `ready_to_wean`・離脱できない `not_ready_to_wean`・マスクのリーク `mask_leak`・異常なし `none` |
 | 3 同調の問題                   | あるものを全部 | なし `none`・無効な吸気努力・ダブルトリガー・オートトリガー・終了が早い・終了が遅い・吸気流量の不足(非同調の種類の id)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-- **正解は、症例の解説に書きます**(`debrief.findings: { location, problems[], asynchrony[] }`。ペースメーカーの `debrief.problem` と同じ考え方)。問 2 の正解は 1〜2 個で、2 個のときは両方選んで正解です。
+- **正解は、症例の解説に書きます**(`debrief.findings: { location, problems[], asynchrony[] }`。ペースメーカの `debrief.problem` と同じ考え方)。問 2 の正解は 1〜2 個で、2 個のときは両方選んで正解です。
 - 途中の出来事がある症例は、コアが読み込みのときに食い違いを検査します(例: `tension_pneumothorax` の出来事があるのに、問 2 の正解に無い・問 1 が `pleura` でない、はエラー)。出来事と問いの対応は、気管支攣縮 → `airway`・`bronchospasm`、痰 → `airway`・`secretions`、片肺挿管 → `tube_circuit`・`mainstem_intubation`、緊張性気胸 → `pleura`・`tension_pneumothorax`、カフ漏れ → `tube_circuit`・`cuff_leak`、回路のリーク・回路外れ → `tube_circuit`・`circuit_leak`、回路の水 → `tube_circuit`・`circuit_water`、人工鼻・フィルターの目詰まり → `tube_circuit`・`hme_filter_clog`、マスクのずれ → `tube_circuit`・`mask_leak`。
 - 問 3 の正解は、症例の始めの設定で流したときの非同調の数え(指標)と照らすテストで確かめます(正解にある種類が数えられ、無い種類が目立たない)。
 - コアは点を付けません。選んだ答えと正解と答えた時刻を、生の指標で残します。
@@ -790,7 +790,7 @@ Vcap_i = w_i·Vcap、Vs_i = w_i·Vs
 
 ## コアの口
 
-ペースメーカーと同じ形です(`new`・`apply`・`step`・`take_samples`・`view`・`metrics`・`state_hash`・`replay`)。足すのは、`chest_record(番号)`(レントゲンの記録の写し)と `chest_view`(終えた後だけ)です。検査の記録の一覧・出ている問い・点検の結果は `view` に入れます。
+ペースメーカと同じ形です(`new`・`apply`・`step`・`take_samples`・`view`・`metrics`・`state_hash`・`replay`)。足すのは、`chest_record(番号)`(レントゲンの記録の写し)と `chest_view`(終えた後だけ)です。検査の記録の一覧・出ている問い・点検の結果は `view` に入れます。
 
 画面の準備(2026-12-13)で、`view.monitor` に動脈圧の収縮期・拡張期、`view.patient` に患者の様子(気道の確保の仕方・意識・努力の強さ・呼吸補助筋・発汗・チアノーゼ・不穏・マスクの縁の漏れの段階)を足しました。どちらも状態を増やさず、いまの状態から出す表示の値で、状態のハッシュは変わりません。段階の決め方と閾値(推定)は [../specs/ventilator-screen.md](../specs/ventilator-screen.md) と `src/appearance.rs`。
 

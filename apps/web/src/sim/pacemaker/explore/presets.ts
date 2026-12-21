@@ -1,5 +1,5 @@
 /**
- * バーチャルペースメーカーのプリセット(2026-12-19 オーナー決定: 新しい一覧・値は既存の 29 症例から)。
+ * バーチャルペースメーカプログラマのプリセット(2026-12-19 オーナー決定: 新しい一覧・値は既存の 29 症例から)。
  * 押すと、もとのシナリオの状態に戻してから、ここに書いた項目だけを当てる(重ねがけしない)。
  * 機器の設定(device)と患者の活動(activity)も、現象を見せるのに要るものだけ変える。
  * 文言と値は公開の前にオーナーが監修する(docs/review/virtual-pacemaker.md)
@@ -48,7 +48,7 @@ export const PRESET_CATEGORIES: readonly {
   { id: 'undersensing', group: 'event', label: 'アンダーセンシング' },
   { id: 'oversensing', group: 'event', label: 'オーバーセンシング' },
   { id: 'va', group: 'event', label: '室房伝導と PMT' },
-  { id: 'timing', group: 'event', label: 'ペースメーカーのタイミング' }
+  { id: 'timing', group: 'event', label: 'ペースメーカのタイミング' }
 ]
 
 export interface Preset {
@@ -100,7 +100,7 @@ export const PRESETS: readonly Preset[] = [
     group: 'condition',
     category: 'sinus',
     label: '変時性不全',
-    note: '速歩でも洞結節のレートが上がりません。レート応答がオフなので、ペースメーカーも上げません。',
+    note: '速歩でも洞結節のレートが上がりません。レート応答がオフなので、ペースメーカも上げません。',
     source: 'pm-020',
     heart: { sinusRate: 55, activeRate: 0, avConductionMs: 180 },
     device: { lower_rate_bpm: 50, av_delay_ms: 220, pv_delay_ms: 200 },
@@ -201,7 +201,7 @@ export const PRESETS: readonly Preset[] = [
     group: 'condition',
     category: 'av-block',
     label: '完全房室ブロック(補充調律なし)',
-    note: '補充調律が無く、心室はペースメーカーに頼り切っています。心室の捕捉が切れると心停止になります。',
+    note: '補充調律が無く、心室はペースメーカに頼り切っています。心室の捕捉が切れると心停止になります。',
     source: 'pm-003',
     heart: { sinusRate: 75, avBlock: 'complete', escapeRate: 0 }
   },
@@ -331,7 +331,7 @@ export const PRESETS: readonly Preset[] = [
     id: 'pmt',
     group: 'event',
     category: 'va',
-    label: 'PMT(ペースメーカー起因性頻拍)',
+    label: 'PMT(ペースメーカ起因性頻拍)',
     note: '5 拍ごとの心室期外収縮(PVC)が、房室結節を逆に通って心房へ戻ります(室房伝導 350 ms)。PVARP(275 ms)の後で感知されて心室を刺激し、その刺激がまた心房へ戻る輪が回ります。',
     source: 'pm-016',
     heart: {
@@ -390,7 +390,7 @@ export const PRESETS: readonly Preset[] = [
     group: 'event',
     category: 'va',
     label: 'VVI での室房伝導',
-    note: '洞結節(55 /分)が下限レート(70 /分)より遅く、心室の刺激が続きます。刺激のたびに逆行性の P 波が出ます(心房と心室が同時に収縮する: ペースメーカー症候群の原因)。',
+    note: '洞結節(55 /分)が下限レート(70 /分)より遅く、心室の刺激が続きます。刺激のたびに逆行性の P 波が出ます(心房と心室が同時に収縮する: ペースメーカ症候群の原因)。',
     source: 'pm-018',
     heart: { sinusRate: 55, avConductionMs: 200, vaConductionMs: 220 },
     device: { mode: 'VVI', lower_rate_bpm: 70 }
@@ -409,7 +409,7 @@ export const PRESETS: readonly Preset[] = [
     id: 'upper-rate',
     group: 'event',
     category: 'timing',
-    label: '上限レートの動作(ペースメーカー Wenckebach)',
+    label: '上限レートの動作(ペースメーカ Wenckebach)',
     note: '速歩で洞結節が上限レート(120 /分)を超え、PV ディレイが延びて、ときどき心房の拍を追従しません。',
     source: 'pm-022',
     heart: { sinusRate: 80, activeRate: 143, avBlock: 'complete', escapeRate: 33 },

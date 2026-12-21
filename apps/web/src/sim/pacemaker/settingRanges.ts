@@ -1,6 +1,6 @@
 /**
  * 恒久の設定の値の範囲と刻み([最小, 最大, 刻み])。プログラマの設定の画面(screen/paramsFields.ts)と、
- * バーチャルペースメーカーの URL の機器の設定(explore/device.ts)が同じ表を使う
+ * バーチャルペースメーカプログラマの URL の機器の設定(explore/device.ts)が同じ表を使う
  */
 import type { SettingsChange } from './types'
 

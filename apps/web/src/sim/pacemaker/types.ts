@@ -53,9 +53,9 @@ export type Command =
   | ({ type: 'report_rhythm' } & Rhythm)
   /** 患者の活動(0: 安静・1: 歩行・2: 速歩)。レート応答の確かめに使う */
   | { type: 'set_activity'; level: number }
-  /** 心臓の設定の一部を変える(エピソードの保存波形・バーチャルペースメーカーの心臓のパネル) */
+  /** 心臓の設定の一部を変える(エピソードの保存波形・バーチャルペースメーカプログラマの心臓のパネル) */
   | ({ type: 'patch_heart' } & HeartPatch)
-  /** リードの性質を変える(バーチャルペースメーカーの心臓のパネル。エンジン 0.11.0) */
+  /** リードの性質を変える(バーチャルペースメーカプログラマの心臓のパネル。エンジン 0.11.0) */
   | ({ type: 'patch_lead' } & LeadPatch)
 
 /** 心房の興奮のもと(エンジン 0.11.0) */
@@ -65,7 +65,7 @@ export type AvOutcome = 'conducted' | 'blocked' | 'busy' | 'none'
 
 /** `pace` の `outcome` は正解なので、プレイ中の画面には出さない */
 export type SimEvent =
-  /** 心房の興奮と房室結節での行方(バーチャルペースメーカーの刺激伝導系の絵だけが使う) */
+  /** 心房の興奮と房室結節での行方(バーチャルペースメーカプログラマの刺激伝導系の絵だけが使う) */
   | {
       type: 'atrial_activation'
       tick: number

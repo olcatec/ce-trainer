@@ -68,7 +68,7 @@ export class Tabs extends Container {
       .clear()
       .roundRect(0, 0, width, h, h / 2)
       .fill(THEME.cardRaised)
-    // 外枠は頼まれたときだけ(ペースメーカーの画面は前と同じ枠なし)
+    // 外枠は頼まれたときだけ(ペースメーカの画面は前と同じ枠なし)
     if (this._border) this._bg.stroke({ width: 1, color: THEME.border })
     if (index >= 0) {
       this._bg

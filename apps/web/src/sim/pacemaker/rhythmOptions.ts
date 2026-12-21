@@ -38,7 +38,7 @@ export const RHYTHM_QUESTIONS: readonly [
     label: '刺激をやめたときの自己の心室の拍',
     options: [
       { value: 'present', label: '出る' },
-      { value: 'absent', label: '出ない(ペースメーカー依存)' }
+      { value: 'absent', label: '出ない(ペースメーカ依存)' }
     ]
   },
   {
@@ -52,8 +52,8 @@ export const RHYTHM_QUESTIONS: readonly [
       { value: 'lead_fracture', label: 'リード断線' },
       { value: 'insulation_failure', label: 'リード絶縁不良' },
       { value: 'battery_depletion', label: '電池の消耗' },
-      { value: 'pmt', label: 'PMT(ペースメーカー起因性頻拍)' },
-      { value: 'pacemaker_syndrome', label: 'ペースメーカー症候群' },
+      { value: 'pmt', label: 'PMT(ペースメーカ起因性頻拍)' },
+      { value: 'pacemaker_syndrome', label: 'ペースメーカ症候群' },
       { value: 'rnrvas', label: 'RNRVAS(反復性非リエントリー性室房同期)' }
     ]
   }

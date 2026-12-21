@@ -68,7 +68,7 @@ impl PaceOutcome {
     }
 }
 
-/// 心房の興奮のもと(バーチャルペースメーカーの絵のため)
+/// 心房の興奮のもと(バーチャルペースメーカプログラマの絵のため)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AtrialSource {
@@ -260,7 +260,7 @@ impl Heart {
             self.cfg.escape_cycle_ms = (cycle > 0).then_some(cycle);
             self.escape_due = self.cfg.escape_cycle_ms.map(|c| t + u64::from(c));
         }
-        // ここから下はエンジン 0.11.0(バーチャルペースメーカー)
+        // ここから下はエンジン 0.11.0(バーチャルペースメーカプログラマ)
         let conduction_changed = patch.av_block.is_some()
             || patch.block_every.is_some()
             || patch.wenckebach_increment_ms.is_some()

@@ -53,7 +53,7 @@ const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 const patientOpen = ref(false)
 /**
- * 波形はバーチャルペースメーカーと同じく、いつも実寸で描き、ペーパースピードを選べる
+ * 波形はバーチャルペースメーカプログラマと同じく、いつも実寸で描き、ペーパースピードを選べる
  * (2026-12-20 オーナー決定。縮尺は useScreenScale.ts で共通)
  */
 const paperSpeed = ref<number>(BASE_PAPER_SPEED)
@@ -347,7 +347,7 @@ onBeforeUnmount(_cleanup)
       <p class="text-sm leading-relaxed">
         {{
           t(
-            'ペースメーカーを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
+            'ペースメーカを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
           )
         }}
       </p>

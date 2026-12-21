@@ -19,8 +19,8 @@ export function getStaticPaths() {
 const { entry } = Astro.props
 ---
 
-<BaseLayout title={t('ペースメーカーマスター')} noindex wide ogImage={PACEMAKER_OG_IMAGE}>
+<BaseLayout title={t('ペースメーカマスター')} noindex wide ogImage={PACEMAKER_OG_IMAGE}>
   <!-- 見出しは読み上げ用だけ(症例の内容は出さない) -->
-  <h1 class="sr-only">{t('ペースメーカーマスター')}</h1>
+  <h1 class="sr-only">{t('ペースメーカマスター')}</h1>
   <PacemakerPlay client:only="vue" entry={entry} />
 </BaseLayout>
