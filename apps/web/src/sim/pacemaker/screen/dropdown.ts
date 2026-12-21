@@ -71,7 +71,9 @@ export class Dropdown<T> extends Container {
 
   private _open(): void {
     const root = _root(this)
-    const at = root.toLocal(this.getGlobalPosition())
+    const at = root.toLocal(this.toGlobal({ x: 0, y: 0 }))
+    // ボタンが縮めた入れ物の中にあれば(ペースメーカクイック判定の絵)、一覧も同じ倍率で出す
+    const scale = root.toLocal(this.toGlobal({ x: 1, y: 0 })).x - at.x || 1
     const width = this._options.listWidth ?? this._options.width
     const items = this._options.options
     const popup = new Container()
@@ -85,7 +87,8 @@ export class Dropdown<T> extends Container {
     const listHeight = items.length * _ITEM + (items.length - 1) * _GAP
     const height = _PAD * 2 + listHeight + (footer ? _GAP * 3 + _ITEM : 0)
     const card = makeCard(width, height, THEME.cardRaised)
-    card.position.set(at.x, at.y + this._options.height + 4)
+    card.scale.set(scale)
+    card.position.set(at.x, at.y + (this._options.height + 4) * scale)
     card.eventMode = 'static'
     popup.addChild(backdrop, card)
     items.forEach((item, index) => {

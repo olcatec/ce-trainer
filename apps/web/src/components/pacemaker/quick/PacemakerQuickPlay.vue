@@ -84,6 +84,8 @@ const shownView = computed(() =>
 /** 送った設定で録り直す。録り直せたら、スマホでは波形が見える所まで戻す */
 async function program(change: SettingsChange): Promise<void> {
   if (!(await programming.program(change))) return
+  // 録り直しを待つ間に答えて結果へ進んだら、問題の画面の操作として数えない
+  if (phase.value !== 'playing') return
   track('quick_program', { sim: 'pacemaker', scenario_id: scenarioId.value, phase: 'question' })
   const box = stripBox.value
   if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ behavior: 'smooth' })
@@ -120,6 +122,8 @@ async function load(): Promise<void> {
     )
     if (!entry) throw new Error('no scenario')
     const json = await loadScenarioJson(entry)
+    // 読み込みを待つ間に画面を離れたら、Worker を作らない
+    if (generation !== _generation) return
     const parsed = parseScenarioDoc(json)
     const initial = await _openSession(json)
     const spec = quickClip(parsed, entry.id)
