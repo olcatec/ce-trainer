@@ -29,9 +29,8 @@ export interface ScreenActions {
   openScreenScale?(): void
   /** いまの状態のリンクを共有する(バーチャルペースメーカプログラマだけ。2D の帯の「共有」) */
   share?(): void
-  finish(): void
-  /** ホームの「チェックを終える」のボタンの文言を替える(バーチャルペースメーカプログラマは「心臓を初めに戻す」) */
-  finishLabel?: MessageKey
+  /** ホームの「チェックを終える」。無ければボタンを出さない(バーチャルペースメーカプログラマ。2026-12-21 オーナー指示) */
+  finish?(): void
 }
 
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string

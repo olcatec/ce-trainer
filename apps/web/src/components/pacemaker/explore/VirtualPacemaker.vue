@@ -325,10 +325,8 @@ const actions: ScreenActions = {
   share: shareLink,
   openPatient: () => (patientOpen.value = true),
   // エピソードの記録は無い(もとのシナリオは空)
-  recordEpisode: () => Promise.reject(new Error('no episodes')),
-  // ホームの大きいボタンは「心臓を初めに戻す」にする
-  finish: () => selectPreset('normal'),
-  finishLabel: '心臓を初めに戻す'
+  recordEpisode: () => Promise.reject(new Error('no episodes'))
+  // ホームに「チェックを終える」・「心臓を初めに戻す」は置かない(2026-12-21 オーナー指示。心臓は心臓の状態のパネルの「初めに戻す」で戻す)
 }
 
 /** 縦画面の帯の速さ・一時停止(プログラマの帯のボタンにも映す) */
@@ -1042,6 +1040,7 @@ const tabClass = (active: boolean) =>
         :view="view"
         :paused="paused"
         :paper-speed="paperSpeed"
+        params-label="設定変更"
         no-tests
       />
     </div>

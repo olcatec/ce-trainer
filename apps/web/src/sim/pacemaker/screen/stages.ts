@@ -61,8 +61,7 @@ export class StageViews extends Container {
       openSensing: (chamber: Chamber) => nav.openSensing(chamber),
       openParams: () => nav.openParams(),
       openEpisodes: (index: number) => nav.openEpisodes(index),
-      finish: () => actions.finish(),
-      finishLabel: actions.finishLabel
+      finish: () => actions.finish?.()
     }
     this._home = virtual
       ? new VirtualHomeView(view, t, homeActions)
