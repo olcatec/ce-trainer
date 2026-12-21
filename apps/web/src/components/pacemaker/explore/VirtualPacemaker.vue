@@ -6,7 +6,8 @@
  * PC は並べ、スマホは「プログラマ / 心臓」を切り替える(シミュレーションは止めない)。点数・記録は無い。状態は URL の #
  *
  * 縦画面(縦長で幅 1024px 未満。2026-12-19 オーナー決定)は専用の形: 上に小さな帯と幅いっぱいの波形(StripScreen)、
- * その下を「設定(プログラマの設定の画面。「プログラム」で送る)/ 心臓(刺激伝導系の絵)/ 心臓の状態」で切り替える。
+ * その下を「設定(プログラマの設定の画面。「プログラム」で送る)/ テスト(閾値テスト・波高テスト。2026-12-21 オーナー決定)/
+ * 伝導の流れ(刺激伝導系の絵)/ 心臓の状態」で切り替える。
  * 帯・波形・タブは 1 枚のキャンバスに描き、読み上げ・キーボード用に見えないボタンも置く(2026-12-20 オーナー決定)。
  * 「設定」「心臓の状態」の 1 画面は、上の段の下の空きいっぱいに広げる。
  * 縦画面の全画面は、向きを変えずに帯・波形・タブ・中身を画面いっぱいに出す(2026-12-20 オーナー決定)。
@@ -37,6 +38,7 @@ import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
 import { ParamsScreen } from '@/sim/pacemaker/screen/ParamsScreen'
 import { PORTRAIT_PANES, StripScreen, type PortraitPane } from '@/sim/pacemaker/screen/StripScreen'
+import { TestScreen } from '@/sim/pacemaker/screen/TestScreen'
 import { BASE_PAPER_SPEED, PAPER_SPEEDS, VIRTUAL_SPEEDS } from '@/sim/pacemaker/screen/speeds'
 import { SCREEN } from '@/sim/pacemaker/screen/theme'
 import { PacemakerSession } from '@/sim/pacemaker/session'
@@ -48,7 +50,6 @@ import {
   type View
 } from '@/sim/pacemaker/types'
 import { mergeOverrides, type DeviceOverrides } from '@/sim/pacemaker/explore/device'
-import { headerOffsetPx } from '@/scripts/headerAutoHide'
 import { mdiFullscreen, mdiShareVariant } from '@mdi/js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ConductionHeart from './ConductionHeart.vue'
@@ -84,6 +85,9 @@ const lowerHeight = ref(0)
 /** 縦画面の「設定」: プログラマの設定の画面を縦に組み直したもの(ParamsScreen) */
 const paramsCanvas = ref<HTMLCanvasElement | null>(null)
 const paramsAspect = ref('480 / 900')
+/** 縦画面の「テスト」: 閾値テスト・波高テストを縦に組み直したもの(TestScreen) */
+const testsCanvas = ref<HTMLCanvasElement | null>(null)
+const testsAspect = ref('480 / 700')
 /** 縦画面の帯に出す心拍の間隔(ms)と、フリーズしているか */
 const frozen = ref(false)
 /** 一時停止を解いたときに戻す速さ */
@@ -141,6 +145,8 @@ let _params: ParamsScreen | null = null
 let _paramsCreating: Promise<void> | null = null
 /** 「設定」へ最後に渡した機器の値(同じなら描き直さない) */
 let _paramsKey = ''
+let _tests: TestScreen | null = null
+let _testsCreating: Promise<void> | null = null
 /** 作っている途中の画面(2 度作らない) */
 let _creating: Promise<void> | null = null
 let _channels = 0
@@ -378,6 +384,9 @@ function _cleanup(): void {
   _params = null
   _paramsCreating = null
   _paramsKey = ''
+  _tests?.destroy()
+  _tests = null
+  _testsCreating = null
   _session?.dispose()
   _session = null
   _queued = []
@@ -393,6 +402,7 @@ async function _onReady(initial: View, channels: number): Promise<void> {
   _applied = baseState()
   _applyTarget(preset.value, state.value, preset.value?.activity ?? 0, device.value)
   await _ensureParams()
+  await _ensureTests()
 }
 
 /**
@@ -469,7 +479,7 @@ async function _ensureParams(): Promise<void> {
     paramsCanvas.value,
     view.value,
     t,
-    // 縦画面にはテストを止める操作が無いので、横で始めたテストを止めてから送る(コアはテスト中の変更を断る)
+    // 「設定」にはテストを止める操作が無いので、「テスト」や横で始めたテストを止めてから送る(コアはテスト中の変更を断る)
     {
       program: change =>
         void _stopTests()
@@ -491,6 +501,44 @@ async function _ensureParams(): Promise<void> {
   const created = _params as ParamsScreen | null
   created?.setActive(_paramsShown())
   _syncParams(true)
+  _fit()
+}
+
+const _testsShown = () => portrait.value && pane.value === 'tests'
+
+/** 縦画面の「テスト」を、初めて開いたときに作る。作った後は、見えている間だけ描く */
+async function _ensureTests(): Promise<void> {
+  if (_testsCreating) await _testsCreating.catch(() => undefined)
+  const session = _session
+  if (!_testsShown() || _tests || !view.value || !session || !testsCanvas.value) {
+    _tests?.setActive(_testsShown())
+    if (_testsShown() && view.value) _tests?.update(view.value)
+    return
+  }
+  const creating = TestScreen.create(
+    testsCanvas.value,
+    view.value,
+    t,
+    actions,
+    size => (testsAspect.value = `${size.width} / ${size.height}`),
+    // 一覧と 1 画面を切り替えたら、中身の頭(固定の段のすぐ下)より下にいれば、そこまで戻す
+    () =>
+      void nextTick(() =>
+        requestAnimationFrame(() => _scrollTo(Math.min(_scrollTop(), _paneStart())))
+      )
+  ).then(screen => {
+    if (_session !== session) return screen.destroy()
+    _tests = screen
+  })
+  _testsCreating = creating
+  try {
+    await creating
+  } finally {
+    if (_testsCreating === creating) _testsCreating = null
+  }
+  // 待っている間に代入されている(TypeScript は上の return で null と決めてしまうので、型を戻す)
+  const created = _tests as TestScreen | null
+  created?.setActive(_testsShown())
   _fit()
 }
 
@@ -518,12 +566,14 @@ function _start(): void {
       if (_screen || _strip) _push(frame)
       else _queued.push(frame)
       _syncParams()
+      if (_testsShown()) _tests?.update(frame.view)
     },
     onView: next => {
       view.value = next
       _screen?.setView(next)
       _strip?.setView(next)
       _syncParams()
+      if (_testsShown()) _tests?.update(next)
     },
     onError: _fail
   })
@@ -579,6 +629,8 @@ function _fit(): void {
         _strip?.fitTo(stripCanvas.value.clientWidth)
       if (paramsCanvas.value && paramsCanvas.value.clientWidth > 0)
         _params?.fitTo(paramsCanvas.value.clientWidth, lowerHeight.value)
+      if (testsCanvas.value && testsCanvas.value.clientWidth > 0)
+        _tests?.fitTo(testsCanvas.value.clientWidth, lowerHeight.value)
     })
   )
 }
@@ -603,6 +655,11 @@ function _measureLower(): void {
 watch(sideTab, () => _fit())
 watch([portrait, pane], () => {
   void nextTick(() => _ensureParams().catch((error: unknown) => _fail(String(error))))
+  void nextTick(() => _ensureTests().catch((error: unknown) => _fail(String(error))))
+})
+// 「テスト」を離れたら、走っているテストを止める(縦画面のほかのタブには止める操作が無い)
+watch([portrait, pane], ([nowPortrait, next], [wasPortrait, previous]) => {
+  if (wasPortrait && previous === 'tests' && !(nowPortrait && next === 'tests')) void _stopTests()
 })
 watch(portrait, value => {
   // 向きを変えたら、その向きの全画面をやめる(縦と横で広げる物が違う)
@@ -636,12 +693,16 @@ function _scrollTo(top: number): void {
   if (portraitImmersive.active.value) portraitRoot.value?.scrollTo({ top })
   else window.scrollTo({ top })
 }
-/** まだ開いていないタブは、中身の始まり(固定の段のすぐ下)より下にいたら、そこまで戻す */
+/**
+ * 中身の始まり(固定の段のすぐ下)のスクロールの位置。上へ戻すときに使うので、スマホで下へ送って隠れたヘッダーも、
+ * 戻すと出てくる高さで測る(隠れたままの高さで測ると、中身の頭がヘッダーの分だけ固定の段に隠れる)
+ */
 function _paneStart(): number {
   const lower = portraitLower.value
   const top = portraitTop.value
   if (!lower || !top) return 0
-  const stuckAt = portraitImmersive.active.value ? 0 : headerOffsetPx()
+  const header = document.querySelector<HTMLElement>('[data-site-header]')
+  const stuckAt = portraitImmersive.active.value ? 0 : (header?.offsetHeight ?? 0)
   return Math.max(0, _scrollTop() + lower.getBoundingClientRect().top - stuckAt - top.offsetHeight)
 }
 watch(pane, (next, previous) => {
@@ -674,6 +735,7 @@ onMounted(() => {
   if (stage.value) _resize.observe(stage.value)
   if (stripCanvas.value) _resize.observe(stripCanvas.value)
   if (paramsCanvas.value) _resize.observe(paramsCanvas.value)
+  if (testsCanvas.value) _resize.observe(testsCanvas.value)
   if (portraitTop.value) _resize.observe(portraitTop.value)
   window.addEventListener('resize', _fit)
 })
@@ -689,6 +751,7 @@ onBeforeUnmount(() => {
 
 const _PANE_LABELS: Record<PortraitPane, MessageKey> = {
   device: '設定',
+  tests: 'テスト',
   heart: '伝導の流れ',
   panel: '心臓の状態'
 }
@@ -862,7 +925,7 @@ const tabClass = (active: boolean) =>
         ref="portraitLower"
         :class="
           portraitImmersive.active.value
-            ? pane === 'device'
+            ? pane === 'device' || pane === 'tests'
               ? ''
               : 'min-h-full bg-white px-3 py-2'
             : 'pt-2'
@@ -884,6 +947,15 @@ const tabClass = (active: boolean) =>
           >
             {{ t('値を変えて「プログラム」で機器に送ります。') }}
           </p>
+        </div>
+        <!-- 「テスト」のキャンバスも一度作ったら残す(テストの条件と、開いている画面を、タブを替えても残す) -->
+        <div v-show="pane === 'tests'" data-testid="vpm-tests">
+          <canvas
+            ref="testsCanvas"
+            :class="['block w-full', portraitImmersive.active.value ? '' : 'rounded-lg']"
+            :style="{ aspectRatio: testsAspect }"
+            data-testid="vpm-tests-canvas"
+          />
         </div>
         <ConductionHeart
           v-if="portrait && pane === 'heart'"
@@ -1041,7 +1113,6 @@ const tabClass = (active: boolean) =>
         :paused="paused"
         :paper-speed="paperSpeed"
         params-label="設定変更"
-        no-tests
       />
     </div>
     <!-- ページの上(見出しの右)の共有のボタン。見出しは Astro のページにある -->

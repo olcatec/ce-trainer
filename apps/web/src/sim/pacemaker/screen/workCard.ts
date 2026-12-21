@@ -39,6 +39,7 @@ export class WorkCard extends Container {
   private readonly _hasALead: boolean
   private readonly _t: Translate
   private _chamber: Chamber = 'v'
+  private readonly _conditionsTitle: boolean
   /** テストの間のモード(`_modes()` の中の位置) */
   private _modeIndex = 0
   private _permanent: Settings
@@ -50,10 +51,15 @@ export class WorkCard extends Container {
     t: Translate,
     /** テストの条件が変わった */
     onChange: () => void,
-    onStepChange: (step: number) => void
+    onStepChange: (step: number) => void,
+    /** 条件の並べ方の列の数(横画面は 3。縦画面は 2 にして、高さは heightFor で測る) */
+    columns = 3,
+    /** 題を「テストの条件」にする(縦画面。部屋とテストの名前は上の段に出す) */
+    conditionsTitle = false
   ) {
     super()
     this._t = t
+    this._conditionsTitle = conditionsTitle
     this._permanent = view.permanent
     this._hasALead = view.has_a_lead
     const perMinute = (value: number) => t('{value} /分', { value })
@@ -109,20 +115,30 @@ export class WorkCard extends Container {
     )
     const grid = [this._start, this._step, this._beats, this._rate, this._pulseWidth, this._avDelay]
     grid.forEach((item, index) =>
-      item.position.set(20 + (index % 3) * _COLUMN, _TOP + 48 + Math.floor(index / 3) * 70)
+      item.position.set(
+        20 + (index % columns) * _COLUMN,
+        _TOP + 48 + Math.floor(index / columns) * 70
+      )
     )
+    // 段の帯は、条件の最後の行の下に置く
+    const ladderTop = _TOP + 52 + Math.ceil(grid.length / columns) * 70
 
     const ladderTitle = makeLabel(t('テストの段'), 12, THEME.dim)
-    ladderTitle.position.set(20, _TOP + 192)
+    ladderTitle.position.set(20, ladderTop)
     this._ladderValue = makeLabel('', 13, THEME.warn, true)
     this._ladderValue.anchor.set(1, 0)
-    this._ladderValue.position.set(width - 20, _TOP + 191)
+    this._ladderValue.position.set(width - 20, ladderTop - 1)
     this.addChild(makeCard(width, height), this._title, modeLabel, this._modeTabs, ...grid)
     this._ladder = new Ladder(width - 40)
-    this._ladder.position.set(20, _TOP + 212)
+    this._ladder.position.set(20, ladderTop + 20)
     this.addChild(ladderTitle, this._ladderValue, this._ladder)
     this.setChamber('v')
     this.update(view)
+  }
+
+  /** 列の数に合わせたカードの高さ(縦画面で使う) */
+  static heightFor(columns: number): number {
+    return _TOP + 52 + Math.ceil(6 / columns) * 70 + 20 + 26 + 20
   }
 
   /** いまの部屋のテストに使えるモード。心房リードが無ければ、心室だけのモード */
@@ -139,7 +155,11 @@ export class WorkCard extends Container {
     this._chamber = chamber
     this._modeIndex = Math.max(0, this._modes().indexOf(this._permanent.mode))
     this._pulseWidth.setValue(this._permanent[`${chamber}_pulse_width_us`])
-    this._title.text = chamber === 'a' ? this._t('心房の閾値テスト') : this._t('心室の閾値テスト')
+    this._title.text = this._conditionsTitle
+      ? this._t('テストの条件')
+      : chamber === 'a'
+        ? this._t('心房の閾値テスト')
+        : this._t('心室の閾値テスト')
     this._syncMode()
     this._clear()
   }

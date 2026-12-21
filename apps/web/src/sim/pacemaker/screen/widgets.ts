@@ -97,6 +97,14 @@ export class Button extends Container {
     this._draw()
   }
 
+  /**
+   * 押したままを解く(離したときと同じく onRelease を呼ぶ)。ページを送るなどで指の追いかけが切れ、
+   * Pixi に離した出来事が来ないとき(pointercancel)に使う
+   */
+  release(): void {
+    this._setDown(false)
+  }
+
   /** 目立たせる(テスト中など) */
   setActive(active: boolean): void {
     if (this._active === active) return

@@ -1,8 +1,8 @@
 /**
  * バーチャルペースメーカプログラマの縦画面の波形(2026-12-19 オーナー決定: 縦画面は波形を幅いっぱいに)。
  * プログラマの画面(PacemakerScreen)の波形とマーカー・本当に起きていることの札だけを、縦長の画面の幅に合わせた
- * 小さなキャンバスに描く。上に帯(モード・心拍・患者・速さ・一時停止・フリーズ・全画面)、下に「設定 / 心臓 /
- * 心臓の状態」のタブを同じキャンバスに描く(2026-12-20 オーナー決定)
+ * 小さなキャンバスに描く。上に帯(モード・心拍・患者・速さ・一時停止・フリーズ・全画面)、下に「設定 / テスト /
+ * 伝導の流れ / 心臓の状態」のタブを同じキャンバスに描く(2026-12-20 オーナー決定。「テスト」は 2026-12-21)
  */
 import type { Application } from 'pixi.js'
 import type { FrameMessage } from '../protocol'
@@ -31,9 +31,15 @@ const _MARKER_LANE = 82
 const _TAB_LANE = 56
 const _TAB_HEIGHT = 42
 
-/** 縦画面で波形の下に出すもの */
-export type PortraitPane = 'device' | 'heart' | 'panel'
-export const PORTRAIT_PANES: readonly PortraitPane[] = ['device', 'heart', 'panel']
+/** 縦画面で波形の下に出すもの(「テスト」は閾値テスト・波高テスト。2026-12-21 オーナー決定) */
+export type PortraitPane = 'device' | 'tests' | 'heart' | 'panel'
+export const PORTRAIT_PANES: readonly PortraitPane[] = ['device', 'tests', 'heart', 'panel']
+const _PANE_LABELS = {
+  device: '設定',
+  tests: 'テスト',
+  heart: '伝導の流れ',
+  panel: '心臓の状態'
+} as const satisfies Record<PortraitPane, string>
 
 export interface StripScreenActions extends PortraitBarActions {
   selectPane(pane: PortraitPane): void
@@ -87,7 +93,7 @@ export class StripScreen {
     this._strips.y = PORTRAIT_BAR_HEIGHT
     const tabWidth = (size.width - 16) / PORTRAIT_PANES.length
     this._tabs = new Tabs(
-      [t('設定'), t('伝導の流れ'), t('心臓の状態')],
+      PORTRAIT_PANES.map(pane => t(_PANE_LABELS[pane])),
       tabWidth,
       index => {
         const pane = PORTRAIT_PANES[index]
