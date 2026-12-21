@@ -171,7 +171,7 @@
 
 > 心房の刺激が捕捉せず(刺激の後に P 波が無い)、P 波も小さくなって感知できていません。閾値・波高・リード抵抗の推移が急に変わったのが手がかりです。設定では直せないため、胸部 X 線とリードの再留置の検討のため医師へ報告します。それまでの間、医師の指示で DDI や VVI にして心房の競合する刺激を避けることもあります。
 
-- 出典: [ペースメーカ植込み後にリード移動を認め再固定に難渋した 1 症例(Therapeutic Research 40(4), 2019)](https://square.umin.ac.jp/saspe/archive/53/53th_01.pdf)
+- 出典: [ペースメーカー植込み後にリード移動を認め再固定に難渋した 1 症例(Therapeutic Research 40(4), 2019)](https://square.umin.ac.jp/saspe/archive/53/53th_01.pdf)
 - 出典: [Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979)
 
 - [ ] 波形とホームの表示が、この診断として不自然でない

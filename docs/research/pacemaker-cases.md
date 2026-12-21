@@ -47,7 +47,7 @@
 - A: 植込み時良好の心室閾値が慢性期に急上昇し 2 回の再手術を要した完全房室ブロックの 1 例(Therapeutic Research 36(3), 2015) https://square.umin.ac.jp/saspe/archive/44/44th_01.pdf
 - B: Escape-Noncapture Bigeminy(HeartRhythm Case Reports, 2022) https://pmc.ncbi.nlm.nih.gov/articles/PMC9237271
 - C: T-wave oversensing precipitating cardiogenic shock in a pacer-dependent patient(HeartRhythm Case Reports, 2023) https://pmc.ncbi.nlm.nih.gov/articles/PMC10691938
-- D: ペースメーカ植込み後にリード移動を認め再固定に難渋した 1 症例(Therapeutic Research 40(4), 2019) https://square.umin.ac.jp/saspe/archive/53/53th_01.pdf
+- D: ペースメーカー植込み後にリード移動を認め再固定に難渋した 1 症例(Therapeutic Research 40(4), 2019) https://square.umin.ac.jp/saspe/archive/53/53th_01.pdf
 - F: 右室前面心外膜ペーシングから両心室ペーシングへの up grade(第 52 回 埼玉不整脈ペーシング研究会) https://square.umin.ac.jp/saspe/archive/52/52th_02.pdf
 - G: Medial subclavicular musculotendinous complex and insulation break(Indian Heart Journal, 2015) https://pmc.ncbi.nlm.nih.gov/articles/PMC4798979
 - J: Pseudofusion in a dual chamber pacemaker(Journal of Arrhythmia, 2016) https://pmc.ncbi.nlm.nih.gov/articles/PMC4823583
