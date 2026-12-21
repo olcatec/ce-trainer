@@ -1,8 +1,9 @@
 /**
  * クイック判定の 1 枚の絵(2026-12-21 オーナー決定: 波形・いまの設定・「設定を変える」と設定の画面を 2D で一体に描く)。
  * 上: 見どころの波形(先に録ったものを実時間の掃引で繰り返し流す)。
- * 下: 「いまの設定」のカード(見出しに「設定を変える」)。開くと、バーチャルペースメーカーの縦画面の「設定」(ParamsView)を
- * 広い画面ではカードの右に、狭い画面ではカードの下に出す。WebGL のコンテキストはこの 1 つだけ
+ * 下: 「いまの設定」のカード(見出しにリアルタイムのモードと心拍・「設定を変える」)。開くと、いまの設定の行を消して、
+ * バーチャルペースメーカーの縦画面の「設定」(ParamsView)をカードの下に出す(2026-12-21 オーナー指示)。
+ * WebGL のコンテキストはこの 1 つだけ
  */
 import { Container, Graphics, type Application, type Text } from 'pixi.js'
 import type { Translate } from '../screen/actions'
@@ -11,6 +12,7 @@ import { StripView, type StripChannel } from '../screen/StripView'
 import { LAYOUT, THEME } from '../screen/theme'
 import { createPixiApp, fitResolution, type ScreenSize } from '../screen/viewportFit'
 import { Button, makeLabel } from '../screen/widgets'
+import { modeLabel, pacesChamber, type Mode } from '../modes'
 import type { SettingsChange, SimEvent, View } from '../types'
 import { settingsRows } from './settingsRows'
 
@@ -53,11 +55,13 @@ const _GAP = 12
 const _PARAMS_WIDTH = 480
 /** 1 単位を CSS の何 px に見せたいか(これより小さくはしない。狭い画面は設定の画面の幅で決まる) */
 const _UNIT_CSS = 0.9
-/** カードの右に設定の画面を置く、カードの最小の幅(単位) */
-const _CARD_MIN = 420
 const _PAD = 16
 const _HEAD = 64
-const _ROW = 28
+const _ROW = 26
+/** いまの設定の組の間 */
+const _COLUMN_GAP = 20
+/** ラベルと値の間 */
+const _LABEL_GAP = 10
 const _STATUS = 52
 
 export class QuickScreen {
@@ -78,6 +82,13 @@ export class QuickScreen {
   private readonly _lower = new Container()
   private readonly _card = new Graphics()
   private readonly _title: Text
+  /** リアルタイムのモードと心拍(ペースメーカーマスターの帯と同じ。2026-12-21 オーナー指示) */
+  private readonly _modeText: Text
+  private readonly _rateText: Text
+  /** 流している位置での、モードスイッチ・心房優先(ADI)の状態(録った出来事から追う) */
+  private _switched = false
+  private _atrialPriority = false
+  private _interval: number | null = null
   private readonly _openButton: Button
   private readonly _closeButton: Button
   private readonly _rows = new Container()
@@ -99,7 +110,8 @@ export class QuickScreen {
     this._view = options.view
     const { t, compact, atrialLead } = options
     this._width = compact ? 640 : 1200
-    const lane = compact ? 104 : 96
+    // 波形は細めにして、下の設定と一緒に見えるようにする(2026-12-21 オーナー指示)
+    const lane = compact ? 84 : 80
     this._stripHeight = (atrialLead ? 3 : 2) * lane + _MARKER
     this._size = { width: this._width, height: this._stripHeight }
     this._channels = [
@@ -111,8 +123,10 @@ export class QuickScreen {
     ]
 
     this._title = makeLabel(t('いまの設定'), 17, THEME.text, true)
+    this._modeText = makeLabel('', 17, THEME.text, true)
+    this._rateText = makeLabel('', 16, THEME.ecg, true)
     this._openButton = new Button({
-      width: 150,
+      width: 140,
       height: 44,
       text: t('設定を変える'),
       variant: 'primary',
@@ -143,6 +157,8 @@ export class QuickScreen {
     this._lower.addChild(
       this._card,
       this._title,
+      this._modeText,
+      this._rateText,
       this._openButton,
       this._closeButton,
       this._rows,
@@ -182,12 +198,56 @@ export class QuickScreen {
     this._buildStrip()
   }
 
+  /** 流し始めの時点の、モードスイッチ・心房優先の状態(流し始めより前の最後の出来事) */
+  private _resetOutputState(): void {
+    this._switched = false
+    this._atrialPriority = false
+    for (const event of this._clip.events) {
+      if (event.tick >= this._clip.fromTick) break
+      this._applyEvent(event)
+    }
+  }
+
+  private _applyEvent(event: SimEvent): void {
+    if (event.type === 'mode_switch') this._switched = event.active
+    else if (event.type === 'vp_min_state') this._atrialPriority = event.atrial_priority
+  }
+
+  /** 機器がいま動いているモード(モードスイッチ中は DDI・心房優先中は ADI。ペースメーカーマスターと同じ) */
+  private _outputMode(): Mode {
+    const mode = this._view.permanent.mode
+    if (this._switched) return 'DDI'
+    if (this._atrialPriority && mode === 'DDD') return 'ADI'
+    return mode
+  }
+
+  /** モードの字と、心拍を数える部屋を合わせる */
+  private _updateMode(): void {
+    const mode = this._outputMode()
+    this._modeText.text = `${modeLabel(mode, this._view.permanent.rate_response)}${this._switched ? ' ⇄' : ''}`
+    this._modeText.style.fill = this._switched ? THEME.warn : THEME.text
+    this._rateText.x = this._modeText.x + this._modeText.width + 14
+    this._strip?.setIntervalChamber(pacesChamber(mode, 'v') ? 'v' : 'a')
+  }
+
+  /** 心拍(マーカーの間隔から。ペースメーカーマスターの帯と同じ) */
+  private _updateRate(): void {
+    const interval = this._strip?.intervalMs ?? null
+    if (interval === this._interval && this._rateText.text !== '') return
+    this._interval = interval
+    const t = this._options.t
+    const value = interval ? Math.round(60_000 / interval) : null
+    this._rateText.text =
+      value === null ? `${t('心拍')} —` : `${t('心拍')} ${t('{value} /分', { value })}`
+  }
+
   /** いまの設定(変えた設定を重ねたもの) */
   setView(view: View): void {
     this._view = view
     this._buildRows()
     this._params?.update(view)
     this._layout()
+    this._updateMode()
   }
 
   setStatus(status: QuickScreenStatus): void {
@@ -245,12 +305,14 @@ export class QuickScreen {
       t('フリーズ中')
     )
     strip.setConnected(true)
-    strip.setIntervalChamber('v')
     this._app.stage.addChildAt(strip, 0)
     this._strip = strip
     this._pos = this._clip.fromTick
     this._out = 0
     this._due = 0
+    this._interval = null
+    this._resetOutputState()
+    this._updateMode()
     // 開いたらすぐ見えるように、1 画面分(消去の帯を除く)をまとめて描く
     this._feed(LAYOUT.windowMs - LAYOUT.eraseGapMs * 2)
     strip.redraw()
@@ -273,13 +335,16 @@ export class QuickScreen {
       if (n <= 0) {
         if (this._pos === clip.fromTick) return
         this._pos = clip.fromTick
+        this._resetOutputState()
+        this._updateMode()
         continue
       }
       const offset = this._out - this._pos
       const from = this._pos
-      const events = clip.events
-        .filter(event => event.tick >= from && event.tick < end)
-        .map(event => ({ ...event, tick: event.tick + offset }))
+      const chunk = clip.events.filter(event => event.tick >= from && event.tick < end)
+      const before = `${this._switched}${this._atrialPriority}`
+      for (const event of chunk) this._applyEvent(event)
+      const events = chunk.map(event => ({ ...event, tick: event.tick + offset }))
       strip.push(
         this._out + n,
         clip.samples.subarray(from * clip.channels, end * clip.channels),
@@ -289,7 +354,11 @@ export class QuickScreen {
       this._out += n
       this._pos = end
       left -= n
-      if (this._pos >= this._total()) this._pos = clip.fromTick
+      if (this._pos >= this._total()) {
+        this._pos = clip.fromTick
+        this._resetOutputState()
+      }
+      if (`${this._switched}${this._atrialPriority}` !== before) this._updateMode()
     }
   }
 
@@ -302,6 +371,7 @@ export class QuickScreen {
     this._due -= ticks
     this._feed(ticks)
     this._strip?.redraw()
+    this._updateRate()
   }
 
   /** いまの設定の行(ラベルと値)。並べ方は _layout で決める */
@@ -321,42 +391,84 @@ export class QuickScreen {
     return { scale, units: this._width / scale }
   }
 
-  /** 行を何組ずつ並べるかを幅から決め、並べて高さ(単位)を返す */
+  /**
+   * 行を何組ずつ並べるかを幅から決め、並べて高さ(単位)を返す。狭い画面もできるだけ 2 組ずつ並べて高さを抑え、
+   * 入りきらなければ字を少し縮める(2026-12-21 オーナー指示)
+   */
   private _layoutRows(width: number, top: number): number {
     const items = this._rows.children as Text[]
     const pairs = items.length / 2
-    let labelWidth = 0
-    let valueWidth = 0
-    for (let index = 0; index < items.length; index += 2) {
-      labelWidth = Math.max(labelWidth, items[index]!.width)
-      valueWidth = Math.max(valueWidth, items[index + 1]!.width)
+    if (pairs === 0) return 0
+    for (const item of items) item.scale.set(1)
+    const room = width - _PAD * 2
+    const widths = (columns: number) => {
+      const label = new Array<number>(columns).fill(0)
+      const value = new Array<number>(columns).fill(0)
+      for (let index = 0; index < pairs; index++) {
+        const column = index % columns
+        label[column] = Math.max(label[column]!, items[index * 2]!.width)
+        value[column] = Math.max(value[column]!, items[index * 2 + 1]!.width)
+      }
+      const total =
+        label.reduce((sum, w, c) => sum + w + _LABEL_GAP + value[c]!, 0) +
+        (columns - 1) * _COLUMN_GAP
+      return { label, value, total }
     }
-    const pairWidth = labelWidth + 14 + valueWidth + 28
-    const columns = Math.max(1, Math.min(3, Math.floor((width - _PAD * 2 + 28) / pairWidth)))
-    const columnWidth = (width - _PAD * 2) / columns
+    const most = Math.min(pairs, room >= 700 ? 3 : 2)
+    let columns = most
+    while (columns > 2 && widths(columns).total > room) columns--
+    const fit = widths(columns)
+    // 2 組でも入らなければ字を縮める(縮めすぎるなら 1 組ずつ)
+    let shrink = fit.total > room ? room / fit.total : 1
+    if (shrink < 0.75) {
+      columns = 1
+      shrink = 1
+    }
+    const { label, value, total } = columns === fit.label.length ? fit : widths(columns)
+    if (shrink < 1) for (const item of items) item.scale.set(shrink)
+    // 余った幅は組の間に配る
+    const spare = columns > 1 ? Math.max(0, room - total * shrink) / (columns - 1) : 0
+    const starts: number[] = []
+    let x = _PAD
+    for (let column = 0; column < columns; column++) {
+      starts.push(x)
+      x += (label[column]! + _LABEL_GAP + value[column]!) * shrink + _COLUMN_GAP * shrink + spare
+    }
     for (let index = 0; index < pairs; index++) {
-      const x = _PAD + (index % columns) * columnWidth
+      const column = index % columns
       const y = top + Math.floor(index / columns) * _ROW
-      items[index * 2]!.position.set(x, y + 1)
-      items[index * 2 + 1]!.position.set(x + labelWidth + 14, y)
+      items[index * 2]!.position.set(starts[column], y + 1)
+      items[index * 2 + 1]!.position.set(
+        starts[column]! + (label[column]! + _LABEL_GAP) * shrink,
+        y
+      )
     }
     return Math.ceil(pairs / columns) * _ROW
   }
 
   private _layout(): void {
     const { scale, units } = this._scale()
-    const side = this._open && units >= _CARD_MIN + _PAD + _PARAMS_WIDTH
-    const cardWidth = side ? units - _PARAMS_WIDTH - _PAD : units
+    const cardWidth = units
     this._lower.scale.set(scale)
 
-    // 見出し: いまの設定 と 設定を変える / 閉じる
+    // 見出し: いまの設定・リアルタイムのモードと心拍 と 設定を変える / 閉じる
     this._title.position.set(_PAD, (_HEAD - this._title.height) / 2)
+    this._modeText.position.set(
+      this._title.x + this._title.width + 16,
+      (_HEAD - this._modeText.height) / 2
+    )
+    this._rateText.position.set(
+      this._modeText.x + this._modeText.width + 14,
+      (_HEAD - this._rateText.height) / 2
+    )
     const toggle = this._open ? this._closeButton : this._openButton
     this._openButton.visible = !this._open
     this._closeButton.visible = this._open
     toggle.position.set(cardWidth - _PAD - toggle.width, (_HEAD - 44) / 2)
 
-    let y = _HEAD + this._layoutRows(cardWidth, _HEAD)
+    // 「設定を変える」を開いたら、いまの設定の行を消して設定の画面を出す(2026-12-21 オーナー指示)
+    this._rows.visible = !this._open
+    let y = _HEAD + (this._open ? 0 : this._layoutRows(cardWidth, _HEAD))
 
     // 元に戻す・録り直しの様子
     const { busy, failed, changed } = this._status
@@ -393,18 +505,13 @@ export class QuickScreen {
       .fill(THEME.card)
       .stroke({ width: 1, color: THEME.border })
 
-    // 設定の画面: 広ければカードの右、狭ければカードの下(真ん中に寄せる)
+    // 設定の画面: 見出しのカードの下(真ん中に寄せる)
     let lowerHeight = cardHeight
     if (this._params) {
       this._params.visible = this._open
       if (this._open) {
-        if (side) {
-          this._params.position.set(cardWidth + _PAD, 0)
-          lowerHeight = Math.max(cardHeight, this._paramsHeight)
-        } else {
-          this._params.position.set((units - _PARAMS_WIDTH) / 2, cardHeight + _GAP)
-          lowerHeight = cardHeight + _GAP + this._paramsHeight
-        }
+        this._params.position.set((units - _PARAMS_WIDTH) / 2, cardHeight + _GAP)
+        lowerHeight = cardHeight + _GAP + this._paramsHeight
       }
     }
 
