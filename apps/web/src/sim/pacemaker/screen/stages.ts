@@ -48,7 +48,7 @@ export class StageViews extends Container {
     t: Translate,
     actions: ScreenActions,
     nav: Navigation,
-    /** バーチャルペースメーカー: ホームに電池・トレンド・イベントを出さない(virtualHome.ts) */
+    /** バーチャルペースメーカプログラマ: ホームに電池・トレンド・イベントを出さない(virtualHome.ts) */
     virtual = false
   ) {
     super()

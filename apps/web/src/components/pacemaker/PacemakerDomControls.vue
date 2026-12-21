@@ -17,7 +17,7 @@ const props = defineProps<{
   paused: boolean
   /** ペーパースピード(mm/s)。actions.setPaperSpeed があるときに選べる */
   paperSpeed?: number
-  /** 閾値・波高のテストの操作を出さない(バーチャルペースメーカー) */
+  /** 閾値・波高のテストの操作を出さない(バーチャルペースメーカプログラマ) */
   noTests?: boolean
 }>()
 

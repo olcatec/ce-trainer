@@ -12,7 +12,7 @@ export interface TrendRange {
 
 /**
  * 目安。閾値は V(0.4 ms)、波高は mV、抵抗は Ω。
- * - 抵抗 200〜2000 Ω: Boston Scientific のペースメーカーのリファレンス ガイドの日々の測定の上下限・INGEVITY+ の植込みの値
+ * - 抵抗 200〜2000 Ω: Boston Scientific のペースメーカのリファレンス ガイドの日々の測定の上下限・INGEVITY+ の植込みの値
  * - 波高 P 2.0 mV・R 5.0 mV 以上: 植込みのときの推奨(INGEVITY+)。これより低いと植込み後に下がって感知不全になりうる(ALTRUA の手引き)
  * - 閾値 心房 1.5 V・心室 1.0 V 以下: 植込みのときの推奨(INGEVITY+。0.5 ms の値)
  */

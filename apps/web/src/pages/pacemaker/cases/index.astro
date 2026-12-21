@@ -16,7 +16,7 @@ import type { Problem } from '@/sim/pacemaker/types'
 
 const site = Astro.site!
 const cases = readCaseSummaries('pacemaker')
-const title = t('ペースメーカーの症例を選ぶ')
+const title = t('ペースメーカの症例を選ぶ')
 const problemLabel = (problem: string) => {
   const key = rhythmLabel('problem', problem as Problem)
   return problem === 'none' || !key ? null : t(key)
@@ -24,21 +24,21 @@ const problemLabel = (problem: string) => {
 ---
 
 <BaseLayout
-  title={t('ペースメーカーチェックの練習症例（全{count}例）', { count: cases.length })}
+  title={t('ペースメーカチェックの練習症例（全{count}例）', { count: cases.length })}
   ogImage={PACEMAKER_OG_IMAGE}
   description={t(
-    'ペースメーカーチェックの練習用の症例の一覧。洞不全・房室ブロック・心房細動・捕捉不全・センシングの異常・PMT・電池の消耗などの症例を選んで練習できます。'
+    'ペースメーカチェックの練習用の症例の一覧。洞不全・房室ブロック・心房細動・捕捉不全・センシングの異常・PMT・電池の消耗などの症例を選んで練習できます。'
   )}
   jsonLd={[
     breadcrumbLd(site, [
-      { name: t('ペースメーカーマスター'), path: '/pacemaker/' },
+      { name: t('ペースメーカマスター'), path: '/pacemaker/' },
       { name: title, path: '/pacemaker/cases/' }
     ])
   ]}
 >
   <div class="mx-auto max-w-5xl px-4 py-10">
     <a href="/pacemaker/" class="text-sm text-teal-700 hover:underline">
-      ← {t('ペースメーカーマスター')}
+      ← {t('ペースメーカマスター')}
     </a>
     <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
       <h1 class="text-2xl font-bold">{title}</h1>

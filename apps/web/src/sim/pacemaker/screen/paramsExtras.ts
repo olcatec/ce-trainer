@@ -71,7 +71,7 @@ function _lines(count: number, size = 13, wrap?: number): Lines {
 }
 
 /**
- * 分類ごとの説明と図。portrait は縦画面(バーチャルペースメーカー): 文を幅で折り返し、
+ * 分類ごとの説明と図。portrait は縦画面(バーチャルペースメーカプログラマ): 文を幅で折り返し、
  * レート応答の図は幅いっぱいにして、説明を図の下に置く
  */
 export function buildExtras(

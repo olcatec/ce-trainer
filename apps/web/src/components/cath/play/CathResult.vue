@@ -3,7 +3,7 @@
  * 心カテの結果: 点と星・項目ごとの答え合わせとコメント(答えに応じた決まった規則)・症例の解説・記録・アンケート。
  * スマホでは左右の余白を詰める(枠を画面の端まで広げ、3D は端から端まで)。
  * PC(幅 1024 px 以上)では横に広げる: 点と星を左、答え合わせを右に並べ、解説の 3D と透視も並べる(2026-12-14 オーナー依頼)。
- * ペースメーカーの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)。
+ * ペースメーカの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)。
  * クイック判定(quick)は「見方」を採点しない(区域・狭窄度・所見の 3 項目。2026-12-17 オーナー決定)
  */
 import { computed } from 'vue'

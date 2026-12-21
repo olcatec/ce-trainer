@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * バーチャルペースメーカー(2026-12-19 オーナー決定)。いつものプログラマの画面と、心臓のパネルを並べる。
+ * バーチャルペースメーカプログラマ(2026-12-19 オーナー決定)。いつものプログラマの画面と、心臓のパネルを並べる。
  * 心臓のパネル・プリセットで変えた項目だけを、走らせたままコアへ送る(patch_heart・patch_lead・program。エンジン 0.11.0)。
  * 刺激が捕捉したかなど、本当に起きていることは波形の下にいつも出す(ゲームでは出さない)。
  * PC は並べ、スマホは「プログラマ / 心臓」を切り替える(シミュレーションは止めない)。点数・記録は無い。状態は URL の #
@@ -104,7 +104,7 @@ const scale = useScreenScale(value => {
 })
 const scaleOpen = scale.open
 /** いまの心臓と設定を載せたリンクを共有する(2D の帯とページの上。2026-12-20 オーナー決定) */
-const link = useShareLink(() => t('バーチャルペースメーカー'), 'pacemaker_explore')
+const link = useShareLink(() => t('バーチャルペースメーカプログラマ'), 'pacemaker_explore')
 const shareLink = () => void link.share()
 const failed = ref(false)
 /** スマホで出している側 */

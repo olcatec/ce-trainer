@@ -6,7 +6,7 @@
   'sim': 'pacemaker',
   'debrief':
     {
-      'diagnosis': 'ペースメーカー起因性頻拍(PMT)',
+      'diagnosis': 'ペースメーカ起因性頻拍(PMT)',
       'problem': 'pmt',
       'explanation':
         '心室期外収縮(PVC)をきっかけに、心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275

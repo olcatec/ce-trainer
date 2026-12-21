@@ -37,7 +37,7 @@ pub enum AvConduction {
 #[serde(rename_all = "snake_case")]
 pub enum IntrinsicVentricular {
     Present,
-    /// 出ない(ペースメーカー依存)
+    /// 出ない(ペースメーカ依存)
     Absent,
 }
 
@@ -57,9 +57,9 @@ pub enum Problem {
     InsulationFailure,
     /// 電池の消耗(交換の目安)
     BatteryDepletion,
-    /// ペースメーカー起因性頻拍
+    /// ペースメーカ起因性頻拍
     Pmt,
-    /// ペースメーカー症候群(心室ペーシングと室房伝導)
+    /// ペースメーカ症候群(心室ペーシングと室房伝導)
     PacemakerSyndrome,
     /// 反復性非リエントリー性室房同期(逆行性の P 波が PVARP の中・次の心房の刺激が不応期で捕捉しない)
     Rnrvas,

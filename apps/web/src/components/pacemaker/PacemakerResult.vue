@@ -349,7 +349,7 @@ const lostPaces = computed(
         <a
           :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
           class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-          >{{ random ? t('ペースメーカーのトップへ') : t('症例の一覧へ') }}</a
+          >{{ random ? t('ペースメーカのトップへ') : t('症例の一覧へ') }}</a
         >
         <button
           type="button"

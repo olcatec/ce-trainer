@@ -1,4 +1,4 @@
-//! 走らせたまま心臓とリードを変える(エンジン 0.11.0。バーチャルペースメーカーの心臓のパネル)。
+//! 走らせたまま心臓とリードを変える(エンジン 0.11.0。バーチャルペースメーカプログラマの心臓のパネル)。
 
 use sim_pacemaker::heart::{AtrialSource, AvOutcome, PaceOutcome, VOrigin};
 use sim_pacemaker::scenario::{AvBlock, HeartPatch, LeadPatch};

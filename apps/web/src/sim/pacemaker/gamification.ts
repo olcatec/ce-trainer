@@ -1,5 +1,5 @@
 /**
- * ペースメーカーマスターの、項目ごとの点と星(docs/specs/gamification.md)。
+ * ペースメーカマスターの、項目ごとの点と星(docs/specs/gamification.md)。
  * 速さは点に入れない。丁寧さ(すべてのリードを確かめる)と安全を評価する(2026-12-11 オーナー決定)
  */
 import type { Difficulty } from '@/gamification/difficulty'
@@ -143,11 +143,11 @@ const _ITEM_LABELS: Record<string, MessageKey> = {
 
 export const pacemakerGamification: SimGamification<PacemakerScoreInput> = {
   sim: 'pacemaker',
-  label: 'ペースメーカーマスター',
+  label: 'ペースメーカマスター',
   // 2: 難易度の倍率をかけた(2026-12-16)
   scoringVersion: 2,
   starLabels: ['所見がすべて正解', '閾値・感度が正しい', '安全な出力・心停止なし'],
-  hashtag: 'ペースメーカーマスター',
+  hashtag: 'ペースメーカマスター',
   casePath: caseId => `/pacemaker/${caseId}/`,
   shareImage: '/images/pacemaker/programmer.jpg',
   itemLabel: key => _ITEM_LABELS[key.replace(/^[av]\./, '')] ?? null,

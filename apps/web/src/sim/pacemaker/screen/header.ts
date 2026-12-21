@@ -27,9 +27,9 @@ export class Header extends Container {
   private readonly _paper: Dropdown<number> | null = null
 
   /**
-   * virtual(バーチャルペースメーカー)では、速さを ×1/4・×1/2・×1・×2 のドロップダウンにする(2026-12-20 オーナー指示)。
+   * virtual(バーチャルペースメーカプログラマ)では、速さを ×1/4・×1/2・×1・×2 のドロップダウンにする(2026-12-20 オーナー指示)。
    * ペーパースピードは、actions.setPaperSpeed があれば置く(バーチャルと症例の練習。2026-12-20 オーナー決定)。
-   * 共有のボタンは、actions.share があれば置く(バーチャルペースメーカーだけ)
+   * 共有のボタンは、actions.share があれば置く(バーチャルペースメーカプログラマだけ)
    */
   constructor(t: Translate, actions: ScreenActions, onFreeze: () => void, virtual = false) {
     super()
@@ -159,7 +159,7 @@ export class Header extends Container {
     this.addChild(this._freeze, pause)
     if (emergency) this.addChild(emergency)
     if (share) this.addChild(share)
-    // PixiJS の addChild は、引数が無いと落ちる(バーチャルペースメーカーでは速さのボタンが無い)
+    // PixiJS の addChild は、引数が無いと落ちる(バーチャルペースメーカプログラマでは速さのボタンが無い)
     if (speedButtons.length > 0) this.addChild(...speedButtons.map(item => item.button))
     if (speedDropdown) this.addChild(speedDropdown)
     if (this._paper) this.addChild(this._paper)
