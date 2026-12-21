@@ -18,7 +18,7 @@ import { BASE_PAPER_SPEED } from './speeds'
 export type { Stage } from './stages'
 
 export interface ScreenOptions {
-  /** バーチャルペースメーカー: ホームに電池・トレンド・イベントを出さず、波形を高くする */
+  /** バーチャルペースメーカプログラマ: ホームに電池・トレンド・イベントを出さず、波形を高くする */
   virtual?: boolean
 }
 
@@ -118,7 +118,7 @@ export class PacemakerScreen implements Navigation {
     this.setView(this._view)
   }
 
-  /** 本当に起きていること(捕捉・捕捉なし・伝導・補充・誤感知)を波形の下に出す(バーチャルペースメーカーだけ) */
+  /** 本当に起きていること(捕捉・捕捉なし・伝導・補充・誤感知)を波形の下に出す(バーチャルペースメーカプログラマだけ) */
   showTruth(t: Translate): void {
     this._strips.setTruth(truthLabels(t))
   }
@@ -128,14 +128,14 @@ export class PacemakerScreen implements Navigation {
     this._header.syncSpeed(value)
   }
 
-  /** ペーパースピード(mm/s)を波形に当て、上の帯のドロップダウンに映す(バーチャルペースメーカー) */
+  /** ペーパースピード(mm/s)を波形に当て、上の帯のドロップダウンに映す(バーチャルペースメーカプログラマ) */
   setPaperSpeed(mmPerSecond: number): void {
     this._mmPerSecond = mmPerSecond
     this._header.syncPaperSpeed(mmPerSecond)
     this._applyPaper()
   }
 
-  /** CSS の 1 px の実寸(mm)。null で実寸にしない(症例の画面。バーチャルペースメーカーは実寸) */
+  /** CSS の 1 px の実寸(mm)。null で実寸にしない(症例の画面。バーチャルペースメーカプログラマは実寸) */
   setScreenScale(mmPerCssPx: number | null): void {
     this._mmPerCssPx = mmPerCssPx
     this._applyPaper()

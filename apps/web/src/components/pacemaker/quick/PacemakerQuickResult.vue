@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ペースメーカークイック判定の結果: 点と星・現象と対処の答え合わせ・症例の解説(解説の図は通常版と同じ)・記録・アンケート。
+ * ペースメーカクイック判定の結果: 点と星・現象と対処の答え合わせ・症例の解説(解説の図は通常版と同じ)・記録・アンケート。
  * 通常版の結果(PacemakerResult)と同じ部品を使い回す(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm)。
  * 結果でも機器の設定を変えて、選んだ対処や解説の設定を見どころで確かめられる(2026-12-21 オーナー決定)
  */
@@ -70,7 +70,7 @@ const score = computed(() =>
 /** 共有の文に載せるアプリの名前と星の札 */
 const shareGamification = computed<SimGamification<never>>(() => ({
   ...(pacemakerGamification as SimGamification<never>),
-  label: 'ペースメーカークイック判定',
+  label: 'ペースメーカクイック判定',
   starLabels: PACEMAKER_QUICK_STAR_LABELS
 }))
 const surveyContext = computed<SurveyContext>(() => ({
@@ -218,7 +218,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <a
           href="/pacemaker/"
           class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-          >{{ t('ペースメーカーのトップへ') }}</a
+          >{{ t('ペースメーカのトップへ') }}</a
         >
         <button
           type="button"

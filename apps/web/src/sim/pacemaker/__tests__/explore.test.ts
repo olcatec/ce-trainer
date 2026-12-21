@@ -57,7 +57,7 @@ const beats = (events: SimEvent[], chamber: 'a' | 'v', origin?: string) =>
       (origin === undefined || event.origin === origin)
   )
 
-describe('バーチャルペースメーカーのもとのシナリオ', () => {
+describe('バーチャルペースメーカプログラマのもとのシナリオ', () => {
   it('コアが読める・初めは DDD で刺激が出ない(洞調律 70 /分が伝わる)', () => {
     const engine = new PacemakerEngine(baseScenarioJson(), '1')
     const { events } = engine.step(10_000)
@@ -280,7 +280,7 @@ const EXPECT: Record<
   }
 }
 
-describe('バーチャルペースメーカーのプリセット', () => {
+describe('バーチャルペースメーカプログラマのプリセット', () => {
   it('すべてのプリセットに現象の確かめがある・id が重ならない', () => {
     expect(new Set(PRESETS.map(preset => preset.id)).size).toBe(PRESETS.length)
     expect(PRESETS.map(preset => preset.id).filter(id => !EXPECT[id])).toEqual([])
@@ -326,7 +326,7 @@ describe('バーチャルペースメーカーのプリセット', () => {
   })
 })
 
-describe('バーチャルペースメーカーの URL の #', () => {
+describe('バーチャルペースメーカプログラマの URL の #', () => {
   it('プリセットと変えた値だけを載せ、そのまま戻せる', () => {
     const preset = presetById('cavb')!
     const state = presetState(preset)
@@ -401,7 +401,7 @@ describe('バーチャルペースメーカーの URL の #', () => {
   })
 })
 
-describe('バーチャルペースメーカーの機器の設定', () => {
+describe('バーチャルペースメーカプログラマの機器の設定', () => {
   it('プリセットは機器の設定をすべて、もと + プリセットの値に戻す', () => {
     const program = presetProgram(presetById('slow-af'))
     const device: Record<string, unknown> = { ...BASE_DEVICE, ...PROGRAM_DEFAULTS, mode: 'VVI' }

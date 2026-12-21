@@ -1,8 +1,8 @@
 ---
 /**
- * ペースメーカーマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタンだけを目立たせる。
+ * ペースメーカマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタンだけを目立たせる。
  * ランダムは症例の内容を終わるまで出さない。選ぶときは一覧に内容を出す(2026-12-11 オーナー決定)。
- * 短縮版のペースメーカークイック判定への入口も置く(2026-12-17。横いっぱいの 3 つ目のボタン)
+ * 短縮版のペースメーカクイック判定への入口も置く(2026-12-17。横いっぱいの 3 つ目のボタン)
  */
 import {
   mdiArrowRight,
@@ -57,7 +57,7 @@ const CHOICES: readonly {
   {
     href: '/pacemaker-quick/',
     icon: mdiHeartFlash,
-    title: 'ペースメーカークイック判定',
+    title: 'ペースメーカクイック判定',
     body: '波形と推移を見て、現象と対処をすぐ答える短縮版です',
     style:
       'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/15 focus-visible:outline-white',
@@ -66,15 +66,15 @@ const CHOICES: readonly {
     wide: true
   }
 ]
-const title = t('ペースメーカーマスター')
+const title = t('ペースメーカマスター')
 const description = t(
-  'ペースメーカーチェックの練習用シミュレータ。インテロゲート・心内心電図の読み取り・刺激閾値と波高のテスト・設定の変更を、未知の症例で練習できます。無料・登録不要。'
+  'ペースメーカチェックの練習用シミュレータ。インテロゲート・心内心電図の読み取り・刺激閾値と波高のテスト・設定の変更を、未知の症例で練習できます。無料・登録不要。'
 )
 
 /** 上部に置くアプリの画面(インテロゲートした後のホーム。public/images/pacemaker/programmer.jpg・1232×725) */
 const SCREEN = { src: '/images/pacemaker/programmer.jpg', width: 1232, height: 725 }
 const screenAlt = t(
-  'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+  'ペースメーカマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
 )
 
 const appLd = webApplicationLd(site, {
@@ -87,7 +87,7 @@ const appLd = webApplicationLd(site, {
 ---
 
 <BaseLayout
-  title={t('ペースメーカーマスター｜ペースメーカーチェックの練習')}
+  title={t('ペースメーカマスター｜ペースメーカチェックの練習')}
   description={description}
   jsonLd={[appLd, breadcrumbLd(site, [{ name: title, path: '/pacemaker/' }])]}
   ogImage={PACEMAKER_OG_IMAGE}
@@ -115,9 +115,7 @@ const appLd = webApplicationLd(site, {
               decoding="async"
             />
           </a>
-          <p class="text-sm font-medium text-teal-300">
-            {t('ペースメーカーチェックを行う技士向け')}
-          </p>
+          <p class="text-sm font-medium text-teal-300">{t('ペースメーカチェックを行う技士向け')}</p>
           <h1 class="mt-2 text-3xl font-bold tracking-tight">{title}</h1>
           <p class="mt-4 leading-relaxed text-slate-200">
             {t('心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。')}
@@ -163,7 +161,7 @@ const appLd = webApplicationLd(site, {
       >
         <SvgIcon path={mdiTuneVertical} size={28} class="shrink-0" />
         <span class="flex-1">
-          <span class="block text-lg font-bold">{t('バーチャルペースメーカー')}</span>
+          <span class="block text-lg font-bold">{t('バーチャルペースメーカプログラマ')}</span>
           <span class="mt-1 block text-sm opacity-90">
             {t('心臓の状態を自分で変えて、波形がどう変わるか見ます')}
           </span>

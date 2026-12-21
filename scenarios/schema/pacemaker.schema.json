@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://apps.clinicalengineer.jp/schema/pacemaker.schema.json",
-  "title": "ペースメーカーのシナリオ",
+  "title": "ペースメーカのシナリオ",
   "description": "手書きの仮の版。コアの型から生成するようになったら置き換える。",
   "type": "object",
   "additionalProperties": false,
@@ -261,7 +261,7 @@
           "maximum": 500
         },
         "escape_cycle_ms": {
-          "description": "補充調律の周期。書かなければ補充調律なし(ペースメーカー依存)",
+          "description": "補充調律の周期。書かなければ補充調律なし(ペースメーカ依存)",
           "type": "integer",
           "minimum": 600,
           "maximum": 6000

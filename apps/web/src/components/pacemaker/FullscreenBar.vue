@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT } from '@/i18n'
 
-/** noFinish: 「チェックを終える」を出さない(バーチャルペースメーカー) */
+/** noFinish: 「チェックを終える」を出さない(バーチャルペースメーカプログラマ) */
 defineProps<{ noFinish?: boolean }>()
 const emit = defineEmits<{ finish: []; exit: [] }>()
 const t = useT()

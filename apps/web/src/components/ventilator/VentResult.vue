@@ -3,7 +3,7 @@
  * 人工呼吸器マスターの結果: 点と星・波形の比較(始めたとき・終えたとき・模範の操作の後)・項目ごとの結果
  * (所見/問い・目標・行うべき操作・時間)・終えたときの値と胸部の状態・解説(debrief。終えた後なのでここでだけ出す。
  * 長い文は「詳しい解説」に畳む)・記録・アンケート。図を先に、文は後に置く。
- * ペースメーカー・心カテの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
+ * ペースメーカ・心カテの結果と同じ流れ(ScoreCard・ShareResult・RewardPanel・LoginPrompt・SurveyForm を使い回す)
  */
 import { computed } from 'vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'

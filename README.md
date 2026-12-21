@@ -10,13 +10,13 @@ _Open-source learning simulators for clinical engineers and students. Practice p
 
 ## 公開中のアプリ
 
-| アプリ                                                                | 練習できること                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [ペースメーカーマスター](https://apps.clinicalengineer.jp/pacemaker/) | 心電図と心内心電図から調律を読み取り、閾値や波高のテストと設定変更を行います。    |
-| [心カテマスター](https://apps.clinicalengineer.jp/cath/)              | C アームの角度を変えて冠動脈造影を観察し、病変の区域・狭窄度・所見を答えます。    |
-| [心カテクイック判定](https://apps.clinicalengineer.jp/cath-quick/)    | 2 方向の造影像を見比べ、病変の区域と狭窄度を短時間で判定します。                  |
-| [バーチャル冠動脈](https://apps.clinicalengineer.jp/cath/explore/)    | 100万通りの冠動脈走行をシミュレーションし、病変を置いて 3D と造影像を見比べます。 |
-| [人工呼吸器マスター](https://apps.clinicalengineer.jp/ventilator/)    | モニタ、波形、検査結果、患者の様子から問題を見つけ、換気設定や回路を調整します。  |
+| アプリ                                                              | 練習できること                                                                    |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [ペースメーカマスター](https://apps.clinicalengineer.jp/pacemaker/) | 心電図と心内心電図から調律を読み取り、閾値や波高のテストと設定変更を行います。    |
+| [心カテマスター](https://apps.clinicalengineer.jp/cath/)            | C アームの角度を変えて冠動脈造影を観察し、病変の区域・狭窄度・所見を答えます。    |
+| [心カテクイック判定](https://apps.clinicalengineer.jp/cath-quick/)  | 2 方向の造影像を見比べ、病変の区域と狭窄度を短時間で判定します。                  |
+| [バーチャル冠動脈](https://apps.clinicalengineer.jp/cath/explore/)  | 100万通りの冠動脈走行をシミュレーションし、病変を置いて 3D と造影像を見比べます。 |
+| [人工呼吸器マスター](https://apps.clinicalengineer.jp/ventilator/)  | モニタ、波形、検査結果、患者の様子から問題を見つけ、換気設定や回路を調整します。  |
 
 ## 手元で動かす
 

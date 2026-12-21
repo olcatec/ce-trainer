@@ -15,8 +15,8 @@ export type SimulatorStatus = 'open' | 'dev' | 'planned'
 /**
  * ホームのカード・メニューに出すアプリ。記録の sim に短縮版と採点しない教材を加える。
  * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)。
- * ペースメーカークイック判定も同じ(sim は pacemaker・mode は quick。2026-12-17)
- * バーチャルペースメーカーは点数・記録の無い教材(2026-12-19)
+ * ペースメーカクイック判定も同じ(sim は pacemaker・mode は quick。2026-12-17)
+ * バーチャルペースメーカプログラマは点数・記録の無い教材(2026-12-19)
  */
 export type AppId =
   SimulatorId | 'pacemaker-quick' | 'pacemaker-explore' | 'cath-quick' | 'cath-explore'
@@ -51,42 +51,42 @@ export const VENTILATOR_OPEN =
 export const SIMULATORS: readonly SimulatorInfo[] = [
   {
     id: 'pacemaker',
-    title: 'ペースメーカーマスター',
-    audience: 'ペースメーカーチェックを行う技士向け',
+    title: 'ペースメーカマスター',
+    audience: 'ペースメーカチェックを行う技士向け',
     summary: '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。',
     status: 'open',
     icon: mdiHeartPulse,
     route: '/pacemaker/',
     screen: {
       src: '/images/pacemaker/programmer.jpg',
-      alt: 'ペースメーカーマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+      alt: 'ペースメーカマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
     }
   },
   {
     id: 'pacemaker-quick',
-    title: 'ペースメーカークイック判定',
-    audience: 'ペースメーカーチェックを行う技士向け',
+    title: 'ペースメーカクイック判定',
+    audience: 'ペースメーカチェックを行う技士向け',
     summary:
-      '心電図・心内心電図とマーカー、リードの推移を見て、起きている現象と対処を数タップで答えるペースメーカーマスターの短縮版です。',
+      '心電図・心内心電図とマーカー、リードの推移を見て、起きている現象と対処を数タップで答えるペースメーカマスターの短縮版です。',
     status: 'open',
     icon: mdiHeartFlash,
     route: '/pacemaker-quick/',
     screen: {
       src: '/images/pacemaker-quick/quick.jpg',
-      alt: 'ペースメーカークイック判定の画面。心電図・心内心電図とマーカーの波形、機器の設定とリードの推移、現象の選択肢'
+      alt: 'ペースメーカクイック判定の画面。心電図・心内心電図とマーカーの波形、機器の設定とリードの推移、現象の選択肢'
     }
   },
   {
     id: 'pacemaker-explore',
-    title: 'バーチャルペースメーカー',
-    audience: '心臓の状態とペースメーカーの動きを確かめる',
+    title: 'バーチャルペースメーカプログラマ',
+    audience: '心臓の状態とペースメーカの動きを確かめる',
     summary: '心臓のブロック・自己調律・不応期・閾値を変えて、波形とマーカーがどう変わるか見ます',
     status: 'open',
     icon: mdiTuneVertical,
     route: '/pacemaker/explore/',
     screen: {
       src: '/images/pacemaker/explore.jpg',
-      alt: 'バーチャルペースメーカーの画面。プログラマの心内心電図とマーカー、心臓の状態を変えるパネル'
+      alt: 'バーチャルペースメーカプログラマの画面。心内心電図とマーカー、心臓の状態を変えるパネル'
     }
   },
   {

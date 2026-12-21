@@ -1,5 +1,5 @@
 /**
- * ペースメーカーマスターのバッジ(`pacemaker:`)と、その条件に使う数(counters)。docs/specs/gamification.md
+ * ペースメーカマスターのバッジ(`pacemaker:`)と、その条件に使う数(counters)。docs/specs/gamification.md
  */
 import {
   mdiCheckAll,
@@ -25,7 +25,7 @@ const _PROBLEMS: readonly [Problem, MessageKey][] = [
   ['insulation_failure', 'リード絶縁不良'],
   ['battery_depletion', '電池の消耗'],
   ['pmt', 'PMT'],
-  ['pacemaker_syndrome', 'ペースメーカー症候群'],
+  ['pacemaker_syndrome', 'ペースメーカ症候群'],
   ['rnrvas', 'RNRVAS']
 ]
 

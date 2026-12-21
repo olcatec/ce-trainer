@@ -18,7 +18,7 @@ export interface AttemptSummary {
   /** 結果の行のうち、良かった数と判定した数 */
   ok: number
   total: number
-  /** ここからはペースメーカーだけ(ほかのシミュレータは points・items に入れる) */
+  /** ここからはペースメーカだけ(ほかのシミュレータは points・items に入れる) */
   rhythmCorrect?: number
   rhythmTotal?: number
   thresholdA?: string | null

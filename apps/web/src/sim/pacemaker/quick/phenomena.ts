@@ -1,5 +1,5 @@
 /**
- * ペースメーカークイック判定の答え: 症例ごとの「現象」と「対処」、まぎらわしい組み、選択肢の作り方。
+ * ペースメーカクイック判定の答え: 症例ごとの「現象」と「対処」、まぎらわしい組み、選択肢の作り方。
  * 2026-12-17 オーナー決定: 現象は症例ごと(全症例を出題)・設問は現象+対処・選択肢は難易度で 3 / 4 / 5(2026-12-21 に上級を 6 から 5 へ減らした)。
  * シナリオの YAML はコアが知らない項目を断るので、caseCategories.ts と同じくここに表で持つ。
  * 症例を足したら、ここにも足す(単体テストが、すべての YAML が表にあることを確かめる)。
@@ -40,16 +40,16 @@ export const PHENOMENA = {
   },
   crosstalk: { label: 'クロストーク(心房の刺激を心室が感知)', group: 'sensing' },
   // 機能・設定
-  pmt: { label: 'PMT(ペースメーカー起因性頻拍)', group: 'function' },
+  pmt: { label: 'PMT(ペースメーカ起因性頻拍)', group: 'function' },
   pacemaker_syndrome: {
-    label: 'VVI での室房伝導(ペースメーカー症候群の原因)',
+    label: 'VVI での室房伝導(ペースメーカ症候群の原因)',
     group: 'function'
   },
   mode_switch: { label: '心房頻拍でのモードスイッチ', group: 'function' },
   chronotropic_incompetence: { label: '変時性不全', group: 'function' },
   fusion: { label: 'フュージョン', group: 'function' },
   upper_rate_behavior: {
-    label: '上限レートの動作(ペースメーカー Wenckebach)',
+    label: '上限レートの動作(ペースメーカ Wenckebach)',
     group: 'function'
   },
   av_search: { label: 'AV 延長サーチの動作', group: 'function' },

@@ -47,7 +47,7 @@ PWA の配布では `sw.js`・`manifest.webmanifest`・アイコンも同じビ�
 
 **監修が済んだら**、`scenarios/unreviewed.json` の `sims` から外します(テスト
 `apps/web/src/scenarios/__tests__/buildScenarios.test.ts` の 3 つ目も直す)。あわせて、`simulators.ts` の状態(`dev` → `open`)・
-ページの noindex・`docs/review/` の確認表を、ペースメーカー・心カテのときと同じ手順で見直します。
+ページの noindex・`docs/review/` の確認表を、ペースメーカ・心カテのときと同じ手順で見直します。
 確かめ方: `PUBLIC_DEPLOY_ENV=production npm run build` の後、`apps/web/public/scenarios/` と `apps/web/dist/scenarios/` に
 その sim のフォルダが無く、`index.json` にその sim の行が無いこと。人工呼吸器なら、`apps/web/dist/_astro/` に `sim_ventilator_bg` の wasm・`VentilatorPlay`・`VentSpike` が無いこと(確かめた後は、環境変数なしでビルドし直して手元を戻す)。
 Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査(下)→ ビルド → 配布の順に流します。

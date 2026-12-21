@@ -37,7 +37,7 @@ const {
 const frameWidth = wide ? 'max-w-[144rem]' : 'max-w-7xl'
 const fullTitle = title
   ? `${title}｜${SITE_NAME}`
-  : t('臨床工学技士の学習シミュレータ｜ペースメーカー・心カテ・人工呼吸器')
+  : t('臨床工学技士の学習シミュレータ｜ペースメーカ・心カテ・人工呼吸器')
 const site = Astro.site ?? new URL('https://apps.clinicalengineer.jp')
 const canonical = new URL(Astro.url.pathname, site).href
 const imageUrl = new URL(ogImage.path, site).href

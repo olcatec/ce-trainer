@@ -41,7 +41,7 @@ function _random(seed: number) {
   }
 }
 
-describe('ペースメーカークイック判定の答えの表', () => {
+describe('ペースメーカクイック判定の答えの表', () => {
   it('すべての症例に現象と対処がある', () => {
     expect(_yamlIds.length).toBeGreaterThan(0)
     for (const id of _yamlIds) {
@@ -111,7 +111,7 @@ describe('ペースメーカークイック判定の答えの表', () => {
   })
 })
 
-describe('ペースメーカークイック判定の採点', () => {
+describe('ペースメーカクイック判定の採点', () => {
   const answer = QUICK_ANSWERS['pm-014']!
 
   it('現象 30+対処 10 に難易度の倍率をかける', () => {
@@ -156,7 +156,7 @@ describe('ペースメーカークイック判定の採点', () => {
   })
 })
 
-describe('ペースメーカークイック判定の見どころの波形', () => {
+describe('ペースメーカクイック判定の見どころの波形', () => {
   beforeAll(() => {
     loadCore(_read('../../../wasm/sim-pacemaker/sim_pacemaker_bg.wasm'))
   })

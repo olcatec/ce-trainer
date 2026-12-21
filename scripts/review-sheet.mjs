@@ -18,7 +18,7 @@ const PROBLEM = {
   insulation_failure: 'リードの絶縁不良',
   battery_depletion: '電池の消耗',
   pmt: 'PMT',
-  pacemaker_syndrome: 'ペースメーカー症候群',
+  pacemaker_syndrome: 'ペースメーカ症候群',
   rnrvas: 'RNRVAS'
 }
 const BLOCK = {

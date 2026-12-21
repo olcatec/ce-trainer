@@ -1,6 +1,6 @@
 /**
- * ペースメーカークイック判定の点と星(2026-12-17)。現象 30 点+対処 10 点に、難易度の倍率をかける(上級で最大 80)。
- * 記録・レベル・バッジはペースメーカーマスターと共通(sim は pacemaker・mode は quick)
+ * ペースメーカクイック判定の点と星(2026-12-17)。現象 30 点+対処 10 点に、難易度の倍率をかける(上級で最大 80)。
+ * 記録・レベル・バッジはペースメーカマスターと共通(sim は pacemaker・mode は quick)
  */
 import type { Difficulty } from '@/gamification/difficulty'
 import { scoreItem, scoreResult, type ScoreResult } from '@/gamification/types'

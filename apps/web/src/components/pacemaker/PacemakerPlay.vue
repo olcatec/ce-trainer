@@ -53,7 +53,7 @@ const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 const patientOpen = ref(false)
 /**
- * 波形はバーチャルペースメーカーと同じく、いつも実寸で描き、ペーパースピードを選べる
+ * 波形はバーチャルペースメーカプログラマと同じく、いつも実寸で描き、ペーパースピードを選べる
  * (2026-12-20 オーナー決定。縮尺は useScreenScale.ts で共通)
  */
 const paperSpeed = ref<number>(BASE_PAPER_SPEED)
@@ -107,7 +107,8 @@ async function _send(command: Command): Promise<boolean> {
   }
 }
 
-const actions: ScreenActions = {
+// 症例の練習は「チェックを終える」がいつもある(satisfies で finish を省けない形のまま持つ)
+const actions = {
   program: change => void _send({ type: 'program', ...change }),
   startTest: params => {
     _testStart = _send({ type: 'start_threshold_test', ...params })
@@ -137,7 +138,7 @@ const actions: ScreenActions = {
   openPatient: () => (patientOpen.value = true),
   recordEpisode: index => recordTrace(_record, doc.value?.history?.episodes[index], index),
   finish: () => _toFindings()
-}
+} satisfies ScreenActions
 
 /** テスト中なら止めてから、緊急 VVI の設定を送る */
 async function _emergency(): Promise<void> {
@@ -347,7 +348,7 @@ onBeforeUnmount(_cleanup)
       <p class="text-sm leading-relaxed">
         {{
           t(
-            'ペースメーカーを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
+            'ペースメーカを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
           )
         }}
       </p>

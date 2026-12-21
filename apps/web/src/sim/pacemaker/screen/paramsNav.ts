@@ -9,7 +9,7 @@ import { makeCard, makeLabel } from './widgets'
 const _ITEM = 78
 const _GAP = 6
 
-/** 並べ方。縦画面(バーチャルペースメーカー)は 1 列で幅いっぱいにする */
+/** 並べ方。縦画面(バーチャルペースメーカプログラマ)は 1 列で幅いっぱいにする */
 export interface NavLayout {
   columns: number
   itemHeight: number

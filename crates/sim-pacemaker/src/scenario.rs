@@ -58,7 +58,7 @@ pub struct HeartConfig {
     pub av_conduction_ms: Option<u32>,
     /// 心室の不応期
     pub v_erp_ms: u32,
-    /// 補充調律の周期。無ければ補充調律なし(ペースメーカー依存)
+    /// 補充調律の周期。無ければ補充調律なし(ペースメーカ依存)
     #[serde(default)]
     pub escape_cycle_ms: Option<u32>,
     /// ペーシングで捕捉していた後の最初の補充収縮を遅らせる時間
@@ -170,7 +170,7 @@ pub struct HeartPatch {
     /// 室房伝導の時間(ms)。長くすると逆行性の興奮が届かない(PMT の前の記録に使う)。0 なら室房伝導なし(エンジン 0.11.0)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub va_conduction_ms: Option<u32>,
-    // ここから下はエンジン 0.11.0(バーチャルペースメーカーで、走らせたまま心臓を変える)
+    // ここから下はエンジン 0.11.0(バーチャルペースメーカプログラマで、走らせたまま心臓を変える)
     /// 房室ブロックの型。変えると、抜ける拍の数えと Wenckebach の延びをやり直す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub av_block: Option<AvBlock>,
@@ -212,7 +212,7 @@ pub struct HeartPatch {
     pub pvc_coupling_ms: Option<u32>,
 }
 
-/// 走らせている間に、リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカー)。書いた項目だけが変わる。
+/// 走らせている間に、リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカプログラマ)。書いた項目だけが変わる。
 /// 「なし」にできる信号(T 波・遠隔 R 波・クロストーク)は 0 で消す
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -340,7 +340,7 @@ const NANOVOLTS_PER_CV: u64 = 10_000_000;
 
 impl Lead {
     /// パルス幅ごとの閾値の電圧(0.01 V)。捕捉は電流で決まる(Lapicque: I = I_rh × (1 + 時値 / パルス幅))。
-    /// 電圧を出すペースメーカーでは、閾値の電圧 = 閾値の電流 × リード抵抗。抵抗が高い(断線など)ほど高い電圧が要る。
+    /// 電圧を出すペースメーカでは、閾値の電圧 = 閾値の電流 × リード抵抗。抵抗が高い(断線など)ほど高い電圧が要る。
     /// 「流れる電流(電圧 ÷ 抵抗)≥ 閾値の電流」と同じことを、整数のまま 1 回の切り上げで求める。
     pub fn threshold_cv(&self, pulse_width_us: u32) -> u32 {
         let pw = u64::from(pulse_width_us.max(1));
@@ -359,7 +359,7 @@ pub struct DeviceConfig {
     pub v_amplitude_cv: u32,
     pub v_pulse_width_us: u32,
     pub v_sensitivity_uv: u32,
-    /// ペースメーカーの心室不応期
+    /// ペースメーカの心室不応期
     pub vrp_ms: u32,
     /// 刺激の後のブランキング
     pub v_blank_ms: u32,

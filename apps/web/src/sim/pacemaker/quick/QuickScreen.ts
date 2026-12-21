@@ -1,9 +1,9 @@
 /**
  * クイック判定の 1 枚の絵(2026-12-21 オーナー決定: 波形・いまの設定・「設定を変える」と設定の画面を 2D で一体に描く)。
- * 上: 帯(左にリアルタイムのモードと心拍、右にペーパースピードとフリーズ。バーチャルペースメーカーと同じ。2026-12-21 オーナー指示)。
+ * 上: 帯(左にリアルタイムのモードと心拍、右にペーパースピードとフリーズ。バーチャルペースメーカプログラマと同じ。2026-12-21 オーナー指示)。
  * その下: 見どころの波形(先に録ったものを実時間の掃引で繰り返し流す)。
  * 下: 「いまの設定」のカード(見出しに「設定を変える」)。開くと、いまの設定の行を消して、
- * バーチャルペースメーカーの縦画面の「設定」(ParamsView)をカードの下に出す(2026-12-21 オーナー指示)。
+ * バーチャルペースメーカプログラマの縦画面の「設定」(ParamsView)をカードの下に出す(2026-12-21 オーナー指示)。
  * WebGL のコンテキストはこの 1 つだけ
  */
 import { Container, Graphics, type Application, type Text } from 'pixi.js'
@@ -57,7 +57,7 @@ const _MAX_STEP = 400
 const _MARKER = 68
 /** 波形と下の段の間 */
 const _GAP = 12
-/** 下の段は、この幅(単位)の設定の画面が入るように縮める。文字の大きさはバーチャルペースメーカーの縦画面に合わせる */
+/** 下の段は、この幅(単位)の設定の画面が入るように縮める。文字の大きさはバーチャルペースメーカプログラマの縦画面に合わせる */
 const _PARAMS_WIDTH = 480
 /** 1 単位を CSS の何 px に見せたいか(これより小さくはしない。狭い画面は設定の画面の幅で決まる) */
 const _UNIT_CSS = 0.9
@@ -98,7 +98,7 @@ export class QuickScreen {
   private readonly _lower = new Container()
   private readonly _card = new Graphics()
   private readonly _title: Text
-  /** リアルタイムのモードと心拍(ペースメーカーマスターの帯と同じ。2026-12-21 オーナー指示) */
+  /** リアルタイムのモードと心拍(ペースメーカマスターの帯と同じ。2026-12-21 オーナー指示) */
   private readonly _modeText: Text
   private readonly _rateText: Text
   /** 流している位置での、モードスイッチ・心房優先(ADI)の状態(録った出来事から追う) */
@@ -277,7 +277,7 @@ export class QuickScreen {
     else if (event.type === 'vp_min_state') this._atrialPriority = event.atrial_priority
   }
 
-  /** 機器がいま動いているモード(モードスイッチ中は DDI・心房優先中は ADI。ペースメーカーマスターと同じ) */
+  /** 機器がいま動いているモード(モードスイッチ中は DDI・心房優先中は ADI。ペースメーカマスターと同じ) */
   private _outputMode(): Mode {
     const mode = this._view.permanent.mode
     if (this._switched) return 'DDI'
@@ -294,7 +294,7 @@ export class QuickScreen {
     this._strip?.setIntervalChamber(pacesChamber(mode, 'v') ? 'v' : 'a')
   }
 
-  /** 心拍(マーカーの間隔から。ペースメーカーマスターの帯と同じ) */
+  /** 心拍(マーカーの間隔から。ペースメーカマスターの帯と同じ) */
   private _updateRate(): void {
     const latest = this._strip?.intervalMs ?? null
     // 同じ拍の中の 2 つのマーカー(安全ペーシングの VS→VP など)は拍の間隔にしない(前の値のまま)
