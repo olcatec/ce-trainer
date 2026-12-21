@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
               v-for="id in choices.phenomena"
               :key="id"
               type="button"
-              class="rounded-xl border-2 border-teal-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-800 shadow-sm hover:border-teal-600 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 active:bg-teal-100"
+              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:border-teal-500 focus-visible:outline-2 focus-visible:outline-teal-600"
               :data-testid="`pmq-phenomenon-${id}`"
               @click="choosePhenomenon(id)"
             >
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
               v-for="id in choices.actions"
               :key="id"
               type="button"
-              class="rounded-xl border-2 border-teal-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-800 shadow-sm hover:border-teal-600 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 active:bg-teal-100"
+              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:border-teal-500 focus-visible:outline-2 focus-visible:outline-teal-600"
               :data-testid="`pmq-action-${id}`"
               @click="chooseAction(id)"
             >
