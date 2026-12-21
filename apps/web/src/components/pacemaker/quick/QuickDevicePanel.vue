@@ -102,7 +102,11 @@ const battery = computed(() => {
         class="rounded-xl border border-slate-200 p-3"
         data-testid="pmq-settings"
       >
-        <h3 class="text-sm font-bold text-slate-800">{{ t('いまの設定') }}</h3>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-800">{{ t('いまの設定') }}</h3>
+          <!-- 問題の画面は「設定を変える」のボタンをここに置く(2026-12-21 オーナー指示: 波形のすぐ下に) -->
+          <slot name="settings-action" />
+        </div>
         <!-- スマホで常に出すときは 2 組ずつ並べて縦を詰める -->
         <dl
           :class="[
@@ -115,6 +119,7 @@ const battery = computed(() => {
             <dd class="font-num font-medium text-slate-900">{{ row.value }}</dd>
           </template>
         </dl>
+        <slot name="settings-below" />
       </section>
       <section v-if="part !== 'settings'" class="space-y-3">
         <div class="rounded-xl border border-slate-200 p-3">

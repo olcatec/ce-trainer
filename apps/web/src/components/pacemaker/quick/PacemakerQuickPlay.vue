@@ -235,34 +235,44 @@ onBeforeUnmount(() => {
             :atrial-lead="atrialLead"
           />
         </div>
-        <!-- スマホ・タブレットは、いまの設定を常に出し、リード・電池・推移は畳む(2026-12-17 オーナー指示) -->
-        <QuickDevicePanel
-          class="lg:hidden"
-          :view="shownView"
-          :history="doc.history"
-          part="settings"
-        />
-        <div class="rounded-xl border border-slate-200" data-testid="pmq-program-toggle">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-bold text-slate-700"
-            :aria-expanded="programOpen"
-            @click="programOpen = !programOpen"
-          >
-            <span>{{ t('設定を変える') }}</span>
-            <span aria-hidden="true">{{ programOpen ? '−' : '+' }}</span>
-          </button>
-          <QuickProgramPanel
-            v-if="programOpen && shownView"
-            class="px-3 pb-3"
-            :view="shownView"
-            :busy="programming.busy.value"
-            :failed="programming.failed.value"
-            :changed="programming.changed.value"
-            @program="program"
-            @reset="programming.reset()"
-          />
-        </div>
+        <!-- いまの設定と「設定を変える」は、どの画面でも波形のすぐ下に置く(2026-12-21 オーナー指示)。
+             スマホ・タブレットはリード・電池・推移を畳む(2026-12-17 オーナー指示) -->
+        <QuickDevicePanel :view="shownView" :history="doc.history" part="settings">
+          <template #settings-action>
+            <span
+              v-if="programming.changed.value && !programOpen"
+              class="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200"
+            >
+              {{ t('変えた設定で流しています') }}
+            </span>
+            <button
+              type="button"
+              :class="[
+                'ml-auto rounded-lg px-3 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
+                programOpen
+                  ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'bg-teal-600 text-white hover:bg-teal-500'
+              ]"
+              :aria-expanded="programOpen"
+              data-testid="pmq-program-toggle"
+              @click="programOpen = !programOpen"
+            >
+              {{ programOpen ? t('閉じる') : t('設定を変える') }}
+            </button>
+          </template>
+          <template #settings-below>
+            <QuickProgramPanel
+              v-if="programOpen && shownView"
+              class="mt-3 border-t border-slate-200 pt-3"
+              :view="shownView"
+              :busy="programming.busy.value"
+              :failed="programming.failed.value"
+              :changed="programming.changed.value"
+              @program="program"
+              @reset="programming.reset()"
+            />
+          </template>
+        </QuickDevicePanel>
         <details class="group rounded-xl lg:hidden" data-testid="pmq-device-toggle">
           <summary
             class="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700"
@@ -271,7 +281,12 @@ onBeforeUnmount(() => {
           </summary>
           <QuickDevicePanel class="mt-3" :view="shownView" :history="doc.history" part="rest" />
         </details>
-        <QuickDevicePanel class="hidden lg:block" :view="shownView" :history="doc.history" />
+        <QuickDevicePanel
+          class="hidden lg:block"
+          :view="shownView"
+          :history="doc.history"
+          part="rest"
+        />
       </div>
 
       <aside
