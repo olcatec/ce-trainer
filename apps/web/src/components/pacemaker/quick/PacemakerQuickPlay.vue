@@ -36,8 +36,7 @@ import type { SettingsChange, View } from '@/sim/pacemaker/types'
 import { pickRandomEntry } from '../randomCase'
 import PacemakerQuickResult from './PacemakerQuickResult.vue'
 import QuickDevicePanel from './QuickDevicePanel.vue'
-import QuickProgramPanel from './QuickProgramPanel.vue'
-import QuickStrip from './QuickStrip.vue'
+import QuickScreenCanvas from './QuickScreenCanvas.vue'
 import { programmedView, useQuickProgram } from './useQuickProgram'
 
 const t = useT()
@@ -62,8 +61,6 @@ const round = ref(0)
 const scenarioId = computed(() => current.value?.id ?? '')
 const difficulty = computed(() => difficultyOf('pacemaker', scenarioId.value))
 const atrialLead = computed(() => view.value?.has_a_lead ?? false)
-/** 「設定を変える」を開いているか */
-const programOpen = ref(false)
 const stripBox = ref<HTMLElement | null>(null)
 const step = computed<'phenomenon' | 'action'>(() =>
   phenomenon.value === null ? 'phenomenon' : 'action'
@@ -116,7 +113,6 @@ async function load(): Promise<void> {
   phase.value = 'loading'
   phenomenon.value = null
   action.value = null
-  programOpen.value = false
   programming.reset()
   try {
     const entry = pickRandomEntry(await loadScenarioIndex('pacemaker'), scenarioId.value, item =>
@@ -224,55 +220,23 @@ onBeforeUnmount(() => {
           </span>
           <span class="text-slate-500">{{ t('見どころを繰り返し再生しています') }}</span>
         </div>
+        <!-- 波形・いまの設定・「設定を変える」と設定の画面を 1 枚の絵に描く(2026-12-21 オーナー決定)。
+             リード・電池・推移はその下(スマホ・タブレットは畳む。2026-12-17 オーナー指示) -->
         <div ref="stripBox" class="scroll-mt-16">
-          <QuickStrip
-            v-if="programming.clip.value"
-            :key="`strip-${round}-${programming.revision.value}`"
-            :samples="programming.clip.value.samples"
-            :events="programming.clip.value.events"
-            :channels="programming.clip.value.channels"
-            :from-tick="programming.clip.value.fromTick"
+          <QuickScreenCanvas
+            v-if="programming.clip.value && shownView"
+            :key="`screen-${round}`"
+            :clip="programming.clip.value"
+            :revision="programming.revision.value"
             :atrial-lead="atrialLead"
+            :view="shownView"
+            :busy="programming.busy.value"
+            :failed="programming.failed.value"
+            :changed="programming.changed.value"
+            @program="program"
+            @reset="programming.reset()"
           />
         </div>
-        <!-- いまの設定と「設定を変える」は、どの画面でも波形のすぐ下に置く(2026-12-21 オーナー指示)。
-             スマホ・タブレットはリード・電池・推移を畳む(2026-12-17 オーナー指示) -->
-        <QuickDevicePanel :view="shownView" :history="doc.history" part="settings">
-          <template #settings-action>
-            <span
-              v-if="programming.changed.value && !programOpen"
-              class="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200"
-            >
-              {{ t('変えた設定で流しています') }}
-            </span>
-            <button
-              type="button"
-              :class="[
-                'ml-auto rounded-lg px-3 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
-                programOpen
-                  ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                  : 'bg-teal-600 text-white hover:bg-teal-500'
-              ]"
-              :aria-expanded="programOpen"
-              data-testid="pmq-program-toggle"
-              @click="programOpen = !programOpen"
-            >
-              {{ programOpen ? t('閉じる') : t('設定を変える') }}
-            </button>
-          </template>
-          <template #settings-below>
-            <QuickProgramPanel
-              v-if="programOpen && shownView"
-              class="mt-3 border-t border-slate-200 pt-3"
-              :view="shownView"
-              :busy="programming.busy.value"
-              :failed="programming.failed.value"
-              :changed="programming.changed.value"
-              @program="program"
-              @reset="programming.reset()"
-            />
-          </template>
-        </QuickDevicePanel>
         <details class="group rounded-xl lg:hidden" data-testid="pmq-device-toggle">
           <summary
             class="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700"

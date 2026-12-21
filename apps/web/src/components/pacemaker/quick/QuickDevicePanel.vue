@@ -7,7 +7,7 @@
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import { formatMillivolts, formatPulseWidth, formatVolts } from '@/sim/pacemaker/format'
-import { isDual, modeLabel } from '@/sim/pacemaker/modes'
+import { settingsRows } from '@/sim/pacemaker/quick/settingsRows'
 import type { DeviceHistory } from '@/sim/pacemaker/scenarioDoc'
 import type { View } from '@/sim/pacemaker/types'
 import LeadTrends from '../debrief/LeadTrends.vue'
@@ -20,39 +20,7 @@ const props = defineProps<{
 }>()
 const t = useT()
 
-interface Row {
-  label: string
-  value: string
-}
-
-const settings = computed<Row[]>(() => {
-  const view = props.view
-  if (!view) return []
-  const s = view.permanent
-  const dual = isDual(s.mode)
-  const onOff = (on: boolean) => (on ? t('オン') : t('オフ'))
-  const rows: Row[] = [
-    { label: t('モード'), value: modeLabel(s.mode, s.rate_response) },
-    { label: t('下限レート'), value: t('{value} /分', { value: s.lower_rate_bpm }) }
-  ]
-  if (dual) {
-    rows.push(
-      { label: t('上限レート'), value: t('{value} /分', { value: s.upper_rate_bpm }) },
-      { label: t('AV ディレイ'), value: `${s.av_delay_ms} ms` },
-      { label: t('PV ディレイ'), value: `${s.pv_delay_ms} ms` },
-      { label: t('PVARP'), value: `${s.pvarp_ms} ms` },
-      { label: t('オートモードスイッチ'), value: onOff(s.mode_switch) }
-    )
-  }
-  rows.push({ label: t('レート応答'), value: onOff(s.rate_response) })
-  if (s.vp_min !== 'off') {
-    rows.push({
-      label: t('心室ペーシング抑制'),
-      value: s.vp_min === 'av_search' ? t('AV 延長サーチ') : t('心房優先')
-    })
-  }
-  return rows
-})
+const settings = computed(() => (props.view ? settingsRows(props.view, t) : []))
 
 /** 部屋ごとの出力・感度・リード抵抗 */
 const leads = computed(() => {
@@ -102,11 +70,7 @@ const battery = computed(() => {
         class="rounded-xl border border-slate-200 p-3"
         data-testid="pmq-settings"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-bold text-slate-800">{{ t('いまの設定') }}</h3>
-          <!-- 問題の画面は「設定を変える」のボタンをここに置く(2026-12-21 オーナー指示: 波形のすぐ下に) -->
-          <slot name="settings-action" />
-        </div>
+        <h3 class="text-sm font-bold text-slate-800">{{ t('いまの設定') }}</h3>
         <!-- スマホで常に出すときは 2 組ずつ並べて縦を詰める -->
         <dl
           :class="[
@@ -119,7 +83,6 @@ const battery = computed(() => {
             <dd class="font-num font-medium text-slate-900">{{ row.value }}</dd>
           </template>
         </dl>
-        <slot name="settings-below" />
       </section>
       <section v-if="part !== 'settings'" class="space-y-3">
         <div class="rounded-xl border border-slate-200 p-3">

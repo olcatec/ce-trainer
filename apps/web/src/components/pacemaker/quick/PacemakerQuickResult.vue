@@ -27,9 +27,7 @@ import {
 import type { ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import { track } from '@/scripts/analytics'
 import type { SettingsChange, View } from '@/sim/pacemaker/types'
-import QuickDevicePanel from './QuickDevicePanel.vue'
-import QuickProgramPanel from './QuickProgramPanel.vue'
-import QuickStrip from './QuickStrip.vue'
+import QuickScreenCanvas from './QuickScreenCanvas.vue'
 import { programmedView, useQuickProgram, type QuickClipState } from './useQuickProgram'
 import DebriefFigures, { type StripRecording } from '../debrief/DebriefFigures.vue'
 import LoginPrompt from '../LoginPrompt.vue'
@@ -175,30 +173,21 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           <span>{{ t('設定を変えて確かめる') }}</span>
           <span aria-hidden="true">{{ programOpen ? '−' : '+' }}</span>
         </button>
-        <div
+        <!-- 問題の画面と同じ 1 枚の絵。開いたら設定の画面も開いておく(2026-12-21 オーナー決定) -->
+        <QuickScreenCanvas
           v-if="programOpen && programming.clip.value"
-          class="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"
-        >
-          <div class="space-y-3">
-            <QuickStrip
-              :key="`result-strip-${programming.revision.value}`"
-              :samples="programming.clip.value.samples"
-              :events="programming.clip.value.events"
-              :channels="programming.clip.value.channels"
-              :from-tick="programming.clip.value.fromTick"
-              :atrial-lead="shownView.has_a_lead"
-            />
-            <QuickDevicePanel :view="shownView" :history="null" part="settings" />
-          </div>
-          <QuickProgramPanel
-            :view="shownView"
-            :busy="programming.busy.value"
-            :failed="programming.failed.value"
-            :changed="programming.changed.value"
-            @program="program"
-            @reset="programming.reset()"
-          />
-        </div>
+          class="mt-3"
+          :clip="programming.clip.value"
+          :revision="programming.revision.value"
+          :atrial-lead="shownView.has_a_lead"
+          :view="shownView"
+          :busy="programming.busy.value"
+          :failed="programming.failed.value"
+          :changed="programming.changed.value"
+          initial-open
+          @program="program"
+          @reset="programming.reset()"
+        />
       </div>
       <div class="border-t border-slate-200 px-6 py-5" data-testid="pmq-result-debrief">
         <p class="text-xs text-slate-500">{{ t('この症例') }}</p>
