@@ -1,6 +1,7 @@
 /**
  * バーチャルペースメーカプログラマのホーム(2026-12-19 オーナー決定: 電池・トレンド・イベントは出さない)。
- * 波形を高くし、下の 1 段に「いまの設定」・設定の変更・心臓を初めに戻す を並べる。
+ * 波形を高くし、下の 1 段に「いまの設定」と、目立たせた「設定変更」を並べる(2026-12-21 オーナー指示:
+ * 「心臓を初めに戻す」はホームに置かない。心臓は心臓の状態のパネルの「初めに戻す」で戻す)。
  * 閾値と波高のテストは置かない(2026-12-20 オーナー指示。横画面の空きを、伝導の流れ・心臓の状態の列に回す)。
  * 記録が無い(もとのシナリオは空)ので、リードの測定値の推移・電池・イベントは意味が無い
  */
@@ -12,9 +13,9 @@ import type { HomeActions } from './home'
 import { LAYOUT, SCREEN, THEME } from './theme'
 import { Button, makeCard, makeLabel } from './widgets'
 
-export type VirtualHomeActions = Pick<HomeActions, 'openParams' | 'finish' | 'finishLabel'>
+export type VirtualHomeActions = Pick<HomeActions, 'openParams'>
 
-/** 右の「設定を変える・心臓を初めに戻す」の幅 */
+/** 右の「設定変更」の幅 */
 const _REST_WIDTH = 320
 
 export class VirtualHomeView extends Container {
@@ -47,26 +48,20 @@ export class VirtualHomeView extends Container {
     settings.addChild(makeCard(settingsWidth, height), title, this._mode, this._rate)
     settings.addChild(...this._lines)
 
-    // 設定の変更と、心臓を初めに戻す
+    // 設定変更(色を付けて大きく、枠の真ん中に)
     const rest = new Container()
     rest.x = settingsWidth + pad
+    const buttonHeight = 72
     const settingsButton = new Button({
       width: restWidth - 24,
-      height: 44,
-      text: t('設定を変える'),
+      height: buttonHeight,
+      text: t('設定変更'),
+      variant: 'primary',
+      fontSize: 20,
       onRelease: () => actions.openParams()
     })
-    settingsButton.position.set(12, height - 124)
-    const finishButton = new Button({
-      width: restWidth - 24,
-      height: 52,
-      text: t(actions.finishLabel ?? 'チェックを終える'),
-      variant: 'primary',
-      fontSize: 16,
-      onRelease: () => actions.finish()
-    })
-    finishButton.position.set(12, height - 68)
-    rest.addChild(makeCard(restWidth, height), settingsButton, finishButton)
+    settingsButton.position.set(12, (height - buttonHeight) / 2)
+    rest.addChild(makeCard(restWidth, height), settingsButton)
 
     this.addChild(settings, rest)
     this.update(view)

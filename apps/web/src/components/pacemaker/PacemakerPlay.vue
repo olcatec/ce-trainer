@@ -107,7 +107,8 @@ async function _send(command: Command): Promise<boolean> {
   }
 }
 
-const actions: ScreenActions = {
+// 症例の練習は「チェックを終える」がいつもある(satisfies で finish を省けない形のまま持つ)
+const actions = {
   program: change => void _send({ type: 'program', ...change }),
   startTest: params => {
     _testStart = _send({ type: 'start_threshold_test', ...params })
@@ -137,7 +138,7 @@ const actions: ScreenActions = {
   openPatient: () => (patientOpen.value = true),
   recordEpisode: index => recordTrace(_record, doc.value?.history?.episodes[index], index),
   finish: () => _toFindings()
-}
+} satisfies ScreenActions
 
 /** テスト中なら止めてから、緊急 VVI の設定を送る */
 async function _emergency(): Promise<void> {

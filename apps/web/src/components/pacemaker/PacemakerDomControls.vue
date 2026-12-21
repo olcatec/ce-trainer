@@ -3,7 +3,7 @@
  * キャンバスの外の操作(キーボード・読み上げ・自動テスト用)。ふだんは見えず、フォーカスが入ると出る。
  * キャンバスの中のボタンと同じ操作を、同じ口(画面と ScreenActions)から呼ぶ。
  */
-import { useT } from '@/i18n'
+import { useT, type MessageKey } from '@/i18n'
 import { PAPER_SPEEDS } from '@/sim/pacemaker/screen/speeds'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import type { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
@@ -19,6 +19,8 @@ const props = defineProps<{
   paperSpeed?: number
   /** 閾値・波高のテストの操作を出さない(バーチャルペースメーカプログラマ) */
   noTests?: boolean
+  /** 設定の画面を開くボタンの文言(キャンバスの中のボタンに合わせる) */
+  paramsLabel?: MessageKey
 }>()
 
 const t = useT()
@@ -91,7 +93,7 @@ function toggleSensing(): void {
       {{ t('エピソード一覧') }}
     </button>
     <button type="button" data-testid="pm-dom-open-params" @click="navigate('params')">
-      {{ t('設定を変える') }}
+      {{ t(paramsLabel ?? '設定を変える') }}
     </button>
     <button type="button" data-testid="pm-dom-home" @click="navigate('home')">
       {{ t('ホームへ戻る') }}
@@ -136,8 +138,13 @@ function toggleSensing(): void {
         {{ t('縮尺を合わせる') }}
       </button>
     </template>
-    <button type="button" data-testid="pm-dom-finish" @click="actions.finish()">
-      {{ actions.finishLabel ? t(actions.finishLabel) : t('チェックを終える') }}
+    <button
+      v-if="actions.finish"
+      type="button"
+      data-testid="pm-dom-finish"
+      @click="actions.finish()"
+    >
+      {{ t('チェックを終える') }}
     </button>
   </div>
 </template>
