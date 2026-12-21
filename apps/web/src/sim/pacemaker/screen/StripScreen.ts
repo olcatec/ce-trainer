@@ -132,7 +132,7 @@ export class StripScreen {
     this._strips.push(frame.tick, frame.samples, this._channels, frame.events)
     this._strips.setIntervalChamber(intervalChamber(frame.view))
     this._bar.setView(frame.view)
-    this._bar.setInterval(this._strips.intervalMs)
+    this._bar.setInterval(this._strips.heartIntervalMs)
     this._dirty = true
   }
 

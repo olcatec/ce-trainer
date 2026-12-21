@@ -203,6 +203,11 @@ export class StripView extends Container {
     return this._marks.intervalMs
   }
 
+  /** いちばん新しい心室の興奮の間隔(ms)。帯の「心拍」に使う(誤感知のマーカーを数えない) */
+  get heartIntervalMs(): number | null {
+    return this._marks.heartIntervalMs
+  }
+
   get frozen(): boolean {
     return this._frozen !== null
   }

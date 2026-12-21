@@ -67,6 +67,9 @@ export class StripMarks extends Container {
   private _truth: TruthLabels | null = null
   /** 部屋ごとの、いちばん新しい興奮の刻み(誤感知を見分ける) */
   private readonly _lastBeat: Record<Chamber, number | null> = { a: null, v: null }
+  /** 心室の興奮(beat)の、いちばん新しい刻みと間隔。心拍はこちらから出す(誤感知のマーカーを数えない) */
+  private _lastVentricularBeat: number | null = null
+  private _beatInterval: number | null = null
 
   /** 札を心房と心室で別の段に出す(縦画面の幅の狭い波形) */
   private readonly _splitTruth: boolean
@@ -88,6 +91,14 @@ export class StripMarks extends Container {
   /** いちばん新しい拍の間隔(ms)。まだ 2 拍なければ null */
   get intervalMs(): number | null {
     return this._lastInterval[this._intervalChamber]
+  }
+
+  /**
+   * いちばん新しい心室の興奮の間隔(ms)。まだ 2 拍なければ null。
+   * マーカーの間隔(intervalMs)と違い、T 波などを誤って感知した VS を拍に数えない(2026-12-22)
+   */
+  get heartIntervalMs(): number | null {
+    return this._beatInterval
   }
 
   setIntervalChamber(chamber: Chamber): void {
@@ -183,6 +194,11 @@ export class StripMarks extends Container {
 
   /** 出来事をマーカーにする。刺激が捕捉したかどうか(正解)は、setTruth で札を渡したときだけ出す */
   add(event: SimEvent): void {
+    if (event.type === 'beat' && event.chamber === 'v') {
+      const last = this._lastVentricularBeat
+      if (last !== null && event.tick > last) this._beatInterval = event.tick - last
+      this._lastVentricularBeat = event.tick
+    }
     this._addTruth(event)
     if (event.type === 'test_started' || event.type === 'test_step') {
       const volts = `${(event.amplitude_cv / 100).toFixed(2)} V`

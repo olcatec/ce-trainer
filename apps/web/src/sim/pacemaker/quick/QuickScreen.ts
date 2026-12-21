@@ -294,10 +294,10 @@ export class QuickScreen {
     this._strip?.setIntervalChamber(pacesChamber(mode, 'v') ? 'v' : 'a')
   }
 
-  /** 心拍(マーカーの間隔から。ペースメーカマスターの帯と同じ) */
+  /** 心拍(心室の興奮の間隔から。T 波などを誤って感知した VS は数えない。2026-12-22) */
   private _updateRate(): void {
-    const latest = this._strip?.intervalMs ?? null
-    // 同じ拍の中の 2 つのマーカー(安全ペーシングの VS→VP など)は拍の間隔にしない(前の値のまま)
+    const latest = this._strip?.heartIntervalMs ?? null
+    // 見どころを繰り返す継ぎ目などの短すぎる間隔は拍の間隔にしない(前の値のまま)
     const interval = latest !== null && latest < _MIN_BEAT_INTERVAL_MS ? this._interval : latest
     if (interval === this._interval && this._rateText.text !== '') return
     this._interval = interval
