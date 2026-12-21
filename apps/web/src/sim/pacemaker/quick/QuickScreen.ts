@@ -58,6 +58,8 @@ const _UNIT_CSS = 0.9
 const _PAD = 16
 const _HEAD = 64
 const _ROW = 26
+/** 心拍に数える拍の間隔の下限(ms。240 /分) */
+const _MIN_BEAT_INTERVAL_MS = 250
 /** いまの設定の組の間 */
 const _COLUMN_GAP = 20
 /** ラベルと値の間 */
@@ -232,7 +234,9 @@ export class QuickScreen {
 
   /** 心拍(マーカーの間隔から。ペースメーカーマスターの帯と同じ) */
   private _updateRate(): void {
-    const interval = this._strip?.intervalMs ?? null
+    const latest = this._strip?.intervalMs ?? null
+    // 同じ拍の中の 2 つのマーカー(安全ペーシングの VS→VP など)は拍の間隔にしない(前の値のまま)
+    const interval = latest !== null && latest < _MIN_BEAT_INTERVAL_MS ? this._interval : latest
     if (interval === this._interval && this._rateText.text !== '') return
     this._interval = interval
     const t = this._options.t
