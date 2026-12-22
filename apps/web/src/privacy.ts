@@ -8,7 +8,7 @@
  */
 import type { MessageKey } from '@/i18n'
 
-export const PRIVACY_DATES = { established: '2026年12月16日', updated: '2026年12月16日' } as const
+export const PRIVACY_DATES = { established: '2026年12月16日', updated: '2026年12月23日' } as const
 
 export interface PrivacyArticle {
   title: MessageKey
@@ -52,6 +52,7 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     items: [
       '本サイトの提供(シミュレータ、ログイン、マイページでの練習の記録・経験値・バッジの表示)',
       'お問い合わせへの対応と、そのための連絡',
+      '新しいアプリのリクエストの検討と連絡。採用した場合は、発案者名の欄に入力された名前を発案者として公開します。メールアドレスは公開しません。',
       '障害の調査・対応',
       '症例・モデル・画面など、本サイトの改善(個人を特定できない形に集計した情報を使います)',
       '不正アクセス・不正な利用(自動化されたプログラムによる書き込みなど)の防止と、本サイトの安全の確保'
