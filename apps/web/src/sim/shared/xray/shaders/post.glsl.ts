@@ -16,6 +16,7 @@ precision highp float;
 out vec4 fragColor;
 uniform sampler2D uThickness;
 uniform vec4 uMu;
+uniform float uIodineCompression;
 uniform float uBoneSmoothing;
 uniform float uBoneCompression;
 in vec2 vUv;
@@ -34,8 +35,22 @@ float smoothBone(float center) {
 void main() {
   vec4 t = max(texture(uThickness, vUv), 0.0);
   if (uBoneSmoothing > 0.0) t.g = mix(t.g, smoothBone(t.g), uBoneSmoothing);
-  // 斜位で骨が重なる部分は濃さの増え方を緩める。造影剤・軟部・カテーテルの厚みは保つ。
+  // 斜位で骨が重なる部分は濃さの増え方を緩める。
   t.g /= 1.0 + uBoneCompression * t.g;
+  // 交差や奥行き方向の走行で造影柱が局所的に厚いときだけ、周囲を超える分を圧縮。
+  // 周囲の濃さは基準にだけ使い、細い枝や内腔の欠損へ造影を広げない。
+  if (uIodineCompression > 0.0 && t.r > 0.75) {
+    // 画面上の向きで補正が偏らないよう、半径約 3.7 画素の円周上で 8 点を読む。
+    vec2 d = 2.6 / vec2(textureSize(uThickness, 0));
+    vec2 e = vec2(d.x, -d.y);
+    vec2 h = vec2(d.x * 1.414, 0.0), v = vec2(0.0, d.y * 1.414);
+    float around = (textureLod(uThickness, vUv+d, 0.0).r + textureLod(uThickness, vUv-d, 0.0).r
+                  + textureLod(uThickness, vUv+e, 0.0).r + textureLod(uThickness, vUv-e, 0.0).r
+                  + textureLod(uThickness, vUv+h, 0.0).r + textureLod(uThickness, vUv-h, 0.0).r
+                  + textureLod(uThickness, vUv+v, 0.0).r + textureLod(uThickness, vUv-v, 0.0).r) * 0.125;
+    float excess = max(0.0, t.r - clamp(around, 0.75, 1.6));
+    t.r += excess / (1.0 + uIodineCompression * excess) - excess;
+  }
   fragColor = vec4(exp(-dot(uMu, t)));
 }
 `

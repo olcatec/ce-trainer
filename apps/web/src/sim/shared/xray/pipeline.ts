@@ -21,6 +21,7 @@ export function createPipelineMaterials(): PipelineMaterials {
   return {
     transmit: createPassMaterial(TRANSMIT_FRAGMENT, {
       uThickness: { value: null },
+      uIodineCompression: { value: 0 },
       uBoneSmoothing: { value: 0 },
       uBoneCompression: { value: 0 },
       uMu: { value: [0, 0, 0, 0] }

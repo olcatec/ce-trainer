@@ -14,6 +14,8 @@ export interface XrayParams {
   fieldOfView: number
   /** 減弱(1/mm): 造影剤で満ちた血管・骨・軟部・カテーテル */
   muIodine: number
+  /** 周囲より厚い造影柱の圧縮係数（1/mm）。0 で無効。 */
+  iodineCompression: number
   muBone: number
   /** 骨の投影厚だけにかける平滑化の割合（0〜1）と、厚みの圧縮係数（1/mm）。 */
   boneSmoothing: number
@@ -58,6 +60,7 @@ export const DEFAULT_PARAMS: XrayParams = {
   sourceToDetector: 1150,
   fieldOfView: 160,
   muIodine: 0.23,
+  iodineCompression: 0,
   muBone: 0.025,
   boneSmoothing: 0,
   boneCompression: 0,

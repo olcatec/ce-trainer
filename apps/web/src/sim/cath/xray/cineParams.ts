@@ -4,6 +4,7 @@ import { DEFAULT_PARAMS, type XrayParams } from '@/sim/shared/xray/params'
 export const CINE_PARAMS: XrayParams = {
   ...DEFAULT_PARAMS,
   muIodine: 0.38,
+  iodineCompression: 2.2,
   muBone: 0.024,
   boneSmoothing: 1,
   boneCompression: 1 / 18,

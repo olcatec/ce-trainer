@@ -25,6 +25,7 @@ export const PARAM_GROUPS: ParamGroup[] = [
     title: '減弱(1/mm)',
     controls: [
       { key: 'muIodine', label: '造影剤', min: 0.05, max: 0.8, step: 0.01 },
+      { key: 'iodineCompression', label: t('造影の重なりの圧縮'), min: 0, max: 3, step: 0.1 },
       { key: 'muBone', label: '骨', min: 0.01, max: 0.12, step: 0.001 },
       { key: 'muSoft', label: '軟部', min: 0.004, max: 0.03, step: 0.0005 },
       { key: 'muCatheter', label: 'カテーテル', min: 0.05, max: 1, step: 0.01 }

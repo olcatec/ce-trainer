@@ -227,6 +227,7 @@ export class XrayRenderer {
     // 2. 透過(Beer–Lambert)
     this._set(this._m.transmit, {
       uThickness: this._thickness.texture,
+      uIodineCompression: params.iodineCompression,
       uBoneSmoothing: params.boneSmoothing,
       uBoneCompression: params.boneCompression
     })
