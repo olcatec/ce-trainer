@@ -57,7 +57,29 @@ const _ticks = computed(() => {
   for (let ms = 0; ms <= _span.value; ms += 200) ticks.push(ms)
   return ticks
 })
-const _height = computed(() => 56 + _bars.value.length * ROW + 34)
+/** 上限レートの札の段の高さ(札があるときだけ。心室の段の下に置き、帯をその分下げる) */
+const LABEL_ROW = 16
+const _labelRow = computed(() => (_uri.value === null ? 0 : LABEL_ROW))
+const _height = computed(() => 56 + _labelRow.value + _bars.value.length * ROW + 34)
+
+/** 文字の幅の目安(図の単位。半角は字の大きさの 0.6 倍・全角は 1 倍) */
+const _textWidth = (text: string, size: number) =>
+  [...text].reduce((sum, char) => sum + (char.charCodeAt(0) < 0x100 ? 0.6 : 1) * size, 0)
+/**
+ * 上限レートの線の札。心室の段の下の専用の段に出し、右に入らなければ線の左に寄せる
+ * (心室の段の右に置くと右端で切れ、左に寄せると「VP / VS」に重なっていた。2026-12-22)
+ */
+const _uriLabel = computed(() => {
+  const uri = _uri.value
+  if (uri === null) return null
+  const text = t('これより早く VP しない(上限レート {value} /分)', {
+    value: device.value.upper_rate_bpm ?? 0
+  })
+  const x = _x(_av.value + uri)
+  // 目安の幅に 1 割の余裕を見る
+  const fitsRight = x + 4 + _textWidth(text, 10) * 1.1 <= W - 2
+  return { text, x: fitsRight ? x + 4 : x - 4, anchor: fitsRight ? 'start' : 'end' }
+})
 </script>
 
 <template>
@@ -111,19 +133,21 @@ const _height = computed(() => 56 + _bars.value.length * ROW + 34)
           stroke-dasharray="4 3"
           class="stroke-rose-400"
         />
-        <text :x="_x(_av + _uri) + 4" y="58" class="fill-rose-700 text-[10px]">
-          {{
-            t('これより早く VP しない(上限レート {value} /分)', {
-              value: device.upper_rate_bpm ?? 0
-            })
-          }}
+        <text
+          v-if="_uriLabel"
+          :x="_uriLabel.x"
+          y="80"
+          :text-anchor="_uriLabel.anchor"
+          class="fill-rose-700 text-[10px]"
+        >
+          {{ _uriLabel.text }}
         </text>
       </template>
       <!-- 帯 -->
       <g
         v-for="(bar, index) in _bars"
         :key="bar.label"
-        :transform="`translate(0 ${72 + index * ROW})`"
+        :transform="`translate(0 ${72 + _labelRow + index * ROW})`"
       >
         <text x="8" y="13" class="fill-slate-700 text-[11px]">{{ bar.label }}</text>
         <rect

@@ -2,8 +2,15 @@
 /**
  * ペースメーカマスターの入り口。ランダムに出題・症例を選ぶ の 2 つのボタンだけを目立たせる。
  * ランダムは症例の内容を終わるまで出さない。選ぶときは一覧に内容を出す(2026-12-11 オーナー決定)。
+ * 短縮版のペースメーカクイック判定への入口も置く(2026-12-17。横いっぱいの 3 つ目のボタン)
  */
-import { mdiArrowRight, mdiFormatListChecks, mdiShuffleVariant, mdiTuneVertical } from '@mdi/js'
+import {
+  mdiArrowRight,
+  mdiFormatListChecks,
+  mdiHeartFlash,
+  mdiShuffleVariant,
+  mdiTuneVertical
+} from '@mdi/js'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import DailyCase from '@/components/landing/DailyCase.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
@@ -26,6 +33,8 @@ const CHOICES: readonly {
   style: string
   track: string
   testid: string
+  /** 横いっぱいに置く */
+  wide?: boolean
 }[] = [
   {
     href: '/pacemaker/random/',
@@ -44,6 +53,17 @@ const CHOICES: readonly {
     style: 'bg-white text-ink-900 hover:bg-teal-50 focus-visible:outline-white',
     track: 'choose_list',
     testid: 'choose-list'
+  },
+  {
+    href: '/pacemaker-quick/',
+    icon: mdiHeartFlash,
+    title: 'ペースメーカクイック判定',
+    body: '波形と推移を見て、現象と対処をすぐ答える短縮版です',
+    style:
+      'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/15 focus-visible:outline-white',
+    track: 'choose_quick',
+    testid: 'choose-quick',
+    wide: true
   }
 ]
 const title = t('ペースメーカマスター')
@@ -116,7 +136,7 @@ const appLd = webApplicationLd(site, {
         {CHOICES.map(choice => (
           <a
             href={choice.href}
-            class={`group flex items-center gap-4 rounded-2xl px-6 py-5 shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 ${choice.style}`}
+            class={`group flex items-center gap-4 rounded-2xl px-6 py-5 shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 ${choice.style} ${choice.wide ? 'sm:col-span-2' : ''}`}
             data-track={choice.track}
             data-testid={choice.testid}
           >

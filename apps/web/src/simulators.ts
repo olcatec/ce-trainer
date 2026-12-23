@@ -1,5 +1,6 @@
 import {
   mdiCubeOutline,
+  mdiHeartFlash,
   mdiHeartPulse,
   mdiLightningBoltOutline,
   mdiLungs,
@@ -13,10 +14,12 @@ export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
 /**
  * ホームのカード・メニューに出すアプリ。記録の sim に短縮版と採点しない教材を加える。
- * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)
+ * 心カテクイック判定は記録・レベル・バッジが心カテマスターと共通(sim は cath・mode は quick。2026-12-17 オーナー決定)。
+ * ペースメーカクイック判定も同じ(sim は pacemaker・mode は quick。2026-12-17)
  * バーチャルペースメーカプログラマは点数・記録の無い教材(2026-12-19)
  */
-export type AppId = SimulatorId | 'pacemaker-explore' | 'cath-quick' | 'cath-explore'
+export type AppId =
+  SimulatorId | 'pacemaker-quick' | 'pacemaker-explore' | 'cath-quick' | 'cath-explore'
 
 export interface SimulatorInfo {
   id: AppId
@@ -57,6 +60,20 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     screen: {
       src: '/images/pacemaker/programmer.jpg',
       alt: 'ペースメーカマスターの画面。心電図・心内心電図とマーカー、リードの測定値の推移、電池、イベントを出すプログラマのホーム'
+    }
+  },
+  {
+    id: 'pacemaker-quick',
+    title: 'ペースメーカクイック判定',
+    audience: 'ペースメーカチェックを行う技士向け',
+    summary:
+      '心電図・心内心電図とマーカー、リードの推移を見て、起きている現象と対処を数タップで答えるペースメーカマスターの短縮版です。',
+    status: 'open',
+    icon: mdiHeartFlash,
+    route: '/pacemaker-quick/',
+    screen: {
+      src: '/images/pacemaker-quick/quick.jpg',
+      alt: 'ペースメーカクイック判定の画面。心電図・心内心電図とマーカーの波形、機器の設定とリードの推移、現象の選択肢'
     }
   },
   {

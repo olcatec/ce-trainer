@@ -138,7 +138,10 @@ const _ITEM_LABELS: Record<string, MessageKey> = {
   threshold: '閾値',
   sensing: '感度',
   margin: '最終の出力(安全域)',
-  pause: '心停止を作らない'
+  pause: '心停止を作らない',
+  // ペースメーカクイック判定(sim/pacemaker/quick/score.ts)
+  'quick.phenomenon': '現象',
+  'quick.action': '対処'
 }
 
 export const pacemakerGamification: SimGamification<PacemakerScoreInput> = {

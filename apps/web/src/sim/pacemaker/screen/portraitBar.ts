@@ -181,7 +181,7 @@ export class PortraitBar extends Container {
     this._rate.x = this._mode.x + this._mode.width + 14
   }
 
-  /** 心拍(マーカーの間隔から) */
+  /** 心拍(心室の興奮の間隔から。誤感知のマーカーは数えない) */
   setInterval(intervalMs: number | null): void {
     const value = intervalMs ? Math.round(60_000 / intervalMs) : null
     this._rate.text =
