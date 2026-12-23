@@ -31,6 +31,18 @@ const _source = {
 }
 
 describe('造影柱の厚みに応じた冠動脈の表示', () => {
+  it.each([
+    { side: 0, targetMm: 1.05 },
+    { side: 1, targetMm: 1.45 }
+  ])('主要部の濃さを確保し、細い枝では元の濃さをほぼ保つ（側 $side）', ({ side, targetMm }) => {
+    const main = arterialProjection(_branch([4], side), _root)
+    const fine = arterialProjection(_branch([0.5], side), _root)
+    // 十分に造影された幹の等価厚と、小枝の補正量を別々に確認する。
+    expect(4 * main.lumen.density[0]!).toBeCloseTo(targetMm, 1)
+    expect(fine.lumen.density[0]).toBeGreaterThan(0.98)
+    expect(fine.lumen.density[0]).toBeLessThanOrEqual(1)
+  })
+
   it.each([0, 1])('太い近位部を抑え、薄い末梢は残す（側 %i）', side => {
     const tree = _branch([4, 4, 4, 4], side)
     tree.density.set([1, 0.5, 0.05, 0])
