@@ -116,15 +116,15 @@ export function contrastReader(
   }
   return arrival => {
     if (arrival >= 1e8) return 0
-    // 主流と周囲の遅い流れを混ぜる。入口で未来の濃さを先読みせず、末梢ほど洗い流しに尾を引く。
-    const spread = Math.min(arrival, 3000) * 0.19
+    // 主流と周囲の遅い流れを混ぜる。狭窄や側副路による長い遅れまで比例して広げない。
+    const spread = Math.min(arrival, 600)
     const target = now - arrival
     return (
-      0.2 * read(target + spread) +
-      0.46 * read(target) +
-      0.22 * read(target - spread) +
-      0.09 * read(target - 2 * spread) +
-      0.03 * read(target - 4 * spread)
+      0.12 * read(target + 0.19 * spread) +
+      0.33 * read(target) +
+      0.25 * read(target - 0.5 * spread) +
+      0.19 * read(target - 1.2 * spread) +
+      0.11 * read(target - 2.1 * spread)
     )
   }
 }

@@ -90,10 +90,12 @@ describe('病変のまわりの形(コア)', () => {
       return out[tree.branches[0]!.first * POINT_STRIDE + 4]!
     }
     const cap = (seconds: number) => Math.max(..._feature(tree, FEATURE_KIND.stain, seconds))
-    // 注入(0.8〜4.2 秒)が終わって 2 秒: 入口部の内腔はほぼ流れ去り、染まりは残る
-    expect(lumenTip(6.2)).toBeLessThan(0.05)
-    expect(cap(6.2)).toBeGreaterThan(0.1)
-    expect(cap(6.2)).toBeLessThan(cap(4.2))
+    const spec = defaultInjection('lca')
+    const end = (spec.start_ms + spec.duration_ms) / 1000
+    // 注入終了から 2 秒で入口の内腔はほぼ流れ去り、染まりは残る
+    expect(lumenTip(end + 2)).toBeLessThan(0.05)
+    expect(cap(end + 2)).toBeGreaterThan(0.1)
+    expect(cap(end + 2)).toBeLessThan(cap(end))
   })
 
   it('CTO の先は、反対側の造影だけで遅れて淡く染まる(両側同時の造影)', () => {
@@ -114,8 +116,10 @@ describe('病変のまわりの形(コア)', () => {
     }
     const left = { lca: _source('lca') }
     const both = { lca: _source('lca'), rca: _source('rca') }
-    expect(Math.max(...[2, 3, 4, 5].map(s => at(left, s)))).toBe(0)
-    const filled = [2, 3, 4, 5].map(s => at(both, s))
+    const times = Array.from({ length: LOOP_SECONDS * 2 }, (_, i) => i / 2)
+    expect(Math.max(...times.map(s => at(left, s)))).toBe(0)
+    const filled = times.map(s => at(both, s))
+    expect(filled[2]).toBe(0)
     expect(Math.max(...filled)).toBeGreaterThan(0.1)
     expect(Math.max(...filled)).toBeLessThan(0.6)
     // 側副血行路の管は右の造影で写る

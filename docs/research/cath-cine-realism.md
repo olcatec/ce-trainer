@@ -2,6 +2,8 @@
 
 状態: 6 回目まで(2026-12-12)。臨床の目での確かめは、まだ。
 
+続きの[公開CAG動画との比較](cath-cag-video-comparison.md)では、造影の時間変化、遠位枝の見切れ、試作2案と試作Bを基にした改善版の差を調べた（2026-12-23）。
+
 ## 見たもの
 
 - **ARCADE**(Popov ほか、Scientific Data 2024;11:20。Zenodo 10.5281/zenodo.10390295。**CC0**): 実際の冠動脈造影の 512×512 のコマ 3,000(Philips Azurion 3・Siemens Artis Zee。造影剤がよく満ちたコマを選んだもの)。

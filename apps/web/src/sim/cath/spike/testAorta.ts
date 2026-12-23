@@ -70,7 +70,8 @@ export function defaultInjection(vessel: VesselName): RefluxSpec {
   const left = vessel === 'lca'
   return {
     start_ms: 800,
-    duration_ms: 3400,
+    // 手押しの強弱を含む注入量を旧設定とそろえる（5,000 × 0.57865 ≈ 3,400 × 0.85095）。
+    duration_ms: 5000,
     rate_ul_s: left ? 2100 : 1700,
     flow_systole_ul_s: left ? 1500 : 900,
     flow_diastole_ul_s: left ? 2800 : 1400,

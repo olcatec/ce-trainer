@@ -36,14 +36,15 @@ export function viewFraming(core: CoronaryTree, indices: number[], rhythm: Rhyth
       motion.displace(new Float32Array(p), 3, ms, moved)
       return Array.from(moved, (v, i) => v - p[i]!)
     }
-    const { model, source } = contrastSource(
-      withAcceptance(defaultInjection(vessel), core.acceptance[side]),
-      rhythm
-    )
+    const injection = withAcceptance(defaultInjection(vessel), core.acceptance[side])
+    const { model, source } = contrastSource(injection, rhythm)
     model.dispose()
     const pan = planApexPan({ tree, frame, shiftAt }, { [vessel]: source })
-    // 拍動で動く点は角度に依存しない。造影中の座標を先に求める。
-    const samples = [1, 1.5, 2, 2.5, 3, 3.5, 4].map(seconds => ({
+    // 0.5 秒刻みで注入終了直後まで調べる。拍動で動く点は角度に依存しない。
+    const first = Math.ceil(injection.start_ms / 500)
+    const last = Math.ceil((injection.start_ms + injection.duration_ms) / 500)
+    const times = Array.from({ length: last - first + 1 }, (_, i) => (first + i) / 2)
+    const samples = times.map(seconds => ({
       seconds,
       points: targets.map(i => {
         const rest = new Vector3().fromArray(core.points, i * 5)
