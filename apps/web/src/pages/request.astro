@@ -1,0 +1,58 @@
+---
+import ContactForm from '@/components/feedback/ContactForm.vue'
+import { t } from '@/i18n'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { breadcrumbLd } from '@/seo'
+
+const title = t('臨床工学技士向けアプリのリクエスト')
+const _image = '/images/request/og-request-2.png'
+const _imageUrl =
+  import.meta.env.PUBLIC_DEPLOY_ENV === 'production'
+    ? _image
+    : new URL(_image, 'https://ce-trainer-dev-6e2b8.web.app').href
+const _invitation = t(
+  '臨床工学技士の業務で「こんなアプリがあれば助かる」というアイデアを募集しています。'
+)
+const _publication = t(
+  '開発したアプリは無料で公開し、ソースコードもオープンソースとして公開します。'
+)
+---
+
+<BaseLayout
+  title={title}
+  ogImage={{
+    path: _imageUrl,
+    alt: t('臨床工学技士の皆さんへ｜現場の困りごとをアプリで解決。アプリのリクエスト受付中')
+  }}
+  description={_invitation + _publication}
+  jsonLd={[breadcrumbLd(Astro.site!, [{ name: title, path: '/request/' }])]}
+>
+  <article class="mx-auto max-w-3xl px-3 py-6 sm:px-6 sm:py-10">
+    <header class="grid grid-cols-[1fr_28%] items-center gap-x-3 gap-y-3 rounded-t-3xl bg-linear-to-br from-slate-900 via-cyan-950 to-teal-700 p-5 text-white sm:px-9 sm:py-7">
+      <div>
+        <p class="mb-2 text-xs font-bold text-teal-200 sm:text-base">
+          {t('臨床工学技士の皆さんへ')}
+        </p>
+        <h1 class="text-xl leading-snug font-bold sm:text-4xl">
+          {t('現場の困りごとを')}
+          <br />
+          <span class="text-amber-300">{t('アプリで解決')}</span>
+        </h1>
+      </div>
+      <img
+        src="/images/request/idea.webp"
+        width="180"
+        height="180"
+        alt=""
+        class="w-full sm:row-span-2"
+      />
+      <div class="col-span-2 space-y-2 text-sm leading-6 sm:col-span-1">
+        <p>{_invitation}</p>
+        <p class="text-teal-100">{_publication}</p>
+      </div>
+    </header>
+    <div class="rounded-b-3xl border border-t-0 border-slate-200 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-9">
+      <ContactForm appRequest client:load />
+    </div>
+  </article>
+</BaseLayout>
