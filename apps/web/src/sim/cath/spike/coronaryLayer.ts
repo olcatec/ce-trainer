@@ -10,6 +10,7 @@ import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { branchOverlaps } from '@/sim/cath/xray/branchOverlap'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { cineContrast } from '@/sim/cath/spike/arterialContrast'
+import { arterialProjection } from '@/sim/cath/spike/arterialProjection'
 import { createOstialBlend, type OstialStates } from '@/sim/cath/spike/ostialBlend'
 import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
 import type { Sphere } from './pericardium'
@@ -82,6 +83,7 @@ export function createCoronaryLayer(
   const coronary = aorta.coronaryTree(spec)
   const { tree, shape, cine: arteries } = prepareArteries(coronary, spec, aortaRoot)
   const cine = cineContrast(arteries, coronary.branchOrigins, spec.lesions)
+  const { lumen, gain } = arterialProjection(cine, coronary.branchOrigins)
   const frame = coronary.heart.frame
   const heart = shape.buildGeometry()
   const shadow = createHeartShadow(heart.geometry, heart.base, frame, reference, AIR_FRACTION)
@@ -91,7 +93,7 @@ export function createCoronaryLayer(
   scene.add(shadow.mesh, vessels.mesh)
   const veins = createVeinLayer(scene, coronary.veins)
   const blush = createBlushLayer(scene, tree, cine)
-  const lesions = createLesionLayer(scene, tree)
+  const lesions = createLesionLayer(scene, tree, gain)
   let perfusion: { inlet: Float32Array; tissue: Float32Array } | undefined
   const heartPositions = heart.geometry.getAttribute('position') as BufferAttribute
   const points = new Float32Array(cine.base.length)
@@ -119,7 +121,7 @@ export function createCoronaryLayer(
       motion.displace(heart.base, 3, ms, heartPositions.array as Float32Array)
       heartPositions.needsUpdate = true
       motion.displace(cine.base, POINT_STRIDE, ms, points)
-      fillContrastFrom(cine, sources, seconds, points)
+      fillContrastFrom(lumen, sources, seconds, points)
       lastMs = ms
       lesions.update(moveFeatures, main, sources, seconds)
       const { inlet, flowTime } = sources[vessel]!
