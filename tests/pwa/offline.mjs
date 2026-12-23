@@ -85,7 +85,7 @@ try {
   }
   // リクエストのページもホームから開ける。入力はでき、送信は通信が戻るまで止める。
   const request = await open('/')
-  await request.locator('a[href="/request/"]').click()
+  await request.locator('main a[href="/request/"]').first().click()
   await request.getByTestId('contact-offline').waitFor()
   assert(await request.locator('img[src="/images/request/owl.webp"]').evaluate(i => i.naturalWidth))
   await request.getByTestId('contact-message').fill('draft')

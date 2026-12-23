@@ -1,7 +1,7 @@
 ---
 /**
  * ホーム兼ランディングページ。JavaScript なしの静的な HTML(検索エンジン・AI のクローラがそのまま読める)。
- * 情報は絞る(2026-12-11 オーナー指示): 見出し・特徴 3 つ・シミュレータ・よくある質問 3 つ。
+ * 情報は絞る(2026-12-11 オーナー指示): 見出し・アプリのリクエスト・シミュレータ・よくある質問 3 つ。
  * どのシミュレータにも向けた入口(2026-12-12 オーナー指示)。始めるボタンはシミュレータの一覧へ。
  * 見出しは「臨床に入る前に、実践。」。その下に、オープンソースで誰でも開発に参加できること(2026-12-15 オーナー指示)。
  */
@@ -10,12 +10,13 @@ import { mdiArrowRight, mdiOpenInNew } from '@mdi/js'
 import cathImage from '@/assets/cath-screen.jpg'
 import screenImage from '@/assets/pacemaker-screen.png'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import RequestBanner from '@/components/landing/RequestBanner.astro'
 import SimulatorCards from '@/components/landing/SimulatorCards.astro'
 import InstallTip from '@/components/pwa/InstallTip.astro'
 import OfflineLearning from '@/components/pwa/OfflineLearning.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
-import { FAQ, FEATURES, HIGHLIGHTS } from '@/landing'
+import { FAQ, HIGHLIGHTS } from '@/landing'
 import { t } from '@/i18n'
 import { organizationLd, websiteLd } from '@/seo'
 import { REPOSITORY_URL } from '@/site'
@@ -111,19 +112,9 @@ const faqLd = {
   </section>
 
   <section class="border-b border-slate-200">
-    <ul class="mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-3">
-      {FEATURES.map(feature => (
-        <li class="flex gap-4">
-          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
-            <SvgIcon path={feature.icon} size={24} />
-          </span>
-          <div>
-            <h2 class="font-bold">{t(feature.title)}</h2>
-            <p class="mt-1 text-sm leading-relaxed text-slate-600">{t(feature.body)}</p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div class="px-4 py-10">
+      <RequestBanner track="home_request_top" />
+    </div>
   </section>
 
   <section id="simulators" class="scroll-mt-14 bg-slate-50">
@@ -131,33 +122,7 @@ const faqLd = {
       <!-- 見出しは見せない(2026-12-16 オーナー指示)。読み上げのために残す -->
       <h2 class="sr-only">{t('シミュレータ')}</h2>
       <SimulatorCards />
-      <a
-        href="/request/"
-        class="group mx-auto mt-8 flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-blue-950 hover:bg-blue-900 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg sm:gap-6 sm:text-lg"
-      >
-        <span class="grid size-14 shrink-0 place-items-center rounded-full bg-blue-100 sm:size-20">
-          <img
-            src="/images/request/owl.webp"
-            width="613"
-            height="960"
-            loading="lazy"
-            alt=""
-            class="h-12 w-auto sm:h-17"
-          />
-        </span>
-        <span>
-          <span class="block text-xs text-blue-200 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
-          <span class="block text-sm sm:text-xl">
-            {t('「あったらいいな」を')}
-            <span class="inline-block text-amber-300">{t('アプリにします')}</span>
-          </span>
-          <span class="block text-xs sm:text-sm">{t('アプリのリクエスト受付中')}</span>
-        </span>
-        <SvgIcon
-          path={mdiArrowRight}
-          class="text-amber-300 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
-        />
-      </a>
+      <RequestBanner class="mt-8" track="home_request_bottom" />
       <OfflineLearning />
     </div>
   </section>

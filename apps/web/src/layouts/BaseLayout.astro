@@ -159,6 +159,15 @@ const menuItem =
             </div>
           </details>
           <a
+            href="/request/"
+            class="rounded-md bg-amber-300 px-2.5 py-1.5 font-bold whitespace-nowrap text-ink-950 hover:bg-amber-200 max-sm:hidden"
+            aria-current={path === '/request/' ? 'page' : undefined}
+            data-track="header_request"
+            data-testid="request-link"
+          >
+            {t('アプリのリクエスト')}
+          </a>
+          <a
             href="/about/"
             class:list={[
               'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 max-sm:hidden',
@@ -258,6 +267,13 @@ const menuItem =
                 )
               )}
               <div class="my-2 border-t border-white/10"></div>
+              <a
+                href="/request/"
+                class:list={[menuItem, 'font-bold text-amber-300']}
+                data-track="menu_request"
+              >
+                {t('アプリのリクエスト')}
+              </a>
               <a href="/about/" class:list={[menuItem, 'text-slate-100']}>
                 {t('このサイトについて')}
               </a>
