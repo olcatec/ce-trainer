@@ -10,6 +10,8 @@ describe('オフライン学習の配布対象', () => {
     ['cath-quick/index.html', '/cath-quick/'],
     ['cath/explore/index.html', '/cath/explore/'],
     ['pacemaker/explore/index.html', '/pacemaker/explore/'],
+    ['request/index.html', '/request/'],
+    ['images/request/owl.webp', '/images/request/owl.webp'],
     ['cath/cases.json', '/cath/cases.json'],
     ['scenarios/index.json', '/scenarios/index.json'],
     [
@@ -27,6 +29,7 @@ describe('オフライン学習の配布対象', () => {
     'auth/callback/index.html',
     'mypage/index.html',
     'contact/index.html',
+    'images/request/og-request-3.png',
     'dev/monitor/index.html',
     'cath/lab/index.html',
     'cath/spike/index.html',

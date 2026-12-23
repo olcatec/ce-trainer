@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** お問い合わせのフォーム。Firestore に直接書く(App Check つき)。送ると運営の Google Chat に知らせが届く */
-import { onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { validateInquiry, type InquiryError, type InquiryInput } from '@/feedback/validate'
 import { INQUIRY_LIMITS, type InquiryCategory } from '@/feedback/limits'
 import { useT, type MessageKey } from '@/i18n'
@@ -10,6 +10,13 @@ const props = defineProps<{ appRequest?: boolean }>()
 const t = useT()
 const _requiredBadge =
   'ml-2 inline-block rounded bg-red-700 px-2 py-0.5 align-middle text-xs font-bold text-white'
+const _optionalBadge =
+  'ml-2 inline-block rounded border border-slate-400 px-2 py-px align-middle text-xs font-bold text-slate-600'
+const _hint = 'mt-1 block text-sm leading-6 font-normal text-slate-600'
+/** 入力欄の並び。リクエストでは、いちばん聞きたい「希望するアプリ」を先に置く */
+const _fields = props.appRequest
+  ? (['message', 'email', 'name'] as const)
+  : (['name', 'email', 'message'] as const)
 
 const CATEGORIES: readonly { value: InquiryCategory; label: MessageKey }[] = [
   { value: 'bug', label: '不具合' },
@@ -30,6 +37,7 @@ const agreed = ref(false)
 const trap = ref('')
 const errors = ref<InquiryError[]>([])
 const state = ref<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+const online = ref(true)
 
 watch(
   () => form.name,
@@ -38,10 +46,14 @@ watch(
   }
 )
 
-// 開いたときに App Check(reCAPTCHA)を始めておく(ページでの操作を見てボットかを判定するため)
-onMounted(() => void import('@/firebase/client').then(module => module.getDb()).catch(() => {}))
+function _updateConnection(): void {
+  online.value = navigator.onLine
+  // 通信できるようになったら App Check(reCAPTCHA)を始めておく(ページでの操作を見てボットかを判定するため)
+  if (online.value) void import('@/firebase/client').then(module => module.getDb()).catch(() => {})
+}
 
 async function send(): Promise<void> {
+  if (!online.value) return
   form.page = props.appRequest
     ? '/request/'
     : (new URLSearchParams(location.search)
@@ -67,22 +79,41 @@ async function send(): Promise<void> {
   }
 }
 
+onMounted(() => {
+  _updateConnection()
+  window.addEventListener('online', _updateConnection)
+  window.addEventListener('offline', _updateConnection)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('online', _updateConnection)
+  window.removeEventListener('offline', _updateConnection)
+})
+
 const invalid = (field: InquiryError) => errors.value.includes(field)
-const inputClass =
-  'mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20'
+const inputClass = [
+  'mt-1 block w-full rounded-lg border px-3 py-2 focus:outline-none focus:ring-2',
+  props.appRequest
+    ? 'border-slate-400 text-base focus:border-blue-700 focus:ring-blue-700/20'
+    : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20'
+]
 </script>
 
 <template>
   <div
     v-if="state === 'sent'"
-    class="rounded-2xl border border-teal-200 bg-teal-50 p-6"
+    :class="
+      appRequest
+        ? 'border-blue-200 bg-blue-50 text-blue-950'
+        : 'border-teal-200 bg-teal-50 text-teal-900'
+    "
+    class="rounded-2xl border p-6"
     role="status"
     data-testid="contact-sent"
   >
-    <p class="font-bold text-teal-900">
+    <p class="font-bold">
       {{ appRequest ? t('リクエストを受け付けました。') : t('お問い合わせを受け付けました。') }}
     </p>
-    <p class="mt-2 text-sm text-teal-900">
+    <p class="mt-2 text-sm">
       {{ t('内容を確かめて、必要に応じてメールでお返事します。') }}
     </p>
   </div>
@@ -107,69 +138,76 @@ const inputClass =
       </div>
     </fieldset>
 
-    <label :id="appRequest ? 'credit' : undefined" class="block text-sm font-medium">
-      {{ appRequest ? t('発案者として掲載する名前(任意)') : t('お名前(任意)') }}
-      <span
-        v-if="appRequest"
-        class="my-2 block rounded-lg border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-sm leading-6 font-normal text-amber-950"
+    <template v-for="field in _fields" :key="field">
+      <label
+        v-if="field === 'name'"
+        :id="appRequest ? 'credit' : undefined"
+        class="block text-sm font-medium"
       >
-        {{
-          t(
-            '採用された場合、ここに入力した名前を発案者として公開します。ニックネームでも構いません。匿名を希望する場合は空欄にしてください。'
-          )
-        }}
-      </span>
-      <input
-        v-model="form.name"
-        type="text"
-        :autocomplete="appRequest ? 'off' : 'name'"
-        :maxlength="INQUIRY_LIMITS.name"
-        :class="inputClass"
-        data-testid="contact-name"
-      />
-    </label>
-
-    <label class="block text-sm font-medium">
-      {{ appRequest ? t('メールアドレス') : t('メールアドレス(お返事の宛先)') }}
-      <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
-      <input
-        v-model="form.email"
-        type="email"
-        autocomplete="email"
-        required
-        :maxlength="INQUIRY_LIMITS.email"
-        :class="[inputClass, invalid('email') ? 'border-red-500' : '']"
-        :aria-invalid="invalid('email')"
-        data-testid="contact-email"
-      />
-      <span v-if="invalid('email')" class="mt-1 block text-xs text-red-700">
-        {{ t('メールアドレスを確かめてください。') }}
-      </span>
-    </label>
-
-    <label class="block text-sm font-medium">
-      {{ appRequest ? t('希望するアプリや機能') : t('内容') }}
-      <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
-      <span v-if="appRequest" class="mt-1 block text-xs font-normal leading-5 text-slate-600">
-        {{
-          t(
-            '例：医療機器の貸出先を探すのに時間がかかります。管理番号を入力すると、貸出先の病棟と返却予定日がわかるアプリがほしいです。'
-          )
-        }}
-      </span>
-      <textarea
-        v-model="form.message"
-        :rows="appRequest ? 5 : 7"
-        required
-        :maxlength="INQUIRY_LIMITS.message"
-        :class="[inputClass, invalid('message') ? 'border-red-500' : '']"
-        :aria-invalid="invalid('message')"
-        data-testid="contact-message"
-      />
-      <span v-if="invalid('message')" class="mt-1 block text-xs text-red-700">
-        {{ t('内容を入力してください。') }}
-      </span>
-    </label>
+        {{ appRequest ? t('発案者として掲載する名前') : t('お名前(任意)') }}
+        <span v-if="appRequest" :class="_optionalBadge">{{ t('任意') }}</span>
+        <span v-if="appRequest" :class="_hint">
+          {{
+            t(
+              '採用された場合、ここに入力した名前を発案者として公開します。ニックネームでも構いません。匿名を希望する場合は空欄にしてください。'
+            )
+          }}
+        </span>
+        <input
+          v-model="form.name"
+          type="text"
+          :autocomplete="appRequest ? 'off' : 'name'"
+          :maxlength="INQUIRY_LIMITS.name"
+          :class="inputClass"
+          data-testid="contact-name"
+        />
+      </label>
+      <label v-else-if="field === 'email'" class="block text-sm font-medium">
+        {{ appRequest ? t('メールアドレス') : t('メールアドレス(お返事の宛先)') }}
+        <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
+        <span v-if="appRequest" :class="_hint">
+          {{ t('アドレスは公開されません。こちらからの連絡が必要な場合にのみ使用します。') }}
+        </span>
+        <input
+          v-model="form.email"
+          type="email"
+          autocomplete="email"
+          required
+          :maxlength="INQUIRY_LIMITS.email"
+          :class="[inputClass, invalid('email') ? 'border-red-500' : '']"
+          :aria-invalid="invalid('email')"
+          data-testid="contact-email"
+        />
+        <span v-if="invalid('email')" class="mt-1 block text-xs text-red-700">
+          {{ t('メールアドレスを確かめてください。') }}
+        </span>
+      </label>
+      <label v-else class="block text-sm font-medium">
+        {{ appRequest ? t('希望するアプリや機能') : t('内容') }}
+        <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
+        <span v-if="appRequest" :class="_hint">
+          {{
+            t(
+              '例：医療機器の貸出先を探すのに時間がかかります。管理番号を入力すると、貸出先の病棟と返却予定日がわかるアプリがほしいです。'
+            )
+          }}
+          <br />
+          {{ t('例：人工心肺の操作手順を、スマホで繰り返し練習できるアプリがほしいです。') }}
+        </span>
+        <textarea
+          v-model="form.message"
+          :rows="appRequest ? 5 : 7"
+          required
+          :maxlength="INQUIRY_LIMITS.message"
+          :class="[inputClass, invalid('message') ? 'border-red-500' : '']"
+          :aria-invalid="invalid('message')"
+          data-testid="contact-message"
+        />
+        <span v-if="invalid('message')" class="mt-1 block text-xs text-red-700">
+          {{ t('内容を入力してください。') }}
+        </span>
+      </label>
+    </template>
 
     <label class="sr-only" aria-hidden="true">
       website
@@ -177,7 +215,13 @@ const inputClass =
     </label>
 
     <label class="flex items-start gap-2 text-sm">
-      <input v-model="agreed" type="checkbox" class="mt-1" data-testid="contact-agree" />
+      <input
+        v-model="agreed"
+        type="checkbox"
+        :class="{ 'accent-blue-950': appRequest }"
+        class="mt-1"
+        data-testid="contact-agree"
+      />
       <span>
         {{
           appRequest && form.name.trim()
@@ -188,7 +232,8 @@ const inputClass =
         }}
         <a
           :href="appRequest ? '/privacy/' : '/about/#privacy'"
-          class="text-teal-700 underline"
+          :class="appRequest ? 'text-blue-700' : 'text-teal-700'"
+          class="underline"
           target="_blank"
           >{{ t('個人情報の取り扱い') }}</a
         >
@@ -196,7 +241,17 @@ const inputClass =
     </label>
 
     <p
-      v-if="state === 'failed'"
+      v-if="!online"
+      class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950"
+      role="status"
+      data-testid="contact-offline"
+    >
+      {{
+        t('オフラインのため送れません。この画面を開いたまま通信が戻ると、入力した内容を送れます。')
+      }}
+    </p>
+    <p
+      v-else-if="state === 'failed'"
       class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
       role="alert"
     >
@@ -205,9 +260,13 @@ const inputClass =
 
     <button
       type="submit"
-      :class="{ 'w-full sm:py-3.5': appRequest }"
-      class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
-      :disabled="!agreed || state === 'sending'"
+      :class="
+        appRequest
+          ? 'w-full bg-blue-950 py-3.5 hover:bg-blue-900'
+          : 'bg-teal-700 py-2.5 hover:bg-teal-800'
+      "
+      class="rounded-xl px-6 font-bold text-white disabled:opacity-50"
+      :disabled="!online || !agreed || state === 'sending'"
       data-testid="contact-submit"
     >
       {{

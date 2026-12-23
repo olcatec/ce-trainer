@@ -3,7 +3,7 @@ import { t } from '@/i18n'
 import { SIMULATORS } from '@/simulators'
 
 export const GET: APIRoute = () => {
-  const name = t('CE学習シュミレータ')
+  const name = t('CE学習シミュレータ')
   const shortcuts = SIMULATORS.flatMap(sim =>
     sim.route && sim.status !== 'planned' ? [{ name: t(sim.title), url: sim.route }] : []
   )

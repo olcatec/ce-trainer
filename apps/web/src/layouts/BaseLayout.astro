@@ -113,7 +113,7 @@ const menuItem =
             alt=""
             class="size-8 shrink-0 rounded-lg"
           />
-          <span class="truncate max-[360px]:text-sm sm:hidden">{t('CE学習シュミレータ')}</span>
+          <span class="truncate max-[360px]:text-sm sm:hidden">{t('CE学習シミュレータ')}</span>
           <span class="hidden truncate sm:inline">{SITE_NAME}</span>
         </a>
         <nav class="ml-auto flex shrink-0 items-center gap-1 text-sm" aria-label={t('メニュー')}>
@@ -158,6 +158,15 @@ const menuItem =
               )}
             </div>
           </details>
+          <a
+            href="/request/"
+            class="rounded-md bg-amber-300 px-2.5 py-1.5 font-bold whitespace-nowrap text-ink-950 hover:bg-amber-200 max-sm:hidden"
+            aria-current={path === '/request/' ? 'page' : undefined}
+            data-track="header_request"
+            data-testid="request-link"
+          >
+            {t('アプリのリクエスト')}
+          </a>
           <a
             href="/about/"
             class:list={[
@@ -258,6 +267,13 @@ const menuItem =
                 )
               )}
               <div class="my-2 border-t border-white/10"></div>
+              <a
+                href="/request/"
+                class:list={[menuItem, 'font-bold text-amber-300']}
+                data-track="menu_request"
+              >
+                {t('アプリのリクエスト')}
+              </a>
               <a href="/about/" class:list={[menuItem, 'text-slate-100']}>
                 {t('このサイトについて')}
               </a>
