@@ -13,6 +13,7 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer
 } from 'three'
+import { quietInspiration } from '@/sim/cath/anatomy/lungBreath'
 import type { HeartFrame } from '@/sim/cath/core'
 import { createHeartBasis } from '@/sim/cath/spike/heartBasis'
 import { createPassMaterial, createTarget, PassRunner } from '@/sim/shared/xray/passes'
@@ -98,7 +99,8 @@ export function createHeartShadow(
     uniforms: {
       uRaw: { value: raw.texture },
       uSoft: { value: soft.texture },
-      uAir: { value: airFraction }
+      uAir: { value: airFraction },
+      uInspiration: { value: 0 }
     },
     vertexShader:
       'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
@@ -109,6 +111,9 @@ export function createHeartShadow(
   return {
     mesh,
     projection,
+    breathe(diaphragmMm: number) {
+      composite.uniforms.uInspiration!.value = quietInspiration(diaphragmMm)
+    },
     prepare(renderer: WebGLRenderer, camera: PerspectiveCamera) {
       const previous = renderer.getRenderTarget()
       renderer.setRenderTarget(raw)

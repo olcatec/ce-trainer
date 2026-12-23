@@ -2,10 +2,8 @@
  * Takashima ほか (2017) 表 3 の背臥位。方向と領域の補間は docs/research/cath-respiration.md。
  */
 import { MathUtils } from 'three'
+import { quietInspiration } from '@/sim/cath/anatomy/lungBreath'
 import type { BoneAsset } from '@/sim/shared/xray/boneLayer'
-
-/** コアの安静呼吸で横隔膜が最も下がる距離。 */
-const _QUIET_MM = 15
 
 function _motion(bone: BoneAsset, midlineX: number, ribs: boolean) {
   if (!bone.inner) throw new Error('骨の内面がありません')
@@ -47,7 +45,7 @@ export function ribMotion(ribs: BoneAsset, shoulder: BoneAsset, midlineX: number
   let previous = 0
   return (diaphragmMm: number) => {
     // 息止めで横隔膜だけが頭側に漂うときは骨を動かさない。
-    const phase = MathUtils.clamp(diaphragmMm / _QUIET_MM, 0, 1)
+    const phase = quietInspiration(diaphragmMm)
     if (phase === previous) return
     previous = phase
     moveRibs(phase)

@@ -103,7 +103,9 @@ export async function createSpikeScene(canvas: HTMLCanvasElement): Promise<Spike
       states[second.vessel] = second.update(seconds, shift)
     }
     coronary.update(ms, seconds, vessel, shot.sources, states)
-    thorax.breathe(coronary.breathAt(ms))
+    const diaphragmMm = coronary.breathAt(ms)
+    thorax.breathe(diaphragmMm)
+    coronary.shadow.breathe(diaphragmMm)
   }
   return {
     xray,
