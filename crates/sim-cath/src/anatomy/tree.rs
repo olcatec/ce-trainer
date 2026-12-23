@@ -57,7 +57,7 @@ pub struct TreeSpec {
     /// 左主幹部の長さ(100 が論文の平均。40〜200。省くと 100)
     #[serde(default)]
     pub lm_length_pct: Option<u32>,
-    /// 枝の局所的な蛇行の強さ(0〜100。省くと 0)。側枝・前下行枝の遠位・右冠動脈の近位に使う
+    /// 枝の局所的な蛇行の強さ(0〜100。省くと全体の蛇行に連動)。側枝・前下行枝の遠位・右冠動脈の近位に使う
     #[serde(default)]
     pub branch_tortuosity_pct: Option<u32>,
     /// 対角枝の数(0〜3。論文の D1〜D3 を順に残す。省くと 3)
@@ -502,7 +502,12 @@ fn trace(
     phase: Option<[f64; 2]>,
 ) -> TreeBranch {
     let positions: Vec<Vec3> = controls.iter().map(|c| c.position).collect();
-    let curve = Curve::through(&positions, 1.0);
+    // #3 から #4AV への移行部と中隔枝の起始部は、制御点の間隔が急に変わる。
+    let curve = if matches!(name, "RCA" | "S1" | "S2" | "S3") {
+        Curve::centripetal(&positions, 1.0)
+    } else {
+        Curve::through(&positions, 1.0)
+    };
     let marks: Vec<f64> = positions.iter().map(|&p| curve.nearest(p).0).collect();
     let size = context.size(name);
     let mut points: Vec<TreePoint> = curve
@@ -552,8 +557,6 @@ fn trace(
 }
 
 /// 主な枝: 始まりの点から、論文の区域の小区域の点を順に通り、最後の点の先(遠位 1/3 の半分)で終わる
-// 引数は、木を作る順の文脈・枝の名前と区域・始まり・蛇行・房室間溝(右冠動脈だけ)で、まとめると読みにくくなる
-#[allow(clippy::too_many_arguments)]
 fn main_branch(
     context: &mut Context,
     name: &'static str,
@@ -561,10 +564,9 @@ fn main_branch(
     start: (Vec3, f64),
     start_offset_mm: f64,
     parts: &[MainPart],
-    wiggle: bool,
     groove: Option<&HeartAxes>,
 ) -> TreeBranch {
-    let phase = context.phases.pop().filter(|_| wiggle);
+    let phase = context.phases.pop();
     let column = dominance_column(context.spec.dominance);
     let mut controls = vec![];
     for &(code, segment) in parts {
@@ -690,6 +692,28 @@ fn round_margin(controls: &mut [Control]) {
             }
             break;
         }
+    }
+}
+
+/// 別々に作った左主幹部と前下行枝の接線をそろえる。分岐点と回旋枝の起点は動かさない。
+fn join_left_main(points: &mut [TreePoint], fork: usize) {
+    let span = 5.min(fork).min(points.len() - fork - 1);
+    if span < 2 {
+        return;
+    }
+    let center = points[fork].position;
+    let incoming = sub(center, points[fork - 1].position);
+    let outgoing = sub(points[fork + 1].position, center);
+    let common = unit_or(add(incoming, outgoing), incoming);
+    let left = sub(incoming, scale(common, length(incoming)));
+    let right = sub(scale(common, length(outgoing)), outgoing);
+    // 接線の差を分岐の前後約 5 mm で吸収する。外側の端では補正量とその傾きが 0。
+    for i in 1..span {
+        let weight = i as f64 * (1.0 - i as f64 / span as f64).powi(2);
+        let before = &mut points[fork - i].position;
+        *before = add_scaled(*before, left, weight);
+        let after = &mut points[fork + i].position;
+        *after = add_scaled(*after, right, weight);
     }
 }
 
@@ -881,9 +905,17 @@ fn side_branch(
     let d_o = diameter(&o).unwrap_or(1.2).min(parent_limit);
     let d_p = diameter(&p).unwrap_or(d_o).min(d_o);
     let d_m = diameter(&m).unwrap_or(d_p).min(d_p);
+    let inset = attach.radius_mm * START_INSIDE_WALL;
     let tips = if let Some(points) = descending {
         points
     } else if branch.segment.is_none() && branch.name.starts_with('S') {
+        // 蛇行した前下行枝が p に寄ると、親の壁の直後で中隔枝が折り返す。
+        // 中隔に入る深さだけ補い、横方向のずれを保つ。
+        let chord = sub(m_at, attach.position);
+        let axis = unit_or(chord, [0.0; 3]);
+        let advance = dot(sub(p_at, attach.position), axis);
+        let minimum = (0.3 * length(chord)).min(inset + 4.0);
+        p_at = add_scaled(p_at, axis, (minimum - advance).max(0.0));
         vec![add_scaled(m_at, sub(m_at, p_at), TIP_REACH)]
     } else {
         let reach = if branch.name.starts_with('D') {
@@ -894,7 +926,6 @@ fn side_branch(
         surface_tip(axes, p_at, m_at, reach)
     };
     // 始まりは親の中心ではなく、親の壁の少し内側(継ぎ目で造影剤が二重にならないように)
-    let inset = attach.radius_mm * START_INSIDE_WALL;
     let toward = unit_or(sub(p_at, attach.position), [1.0, 0.0, 0.0]);
     let start = add_scaled(attach.position, toward, inset);
     let mut controls = vec![
@@ -1084,7 +1115,6 @@ impl CoronaryTree {
             (ostia[0], 0.0),
             0.0,
             &[("LM", Segment::S5)],
-            false,
             None,
         );
         let fork_point = *lm.points.last().expect("左主幹部の点");
@@ -1101,7 +1131,6 @@ impl CoronaryTree {
                 ("L3", Segment::S8),
                 ("L4", Segment::S8),
             ],
-            true,
             None,
         );
         // 左主幹部と前下行枝は 1 本の血管として描く(分岐で継ぎ目を作らない)
@@ -1109,6 +1138,7 @@ impl CoronaryTree {
         let mut joined = lm.points;
         joined.extend(lad.points.drain(1..));
         lad.points = joined;
+        join_left_main(&mut lad.points, fork_index);
         let mut lcx_parts = vec![
             ("C1", Segment::S11),
             ("C2", Segment::S13),
@@ -1124,7 +1154,6 @@ impl CoronaryTree {
             fork,
             fork_point.radius_mm * START_INSIDE_WALL,
             &lcx_parts,
-            true,
             Some(&axes),
         );
         let mut rca_parts = vec![
@@ -1142,7 +1171,6 @@ impl CoronaryTree {
             (ostia[1], 0.0),
             0.0,
             &rca_parts,
-            true,
             Some(&axes),
         );
         let mut lcx = lcx;

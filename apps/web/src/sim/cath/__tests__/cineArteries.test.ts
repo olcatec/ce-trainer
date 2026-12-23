@@ -107,6 +107,10 @@ describe('透視と 3D の末梢枝', () => {
       expect(cine.base[a + 3]!).toBeLessThanOrEqual(tree.base[b + 3]!)
       for (let i = first + 1; i < first + count; i++) {
         const k = i * POINT_STRIDE
+        const delta = [0, 1, 2].map(
+          axis => cine.base[k + axis]! - cine.base[k + axis - POINT_STRIDE]!
+        )
+        expect(Math.hypot(...delta)).toBeCloseTo(1, 4)
         expect(cine.side[i]).toBe(tree.side[origin])
         expect(cine.segments[i]).toBe(0)
         expect(cine.base[k + 3]!).toBeLessThan(cine.base[k - POINT_STRIDE + 3]!)

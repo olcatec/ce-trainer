@@ -698,6 +698,24 @@ fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
 }
 
 #[test]
+fn the_left_main_continues_into_the_lad_at_the_circumflex_origin() {
+    for seed in 1..=24 {
+        let s = TreeSpec {
+            seed,
+            course_pct: 90,
+            tortuosity_pct: 60,
+            ..spec(Dominance::Right)
+        };
+        let tree = CoronaryTree::build(&s, OSTIA);
+        let (parent, fork) = tree.branches[1].parent.unwrap();
+        let points = &tree.branches[parent].points;
+        assert_eq!(points[fork].segment, Some(Segment::S5));
+        let dir = |i: usize| unit_or(sub(points[i + 1].position, points[i].position), [0.0; 3]);
+        assert!(dot(dir(fork - 1), dir(fork)) > 0.85, "種 {seed}");
+    }
+}
+
+#[test]
 fn strong_tortuosity_does_not_fold_the_branches_into_a_zigzag() {
     // 約 1 mm 間隔の点列。もとの弧長と比べ、短い折り返しの反復で
     // 同じ枝の長さが数倍になったり、隣り合う点が飛んだりしないこと。
@@ -714,6 +732,13 @@ fn strong_tortuosity_does_not_fold_the_branches_into_a_zigzag() {
             let tree = CoronaryTree::build(&s, OSTIA);
             for branch in tree.branches {
                 let points = &branch.points;
+                if matches!(branch.name, "S1" | "S2" | "S3") {
+                    for p in points.windows(3).take(5) {
+                        let incoming = sub(p[1].position, p[0].position);
+                        let outgoing = sub(p[2].position, p[1].position);
+                        assert!(dot(incoming, outgoing) > 0.0, "{seed} {}", branch.name);
+                    }
+                }
                 let mut arc_mm = 0.0;
                 for pair in points.windows(2) {
                     let step = distance(pair[0].position, pair[1].position);

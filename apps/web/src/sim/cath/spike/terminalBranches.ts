@@ -1,5 +1,5 @@
 /** 心外膜の小枝から出る短い末梢枝。拡張末期の座標で 1 回だけ作る。 */
-import { Line3, Vector3 } from 'three'
+import { Line3, MathUtils, Vector3 } from 'three'
 import { SEGMENT_LABELS, type TreeSpec } from '@/sim/cath/coronaryCore'
 import { seededRandom, SpatialHash } from '@/sim/cath/anatomy/treeTools'
 import type { HeartShape } from '@/sim/cath/spike/heartShape'
@@ -58,6 +58,19 @@ function _space(tree: TestTree) {
   return { clear, insert }
 }
 
+/** 分岐から先の接線角(rad)。屈曲の位置をずらし、同じ向きに続く弧と反対側へ戻る枝を混ぜる。 */
+function _course(tip: boolean, next: () => number) {
+  const opening = tip ? 0 : MathUtils.degToRad(31 + 39 * next())
+  const first = (tip ? 0.18 : -0.4) + next() * (tip ? 0.54 : 0.86)
+  const second =
+    first + (next() < 0.68 ? -Math.sign(first) : Math.sign(first)) * (0.2 + 0.62 * next())
+  const peak = 0.34 + 0.33 * next()
+  return (t: number) =>
+    opening +
+    first * MathUtils.smoothstep(t, 0, peak) +
+    (second - first) * MathUtils.smoothstep(t, peak, 1)
+}
+
 function _sprout(
   tree: TestTree,
   shape: HeartShape,
@@ -75,7 +88,7 @@ function _sprout(
     .sub(_point(tree, origin - 2))
     .normalize()
   // 短軸方向と長軸方向の接線から求めた法線で、親と同じ面に沿って分岐させる。
-  const { h, psi } = shape.basis.toLocal(start.toArray())
+  const { h, psi, distance } = shape.basis.toLocal(start.toArray())
   if (h < 0.05 || h > 1.15) return null
   const at = (z: number, angle: number) => new Vector3(...shape.point(z, angle))
   const normal = at(h + 0.025, psi)
@@ -84,19 +97,26 @@ function _sprout(
     .normalize()
   const side = normal.clone().cross(tangent).normalize()
   if (side.lengthSq() < 0.9 || tangent.lengthSq() < 0.9) return null
-  const open = tip ? 0 : ((32 + 27 * next()) * Math.PI) / 180
-  const bend = tip ? 0.28 + 0.45 * next() : (next() - 0.5) * 0.82
-  const steps = Math.round(kind === 'twig2' ? 5 + 4 * next() : 7 + 6 * next())
+  // 親の接線を保ちながら、先へ行くほど心臓の丸みに沿わせる。
+  const inward = side.clone().cross(tangent)
+  const center = new Vector3(...shape.basis.toWorld(h, psi, 0))
+  if (inward.dot(center.sub(start)) < 0) inward.negate()
+  const curvature = 1 / MathUtils.clamp(distance, 24, 65)
+  const heading = _course(tip, next)
+  const steps = Math.round(kind === 'twig2' ? 5 + 6 * next() : 7 + 9 * next())
   const sign = next() < 0.5 ? -1 : 1
   let best: Vector3[] = []
   for (const direction of [sign, -sign]) {
     const path = [start]
     for (let i = 1; i <= steps; i++) {
       const t = (i - 1) / (steps - 1)
-      const angle = direction * (open + bend * t - 0.17 * Math.sin(2 * Math.PI * t))
+      const angle = direction * heading(t)
+      const tilt = (i - 1) * curvature
+      const along = Math.cos(tilt)
       const p = path[i - 1]!.clone()
-        .addScaledVector(tangent, Math.cos(angle))
-        .addScaledVector(side, Math.sin(angle))
+        .addScaledVector(tangent, along * Math.cos(angle))
+        .addScaledVector(side, along * Math.sin(angle))
+        .addScaledVector(inward, Math.sin(tilt))
       if (!shape.contains(p.toArray(), radiusMm) || !space.clear(p, origin, i, radiusMm)) break
       path.push(p)
     }

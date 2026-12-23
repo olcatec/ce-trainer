@@ -33,7 +33,7 @@ export interface TreeSpec {
   lad_reach_pct?: number
   /** 左主幹部の長さ(100 が平均。40〜200。省くと 100) */
   lm_length_pct?: number
-  /** 枝の細かい蛇行の強さ(0〜100。省くと 0) */
+  /** 枝の細かい蛇行の強さ(0〜100。省くと全体の蛇行に連動) */
   branch_tortuosity_pct?: number
   /** 対角枝の数(0〜3。省くと 3) */
   diagonals?: number
