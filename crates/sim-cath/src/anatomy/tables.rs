@@ -114,5 +114,5 @@ pub fn dominance_column(dominance: Dominance) -> usize {
     }
 }
 
-/// 表 7 の内径の列(枝の長さ)。いまは中くらいだけを使う
+/// 表 7 の内径の基準列（中くらいの長さ）。対角枝・鈍縁枝・中間枝は短・長の列とも補間する。
 pub const BRANCH_MEDIUM: usize = 1;

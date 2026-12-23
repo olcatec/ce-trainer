@@ -31,6 +31,7 @@ fn spec(dominance: Dominance) -> TreeSpec {
         lm_length_pct: None,
         branch_tortuosity_pct: None,
         diagonals: None,
+        proximal_d1: false,
         marginals: None,
         posterolaterals: None,
         ramus: None,
@@ -695,6 +696,64 @@ fn branch_counts_the_ramus_and_fine_tortuosity_vary() {
     let lad =
         |t: &CoronaryTree| t.branches.iter().find(|b| b.name == "LAD").unwrap().points[30].position;
     assert!(distance(lad(&plain), lad(&bent)) < 1e-9);
+}
+
+#[test]
+fn variation_preserves_landmarks_and_changes_branch_spacing_and_length() {
+    let mut gaps = Vec::new();
+    let mut lengths = Vec::new();
+    let mut before = 0;
+    let mut after = 0;
+    for seed in 1..=96 {
+        let s = TreeSpec {
+            seed,
+            course_pct: 90,
+            tortuosity_pct: 45,
+            variation_pct: 50,
+            ..spec(Dominance::Right)
+        };
+        let tree = CoronaryTree::build(&s, OSTIA);
+        let branch = |name: &str| tree.branches.iter().find(|b| b.name == name).unwrap();
+        let at = |name: &str| branch(name).parent.unwrap().1;
+        for group in [["D1", "D2", "D3"], ["M1", "M2", "M3"], ["S1", "S2", "S3"]] {
+            for pair in group.windows(2) {
+                assert!(at(pair[0]) < at(pair[1]), "種 {seed} {pair:?}");
+            }
+        }
+        assert!(at("S1") < at("D2") && at("D2") < branch("LAD").points.len() - 1);
+        assert!(at("RV") < at("AM") && at("AM") < at("RD"));
+        gaps.push(at("D2") - at("D1"));
+        lengths.push(branch("D1").points.len());
+        if at("D1") < at("S1") {
+            before += 1;
+        } else if at("D1") > at("S1") {
+            after += 1;
+        }
+    }
+    gaps.sort_unstable();
+    lengths.sort_unstable();
+    assert!(gaps[72] - gaps[24] > 8);
+    assert!(lengths[72] - lengths[24] > 15);
+    assert!(before > 10 && after > 10);
+}
+
+#[test]
+fn a_required_proximal_diagonal_stays_in_segment_six() {
+    for seed in 1..=32 {
+        let s = TreeSpec {
+            seed,
+            course_pct: 100,
+            proximal_d1: true,
+            ..spec(Dominance::Left)
+        };
+        let tree = CoronaryTree::build(&s, OSTIA);
+        let d1 = tree.branches.iter().find(|b| b.name == "D1").unwrap();
+        let (branch, origin) = d1.parent.unwrap();
+        assert_eq!(
+            tree.branches[branch].points[origin].segment,
+            Some(Segment::S6)
+        );
+    }
 }
 
 #[test]

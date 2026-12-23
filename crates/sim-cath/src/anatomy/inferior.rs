@@ -54,6 +54,8 @@ pub(super) struct Lateral {
 pub(super) struct Posterior {
     pub arc_rad: f64,
     pub drop: f64,
+    pub tilt: f64,
+    pub left_reach_mm: f64,
     branches: [Lateral; 3],
 }
 
@@ -97,9 +99,16 @@ impl Posterior {
                 turn,
             }
         });
+        // 十字からの開きと、房室溝の左右をどこまで回るか。分枝の抽選順は保つ。
+        let weight = super::branching::weight(spec);
+        let arc_rad = (arc_rad + weight * draw(-0.30, 0.17)).clamp(0.23, 1.20);
+        let tilt = weight * arc_rad * draw(-0.24, 0.54);
+        let left_reach_mm = weight * (draw(0.0, 24.0) + 10.0 * (0.6 - arc_rad)).max(0.0);
         Self {
             arc_rad,
             drop,
+            tilt,
+            left_reach_mm,
             branches,
         }
     }

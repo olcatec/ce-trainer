@@ -26,6 +26,7 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         lm_length_pct: None,
         branch_tortuosity_pct: None,
         diagonals: None,
+        proximal_d1: false,
         marginals: None,
         posterolaterals: None,
         ramus: None,

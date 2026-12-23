@@ -17,7 +17,7 @@ use super::feature::{self, Feature};
 use super::inferior::{self, Lateral, Posterior};
 use super::tables::{BRANCH_MEDIUM, Row, branch_rows, dominance_column, main_rows};
 use super::twigs::HeartAxes;
-use super::{collateral, flow, lesion, tortuosity, twigs, ventricular};
+use super::{branching, collateral, flow, lesion, tortuosity, twigs, ventricular};
 use crate::case::{Lesion, VesselSizes};
 use crate::geom::{
     Curve, Vec3, add, add_scaled, distance, dot, length, lerp, perpendicular, scale, sub, unit_or,
@@ -63,6 +63,9 @@ pub struct TreeSpec {
     /// 対角枝の数(0〜3。論文の D1〜D3 を順に残す。省くと 3)
     #[serde(default)]
     pub diagonals: Option<u32>,
+    /// 教材で指定したとき、D1 は第 1 中隔枝までの #6 から出す。
+    #[serde(default)]
+    pub proximal_d1: bool,
     /// 鈍縁枝の数(1〜3。M1〜M3 を順に残す。省くと 3)
     #[serde(default)]
     pub marginals: Option<u32>,
@@ -437,6 +440,7 @@ struct Context<'a> {
     ostia: [Vec3; 2],
     phases: Vec<[f64; 2]>,
     posterior: Posterior,
+    first_septal: Option<usize>,
     /// 左主幹部の長さの倍率と、論文の左主幹部の終わり(左の入口部から。表の座標)
     lm_scale: f64,
     lm_end: Vec3,
@@ -503,7 +507,10 @@ fn trace(
 ) -> TreeBranch {
     let positions: Vec<Vec3> = controls.iter().map(|c| c.position).collect();
     // #3 から #4AV への移行部と中隔枝の起始部は、制御点の間隔が急に変わる。
-    let curve = if matches!(name, "RCA" | "S1" | "S2" | "S3") {
+    let curve = if matches!(name, "RCA" | "S1" | "S2" | "S3")
+        || (context.spec.course_pct > 0
+            && matches!(name, "D1" | "D2" | "D3" | "RM" | "M1" | "M2" | "M3"))
+    {
         Curve::centripetal(&positions, 1.0)
     } else {
         Curve::through(&positions, 1.0)
@@ -545,6 +552,9 @@ fn trace(
             }
         })
         .collect();
+    if name == "RCA" {
+        branching::right_landmarks(context.spec, &mut points);
+    }
     if let Some(phase) = phase {
         tortuosity::apply(context.spec, name, phase, &curve, &mut points);
     }
@@ -621,7 +631,7 @@ fn main_branch(
         let steps = (posterior.arc_rad / GROOVE_STEP_RAD).ceil().max(2.0) as u32;
         for k in 1..=steps {
             let t = f64::from(k) / f64::from(steps);
-            let h = hc - posterior.drop * t * t;
+            let h = hc - posterior.drop * t * t - posterior.tilt * t * (1.0 - t);
             let angle = ac - ac.signum() * posterior.arc_rad * t;
             controls.push(Control {
                 position: axes.world(h, angle, dc * twigs::profile(h) / twigs::profile(hc)),
@@ -662,6 +672,26 @@ fn main_branch(
     }
     let n = controls.len();
     let (last, before) = (controls[n - 1].position, controls[n - 2].position);
+    // 右優位でも回旋枝の遠位の長さには幅を持たせる。右の房室枝が長い木では短めにする。
+    if let Some(axes) = groove.filter(|_| {
+        name == "LCx"
+            && context.spec.dominance == Dominance::Right
+            && context.posterior.left_reach_mm > 0.0
+    }) {
+        let (h, a, r) = axes.local(last);
+        let turn = libm::sin(a - axes.local(before).1).signum();
+        let span = (context.posterior.left_reach_mm / r.max(10.0)).clamp(0.04, 0.52);
+        let steps = (span / GROOVE_STEP_RAD).ceil() as u32;
+        for i in 1..=steps {
+            let t = f64::from(i) / f64::from(steps);
+            controls.push(Control {
+                position: axes.world(h, a + turn * span * t, r),
+                diameter_mm: controls[n - 1].diameter_mm * (1.0 - 0.23 * t),
+                segment: controls[n - 1].segment,
+            });
+        }
+        return trace(context, name, vessel, &controls, start.1, phase);
+    }
     controls.push(Control {
         position: add_scaled(last, sub(last, before), 0.5),
         diameter_mm: controls[n - 1].diameter_mm * 0.92,
@@ -893,10 +923,29 @@ fn side_branch(
         tips
     });
     // 親の中心線の、起始にいちばん近い点につなぐ
-    let (attach_index, attach) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
+    let (old_index, _) = parent.points.iter().enumerate().min_by(|(_, a), (_, b)| {
         distance(a.position, o_at).total_cmp(&distance(b.position, o_at))
     })?;
-    let diameter = |r: &Row| r.diameter_mm[BRANCH_MEDIUM].map(|d| d * caliber);
+    let mut attach_index = branching::attach(context.spec, branch.name, parent, old_index);
+    if let Some(s1) = context.first_septal {
+        if branch.name == "D1" && context.spec.proximal_d1 {
+            attach_index =
+                attach_index.min(s1.saturating_sub(usize::from(context.spec.course_pct > 0) * 3));
+        } else if branch.name == "S2" && context.spec.course_pct > 0 {
+            attach_index = attach_index.max((s1 + 6).min(parent.points.len() - 1));
+        }
+    }
+    let attach = &parent.points[attach_index];
+    let side = branching::Side::new(context.spec, branch.name);
+    if let Some(s) = &side {
+        p_at = s.control(axes, o_at, attach.position, p_at, false);
+        m_at = s.control(axes, o_at, attach.position, m_at, true);
+        (p_at, m_at) = branching::forward(attach.position, p_at, m_at);
+    }
+    let diameter = |r: &Row| {
+        let d = r.diameter_mm[BRANCH_MEDIUM]?;
+        Some(caliber * side.as_ref().map_or(d, |s| s.diameter(&r.diameter_mm, d)))
+    };
     let parent_limit = if lateral.is_some() || crux.is_some() {
         attach.radius_mm * 1.8 / context.size(branch.name)
     } else {
@@ -965,6 +1014,11 @@ fn side_branch(
         phase,
     );
     traced.parent = Some((parent_index, attach_index));
+    if let Some(s) = &side {
+        s.guide(parent, attach_index, &mut traced);
+    } else if branch.name == "RD" && context.spec.dominance == Dominance::Right {
+        branching::crux(context.spec, parent, attach_index, &mut traced);
+    }
     Some(traced)
 }
 
@@ -1100,6 +1154,7 @@ impl CoronaryTree {
             ostia,
             phases,
             posterior: Posterior::new(spec),
+            first_septal: None,
             lm_scale,
             lm_end,
         };
@@ -1138,7 +1193,6 @@ impl CoronaryTree {
         let mut joined = lm.points;
         joined.extend(lad.points.drain(1..));
         lad.points = joined;
-        join_left_main(&mut lad.points, fork_index);
         let mut lcx_parts = vec![
             ("C1", Segment::S11),
             ("C2", Segment::S13),
@@ -1174,6 +1228,8 @@ impl CoronaryTree {
             Some(&axes),
         );
         let mut lcx = lcx;
+        branching::left_main(spec, &mut lad.points[fork_index..], &mut lcx.points);
+        join_left_main(&mut lad.points, fork_index);
         lcx.parent = Some((0, fork_index));
         branches.extend([lad, lcx, rca]);
         // 前下行枝の終わり方は、側枝をつなぐ前に決める(側枝のつなぐ点が切った先に来ないように)
@@ -1208,6 +1264,9 @@ impl CoronaryTree {
                 continue;
             };
             context.phases.pop();
+            if side.name == "S1" {
+                context.first_septal = branch.parent.map(|(_, i)| i);
+            }
             if let (Some(course), Some(origin)) = (lateral, branch.parent) {
                 // 先に置いた枝に近すぎるときだけ、蛇行を抑えて別の走行を試す。
                 // 後続の枝の乱数列は進めない。

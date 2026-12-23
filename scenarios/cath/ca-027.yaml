@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../schema/cath.schema.json
 id: ca-027
-version: 2
+version: 3
 sim: cath
 tier: 3
 patient:
@@ -8,6 +8,7 @@ patient:
   breath: quiet
 anatomy:
   diagonals: 2
+  proximal_d1: true
   dominance: right
   size_pct:
     lad: 105

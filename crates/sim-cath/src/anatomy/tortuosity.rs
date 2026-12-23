@@ -87,14 +87,20 @@ impl Bend {
             "LAD" => {
                 let at = points.iter().find(|p| p.segment == Some(Segment::S8))?;
                 // 前下行枝の遠位には心尖を回り込む大きな曲がりがすでにある。
-                (at.from_ostium_mm - origin_mm, length_mm, 0.66)
+                (
+                    at.from_ostium_mm - origin_mm,
+                    length_mm,
+                    0.66 + 0.20 * super::branching::weight(spec),
+                )
             }
             "RCA" => {
                 let at = points.iter().find(|p| p.segment == Some(Segment::S3))?;
                 (5.0, at.from_ostium_mm - origin_mm, 0.35)
             }
             "LCx" | "LM" => return None,
-            "RI" | "RP" | "RPL3" | "RD" | "CD" => (0.0, length_mm, 0.62),
+            "RI" | "RP" | "RPL3" => (0.0, length_mm, 0.62 + 0.12 * super::branching::weight(spec)),
+            "RD" => (0.0, length_mm, 0.62 - 0.17 * super::branching::weight(spec)),
+            "CD" => (0.0, length_mm, 0.62),
             "S1" | "S2" | "S3" => (0.0, length_mm, 0.35),
             _ => (0.0, length_mm, 1.0),
         };
@@ -156,6 +162,7 @@ pub(super) fn apply(
         "LM" => &[Segment::S5],
         "LAD" => &[Segment::S6, Segment::S7],
         "RCA" => &[Segment::S1, Segment::S2, Segment::S4Av],
+        "LCx" if spec.course_pct > 0 => &[Segment::S11, Segment::S13],
         "LCx" => &[Segment::S11],
         "CP" => &[Segment::S14],
         "CD" => &[Segment::S15],
@@ -164,7 +171,15 @@ pub(super) fn apply(
     let strength = pct / (12.0 + 0.88 * pct);
     let bows: Vec<_> = arcs
         .iter()
-        .filter_map(|&s| Bow::new(s, points, phase, strength))
+        .filter_map(|&s| {
+            let gain = match s {
+                Segment::S1 => 1.0 + 0.66 * super::branching::weight(spec),
+                Segment::S5 => 1.0 + 0.53 * super::branching::weight(spec),
+                Segment::S13 => 1.25 * super::branching::weight(spec),
+                _ => 1.0,
+            };
+            Bow::new(s, points, phase, strength * gain)
+        })
         .collect();
     // 枝ごとに緩い曲がりの間隔を変える。強い局所屈曲と重なるときは波を弱める。
     let period_mm = 24.0 + 4.5 * libm::sin(phase[1]);
@@ -214,7 +229,7 @@ pub(super) fn apply(
 
 /// 約 1 mm の元の線分から変形後の線分へ補間できる割合。曲がりの内側で
 /// 点が詰まって反転しないように、元の向きへの進みを 55 % 以上残す。
-fn step_factor(base: Vec3, bent: Vec3) -> f64 {
+pub(super) fn step_factor(base: Vec3, bent: Vec3) -> f64 {
     let base_sq = dot(base, base);
     let advance = dot(base, bent);
     let mut factor = 1.0_f64;
@@ -224,6 +239,9 @@ fn step_factor(base: Vec3, bent: Vec3) -> f64 {
     let step_mm = length(bent);
     if step_mm > 1.9 {
         let original_mm = length(base);
+        if original_mm >= 1.9 {
+            return 0.0;
+        }
         factor = factor.min((1.9 - original_mm) / (step_mm - original_mm));
     }
     factor
