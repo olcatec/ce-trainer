@@ -144,14 +144,13 @@ uniform sampler2D uLow;
 uniform float uCompress;
 uniform sampler2D uAround;
 uniform float uSharpen;
+uniform float uSharpenCompression;
 uniform float uCenter;
 uniform float uContrast;
 uniform float uCollimator;
 uniform float uSoftness;
 uniform float uVignette;
 in vec2 vUv;
-
-float logSignal(vec2 uv) { return log(max(texture(uMap, uv).r, 1e-4)); }
 
 uint hash2(uvec2 p) {
   uvec3 v = uvec3(p, uFrame * 7919u + uSeed) * 1664525u + 1013904223u;
@@ -178,10 +177,12 @@ float grain() {
 
 void main() {
   vec2 uv = vec2(1.0 - vUv.x, vUv.y);
-  float center = logSignal(uv);
-  // 輪郭の強調(幅のあるアンシャープマスク: ぼかした画像との差を足す。画素の粒より血管の太さのふちが立つ)
+  float center = log(max(texture(uMap, uv).r, 1e-4));
   float around = log(max(texture(uAround, uv).r, 1e-4));
-  float value = center + uSharpen * (center - around);
+  // アンシャープマスクの小さな差は保ち、血管の外側の白い縁は強めに抑える。
+  float detail = center - around;
+  float scaled = uSharpenCompression * detail * (detail > 0.0 ? 5.0 : 1.0);
+  float value = center + uSharpen * detail * inversesqrt(1.0 + scaled * scaled);
   // 大きな明暗の差を縮める(縮めてぼかした透過の明暗を、基準の明るさからの差の割合だけ引く)
   value -= uCompress * (log(max(texture(uLow, uv).r, 1e-4)) - log(uCenter));
   // 対数の値を、基準の明るさを中心に S 字の階調へ

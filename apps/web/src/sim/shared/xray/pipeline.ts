@@ -52,6 +52,7 @@ export function createPipelineMaterials(): PipelineMaterials {
       uCompress: { value: 0 },
       uAround: { value: null },
       uSharpen: { value: 0 },
+      uSharpenCompression: { value: 0 },
       uCenter: { value: 0.2 },
       uContrast: { value: 1 },
       uCollimator: { value: 1 },

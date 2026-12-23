@@ -173,6 +173,7 @@ export class XrayRenderer {
       uCompress: params.rangeCompression,
       uAround: this._b.texture,
       uSharpen: params.sharpen,
+      uSharpenCompression: params.sharpenCompression,
       uCenter: params.windowCenter,
       uContrast: params.windowContrast,
       uCollimator: params.collimator,

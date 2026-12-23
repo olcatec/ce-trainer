@@ -32,8 +32,8 @@ const _source = {
 
 describe('造影柱の厚みに応じた冠動脈の表示', () => {
   it.each([
-    { side: 0, targetMm: 1.05 },
-    { side: 1, targetMm: 1.45 }
+    { side: 0, targetMm: 1.25 },
+    { side: 1, targetMm: 1.6 }
   ])('主要部の濃さを確保し、細い枝では元の濃さをほぼ保つ（側 $side）', ({ side, targetMm }) => {
     const main = arterialProjection(_branch([4], side), _root)
     const fine = arterialProjection(_branch([0.5], side), _root)

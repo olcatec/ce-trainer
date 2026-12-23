@@ -10,6 +10,7 @@ import {
   sourcePosition
 } from '@/sim/shared/xray/carmCamera'
 import { PARAM_GROUPS, parseParams } from '../../lab/labControls'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 import { decodeMeter } from '@/sim/shared/xray/extras'
 import { DEFAULT_PARAMS as _DEFAULTS } from '@/sim/shared/xray/params'
 
@@ -89,6 +90,17 @@ describe('画像の流れの部品', () => {
 })
 
 describe('調整の画面の数値', () => {
+  it('輪郭の抑制は心カテで有効にし、以前の設定を読み込んでも強調の倍率と分けて扱う', () => {
+    expect(DEFAULT_PARAMS.sharpenCompression).toBe(0)
+    expect(CINE_PARAMS.sharpenCompression).toBeGreaterThan(0)
+    const old = parseParams('{"sharpen":1.5}', CINE_PARAMS)
+    expect(old?.sharpen).toBe(1.5)
+    expect(old?.sharpenCompression).toBe(CINE_PARAMS.sharpenCompression)
+    const linear = parseParams('{"sharpenCompression":0}', CINE_PARAMS)
+    expect(linear?.sharpenCompression).toBe(0)
+    expect(linear?.sharpen).toBe(CINE_PARAMS.sharpen)
+  })
+
   it('レンダラーの数値は、画像の大きさと C アームの幾何を除いて、すべて調整できる', () => {
     const shown = PARAM_GROUPS.flatMap(group => group.controls.map(control => control.key))
     expect(new Set(shown).size).toBe(shown.length)

@@ -3,8 +3,8 @@ import { arterialStepMm, type CineTree } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
 
 /** 表示用の等価厚（mm）。主要な血管を追いやすいよう、太い造影柱の濃さを残す。 */
-const _LEFT_MM = 1.05
-const _RIGHT_MM = 1.45
+const _LEFT_MM = 1.25
+const _RIGHT_MM = 1.6
 
 /**
  * 同じ枝の先で径が回復する局所的な狭まりを埋め、補正だけに使う基準径を求める。
