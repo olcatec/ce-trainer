@@ -27,29 +27,34 @@ const _publication = t(
   description={_invitation + _publication}
   jsonLd={[breadcrumbLd(Astro.site!, [{ name: title, path: '/request/' }])]}
 >
-  <article class="md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[5fr_7fr]">
-    <header class="bg-blue-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10 xl:px-14">
-      <div class="space-y-5 md:sticky md:top-24">
+  <article class="md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[5fr_7fr] lg:grid-cols-[6fr_7fr]">
+    <header class="bg-blue-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10">
+      <!-- スマホではフクロウを題の右に、PC では説明の下に置く -->
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:sticky md:top-24 md:block md:space-y-5">
         <p class="text-lg font-bold text-blue-200 md:text-xl lg:text-2xl">
           {t('臨床工学技士の皆さんへ')}
         </p>
-        <h1 class="text-[1.7rem] leading-snug font-bold md:text-[clamp(1.5rem,3.1vw,2.75rem)]">
+        <h1 class="text-[clamp(1.1rem,6.5vw,2.4rem)] [font-feature-settings:'palt'] md:[font-feature-settings:normal] leading-snug font-bold tracking-tight whitespace-nowrap md:tracking-normal md:text-[clamp(1.5rem,3.1vw,2.75rem)] lg:text-[clamp(2.25rem,3.8vw,3.75rem)]">
           {t('「あったらいいな」を')}
           <br />
-          <span class="text-amber-300">{t('アプリにします')}</span>
+          <span class="text-amber-300">{t('アプリにします。')}</span>
         </h1>
-        <p class="leading-7">{_invitation}</p>
+        <p class="col-span-2 mt-2 leading-6 md:mt-0 md:leading-7 lg:text-xl lg:leading-9">
+          {_invitation}
+        </p>
         <!-- 輪郭と帽子が濃い色なので、紺に沈まないように明るい円を敷く -->
-        <div class="mx-auto grid size-44 place-items-center rounded-full bg-blue-100 md:size-72">
+        <div class="col-start-2 row-span-2 row-start-1 grid min-[360px]:mr-2 size-[clamp(5rem,28vw,10rem)] place-items-center rounded-full bg-blue-100 md:mx-auto md:size-72">
           <img
             src="/images/request/owl.webp"
             width="613"
             height="960"
             alt=""
-            class="h-38 w-auto md:h-62"
+            class="h-[clamp(4.8rem,27vw,9.6rem)] w-auto md:h-62"
           />
         </div>
-        <p class="text-sm leading-7 text-blue-100">{_publication}</p>
+        <p class="col-span-2 text-sm leading-5.5 text-blue-100 md:leading-7 lg:text-lg lg:leading-8">
+          {_publication}
+        </p>
       </div>
     </header>
     <div class="bg-white px-5 py-8 md:px-8 md:py-14 lg:px-16">
