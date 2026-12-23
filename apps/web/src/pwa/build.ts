@@ -31,6 +31,7 @@ export function offlinePath(file: string): string | null {
     '/cath-quick/',
     '/cath/explore/',
     '/pacemaker/explore/',
+    '/request/',
     '/about/',
     '/privacy/'
   ].includes(path)
@@ -45,7 +46,9 @@ function _checkLessons(root: string, files: Record<string, string>): void {
     '/manifest.webmanifest',
     '/cath/explore/',
     '/cath-quick/',
-    '/pacemaker/explore/'
+    '/pacemaker/explore/',
+    '/request/',
+    '/images/request/owl.webp'
   ]
   const data: unknown = JSON.parse(readFileSync(join(root, 'scenarios/index.json'), 'utf8'))
   for (const entry of parseScenarioIndex(data)) {

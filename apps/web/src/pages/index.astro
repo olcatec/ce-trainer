@@ -133,21 +133,23 @@ const faqLd = {
       <SimulatorCards />
       <a
         href="/request/"
-        class="group mx-auto mt-8 flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-linear-to-r from-cyan-950 to-teal-700 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg group-data-offline/site:hidden sm:gap-6 sm:text-lg"
+        class="group mx-auto mt-8 flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-blue-950 hover:bg-blue-900 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg sm:gap-6 sm:text-lg"
       >
-        <img
-          src="/images/request/idea.webp"
-          width="64"
-          height="64"
-          loading="lazy"
-          alt=""
-          class="size-12 sm:size-16"
-        />
+        <span class="grid size-14 shrink-0 place-items-center rounded-full bg-blue-100 sm:size-20">
+          <img
+            src="/images/request/owl.webp"
+            width="613"
+            height="960"
+            loading="lazy"
+            alt=""
+            class="h-12 w-auto sm:h-17"
+          />
+        </span>
         <span>
-          <span class="block text-xs text-teal-100 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
+          <span class="block text-xs text-blue-200 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
           <span class="block text-sm sm:text-xl">
-            {t('現場の困りごとを')}
-            <span class="inline-block text-amber-300">{t('アプリで解決')}</span>
+            {t('「あったらいいな」を')}
+            <span class="inline-block text-amber-300">{t('アプリにします')}</span>
           </span>
           <span class="block text-xs sm:text-sm">{t('アプリのリクエスト受付中')}</span>
         </span>
