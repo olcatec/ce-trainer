@@ -16,7 +16,7 @@ const ratio = computed(() =>
   <div data-testid="level-bar" :data-level="progress.level">
     <div class="flex items-baseline gap-2">
       <span class="font-num text-2xl font-bold text-slate-900">Lv {{ progress.level }}</span>
-      <span class="text-sm font-bold text-brand-700">{{ t(titleOf(progress.level)) }}</span>
+      <span class="text-sm font-bold text-sim-700">{{ t(titleOf(progress.level)) }}</span>
       <span class="font-num ml-auto text-xs text-slate-500 tabular-nums">
         {{
           progress.span === null
@@ -36,7 +36,7 @@ const ratio = computed(() =>
       :aria-label="t('次のレベルまで')"
     >
       <div
-        class="h-full rounded-full bg-brand-500 transition-[width] duration-700"
+        class="h-full rounded-full bg-sim-500 transition-[width] duration-700"
         :style="{ width: `${Math.max(2, ratio * 100)}%` }"
       ></div>
     </div>

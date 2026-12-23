@@ -53,10 +53,20 @@ export function bindAppTagFilter(root: HTMLElement): void {
     if (tag !== null && !known.includes(tag)) return
     apply(tag, true)
     history.replaceState(history.state, '', withTag(location.href, tag))
-    // カードのタグから絞ったときは、絞り込みのボタンが見える所へ戻す
-    if (!bar.contains(button)) bar.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // カードのタグから絞ったときは、絞り込みのボタンが見える所へ戻し、押された側のボタンへフォーカスを移す
+    // (押したカードが隠れてフォーカスが行き場を失わないように)
+    if (!bar.contains(button)) {
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+      bar.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+      bar
+        .querySelector<HTMLElement>(`[data-filter-tag="${tag ?? ''}"]`)
+        ?.focus({ preventScroll: true })
+    }
   })
 
   bar.hidden = false
+  // カードのタグは JavaScript が無いと何もしないので、ここで押せるようにする
+  for (const chip of root.querySelectorAll<HTMLButtonElement>('button[data-filter-tag][disabled]'))
+    chip.disabled = false
   apply(readTag(location.search, known), false)
 }

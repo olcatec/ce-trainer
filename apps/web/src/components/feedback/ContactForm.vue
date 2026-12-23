@@ -232,8 +232,7 @@ const inputClass = [
         }}
         <a
           :href="appRequest ? '/privacy/' : '/about/#privacy'"
-          :class="appRequest ? 'text-brand-700' : 'text-brand-700'"
-          class="underline"
+          class="text-brand-700 underline"
           target="_blank"
           >{{ t('個人情報の取り扱い') }}</a
         >

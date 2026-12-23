@@ -7,14 +7,24 @@ import { describe, expect, it } from 'vitest'
  * ページは brand-*、シミュレータの中は sim-*。teal-*・blue-* のクラスを直に書くと、global.css を変えても色が変わらない
  */
 const SRC = join(__dirname, '..')
-const DIRECT = /(?<![\w-])(?:[a-z0-9-]+:)*(?:[a-z]+-)+(?:teal|blue)-\d{2,3}\b/g
+const DIRECT = new RegExp(
+  [
+    // クラス(bg-teal-700・hover:text-blue-50 など)
+    String.raw`(?<![\w-])(?:[a-z0-9-]+:)*(?:[a-z]+-)+(?:teal|blue)-\d{2,3}\b`,
+    // CSS の変数(var(--color-teal-500))
+    String.raw`--color-(?:teal|blue)-\d{2,3}\b`,
+    // クラスを組み立てる文字列('teal-500')
+    String.raw`['"\`](?:teal|blue)-\d{2,3}['"\`]`
+  ].join('|'),
+  'g'
+)
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const path = join(dir, entry.name)
     if (entry.isDirectory())
       return entry.name === '__tests__' || entry.name === 'wasm' ? [] : sources(path)
-    return /\.(vue|astro|ts|css)$/.test(entry.name) ? [path] : []
+    return /\.(vue|astro|ts|tsx|js|mjs|css)$/.test(entry.name) ? [path] : []
   })
 }
 
