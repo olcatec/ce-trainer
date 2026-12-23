@@ -83,10 +83,23 @@ try {
     await page.close()
     console.log(path, 'OK')
   }
+  // リクエストのページもホームから開ける。入力はでき、送信は通信が戻るまで止める。
+  const request = await open('/')
+  await request.locator('main a[href="/request/"]').first().click()
+  await request.getByTestId('contact-offline').waitFor()
+  assert(await request.locator('img[src="/images/request/owl.webp"]').evaluate(i => i.naturalWidth))
+  await request.getByTestId('contact-message').fill('draft')
+  await request.getByTestId('contact-agree').check()
+  assert(await request.getByTestId('contact-submit').isDisabled())
   state.offline = false
   await context.setOffline(false)
+  await request.getByTestId('contact-offline').waitFor({ state: 'detached' })
+  assert(await request.getByTestId('contact-submit').isEnabled())
+  console.log('/request/ OK')
   await checkRecovery({ home, state, context })
   await checkUpdates({ home, context, open, state, session, cached })
+  // 何度か自動更新されても、書きかけの内容は残る。
+  assert.equal(await request.getByTestId('contact-message').inputValue(), 'draft')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -5,13 +5,13 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 import { breadcrumbLd } from '@/seo'
 
 const title = t('臨床工学技士向けアプリのリクエスト')
-const _image = '/images/request/og-request-2.png'
+const _image = '/images/request/og-request-3.png'
 const _imageUrl =
   import.meta.env.PUBLIC_DEPLOY_ENV === 'production'
     ? _image
     : new URL(_image, 'https://ce-trainer-dev-6e2b8.web.app').href
 const _invitation = t(
-  '臨床工学技士の業務で「こんなアプリがあれば助かる」というアイデアを募集しています。'
+  '業務の困りごとの解決や、勉強・トレーニングに役立つアプリのアイデアを募集しています。'
 )
 const _publication = t(
   '開発したアプリは無料で公開し、ソースコードもオープンソースとして公開します。'
@@ -22,37 +22,40 @@ const _publication = t(
   title={title}
   ogImage={{
     path: _imageUrl,
-    alt: t('臨床工学技士の皆さんへ｜現場の困りごとをアプリで解決。アプリのリクエスト受付中')
+    alt: t('臨床工学技士の皆さんへ｜「あったらいいな」をアプリにします。アプリのリクエスト受付中')
   }}
   description={_invitation + _publication}
   jsonLd={[breadcrumbLd(Astro.site!, [{ name: title, path: '/request/' }])]}
 >
-  <article class="mx-auto max-w-3xl px-3 py-6 sm:px-6 sm:py-10">
-    <header class="grid grid-cols-[1fr_28%] items-center gap-x-3 gap-y-3 rounded-t-3xl bg-linear-to-br from-slate-900 via-cyan-950 to-teal-700 p-5 text-white sm:px-9 sm:py-7">
-      <div>
-        <p class="mb-2 text-xs font-bold text-teal-200 sm:text-base">
+  <article class="md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[5fr_7fr]">
+    <header class="bg-blue-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10 xl:px-14">
+      <div class="space-y-5 md:sticky md:top-24">
+        <p class="text-lg font-bold text-blue-200 md:text-xl lg:text-2xl">
           {t('臨床工学技士の皆さんへ')}
         </p>
-        <h1 class="text-xl leading-snug font-bold sm:text-4xl">
-          {t('現場の困りごとを')}
+        <h1 class="text-[1.7rem] leading-snug font-bold md:text-[clamp(1.5rem,3.1vw,2.75rem)]">
+          {t('「あったらいいな」を')}
           <br />
-          <span class="text-amber-300">{t('アプリで解決')}</span>
+          <span class="text-amber-300">{t('アプリにします')}</span>
         </h1>
-      </div>
-      <img
-        src="/images/request/idea.webp"
-        width="180"
-        height="180"
-        alt=""
-        class="w-full sm:row-span-2"
-      />
-      <div class="col-span-2 space-y-2 text-sm leading-6 sm:col-span-1">
-        <p>{_invitation}</p>
-        <p class="text-teal-100">{_publication}</p>
+        <p class="leading-7">{_invitation}</p>
+        <!-- 輪郭と帽子が濃い色なので、紺に沈まないように明るい円を敷く -->
+        <div class="mx-auto grid size-44 place-items-center rounded-full bg-blue-100 md:size-72">
+          <img
+            src="/images/request/owl.webp"
+            width="613"
+            height="960"
+            alt=""
+            class="h-38 w-auto md:h-62"
+          />
+        </div>
+        <p class="text-sm leading-7 text-blue-100">{_publication}</p>
       </div>
     </header>
-    <div class="rounded-b-3xl border border-t-0 border-slate-200 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-9">
-      <ContactForm appRequest client:load />
+    <div class="bg-white px-5 py-8 md:px-8 md:py-14 lg:px-16">
+      <div class="max-w-2xl">
+        <ContactForm appRequest client:load />
+      </div>
     </div>
   </article>
 </BaseLayout>

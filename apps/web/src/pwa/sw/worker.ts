@@ -80,9 +80,9 @@ function _immutable(path: string): boolean {
 async function _activate(): Promise<void> {
   const cache = await caches.open(_cacheName)
   const keep = new Set(_paths.map(_key))
-  // 結果や3Dを表示したまま切り替えた場合は、1タブでも旧版の遅延読み込みが必要。
+  // 結果や3D、書きかけのリクエストを表示したまま切り替えた場合は、1タブでも旧版の遅延読み込みが必要。
   const shared = (await _tabs()).some(client =>
-    /^\/(cath|cath-quick|pacemaker|ventilator)\//.test(new URL(client.url).pathname)
+    /^\/(cath|cath-quick|pacemaker|ventilator|request)\//.test(new URL(client.url).pathname)
   )
   const old = (await cache.keys()).filter(request => {
     const path = new URL(request.url).pathname
