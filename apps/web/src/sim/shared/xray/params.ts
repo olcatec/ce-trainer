@@ -15,6 +15,9 @@ export interface XrayParams {
   /** 減弱(1/mm): 造影剤で満ちた血管・骨・軟部・カテーテル */
   muIodine: number
   muBone: number
+  /** 骨の投影厚だけにかける平滑化の割合（0〜1）と、厚みの圧縮係数（1/mm）。 */
+  boneSmoothing: number
+  boneCompression: number
   muSoft: number
   muCatheter: number
   /** 散乱のかすみの割合(一次線に対して) */
@@ -56,6 +59,8 @@ export const DEFAULT_PARAMS: XrayParams = {
   fieldOfView: 160,
   muIodine: 0.23,
   muBone: 0.025,
+  boneSmoothing: 0,
+  boneCompression: 0,
   muSoft: 0.02,
   muCatheter: 0.35,
   scatterRatio: 0.55,

@@ -1,7 +1,7 @@
 /**
  * 調整の画面(/cath/lab/)に並べる、レンダラーの数値と角度の候補。
- * 開発と監修のための画面なので、文言は i18n の一覧に入れていない
  */
+import { t } from '@/i18n'
 import type { Approach, CatheterKind, RefluxSpec, VesselName } from '../aortaCore'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { ChannelName, XrayParams } from '@/sim/shared/xray/params'
@@ -28,6 +28,13 @@ export const PARAM_GROUPS: ParamGroup[] = [
       { key: 'muBone', label: '骨', min: 0.01, max: 0.12, step: 0.001 },
       { key: 'muSoft', label: '軟部', min: 0.004, max: 0.03, step: 0.0005 },
       { key: 'muCatheter', label: 'カテーテル', min: 0.05, max: 1, step: 0.01 }
+    ]
+  },
+  {
+    title: t('骨の影'),
+    controls: [
+      { key: 'boneSmoothing', label: t('骨の輪郭の平滑化'), min: 0, max: 1, step: 0.05 },
+      { key: 'boneCompression', label: t('骨の厚みの圧縮（1/mm）'), min: 0, max: 0.2, step: 0.001 }
     ]
   },
   {

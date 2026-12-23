@@ -17,6 +17,7 @@ import spineInfo from '@/sim/shared/xray/assets/spine.json'
 import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
 import { createLungShadow } from '@/sim/cath/spike/heartShadow'
 import { addBone, loadBoneAsset } from '@/sim/shared/xray/boneLayer'
+import { ribMotion } from '@/sim/cath/anatomy/ribMotion'
 import type { AortaSpec } from '../aortaCore'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { fitDiaphragm, type DiaphragmFit } from './diaphragm'
@@ -48,7 +49,7 @@ export interface Thorax {
   rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec, projection: Scene): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
-  /** 呼吸: 横隔膜のドームの下がり(mm。尾側が正)に合わせて、肺と肺の中の血管を動かす */
+  /** 横隔膜の下がり(mm。尾側が正)に合わせて、胸郭・肺・肺の血管を動かす */
   breathe(diaphragmMm: number): void
 }
 
@@ -56,10 +57,12 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const [spine, ribs, shoulder, airway, vessels] = await Promise.all(
     [spineUrl, ribsUrl, shoulderUrl, airwayUrl, lungVesselsUrl].map(loadBoneAsset)
   )
-  const cancellous = spineInfo.bone.cancellous
-  let triangles = 0
-  for (const bone of [spine!, ribs!, shoulder!])
-    triangles += addBone(scene, bone, reference, cancellous)
+  // シネで目立つ皮質の縁を抑える。胸骨・鎖骨・肩甲骨は一つの素材。
+  const triangles =
+    addBone(scene, spine!, reference, spineInfo.bone.cancellous, 0.8) +
+    addBone(scene, ribs!, reference, 0.26, 0.54) +
+    addBone(scene, shoulder!, reference, 0.26, 0.4)
+  const moveRibs = ribMotion(ribs!, shoulder!, _cavity.midlineX)
   // 気管の空気
   scene.add(createThicknessMesh(airway!.outer, 'soft', reference, -1))
   // 肺紋理: 血管のある所は空気ではなく軟部(血液)
@@ -153,6 +156,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       move()
     },
     breathe(diaphragmMm) {
+      moveRibs(diaphragmMm)
       // 動きが 0.2 mm 未満なら書き直さない(画面で 1 画素に満たない。2026-12-17 に全症例が安静の呼吸になり、
       // 0.05 mm ではほぼ毎コマ肺を CPU で動かし直していた)
       if (Math.abs(diaphragmMm - diaphragm) < 0.2) return

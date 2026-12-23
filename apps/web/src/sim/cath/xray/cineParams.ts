@@ -5,6 +5,8 @@ export const CINE_PARAMS: XrayParams = {
   ...DEFAULT_PARAMS,
   muIodine: 0.38,
   muBone: 0.024,
+  boneSmoothing: 1,
+  boneCompression: 1 / 18,
   muSoft: 0.017,
   muCatheter: 0.28,
   sharpen: 2.5,

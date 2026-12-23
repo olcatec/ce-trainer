@@ -225,7 +225,11 @@ export class XrayRenderer {
     renderer.clear()
     renderer.render(this.scene, this.camera)
     // 2. 透過(Beer–Lambert)
-    this._set(this._m.transmit, { uThickness: this._thickness.texture })
+    this._set(this._m.transmit, {
+      uThickness: this._thickness.texture,
+      uBoneSmoothing: params.boneSmoothing,
+      uBoneCompression: params.boneCompression
+    })
     this._m.transmit.uniforms.uMu!.value = [
       params.muIodine,
       params.muBone,

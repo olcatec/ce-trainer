@@ -16,9 +16,26 @@ precision highp float;
 out vec4 fragColor;
 uniform sampler2D uThickness;
 uniform vec4 uMu;
+uniform float uBoneSmoothing;
+uniform float uBoneCompression;
 in vec2 vUv;
+
+// 骨の縁だけを 5 × 5 画素でならす。線形補間を使い、中心と周囲 8 回の参照で合成。
+float smoothBone(float center) {
+  vec2 d = 1.4 / vec2(textureSize(uThickness, 0));
+  vec2 h = vec2(d.x, 0.0), v = vec2(0.0, d.y);
+  float sides = texture(uThickness, vUv+h).g + texture(uThickness, vUv-h).g
+              + texture(uThickness, vUv+v).g + texture(uThickness, vUv-v).g;
+  float corners = texture(uThickness, vUv+h+v).g + texture(uThickness, vUv-h+v).g
+                + texture(uThickness, vUv+h-v).g + texture(uThickness, vUv-h-v).g;
+  return max(0.0, 0.09 * center + 0.105 * sides + 0.1225 * corners);
+}
+
 void main() {
   vec4 t = max(texture(uThickness, vUv), 0.0);
+  if (uBoneSmoothing > 0.0) t.g = mix(t.g, smoothBone(t.g), uBoneSmoothing);
+  // 斜位で骨が重なる部分は濃さの増え方を緩める。造影剤・軟部・カテーテルの厚みは保つ。
+  t.g /= 1.0 + uBoneCompression * t.g;
   fragColor = vec4(exp(-dot(uMu, t)));
 }
 `
