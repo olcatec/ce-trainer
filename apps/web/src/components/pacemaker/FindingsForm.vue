@@ -46,8 +46,8 @@ function submit(): void {
             :class="[
               'cursor-pointer rounded-xl border px-3 py-2 text-sm',
               answers[question.key] === option.value
-                ? 'border-teal-600 bg-teal-50 font-medium text-teal-900'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
+                ? 'border-sim-600 bg-sim-50 font-medium text-sim-900'
+                : 'border-slate-300 text-slate-700 hover:border-sim-500'
             ]"
           >
             <input
@@ -65,7 +65,7 @@ function submit(): void {
       <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
         <button
           type="submit"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:opacity-50"
           :disabled="!complete"
           data-testid="pm-findings-submit"
         >

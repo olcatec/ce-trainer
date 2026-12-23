@@ -256,7 +256,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           type="range"
           min="0"
           :max="loopFrames - 1"
-          class="min-w-32 flex-1 accent-teal-700"
+          class="min-w-32 flex-1 accent-sim-700"
           aria-label="時刻"
           @input="playing = false"
         />
@@ -344,18 +344,18 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
             </option>
           </select>
           <label class="flex items-center gap-1.5">
-            <input v-model="noNoise" type="checkbox" class="accent-teal-700" />ノイズなし
+            <input v-model="noNoise" type="checkbox" class="accent-sim-700" />ノイズなし
           </label>
           <label class="flex items-center gap-1.5">
             <input
               v-model="lungMarkings"
               type="checkbox"
-              class="accent-teal-700"
+              class="accent-sim-700"
               data-testid="cath-lab-lung-markings"
             />肺紋理
           </label>
           <label class="flex items-center gap-1.5">
-            <input v-model="autoExposure" type="checkbox" class="accent-teal-700" />
+            <input v-model="autoExposure" type="checkbox" class="accent-sim-700" />
             明るさを自動で合わせる
           </label>
           <button type="button" :class="BUTTON" @click="recalibrate">いま測り直す</button>
@@ -391,7 +391,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           class="font-num mt-2 w-full rounded-lg border border-slate-300 p-2 text-xs"
           placeholder="コピーした設定(JSON)を貼り付けて「下の欄から読み込む」"
         ></textarea>
-        <p v-if="message" class="mt-1 text-xs text-teal-800" role="status">{{ message }}</p>
+        <p v-if="message" class="mt-1 text-xs text-sim-800" role="status">{{ message }}</p>
       </section>
     </div>
   </div>

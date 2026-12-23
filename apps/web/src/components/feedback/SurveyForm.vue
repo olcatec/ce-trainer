@@ -74,7 +74,7 @@ async function send(): Promise<void> {
     <h2 class="text-lg font-bold">{{ t('アンケート(任意・匿名)') }}</h2>
     <p
       v-if="state === 'sent'"
-      class="mt-3 text-sm text-teal-800"
+      class="mt-3 text-sm text-sim-800"
       role="status"
       data-testid="pm-survey-sent"
     >
@@ -93,8 +93,8 @@ async function send(): Promise<void> {
             :class="[
               'grid size-9 cursor-pointer place-items-center rounded-full border text-sm font-medium max-[380px]:size-8',
               answers[scale.key] === point
-                ? 'border-teal-600 bg-teal-600 text-white'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
+                ? 'border-sim-600 bg-sim-600 text-white'
+                : 'border-slate-300 text-slate-700 hover:border-sim-500'
             ]"
           >
             <input v-model="answers[scale.key]" type="radio" :value="point" class="sr-only" />
@@ -139,7 +139,7 @@ async function send(): Promise<void> {
       <div class="flex items-center gap-4">
         <button
           type="submit"
-          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800 disabled:opacity-50"
           :disabled="!hasAnswer(answers) || state === 'sending'"
           data-testid="pm-survey-submit"
         >

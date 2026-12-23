@@ -67,8 +67,8 @@ function submit(): void {
 const OPTION = 'cursor-pointer rounded-xl border px-3 py-2 text-sm'
 const on = (selected: boolean) =>
   selected
-    ? 'border-teal-600 bg-teal-50 font-medium text-teal-900'
-    : 'border-slate-300 text-slate-700 hover:border-teal-500'
+    ? 'border-sim-600 bg-sim-50 font-medium text-sim-900'
+    : 'border-slate-300 text-slate-700 hover:border-sim-500'
 </script>
 
 <template>
@@ -92,7 +92,7 @@ const on = (selected: boolean) =>
         <input
           type="checkbox"
           v-model="noLesion"
-          class="size-4 accent-teal-700"
+          class="size-4 accent-sim-700"
           data-testid="cath-findings-normal"
         />
         {{ t('対象病変なし') }}
@@ -104,7 +104,7 @@ const on = (selected: boolean) =>
           class="space-y-5 border-t border-slate-200 pt-4"
         >
           <div v-if="rows.length > 1" class="flex items-center justify-between">
-            <h3 class="font-bold text-teal-800">{{ t('病変 {number}', { number: index + 1 }) }}</h3>
+            <h3 class="font-bold text-sim-800">{{ t('病変 {number}', { number: index + 1 }) }}</h3>
             <button
               type="button"
               class="rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
@@ -191,7 +191,7 @@ const on = (selected: boolean) =>
           v-if="rows.length < 4"
           type="button"
           data-testid="cath-findings-add"
-          class="rounded-xl border border-teal-700 px-4 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+          class="rounded-xl border border-sim-700 px-4 py-2 text-sm font-bold text-sim-700 hover:bg-sim-50"
           @click="rows.push(_empty())"
         >
           {{ t('病変を追加') }}
@@ -200,7 +200,7 @@ const on = (selected: boolean) =>
       <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
         <button
           type="submit"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:opacity-50"
           :disabled="!complete"
           data-testid="cath-findings-submit"
         >

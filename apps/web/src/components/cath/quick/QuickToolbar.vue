@@ -48,11 +48,11 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
           type="button"
           role="radio"
           :aria-checked="vessel === side"
-          class="rounded-lg border px-2.5 py-1 text-xs font-bold hover:border-teal-500 max-[360px]:px-1.5 max-sm:landscape:px-1.5"
+          class="rounded-lg border px-2.5 py-1 text-xs font-bold hover:border-sim-500 max-[360px]:px-1.5 max-sm:landscape:px-1.5"
           :class="
             full
-              ? 'border-slate-600 text-white aria-checked:border-teal-400 aria-checked:bg-teal-800'
-              : 'border-slate-300 text-slate-700 aria-checked:border-teal-600 aria-checked:bg-teal-50 aria-checked:text-teal-900'
+              ? 'border-slate-600 text-white aria-checked:border-sim-400 aria-checked:bg-sim-800'
+              : 'border-slate-300 text-slate-700 aria-checked:border-sim-600 aria-checked:bg-sim-50 aria-checked:text-sim-900'
           "
           :data-testid="`cath-quick-vessel-${side}`"
           @click="emit('vessel', side)"
@@ -78,8 +78,8 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
           class="rounded-lg border p-1.5"
           :class="
             full
-              ? 'border-teal-400 bg-teal-800 text-white'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ? 'border-sim-400 bg-sim-800 text-white'
+              : 'border-slate-300 text-slate-700 hover:border-sim-500'
           "
           :aria-label="_fullLabel"
           :title="_fullLabel"

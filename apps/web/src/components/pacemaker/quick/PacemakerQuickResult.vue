@@ -202,7 +202,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
                 :href="reference.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-teal-700 underline"
+                class="text-sim-700 underline"
                 >{{ reference.title }}</a
               >
             </li>
@@ -217,12 +217,12 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           href="/pacemaker/"
-          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+          class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
           >{{ t('ペースメーカのトップへ') }}</a
         >
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800"
           data-testid="pmq-next"
           @click="emit('next')"
         >

@@ -59,7 +59,7 @@ const NAMES: Record<Dominance, MessageKey> = {
     <div class="flex items-center gap-1.5">
       <button
         type="button"
-        class="flex flex-1 items-center justify-center gap-1 rounded-lg bg-teal-600 px-2 py-2 text-xs font-bold text-white hover:bg-teal-500"
+        class="flex flex-1 items-center justify-center gap-1 rounded-lg bg-sim-600 px-2 py-2 text-xs font-bold text-white hover:bg-sim-500"
         data-track="cath_explore_course"
         data-testid="cath-explore-new-course"
         @click="emit('next')"
@@ -89,7 +89,7 @@ const NAMES: Record<Dominance, MessageKey> = {
         :class="[
           'rounded-md px-1 py-1.5 text-[11px] font-bold whitespace-nowrap transition',
           choice === item.value
-            ? 'bg-teal-500 text-white'
+            ? 'bg-sim-500 text-white'
             : 'bg-white/10 text-white/90 hover:bg-white/20'
         ]"
         :data-testid="`cath-explore-dominance-${item.value}`"

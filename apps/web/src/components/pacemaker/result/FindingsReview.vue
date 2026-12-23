@@ -51,7 +51,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
         !row.answered
           ? 'border-slate-200'
           : row.correct
-            ? 'border-teal-200 bg-teal-50/40'
+            ? 'border-sim-200 bg-sim-50/40'
             : 'border-orange-200 bg-orange-50/40'
       "
       :data-testid="`pm-finding-${row.key}`"
@@ -60,7 +60,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
       <p class="flex items-center gap-2 text-sm font-bold text-slate-800">
         <span
           class="grid size-6 shrink-0 place-items-center rounded-full text-white"
-          :class="!row.answered ? 'bg-slate-400' : row.correct ? 'bg-teal-600' : 'bg-orange-600'"
+          :class="!row.answered ? 'bg-slate-400' : row.correct ? 'bg-sim-600' : 'bg-orange-600'"
           aria-hidden="true"
         >
           <SvgIcon :path="row.correct ? mdiCheckBold : mdiCloseThick" :size="16" />
@@ -69,7 +69,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
         <span
           class="ml-auto text-xs font-medium"
           :class="
-            !row.answered ? 'text-slate-500' : row.correct ? 'text-teal-700' : 'text-orange-700'
+            !row.answered ? 'text-slate-500' : row.correct ? 'text-sim-700' : 'text-orange-700'
           "
         >
           {{ !row.answered ? t('未回答') : row.correct ? t('正解') : t('不正解') }}
@@ -82,7 +82,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
           class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs"
           :class="[
             option.truth
-              ? 'border-teal-600 bg-white font-bold text-teal-900 ring-1 ring-teal-600'
+              ? 'border-sim-600 bg-white font-bold text-sim-900 ring-1 ring-sim-600'
               : 'border-slate-200 text-slate-500',
             option.chosen && !option.truth
               ? 'border-orange-500 bg-white text-orange-800 line-through decoration-2'
@@ -93,7 +93,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
             v-if="option.chosen"
             :path="option.truth ? mdiCheckBold : mdiCloseThick"
             :size="14"
-            :class="option.truth ? 'text-teal-600' : 'text-orange-600'"
+            :class="option.truth ? 'text-sim-600' : 'text-orange-600'"
           />
           {{ t(option.label) }}
           <span
@@ -103,7 +103,7 @@ const _rows = RHYTHM_QUESTIONS.map(question => {
           >
           <span
             v-if="option.truth"
-            class="rounded bg-teal-600 px-1 text-[10px] font-bold text-white no-underline"
+            class="rounded bg-sim-600 px-1 text-[10px] font-bold text-white no-underline"
             >{{ t('正解') }}</span
           >
         </li>

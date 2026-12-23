@@ -34,14 +34,14 @@ const categoryLabel = (id: string) =>
   ]}
 >
   <div class="mx-auto max-w-5xl px-4 py-10">
-    <a href="/cath/" class="text-sm text-teal-700 hover:underline">
+    <a href="/cath/" class="text-sm text-brand-700 hover:underline">
       ← {t('心カテマスター')}
     </a>
     <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
       <h1 class="text-2xl font-bold">{title}</h1>
       <a
         href="/cath/random/"
-        class="inline-flex items-center gap-2 rounded-xl border border-teal-600 px-4 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+        class="inline-flex items-center gap-2 rounded-xl border border-brand-600 px-4 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50"
         data-track="cases_random"
       >
         <SvgIcon path={mdiShuffleVariant} size={18} />
@@ -53,11 +53,11 @@ const categoryLabel = (id: string) =>
         <li>
           <a
             href={`/cath/${item.entry.id}/`}
-            class="group flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-teal-500 hover:bg-teal-50/40"
+            class="group flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-brand-500 hover:bg-brand-50/40"
             data-testid={`scenario-${item.entry.id}`}
             data-track="case_list"
           >
-            <SvgIcon path={mdiPlayCircleOutline} size={28} class="mt-0.5 shrink-0 text-teal-600" />
+            <SvgIcon path={mdiPlayCircleOutline} size={28} class="mt-0.5 shrink-0 text-brand-600" />
             <span class="flex-1">
               <span class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                 <DifficultyBadge difficulty={difficultyOf('cath', item.entry.id)} />

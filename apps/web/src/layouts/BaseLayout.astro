@@ -122,7 +122,7 @@ const menuItem =
             <summary
               class:list={[
                 'flex cursor-pointer list-none items-center gap-0.5 rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 [&::-webkit-details-marker]:hidden',
-                currentSim ? 'text-teal-300' : 'text-slate-200'
+                currentSim ? 'text-brand-300' : 'text-slate-200'
               ]}
               data-testid="sims-menu"
             >
@@ -134,11 +134,14 @@ const menuItem =
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}
-                    class:list={[menuItem, currentSim === sim ? 'text-teal-300' : 'text-slate-100']}
+                    class:list={[
+                      menuItem,
+                      currentSim === sim ? 'text-brand-300' : 'text-slate-100'
+                    ]}
                     aria-current={currentSim === sim ? 'page' : undefined}
                     data-testid={`menu-sim-${sim.id}`}
                   >
-                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-brand-300" />
                     <span>
                       <span class="block font-bold">{t(sim.title)}</span>
                       <span class="block text-xs text-slate-400">{t(sim.audience)}</span>
@@ -171,7 +174,7 @@ const menuItem =
             href="/about/"
             class:list={[
               'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 max-sm:hidden',
-              path.startsWith('/about/') ? 'text-teal-300' : 'text-slate-200'
+              path.startsWith('/about/') ? 'text-brand-300' : 'text-slate-200'
             ]}
             aria-current={path.startsWith('/about/') ? 'page' : undefined}
             data-testid="about-link"
@@ -220,7 +223,7 @@ const menuItem =
               <span
                 data-level
                 hidden
-                class="font-num rounded-full bg-teal-500/20 px-1.5 py-0.5 text-xs font-bold text-teal-200 min-[400px]:mr-1"
+                class="font-num rounded-full bg-brand-500/20 px-1.5 py-0.5 text-xs font-bold text-brand-200 min-[400px]:mr-1"
                 data-testid="header-level"
               ></span>
               {t('マイページ')}
@@ -251,11 +254,14 @@ const menuItem =
                 sim.route && sim.status !== 'planned' ? (
                   <a
                     href={sim.route}
-                    class:list={[menuItem, currentSim === sim ? 'text-teal-300' : 'text-slate-100']}
+                    class:list={[
+                      menuItem,
+                      currentSim === sim ? 'text-brand-300' : 'text-slate-100'
+                    ]}
                     aria-current={currentSim === sim ? 'page' : undefined}
                     data-testid={`phone-menu-sim-${sim.id}`}
                   >
-                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-teal-300" />
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-brand-300" />
                     <span class="font-bold">{t(sim.title)}</span>
                   </a>
                 ) : (
@@ -324,33 +330,33 @@ const menuItem =
         </div>
         <ul class="flex flex-wrap items-start gap-x-5 gap-y-2">
           <li>
-            <a href="/about/" class="hover:text-teal-700">
+            <a href="/about/" class="hover:text-brand-700">
               {t('このサイトについて')}
             </a>
           </li>
           <li>
-            <a href="/privacy/" class="hover:text-teal-700" data-testid="privacy-link">
+            <a href="/privacy/" class="hover:text-brand-700" data-testid="privacy-link">
               {t('プライバシーポリシー')}
             </a>
           </li>
           <li>
             <a
               href="/contact/"
-              class="hover:text-teal-700 group-data-offline/site:hidden"
+              class="hover:text-brand-700 group-data-offline/site:hidden"
               data-testid="contact-link"
             >
               {t('お問い合わせ')}
             </a>
           </li>
           <li>
-            <a href={CE_SITE_URL} class="hover:text-teal-700" data-track="footer_ce">
+            <a href={CE_SITE_URL} class="hover:text-brand-700" data-track="footer_ce">
               {t('臨床工学技士.com')}
             </a>
           </li>
           <li>
             <a
               href={REPOSITORY_URL}
-              class="inline-flex items-center gap-1 hover:text-teal-700"
+              class="inline-flex items-center gap-1 hover:text-brand-700"
               target="_blank"
               rel="noopener"
               data-track="footer_github"

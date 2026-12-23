@@ -21,7 +21,7 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
     <div data-status="working" role="status" aria-live="polite">
       <div class="flex justify-center">
         <span
-          class="size-12 animate-spin rounded-full border-4 border-teal-100 border-t-teal-600"
+          class="size-12 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600"
           aria-hidden="true"
         ></span>
       </div>
@@ -31,11 +31,11 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
           <li
             data-step={step.id}
             data-state="waiting"
-            class="group flex items-center gap-3 text-sm text-slate-400 data-[state=active]:font-medium data-[state=active]:text-slate-900 data-[state=done]:text-teal-700"
+            class="group flex items-center gap-3 text-sm text-slate-400 data-[state=active]:font-medium data-[state=active]:text-slate-900 data-[state=done]:text-brand-700"
           >
             <span class="grid size-5 place-items-center">
               <span
-                class="hidden size-4 animate-spin rounded-full border-2 border-teal-100 border-t-teal-600 group-data-[state=active]:block"
+                class="hidden size-4 animate-spin rounded-full border-2 border-brand-100 border-t-brand-600 group-data-[state=active]:block"
                 aria-hidden="true"
               />
               <span class="hidden group-data-[state=done]:block">
@@ -54,7 +54,7 @@ const STEPS: readonly { id: string; label: MessageKey }[] = [
         {t('もう一度お試しください。続くときは、お問い合わせからお知らせください。')}
       </p>
       <p class="mt-1 text-xs text-slate-400" data-error></p>
-      <a href="/" class="mt-6 inline-block text-teal-700 underline">
+      <a href="/" class="mt-6 inline-block text-brand-700 underline">
         {t('ホームへ戻る')}
       </a>
     </div>

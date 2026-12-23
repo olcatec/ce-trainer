@@ -28,9 +28,9 @@ const _publication = t(
   jsonLd={[breadcrumbLd(Astro.site!, [{ name: title, path: '/request/' }])]}
 >
   <article class="md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[5fr_7fr]">
-    <header class="bg-blue-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10 xl:px-14">
+    <header class="bg-brand-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10 xl:px-14">
       <div class="space-y-5 md:sticky md:top-24">
-        <p class="text-lg font-bold text-blue-200 md:text-xl lg:text-2xl">
+        <p class="text-lg font-bold text-brand-200 md:text-xl lg:text-2xl">
           {t('臨床工学技士の皆さんへ')}
         </p>
         <h1 class="text-[1.7rem] leading-snug font-bold md:text-[clamp(1.5rem,3.1vw,2.75rem)]">
@@ -40,7 +40,7 @@ const _publication = t(
         </h1>
         <p class="leading-7">{_invitation}</p>
         <!-- 輪郭と帽子が濃い色なので、紺に沈まないように明るい円を敷く -->
-        <div class="mx-auto grid size-44 place-items-center rounded-full bg-blue-100 md:size-72">
+        <div class="mx-auto grid size-44 place-items-center rounded-full bg-brand-100 md:size-72">
           <img
             src="/images/request/owl.webp"
             width="613"
@@ -49,7 +49,7 @@ const _publication = t(
             class="h-38 w-auto md:h-62"
           />
         </div>
-        <p class="text-sm leading-7 text-blue-100">{_publication}</p>
+        <p class="text-sm leading-7 text-brand-100">{_publication}</p>
       </div>
     </header>
     <div class="bg-white px-5 py-8 md:px-8 md:py-14 lg:px-16">

@@ -216,7 +216,7 @@ const value = (event: Event) => (event.target as HTMLSelectElement).value
         </select>
       </label>
       <label class="col-span-2 flex items-center gap-1.5">
-        <input v-model="dual" type="checkbox" class="accent-teal-700" data-testid="cath-lab-dual" />
+        <input v-model="dual" type="checkbox" class="accent-sim-700" data-testid="cath-lab-dual" />
         両側同時の造影(反対側にもカテーテルをかけて注入する)
       </label>
       <p v-if="route !== 'none'" class="col-span-2 text-slate-500">

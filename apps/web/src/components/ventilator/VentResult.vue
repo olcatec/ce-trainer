@@ -130,7 +130,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           data-testid="vent-result-explanation"
         >
           <summary
-            class="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+            class="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-bold text-sim-700 hover:bg-sim-50"
           >
             {{ t('詳しい解説') }}
             <span class="text-xs text-slate-500 group-open:hidden">{{ t('開く') }}</span>
@@ -152,7 +152,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
                 :href="reference.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-teal-700 underline"
+                class="text-sim-700 underline"
                 >{{ reference.title }}</a
               >
             </li>
@@ -163,15 +163,15 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           :href="random ? '/ventilator/' : '/ventilator/cases/'"
-          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+          class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
           >{{ random ? t('人工呼吸器マスターのトップへ') : t('症例の一覧へ') }}</a
         >
         <button
           type="button"
           :class="
             random
-              ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
-              : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+              ? 'rounded-xl border border-sim-700 px-5 py-2 font-bold text-sim-700 hover:bg-sim-50'
+              : 'rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800'
           "
           data-testid="vent-retry"
           @click="emit('retry')"
@@ -181,7 +181,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <button
           v-if="random"
           type="button"
-          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800"
           data-testid="vent-next"
           @click="emit('next')"
         >

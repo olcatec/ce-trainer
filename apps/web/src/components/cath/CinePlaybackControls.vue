@@ -10,7 +10,7 @@ const emit = defineEmits<{ step: [direction: -1 | 1] }>()
 const paused = defineModel<boolean>({ required: true })
 const t = useT()
 const _stepClass =
-  'grid size-9 place-items-center rounded-lg bg-slate-900/85 text-white ring-1 ring-inset ring-white/30 hover:bg-slate-700 active:bg-teal-700 disabled:opacity-40'
+  'grid size-9 place-items-center rounded-lg bg-slate-900/85 text-white ring-1 ring-inset ring-white/30 hover:bg-slate-700 active:bg-sim-700 disabled:opacity-40'
 const label = computed(() => (paused.value ? t('透視を再開') : t('透視を一時停止')))
 </script>
 
@@ -42,7 +42,7 @@ const label = computed(() => (paused.value ? t('透視を再開') : t('透視を
         'inline-flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold whitespace-nowrap ring-1 ring-inset backdrop-blur-sm transition disabled:opacity-40',
         iconOnly ? 'w-9' : paused ? 'w-16 max-[440px]:w-9' : 'w-[5.25rem]',
         paused
-          ? 'bg-teal-300 text-slate-950 ring-teal-200 hover:bg-teal-200'
+          ? 'bg-sim-300 text-slate-950 ring-sim-200 hover:bg-sim-200'
           : 'bg-slate-900/75 text-white ring-white/30 hover:bg-slate-800'
       ]"
       @click="paused = !paused"

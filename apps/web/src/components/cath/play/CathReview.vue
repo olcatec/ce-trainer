@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
     <div
       ref="viewer"
       :class="[
-        'overflow-hidden bg-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+        'overflow-hidden bg-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-sim-500',
         fullscreen.active.value
           ? 'fixed inset-0 z-50 h-[100dvh] w-screen'
           : split

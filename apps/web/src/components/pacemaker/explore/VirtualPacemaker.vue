@@ -782,7 +782,7 @@ const barActive = 'ring-2 ring-amber-400'
 const tabClass = (active: boolean) =>
   [
     'flex-1 rounded-lg px-3 py-1.5 text-sm',
-    active ? 'bg-teal-700 font-bold text-white' : 'text-slate-700 hover:bg-slate-100'
+    active ? 'bg-sim-700 font-bold text-white' : 'text-slate-700 hover:bg-slate-100'
   ].join(' ')
 </script>
 
@@ -1038,7 +1038,7 @@ const tabClass = (active: boolean) =>
           <button
             v-if="!stageWide && !sideOpen"
             type="button"
-            class="absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-l-lg bg-teal-700 px-1.5 py-3 text-xs font-bold text-white shadow-lg [writing-mode:vertical-rl]"
+            class="absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-l-lg bg-sim-700 px-1.5 py-3 text-xs font-bold text-white shadow-lg [writing-mode:vertical-rl]"
             :aria-label="t('心臓の状態を開く')"
             data-testid="vpm-side-open"
             @click="sideOpen = true"

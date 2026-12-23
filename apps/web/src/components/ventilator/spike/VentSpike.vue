@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
           class="rounded-lg px-2 py-2 text-sm font-bold"
           :class="
             tab === item.id
-              ? 'bg-teal-700 text-white'
+              ? 'bg-sim-700 text-white'
               : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           "
           @click="selectTab(item.id)"

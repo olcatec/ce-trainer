@@ -20,7 +20,7 @@ defineExpose({ focus: () => exitButton.value?.focus() })
     <button
       v-if="!noFinish"
       type="button"
-      class="inline-flex h-6 items-center gap-1 rounded-md bg-teal-600 px-2.5 text-xs font-bold text-white hover:bg-teal-500"
+      class="inline-flex h-6 items-center gap-1 rounded-md bg-sim-600 px-2.5 text-xs font-bold text-white hover:bg-sim-500"
       data-testid="pm-finish-html-fullscreen"
       @click="emit('finish')"
     >

@@ -46,7 +46,7 @@ const _bands = computed(() => {
   })
 })
 const TONE = {
-  ok: 'bg-teal-100 text-teal-800',
+  ok: 'bg-sim-100 text-sim-800',
   warn: 'bg-orange-50 text-orange-700',
   neutral: 'bg-slate-100 text-slate-500'
 } as const
@@ -72,19 +72,19 @@ const TONE = {
       >
         <span
           class="font-num rounded-md px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white"
-          :class="ok === null ? 'bg-slate-500' : ok ? 'bg-teal-600' : 'bg-orange-600'"
+          :class="ok === null ? 'bg-slate-500' : ok ? 'bg-sim-600' : 'bg-orange-600'"
           >{{ valueLabel }}</span
         >
         <span
           class="h-0 w-0 border-x-[6px] border-t-[7px] border-x-transparent"
           :class="
-            ok === null ? 'border-t-slate-500' : ok ? 'border-t-teal-600' : 'border-t-orange-600'
+            ok === null ? 'border-t-slate-500' : ok ? 'border-t-sim-600' : 'border-t-orange-600'
           "
           aria-hidden="true"
         ></span>
         <span
           class="h-7 w-0.5"
-          :class="ok === null ? 'bg-slate-500' : ok ? 'bg-teal-600' : 'bg-orange-600'"
+          :class="ok === null ? 'bg-slate-500' : ok ? 'bg-sim-600' : 'bg-orange-600'"
         ></span>
       </div>
     </div>

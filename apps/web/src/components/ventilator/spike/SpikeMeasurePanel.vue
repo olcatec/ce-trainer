@@ -146,7 +146,7 @@ function resume(): void {
     <div class="mt-2 flex gap-2">
       <button
         type="button"
-        class="rounded-lg bg-teal-700 px-4 py-2 font-bold text-white hover:bg-teal-800"
+        class="rounded-lg bg-sim-700 px-4 py-2 font-bold text-white hover:bg-sim-800"
         @click="copy"
       >
         {{ copied ? t('コピーしました') : t('結果をコピー') }}

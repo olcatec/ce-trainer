@@ -93,8 +93,8 @@ const invalid = (field: InquiryError) => errors.value.includes(field)
 const inputClass = [
   'mt-1 block w-full rounded-lg border px-3 py-2 focus:outline-none focus:ring-2',
   props.appRequest
-    ? 'border-slate-400 text-base focus:border-blue-700 focus:ring-blue-700/20'
-    : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20'
+    ? 'border-slate-400 text-base focus:border-brand-700 focus:ring-brand-700/20'
+    : 'border-slate-300 focus:border-brand-600 focus:ring-brand-600/20'
 ]
 </script>
 
@@ -103,8 +103,8 @@ const inputClass = [
     v-if="state === 'sent'"
     :class="
       appRequest
-        ? 'border-blue-200 bg-blue-50 text-blue-950'
-        : 'border-teal-200 bg-teal-50 text-teal-900'
+        ? 'border-brand-200 bg-brand-50 text-brand-950'
+        : 'border-brand-200 bg-brand-50 text-brand-900'
     "
     class="rounded-2xl border p-6"
     role="status"
@@ -128,7 +128,7 @@ const inputClass = [
           :class="[
             'cursor-pointer rounded-full border px-3 py-1.5 text-sm',
             form.category === item.value
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
+              ? 'border-brand-600 bg-brand-50 text-brand-900'
               : 'border-slate-300 text-slate-700'
           ]"
         >
@@ -218,7 +218,7 @@ const inputClass = [
       <input
         v-model="agreed"
         type="checkbox"
-        :class="{ 'accent-blue-950': appRequest }"
+        :class="{ 'accent-brand-950': appRequest }"
         class="mt-1"
         data-testid="contact-agree"
       />
@@ -232,8 +232,7 @@ const inputClass = [
         }}
         <a
           :href="appRequest ? '/privacy/' : '/about/#privacy'"
-          :class="appRequest ? 'text-blue-700' : 'text-teal-700'"
-          class="underline"
+          class="text-brand-700 underline"
           target="_blank"
           >{{ t('個人情報の取り扱い') }}</a
         >
@@ -262,8 +261,8 @@ const inputClass = [
       type="submit"
       :class="
         appRequest
-          ? 'w-full bg-blue-950 py-3.5 hover:bg-blue-900'
-          : 'bg-teal-700 py-2.5 hover:bg-teal-800'
+          ? 'w-full bg-brand-950 py-3.5 hover:bg-brand-900'
+          : 'bg-brand-700 py-2.5 hover:bg-brand-800'
       "
       class="rounded-xl px-6 font-bold text-white disabled:opacity-50"
       :disabled="!online || !agreed || state === 'sending'"

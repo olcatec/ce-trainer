@@ -62,7 +62,7 @@ const summary = (group: PanelGroup) =>
 
 /** 病態と事象。見出しの印の色で分ける(2026-12-20 オーナー指示: 分類で段落を切る) */
 const GROUPS: { id: Preset['group']; label: MessageKey; bar: string }[] = [
-  { id: 'condition', label: '病態', bar: 'bg-teal-600' },
+  { id: 'condition', label: '病態', bar: 'bg-sim-600' },
   { id: 'event', label: '事象', bar: 'bg-amber-500' }
 ]
 const AV_BLOCKS: { id: AvBlockType; label: MessageKey }[] = [
@@ -184,8 +184,8 @@ const range = (key: keyof typeof HEART_RANGES) => HEART_RANGES[key]
 const mv = (key: keyof LeadState) => LEAD_RANGES[key].map(value => value / 1000)
 const none = (value: number) => (value === 0 ? t('なし') : undefined)
 
-const pressed = 'border-teal-600 bg-teal-50 font-bold text-teal-900'
-const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
+const pressed = 'border-sim-600 bg-sim-50 font-bold text-sim-900'
+const idle = 'border-slate-300 text-slate-700 hover:border-sim-500'
 </script>
 
 <template>
@@ -198,11 +198,11 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
          ほかの分類は、いまの値の要約と、正常と違う印 -->
     <div v-if="open === null" class="space-y-3" data-testid="vpm-heart-menu">
       <section
-        class="rounded-xl border-2 border-teal-600 bg-teal-50 p-3"
+        class="rounded-xl border-2 border-sim-600 bg-sim-50 p-3"
         data-testid="vpm-preset-card"
       >
         <div class="flex items-center gap-2">
-          <h2 class="min-w-0 flex-1 font-bold text-teal-900">{{ t('プリセット') }}</h2>
+          <h2 class="min-w-0 flex-1 font-bold text-sim-900">{{ t('プリセット') }}</h2>
           <button
             type="button"
             :class="['shrink-0 rounded-lg border bg-white px-2.5 py-1 text-xs', idle]"
@@ -220,7 +220,7 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         </p>
         <button
           type="button"
-          class="mt-2 w-full rounded-lg bg-teal-700 px-3 py-2 font-bold text-white hover:bg-teal-800"
+          class="mt-2 w-full rounded-lg bg-sim-700 px-3 py-2 font-bold text-white hover:bg-sim-800"
           data-testid="vpm-group-preset"
           @click="open = 'preset'"
         >
@@ -232,7 +232,7 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         <li v-for="group in groups.filter(item => item.id !== 'preset')" :key="group.id">
           <button
             type="button"
-            class="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-teal-50"
+            class="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-sim-50"
             :data-testid="`vpm-group-${group.id}`"
             @click="open = group.id"
           >
@@ -278,7 +278,7 @@ const idle = 'border-slate-300 text-slate-700 hover:border-teal-500'
         <!-- 押したプリセットの説明は、一覧の上に出す(下に出すと、長い一覧の外になって気づきにくい) -->
         <div
           v-if="preset"
-          class="mb-3 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs leading-relaxed text-slate-700"
+          class="mb-3 rounded-lg border border-sim-200 bg-sim-50 px-3 py-2 text-xs leading-relaxed text-slate-700"
           aria-live="polite"
           data-testid="vpm-note"
         >

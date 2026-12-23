@@ -43,7 +43,7 @@ interface Bar {
 }
 const _bars = computed<Bar[]>(() => {
   const av = _av.value
-  const bars: Bar[] = [{ label: t('AV ディレイ'), from: 0, to: av, tone: 'fill-teal-500' }]
+  const bars: Bar[] = [{ label: t('AV ディレイ'), from: 0, to: av, tone: 'fill-sim-500' }]
   if (device.value.vrp_ms)
     bars.push({ label: 'VRP', from: av, to: av + device.value.vrp_ms, tone: 'fill-slate-400' })
   if (device.value.pvarp_ms)

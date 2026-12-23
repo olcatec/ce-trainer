@@ -16,6 +16,7 @@
     "dev": "npm run prepare_sim && npm run dev -w @ce-trainer/web",
     "build": "npm run prepare_sim && npm run build -w @ce-trainer/web",
     "build:scenarios": "node scripts/build-scenarios.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
     "lint": "npm run lint -w @ce-trainer/web",
     "typecheck": "npm run typecheck -w @ce-trainer/web && npm run typecheck -w @ce-trainer/functions",
     "test": "npm run prepare_sim && npm test -w @ce-trainer/web && npm test -w @ce-trainer/functions",

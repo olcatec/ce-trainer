@@ -141,7 +141,7 @@ const ITEM =
   <div ref="root" class="relative">
     <button
       type="button"
-      class="inline-flex items-center gap-1.5 rounded-xl border border-teal-700 px-3 py-1.5 text-sm font-bold text-teal-700 hover:bg-teal-50"
+      class="inline-flex items-center gap-1.5 rounded-xl border border-sim-700 px-3 py-1.5 text-sm font-bold text-sim-700 hover:bg-sim-50"
       :aria-expanded="open"
       aria-haspopup="menu"
       data-testid="share-button"

@@ -106,12 +106,12 @@ const iconSize = computed(() => (compact.value ? 16 : 18))
 const tool = (on: boolean) => [
   'pointer-events-auto flex flex-col items-center justify-center gap-0.5 rounded-lg px-1 font-bold backdrop-blur-sm transition disabled:opacity-40',
   compact.value ? 'w-11 py-1 text-[9px]' : 'w-14 py-1.5 text-[10px] max-[370px]:w-11',
-  on ? 'bg-teal-500/85 text-white' : 'bg-slate-900/60 text-white/85 hover:bg-slate-800/80'
+  on ? 'bg-sim-500/85 text-white' : 'bg-slate-900/60 text-white/85 hover:bg-slate-800/80'
 ]
 const chip = (on: boolean, caseView = false) => [
   'pointer-events-auto shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold whitespace-nowrap backdrop-blur-sm transition',
   on
-    ? 'border-teal-300 bg-teal-500/85 text-white'
+    ? 'border-sim-300 bg-sim-500/85 text-white'
     : caseView
       ? 'border-yellow-300/70 bg-slate-900/60 text-yellow-100 hover:bg-slate-800/80'
       : 'border-white/25 bg-slate-900/60 text-white/90 hover:bg-slate-800/80'
@@ -139,7 +139,7 @@ const chip = (on: boolean, caseView = false) => [
               :aria-selected="mode === item.value"
               :class="[
                 'rounded-md px-3 py-1 text-xs font-bold transition max-[370px]:px-2',
-                mode === item.value ? 'bg-teal-500 text-white' : 'text-white/80 hover:bg-white/10'
+                mode === item.value ? 'bg-sim-500 text-white' : 'text-white/80 hover:bg-white/10'
               ]"
               :data-testid="`cath-review-${item.value}`"
               @click="emit('mode', item.value)"
