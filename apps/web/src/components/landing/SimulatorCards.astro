@@ -2,7 +2,13 @@
 import { mdiArrowRight } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import { t, type MessageKey } from '@/i18n'
-import { SCREEN_SIZE, SIMULATORS, type SimulatorStatus } from '@/simulators'
+import {
+  FIELD_TAGS,
+  fieldTagsInUse,
+  SCREEN_SIZE,
+  SIMULATORS,
+  type SimulatorStatus
+} from '@/simulators'
 
 interface Props {
   class?: string
@@ -14,72 +20,149 @@ const STATUS_LABEL = { open: null, dev: '開発中', planned: '予定' } as cons
   SimulatorStatus,
   MessageKey | null
 >
+
+/** 分野のタグの絞り込み(2026-12-23 オーナー決定)。出すのはアプリのあるタグだけ */
+const _tags = fieldTagsInUse()
+const _tagLabel = (id: string) => FIELD_TAGS.find(tag => tag.id === id)!.label
+const _count = (id: string) =>
+  SIMULATORS.filter(sim => (sim.tags as readonly string[]).includes(id)).length
+const _chip =
+  'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition border-slate-300 bg-white text-slate-700 hover:border-teal-600 hover:text-teal-800 aria-pressed:border-teal-700 aria-pressed:bg-teal-700 aria-pressed:text-white'
+const _chipCount = 'text-xs opacity-70'
 ---
 
-<div class:list={['grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:gap-6', className]}>
-  {SIMULATORS.map(sim => (
-    <article
-      class:list={[
-        'flex flex-col overflow-hidden rounded-2xl border bg-white',
-        sim.route ? 'border-teal-200 shadow-sm' : 'border-slate-200'
-      ]}
-      data-testid={`sim-card-${sim.id}`}
+<div data-app-filter class:list={className}>
+  <!-- JavaScript が無ければ出さない(全部のアプリを見せる)。script が hidden を外す -->
+  <div
+    role="group"
+    aria-label={t('分野で絞り込む')}
+    class="mb-6 flex scroll-mt-20 flex-wrap gap-2"
+    data-app-filter-bar
+    data-testid="sim-filter"
+    hidden
+  >
+    <button
+      type="button"
+      class={_chip}
+      data-filter-tag=""
+      aria-pressed="true"
+      data-track="sim_tag_all"
+      data-testid="sim-filter-all"
     >
-      {/* 画面の画像を大きく(2026-12-16 オーナー指示)。押すと入口へ */}
-      <a
-        href={sim.route}
-        class="block bg-ink-900"
-        tabindex="-1"
-        aria-hidden="true"
-        data-track={`sim_card_image_${sim.id}`}
+      {t('すべて')}
+      <span class={_chipCount}>{SIMULATORS.length}</span>
+    </button>
+    {_tags.map(tag => (
+      <button
+        type="button"
+        class={_chip}
+        data-filter-tag={tag.id}
+        aria-pressed="false"
+        data-track={`sim_tag_${tag.id}`}
+        data-testid={`sim-filter-${tag.id}`}
       >
-        <img
-          src={sim.screen.src}
-          width={SCREEN_SIZE.width}
-          height={SCREEN_SIZE.height}
-          alt={t(sim.screen.alt)}
-          loading="lazy"
-          decoding="async"
-          class="aspect-[1232/725] w-full object-contain transition hover:opacity-90"
-          data-testid={`sim-image-${sim.id}`}
-        />
-      </a>
-      <div class="flex flex-1 flex-col p-5 xl:max-2xl:p-4">
-        <div class="flex items-center gap-2">
-          <span
-            class:list={[
-              'grid size-11 shrink-0 place-items-center rounded-xl xl:max-2xl:size-9',
-              sim.route ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500'
-            ]}
-          >
-            <SvgIcon path={sim.icon} size={24} />
-          </span>
-          <h3 class="text-lg font-bold xl:max-2xl:text-base">{t(sim.title)}</h3>
+        {t(tag.label)}
+        <span class={_chipCount}>{_count(tag.id)}</span>
+      </button>
+    ))}
+  </div>
+  <p
+    class="sr-only"
+    role="status"
+    data-app-filter-status
+    data-template={t('{n} 件のアプリを表示しています')}
+  ></p>
+
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:gap-6">
+    {SIMULATORS.map(sim => (
+      <article
+        class:list={[
+          'flex flex-col overflow-hidden rounded-2xl border bg-white',
+          sim.route ? 'border-teal-200 shadow-sm' : 'border-slate-200'
+        ]}
+        data-testid={`sim-card-${sim.id}`}
+        data-tags={sim.tags.join(' ')}
+      >
+        {/* 画面の画像を大きく(2026-12-16 オーナー指示)。押すと入口へ */}
+        <a
+          href={sim.route}
+          class="block bg-ink-900"
+          tabindex="-1"
+          aria-hidden="true"
+          data-track={`sim_card_image_${sim.id}`}
+        >
+          <img
+            src={sim.screen.src}
+            width={SCREEN_SIZE.width}
+            height={SCREEN_SIZE.height}
+            alt={t(sim.screen.alt)}
+            loading="lazy"
+            decoding="async"
+            class="aspect-[1232/725] w-full object-contain transition hover:opacity-90"
+            data-testid={`sim-image-${sim.id}`}
+          />
+        </a>
+        <div class="flex flex-1 flex-col p-5 xl:max-2xl:p-4">
+          <div class="flex items-center gap-2">
+            <span
+              class:list={[
+                'grid size-11 shrink-0 place-items-center rounded-xl xl:max-2xl:size-9',
+                sim.route ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500'
+              ]}
+            >
+              <SvgIcon path={sim.icon} size={24} />
+            </span>
+            <h3 class="text-lg font-bold xl:max-2xl:text-base">{t(sim.title)}</h3>
+          </div>
+          <ul class="mt-3 flex flex-wrap gap-1.5" aria-label={t('分野')}>
+            {sim.tags.map(id => (
+              <li>
+                <button
+                  type="button"
+                  class="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                  data-filter-tag={id}
+                  data-track={`sim_card_tag_${id}`}
+                  aria-label={t('{tag} のアプリだけを表示', { tag: t(_tagLabel(id)) })}
+                >
+                  {t(_tagLabel(id))}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {STATUS_LABEL[sim.status] && (
+            <span
+              class:list={[
+                'mt-4 w-fit rounded-full px-2.5 py-0.5 text-xs font-medium',
+                sim.status === 'planned'
+                  ? 'bg-slate-100 text-slate-600'
+                  : 'bg-teal-100 text-teal-800'
+              ]}
+            >
+              {t(STATUS_LABEL[sim.status]!)}
+            </span>
+          )}
+          <p class="mt-3 text-xs text-slate-500">{t(sim.audience)}</p>
+          <p class="mt-2 flex-1 text-sm leading-relaxed text-slate-700">{t(sim.summary)}</p>
+          {sim.route && (
+            <a
+              href={sim.route}
+              class="mt-6 inline-flex items-center gap-1 self-end rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              data-track={`sim_card_${sim.id}`}
+              data-testid={`sim-open-${sim.id}`}
+            >
+              {t('開く')}
+              <SvgIcon path={mdiArrowRight} size={18} />
+            </a>
+          )}
         </div>
-        {STATUS_LABEL[sim.status] && (
-          <span
-            class:list={[
-              'mt-4 w-fit rounded-full px-2.5 py-0.5 text-xs font-medium',
-              sim.status === 'planned' ? 'bg-slate-100 text-slate-600' : 'bg-teal-100 text-teal-800'
-            ]}
-          >
-            {t(STATUS_LABEL[sim.status]!)}
-          </span>
-        )}
-        <p class="mt-3 text-xs text-slate-500">{t(sim.audience)}</p>
-        <p class="mt-2 flex-1 text-sm leading-relaxed text-slate-700">{t(sim.summary)}</p>
-        {sim.route && (
-          <a
-            href={sim.route}
-            class="mt-6 inline-flex items-center gap-1 self-end rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-            data-track={`sim_card_${sim.id}`}
-            data-testid={`sim-open-${sim.id}`}
-          >
-            {t('開く')}
-            <SvgIcon path={mdiArrowRight} size={18} />
-          </a>
-        )}
-      </div>
-    </article>
-  ))}
+      </article>
+    ))}
+  </div>
 </div>
+
+<script>
+  import { bindAppTagFilter } from '@/scripts/appTagFilter'
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-app-filter]'))
+    bindAppTagFilter(root)
+</script>
