@@ -49,7 +49,7 @@ function change(key: keyof CarmAngles, event: Event): void {
       <span class="font-num w-8 text-right">{{ slider.low }}</span>
       <input
         type="range"
-        class="block h-1.5 min-w-0 flex-1 cursor-pointer accent-teal-400"
+        class="block h-1.5 min-w-0 flex-1 cursor-pointer accent-sim-400"
         :min="slider.limits[0]"
         :max="slider.limits[1]"
         step="1"
@@ -78,7 +78,7 @@ function change(key: keyof CarmAngles, event: Event): void {
       </span>
       <input
         type="range"
-        class="mt-1 block w-full cursor-pointer accent-teal-700"
+        class="mt-1 block w-full cursor-pointer accent-sim-700"
         :min="slider.limits[0]"
         :max="slider.limits[1]"
         step="1"

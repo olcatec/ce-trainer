@@ -396,8 +396,8 @@ onBeforeUnmount(() => {
     :data-sim-phase="phase"
     :class="phase === 'playing' ? 'lg:h-full' : ''"
   >
-    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
-      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-sim-100">
+      <div class="h-full w-1/3 animate-pulse bg-sim-600" />
     </div>
     <p
       v-else-if="phase === 'failed'"

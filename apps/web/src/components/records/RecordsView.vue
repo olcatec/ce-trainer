@@ -123,7 +123,7 @@ onMounted(load)
       <button
         v-else
         type="button"
-        class="mt-4 rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+        class="mt-4 rounded-xl bg-brand-700 px-5 py-2 font-bold text-white hover:bg-brand-800"
         @click="login"
       >
         {{ t('MANAMED ID でログイン') }}
@@ -139,7 +139,7 @@ onMounted(load)
     <template v-else>
       <p
         v-if="savedFromResult === '1'"
-        class="mb-4 rounded-xl bg-teal-50 px-4 py-3 font-medium text-teal-900"
+        class="mb-4 rounded-xl bg-brand-50 px-4 py-3 font-medium text-brand-900"
         role="status"
         data-testid="records-saved-from-result"
       >
@@ -167,8 +167,8 @@ onMounted(load)
           :class="[
             'rounded-xl border px-4 py-1.5 text-sm',
             selected === sim
-              ? 'border-teal-600 bg-teal-50 font-bold text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ? 'border-brand-600 bg-brand-50 font-bold text-brand-900'
+              : 'border-slate-300 text-slate-700 hover:border-brand-500'
           ]"
           :data-testid="`records-sim-${sim}`"
           @click="selected = sim"
@@ -237,7 +237,7 @@ onMounted(load)
                 <template v-if="attempt.stars !== undefined">
                   <span class="text-amber-500">{{ starText(attempt.stars as Stars) }}</span>
                   <span class="font-num ml-2 tabular-nums">{{ attempt.points ?? 0 }} pt</span>
-                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-teal-700 tabular-nums"
+                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-brand-700 tabular-nums"
                     >+{{ attempt.xp }} XP</span
                   >
                 </template>

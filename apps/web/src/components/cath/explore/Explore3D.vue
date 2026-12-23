@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
     >
     <span
       v-if="hover"
-      class="font-num pointer-events-none absolute z-20 -translate-x-1/2 translate-y-2 rounded bg-teal-500 px-1.5 text-xs font-bold whitespace-nowrap text-white shadow"
+      class="font-num pointer-events-none absolute z-20 -translate-x-1/2 translate-y-2 rounded bg-sim-500 px-1.5 text-xs font-bold whitespace-nowrap text-white shadow"
       :style="{ left: `${hover.x}px`, top: `${hover.y}px` }"
       data-testid="cath-explore-hover"
       >#{{ hover.segment }}</span

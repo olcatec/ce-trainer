@@ -70,7 +70,7 @@ const BENEFITS = [
   <button
     v-if="compact"
     type="button"
-    class="rounded-xl px-4 py-2 font-medium text-teal-700 underline-offset-2 hover:underline disabled:opacity-60 group-data-offline/site:hidden"
+    class="rounded-xl px-4 py-2 font-medium text-sim-700 underline-offset-2 hover:underline disabled:opacity-60 group-data-offline/site:hidden"
     :disabled="loading"
     data-testid="pm-login-prompt-link"
     @click="login"
@@ -79,22 +79,22 @@ const BENEFITS = [
   </button>
   <div
     v-else
-    class="mx-6 mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5 group-data-offline/site:hidden"
+    class="mx-6 mt-4 rounded-2xl border border-sim-200 bg-sim-50 p-5 group-data-offline/site:hidden"
     data-testid="pm-login-prompt"
   >
     <ul class="space-y-1.5">
       <li
         v-for="item in BENEFITS"
         :key="item.text"
-        class="flex items-start gap-2 text-sm text-teal-900"
+        class="flex items-start gap-2 text-sm text-sim-900"
       >
-        <SvgIcon :path="item.icon" :size="18" class="mt-0.5 shrink-0 text-teal-700" />
+        <SvgIcon :path="item.icon" :size="18" class="mt-0.5 shrink-0 text-sim-700" />
         {{ t(item.text) }}
       </li>
     </ul>
     <button
       type="button"
-      class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-70 sm:w-auto"
+      class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sim-700 px-5 py-3 font-bold text-white shadow-sm hover:bg-sim-800 disabled:opacity-70 sm:w-auto"
       :disabled="loading"
       data-testid="pm-login-prompt-button"
       @click="login"
@@ -116,7 +116,7 @@ const BENEFITS = [
     >
       {{ t('テスト用ログインで記録する(テスト系だけ)') }}
     </button>
-    <p class="mt-2 text-xs text-teal-800/80">
+    <p class="mt-2 text-xs text-sim-800/80">
       {{ t('ログインすると、この結果を記録してからマイページを開きます。') }}
     </p>
   </div>

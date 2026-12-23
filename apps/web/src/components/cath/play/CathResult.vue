@@ -200,7 +200,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
             </p>
           </div>
           <template v-for="(lesion, index) in judgment.lesions" :key="lesion.segment.truth">
-            <h4 v-if="judgment.lesions.length > 1" class="pt-2 text-sm font-bold text-teal-800">
+            <h4 v-if="judgment.lesions.length > 1" class="pt-2 text-sm font-bold text-sim-800">
               {{ t('病変 {number}', { number: index + 1 }) }} · #{{ lesion.segment.truth }}
             </h4>
             <ResultItem
@@ -284,7 +284,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           :href="quick ? '/cath-quick/' : random ? '/cath/' : '/cath/cases/'"
-          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
+          class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
           >{{
             quick
               ? t('クイック判定のトップへ')
@@ -297,8 +297,8 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           type="button"
           :class="
             random
-              ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
-              : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+              ? 'rounded-xl border border-sim-700 px-5 py-2 font-bold text-sim-700 hover:bg-sim-50'
+              : 'rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800'
           "
           data-testid="cath-retry"
           @click="emit('retry')"
@@ -308,7 +308,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <button
           v-if="random"
           type="button"
-          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800"
           data-testid="cath-next"
           @click="emit('next')"
         >
@@ -328,7 +328,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
             :href="reference.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-teal-700 underline"
+            class="text-sim-700 underline"
             >{{ reference.title }}</a
           >
         </li>

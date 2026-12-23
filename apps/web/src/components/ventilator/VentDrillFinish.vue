@@ -32,7 +32,7 @@ const t = useT()
       </button>
       <button
         type="button"
-        class="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+        class="rounded-xl bg-sim-700 px-4 py-2 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
         :disabled="busy"
         data-testid="vent-finish"
         @click="emit('finish')"

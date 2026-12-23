@@ -55,7 +55,7 @@ const title = t('このサイトについて')
     <section class="mt-8" id="privacy">
       <h2 class="mb-3 text-lg font-bold">{t('個人情報の取り扱い')}</h2>
       <p class="text-sm">
-        <a href="/privacy/" class="text-teal-700 underline" data-testid="about-privacy-link">
+        <a href="/privacy/" class="text-brand-700 underline" data-testid="about-privacy-link">
           {t('個人情報の取り扱いは、プライバシーポリシーにまとめています。')}
         </a>
       </p>
@@ -67,13 +67,18 @@ const title = t('このサイトについて')
     </p>
     <p class="mt-1 text-sm">
       {t('お問い合わせ')}:
-      <a href="/contact/" class="text-teal-700 underline">
+      <a href="/contact/" class="text-brand-700 underline">
         {t('お問い合わせのフォーム')}
       </a>
     </p>
     <p class="mt-1 text-sm">
       {t('不具合やモデルの誤りのご指摘は、GitHub の issue でも受け付けています。')}
-      <a href={ISSUES_URL} class="break-all text-teal-700 underline" target="_blank" rel="noopener">
+      <a
+        href={ISSUES_URL}
+        class="break-all text-brand-700 underline"
+        target="_blank"
+        rel="noopener"
+      >
         {ISSUES_URL}
       </a>
     </p>
@@ -86,7 +91,7 @@ const title = t('このサイトについて')
       {t('ソースコード')}:
       <a
         href={REPOSITORY_URL}
-        class="break-all text-teal-700 underline"
+        class="break-all text-brand-700 underline"
         target="_blank"
         rel="noopener"
         data-testid="repository-link"

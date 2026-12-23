@@ -40,7 +40,7 @@ const _width = computed(() =>
     <div class="relative h-1.5 rounded-full bg-slate-200">
       <div
         v-if="truthCv !== null && toleranceCv > 0"
-        class="absolute top-1/2 h-4 -translate-y-1/2 rounded bg-teal-100"
+        class="absolute top-1/2 h-4 -translate-y-1/2 rounded bg-sim-100"
         :style="{ left: _pct(truthCv - toleranceCv), width: _pct(2 * toleranceCv) }"
       ></div>
       <!-- 正解(上) -->
@@ -50,11 +50,11 @@ const _width = computed(() =>
         :style="{ left: _pct(truthCv) }"
       >
         <span
-          class="font-num rounded-md bg-teal-600 px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white"
+          class="font-num rounded-md bg-sim-600 px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white"
         >
           {{ t('正解') }} {{ formatVolts(truthCv) }}{{ _width }}
         </span>
-        <span class="h-2 w-0.5 bg-teal-600"></span>
+        <span class="h-2 w-0.5 bg-sim-600"></span>
       </div>
       <!-- 保存した閾値(下) -->
       <div
@@ -62,10 +62,10 @@ const _width = computed(() =>
         class="absolute top-full mt-1 flex -translate-x-1/2 flex-col items-center"
         :style="{ left: _pct(reportedCv) }"
       >
-        <span class="h-2 w-0.5" :class="correct ? 'bg-teal-600' : 'bg-orange-600'"></span>
+        <span class="h-2 w-0.5" :class="correct ? 'bg-sim-600' : 'bg-orange-600'"></span>
         <span
           class="font-num rounded-md border bg-white px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
-          :class="correct ? 'border-teal-600 text-teal-800' : 'border-orange-600 text-orange-700'"
+          :class="correct ? 'border-sim-600 text-sim-800' : 'border-orange-600 text-orange-700'"
         >
           {{ t('保存') }} {{ formatVolts(reportedCv) }}
         </span>

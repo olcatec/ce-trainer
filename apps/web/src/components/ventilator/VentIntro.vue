@@ -55,7 +55,7 @@ const minutes = computed(() =>
     <div class="mt-6 flex justify-end">
       <button
         type="button"
-        class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+        class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:cursor-wait disabled:opacity-60"
         :disabled="busy"
         data-testid="vent-start"
         @click="emit('start')"

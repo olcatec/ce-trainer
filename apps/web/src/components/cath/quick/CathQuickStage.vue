@@ -217,7 +217,7 @@ defineExpose({ summary: scene.summary })
             full
               ? 'shrink-0 ring-offset-slate-950 portrait:w-[min(100cqw,calc((100cqh-0.5rem)/2))] landscape:w-[min(100cqh,calc((100cqw-0.5rem)/2))]'
               : 'w-full',
-            current === pane ? 'ring-3 ring-teal-400' : 'ring-1 ring-slate-300'
+            current === pane ? 'ring-3 ring-sim-400' : 'ring-1 ring-slate-300'
           ]"
           :data-testid="`cath-quick-pane-${pane}`"
           :data-active="current === pane"
@@ -314,11 +314,11 @@ defineExpose({ summary: scene.summary })
           :key="view.label"
           type="button"
           :title="t(view.shows)"
-          class="rounded-lg border text-xs font-medium whitespace-nowrap transition hover:border-teal-500 lg:px-2.5 lg:py-1.5"
+          class="rounded-lg border text-xs font-medium whitespace-nowrap transition hover:border-sim-500 lg:px-2.5 lg:py-1.5"
           :class="
             full
-              ? 'border-slate-600 bg-slate-900 text-white aria-pressed:border-teal-400 aria-pressed:bg-teal-800'
-              : 'border-slate-300 text-slate-700 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-900'
+              ? 'border-slate-600 bg-slate-900 text-white aria-pressed:border-sim-400 aria-pressed:bg-sim-800'
+              : 'border-slate-300 text-slate-700 aria-pressed:border-sim-600 aria-pressed:bg-sim-50 aria-pressed:text-sim-900'
           "
           data-testid="cath-quick-preset"
           :aria-pressed="
@@ -339,7 +339,7 @@ defineExpose({ summary: scene.summary })
       />
       <button
         type="button"
-        class="flex w-full items-center justify-center gap-1 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800 [@media(max-height:355px)]:py-1.5"
+        class="flex w-full items-center justify-center gap-1 rounded-xl bg-sim-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-sim-800 [@media(max-height:355px)]:py-1.5"
         :class="
           full && !wide
             ? 'col-span-full min-[35rem]:landscape:col-span-1 min-[35rem]:landscape:col-start-2 min-[35rem]:landscape:row-start-1'

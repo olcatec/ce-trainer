@@ -73,13 +73,13 @@ const charts = computed(() =>
           :y="chart.band.y"
           :width="W - PAD.left - PAD.right"
           :height="chart.band.height"
-          class="fill-teal-50"
+          class="fill-sim-50"
         />
         <text :x="6" :y="16" class="fill-slate-700 text-[11px] font-bold">{{ chart.name }}</text>
         <text v-if="chart.unit" :x="6" :y="30" class="fill-slate-400 text-[9px]">
           {{ chart.unit }}
         </text>
-        <text :x="6" :y="H - 10" class="fill-teal-700 text-[9px]">
+        <text :x="6" :y="H - 10" class="fill-sim-700 text-[9px]">
           {{ t('正常 {min}–{max}', { min: chart.min, max: chart.max }) }}
         </text>
         <path
@@ -110,7 +110,7 @@ const charts = computed(() =>
                 ? 'fill-white stroke-rose-600'
                 : index === fresh
                   ? 'fill-amber-500 stroke-amber-700'
-                  : 'fill-teal-600 stroke-white'
+                  : 'fill-sim-600 stroke-white'
             ]"
           >
             <title>

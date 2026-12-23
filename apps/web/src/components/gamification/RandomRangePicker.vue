@@ -66,7 +66,7 @@ function onKey(event: KeyboardEvent, index: number): void {
         :aria-checked="range === level"
         :tabindex="range === level ? 0 : -1"
         :class="[
-          'flex flex-col items-center gap-0.5 rounded-xl border-2 px-2 py-2 text-sm font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:flex-row sm:justify-center sm:gap-1.5',
+          'flex flex-col items-center gap-0.5 rounded-xl border-2 px-2 py-2 text-sm font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sim-600 sm:flex-row sm:justify-center sm:gap-1.5',
           range === level
             ? [DIFFICULTY_THEME[level].selected, 'motion-safe:animate-difficulty-pop']
             : DIFFICULTY_THEME[level].idle

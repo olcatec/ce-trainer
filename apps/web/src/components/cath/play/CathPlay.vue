@@ -161,8 +161,8 @@ onMounted(() => {
 
 <template>
   <div :data-sim-phase="phase">
-    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
-      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-sim-100">
+      <div class="h-full w-1/3 animate-pulse bg-sim-600" />
     </div>
     <p
       v-else-if="phase === 'failed'"
@@ -201,7 +201,7 @@ onMounted(() => {
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:cursor-wait disabled:opacity-60"
           :disabled="picking"
           data-testid="cath-start"
           @click="start"

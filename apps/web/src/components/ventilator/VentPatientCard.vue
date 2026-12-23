@@ -29,7 +29,7 @@ const t = useT()
       <span v-if="patient.weightKg !== null">{{
         t('体重 {kg} kg', { kg: patient.weightKg })
       }}</span>
-      <span class="text-teal-800">{{
+      <span class="text-sim-800">{{
         t('予測体重 {kg} kg', { kg: patient.pbwKg.toFixed(1) })
       }}</span>
     </p>
@@ -38,7 +38,7 @@ const t = useT()
       {{ patient.course }}
     </p>
     <details v-if="patient.course" class="mt-2 text-sm sm:hidden" data-testid="vent-patient-course">
-      <summary class="cursor-pointer text-teal-800 underline">{{ t('経過') }}</summary>
+      <summary class="cursor-pointer text-sim-800 underline">{{ t('経過') }}</summary>
       <p class="mt-1 leading-relaxed text-slate-700">{{ patient.course }}</p>
     </details>
   </div>
@@ -50,14 +50,14 @@ const t = useT()
     <summary
       class="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-x-2"
     >
-      <SvgIcon :path="mdiAccount" :size="16" class="text-teal-300" />
+      <SvgIcon :path="mdiAccount" :size="16" class="text-sim-300" />
       <span class="font-bold">{{ patient.sex === 'male' ? t('男性') : t('女性') }}</span>
       <span v-if="patient.ageYears !== null">{{ t('{age} 歳', { age: patient.ageYears }) }}</span>
       <span>{{ patient.heightCm }} cm</span>
       <span v-if="patient.weightKg !== null">{{
         t('体重 {kg} kg', { kg: patient.weightKg })
       }}</span>
-      <span class="font-bold text-teal-300">
+      <span class="font-bold text-sim-300">
         {{ t('予測体重 {kg} kg', { kg: patient.pbwKg.toFixed(1) }) }}
       </span>
       <span v-if="patient.course" class="ml-auto text-white/60 underline">{{ t('経過') }}</span>

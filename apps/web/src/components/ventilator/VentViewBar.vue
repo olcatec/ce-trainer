@@ -45,7 +45,7 @@ const _views: { id: VentTab; label: MessageKey; compact?: MessageKey; icon: stri
       :data-testid="`vent-tab-${item.id}`"
       class="relative inline-flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[10px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-white sm:min-h-11 sm:flex-row sm:gap-1.5 sm:text-xs lg:px-3 lg:text-sm lg:whitespace-nowrap"
       :class="
-        tab === item.id ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-200 hover:bg-white/10'
+        tab === item.id ? 'bg-sim-600 text-white shadow-sm' : 'text-slate-200 hover:bg-white/10'
       "
       @click="tab = item.id"
     >
