@@ -10,7 +10,8 @@ import { caseAorta, caseTree, parseCathCase } from '@/sim/cath/quiz/caseDoc'
 import { bestViews } from '@/sim/cath/quiz/bestViews'
 import { caseVariant, VARIANT_COUNT } from '@/sim/cath/quiz/variants'
 import { lesionPoint } from '@/sim/cath/review/vesselTubes'
-import { taperArterialTips } from '@/sim/cath/spike/arterialTips'
+import { cineContrast } from '@/sim/cath/spike/arterialContrast'
+import { lesionMargins, taperArterialTips } from '@/sim/cath/spike/arterialTips'
 import { BLUSH, createBlushLayer } from '@/sim/cath/spike/blushLayer'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { aortaRootSpheres } from '@/sim/cath/spike/testAorta'
@@ -32,7 +33,7 @@ function _prepare(id: string, k = 0, twigs?: number) {
   try {
     const core = model.coronaryTree(spec)
     const { cine } = prepareArteries(core, spec, aortaRootSpheres(aorta))
-    const display = taperArterialTips(cine, core.branchOrigins, spec.lesions)
+    const display = taperArterialTips(cine, core.branchOrigins, lesionMargins(cine, spec.lesions))
     return { core, cine, display, doc }
   } finally {
     model.dispose()
@@ -82,7 +83,8 @@ describe('造影での冠動脈の終わり方', () => {
   })
 
   it('ca-006 の左冠動脈造影で側副血行路から染まる #4PD の心筋も末端で薄くなる', () => {
-    const { core, display } = _prepare('ca-006')
+    const { core, cine, doc } = _prepare('ca-006')
+    const display = cineContrast(cine, core.branchOrigins, caseTree(doc).lesions)
     const scene = new Scene()
     const tree = treeFromCore(core)
     const layer = createBlushLayer(scene, tree, display)
@@ -102,6 +104,10 @@ describe('造影での冠動脈の終わり方', () => {
       expect(conc.getY(last)).toBe(0)
       const septals = core.branches.filter((_, b) => core.names[b] === 'posterior-septal')
       expect(septals.length).toBeGreaterThan(0)
+      expect(display.cross.every((v, i) => v >= 0 && v <= cine.cross[i]!)).toBe(true)
+      expect(display.cross.every((v, i) => i % 2 || v === cine.cross[i])).toBe(true)
+      for (const [first, origin] of cine.terminalOrigins!)
+        expect(display.cross[2 * first + 1]).toBe(display.cross[2 * origin + 1])
       for (const { first, count } of septals) {
         expect(display.base[first * POINT_STRIDE + 4]).toBeGreaterThanOrEqual(1e8)
         expect(display.cross[2 * first + 1]).toBeGreaterThan(0)

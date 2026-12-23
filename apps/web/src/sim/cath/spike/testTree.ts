@@ -23,6 +23,18 @@ export interface TestTree {
   features: LesionFeatures
 }
 
+/** 透視と 3D の表示用の木。追加した枝の先頭と、分岐元の点番号を対応させる。 */
+export interface CineTree extends TestTree {
+  terminalOrigins?: ReadonlyMap<number, number>
+}
+
+/** 拡張末期の中心線に沿って、直前の点からの長さを求める(mm)。 */
+export function arterialStepMm(base: Float32Array, i: number): number {
+  const b = i * POINT_STRIDE
+  const a = b - POINT_STRIDE
+  return Math.hypot(base[b]! - base[a]!, base[b + 1]! - base[a + 1]!, base[b + 2]! - base[a + 2]!)
+}
+
 /** 区域(SEGMENT_LABELS の番号)ごとに、最初に見つかる枝の、その区域のひと続きの点の番号 */
 export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<number, number[]> {
   const found = new Map<number, number[]>()

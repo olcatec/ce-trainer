@@ -9,7 +9,7 @@ import { HeartMotion, type HeartFrame, type Rhythm } from '../core'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { branchOverlaps } from '@/sim/cath/xray/branchOverlap'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
-import { taperArterialTips } from '@/sim/cath/spike/arterialTips'
+import { cineContrast } from '@/sim/cath/spike/arterialContrast'
 import { createOstialBlend, type OstialStates } from '@/sim/cath/spike/ostialBlend'
 import { createHeartShadow } from '@/sim/cath/spike/heartShadow'
 import type { Sphere } from './pericardium'
@@ -81,7 +81,7 @@ export function createCoronaryLayer(
 ): CoronaryLayer {
   const coronary = aorta.coronaryTree(spec)
   const { tree, shape, cine: arteries } = prepareArteries(coronary, spec, aortaRoot)
-  const cine = taperArterialTips(arteries, coronary.branchOrigins, spec.lesions)
+  const cine = cineContrast(arteries, coronary.branchOrigins, spec.lesions)
   const frame = coronary.heart.frame
   const heart = shape.buildGeometry()
   const shadow = createHeartShadow(heart.geometry, heart.base, frame, reference, AIR_FRACTION)
