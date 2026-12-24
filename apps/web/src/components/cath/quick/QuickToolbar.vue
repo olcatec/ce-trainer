@@ -41,18 +41,23 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
       :class="full && !hidden ? 'col-span-full min-[35rem]:landscape:col-span-1' : 'col-span-full'"
     >
       <DifficultyBadge v-if="difficulty" :difficulty="difficulty" :dark="full" :compact="full" />
-      <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="flex gap-1.5">
+      <div
+        role="radiogroup"
+        :aria-label="t('造影する冠動脈')"
+        class="inline-flex rounded-lg p-0.5"
+        :class="full ? 'bg-slate-800' : 'bg-slate-100'"
+      >
         <button
           v-for="side in ['lca', 'rca'] as const"
           :key="side"
           type="button"
           role="radio"
           :aria-checked="vessel === side"
-          class="rounded-lg border px-2.5 py-1 text-xs font-bold hover:border-sim-500 max-[360px]:px-1.5 max-sm:landscape:px-1.5"
+          class="rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-sim-500 max-[360px]:px-1.5 max-sm:landscape:px-1.5"
           :class="
             full
-              ? 'border-slate-600 text-white aria-checked:border-sim-400 aria-checked:bg-sim-800'
-              : 'border-slate-300 text-slate-700 aria-checked:border-sim-600 aria-checked:bg-sim-50 aria-checked:text-sim-900'
+              ? 'text-slate-300 hover:text-white aria-checked:bg-sim-700 aria-checked:text-white'
+              : 'text-slate-600 hover:text-sim-800 aria-checked:bg-white aria-checked:text-sim-800 aria-checked:shadow-sm'
           "
           :data-testid="`cath-quick-vessel-${side}`"
           @click="emit('vessel', side)"
@@ -65,7 +70,7 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
         <button
           v-if="full"
           type="button"
-          class="rounded-lg border border-slate-600 p-1.5 text-white hover:bg-slate-800"
+          class="rounded-lg p-2 text-white hover:bg-slate-800"
           :aria-label="_hideLabel"
           :title="_hideLabel"
           data-testid="cath-quick-hide"
@@ -75,12 +80,8 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
         </button>
         <button
           type="button"
-          class="rounded-lg border p-1.5"
-          :class="
-            full
-              ? 'border-sim-400 bg-sim-800 text-white'
-              : 'border-slate-300 text-slate-700 hover:border-sim-500'
-          "
+          class="rounded-lg p-2"
+          :class="full ? 'text-white hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-100'"
           :aria-label="_fullLabel"
           :title="_fullLabel"
           data-testid="cath-quick-fullscreen"
@@ -94,8 +95,10 @@ const _hideLabel = computed(() => (props.hidden ? t('操作を表示') : t('操�
       v-if="!hidden"
       type="button"
       :disabled="atBest"
-      class="col-start-2 row-start-3 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400 py-2 text-xs font-bold disabled:opacity-40 lg:px-2.5 lg:py-1 [@media(max-height:355px)]:py-1"
-      :class="full ? 'text-amber-300 hover:bg-amber-950' : 'text-amber-800 hover:bg-amber-50'"
+      class="col-start-2 row-start-3 inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold disabled:opacity-60 lg:px-2.5 lg:py-1 [@media(max-height:355px)]:py-1"
+      :class="
+        full ? 'text-sim-200 enabled:hover:bg-slate-800' : 'text-sim-800 enabled:hover:bg-sim-50'
+      "
       data-testid="cath-quick-best"
       @click="emit('restore')"
     >

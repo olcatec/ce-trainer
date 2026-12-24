@@ -88,6 +88,17 @@ try {
     await page.close()
     console.log(path, 'OK')
   }
+  // 通信がなくても、プログラマから判定に進み、回答後に復習に戻れる。
+  const quick = await open('/pacemaker/explore/')
+  await quick.locator('[data-track="pacemaker_explore_quick_toolbar"]:visible').click()
+  await quick.locator('[data-sim-phase="playing"] [data-testid^="pmq-phenomenon-"]').first().click()
+  await quick.locator('[data-testid^="pmq-action-"]').first().click()
+  await quick
+    .locator('[data-sim-phase="result"] [data-track="pacemaker_quick_explore_result"]')
+    .click()
+  await quick.getByTestId('vpm-root').waitFor()
+  await quick.close()
+  console.log('/pacemaker/explore/ ↔ /pacemaker-quick/ OK')
   // リクエストのページもホームから開ける。入力はでき、送信は通信が戻るまで止める。
   const request = await open('/')
   await request.locator('main a[href="/request/"]').first().click()

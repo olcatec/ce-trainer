@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import QuickResultActions from '@/components/gamification/QuickResultActions.vue'
 import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
 import { createCathPool } from '@/sim/cath/quiz/casePool'
@@ -254,8 +255,15 @@ onMounted(() => {
       @retry="start"
       @next="load()"
     >
-      <template v-if="quick" #range>
-        <RandomRangePicker :range="range" :difficulty="difficulty" @change="changeRange" />
+      <template v-if="quick" #actions>
+        <QuickResultActions
+          sim="cath"
+          :range="range"
+          :difficulty="difficulty"
+          @change="changeRange"
+          @retry="start"
+          @next="load()"
+        />
       </template>
     </CathResult>
 

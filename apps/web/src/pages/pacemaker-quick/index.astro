@@ -4,6 +4,7 @@
  * 見どころの波形とリードの推移を出し、起きている現象と対処を数タップで答える。どの症例かは結果まで出さない。検索に載せる
  */
 import PacemakerQuickPlay from '@/components/pacemaker/quick/PacemakerQuickPlay.vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { breadcrumbLd, PACEMAKER_OG_IMAGE, SITE_NAME } from '@/seo'
@@ -36,7 +37,10 @@ const appLd = {
   ogImage={PACEMAKER_OG_IMAGE}
   wide
 >
-  <h1 class="text-lg font-bold">{title}</h1>
+  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 max-sm:mb-2">
+    <h1 class="text-lg font-bold">{title}</h1>
+    <ExploreQuickLink sim="pacemaker" placement="heading" />
+  </div>
   <p class="mb-3 hidden text-xs text-slate-500 sm:block">
     {t('波形とリードの推移を見て、起きている現象と対処を選びます。答えたらすぐ解説で確かめます。')}
   </p>

@@ -4,6 +4,7 @@
  * 責任病変がよく見える 2 方向の造影を並べて出題する。どの症例かは結果まで出さない。検索に載せる
  */
 import CathPlay from '@/components/cath/play/CathPlay.vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { breadcrumbLd, CATH_QUICK_OG_IMAGE, webApplicationLd } from '@/seo'
@@ -30,7 +31,10 @@ const appLd = webApplicationLd(site, {
   ogImage={CATH_QUICK_OG_IMAGE}
   wide
 >
-  <h1 class="text-lg font-bold">{title}</h1>
+  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 max-sm:mb-2">
+    <h1 class="text-lg font-bold">{title}</h1>
+    <ExploreQuickLink sim="cath" placement="heading" />
+  </div>
   <p class="mb-3 hidden text-xs text-slate-500 sm:block">
     {t('2 方向の造影を見比べます。左右を切り替えて、病変の有無と各区域の所見を答えましょう。')}
   </p>
