@@ -86,6 +86,7 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 1. テスト系(`ce-trainer-dev-6e2b8.web.app`)で全部の症例が開けることを確かめる。
 2. `CHANGELOG.md` に版の節を書き、ルートと `apps/web` の `package.json`(と `package-lock.json`)の版を上げる。
+   「このサイトについて」(`/about/#version`)のバージョン情報は、ビルド時に `apps/web/package.json` の版を表示する。変更履歴のリンク先は `main` の `CHANGELOG.md`。
    コアの動きを変えたら `Cargo.toml` のエンジンの版も上げる([docs/specs/replay.md](../specs/replay.md))。
 3. PR を `main` にマージし、タグを打って push する: `git tag v0.1.0 && git push origin v0.1.0`。
    - **`firestore.rules` を変えた版は、Hosting より先にルールを配る**(`firebase deploy --only firestore:rules --project dev|prod`)。

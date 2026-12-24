@@ -1,6 +1,7 @@
 /** npm run build の後に node tests/pwa/offline.mjs で実行。実際の配信先には接続しない。 */
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import web from '../../apps/web/package.json' with { type: 'json' }
 import { checkInstallIcons, checkInstallTip } from './install.mjs'
 import { checkUpdates } from './updates.mjs'
 import { checkRecovery } from './recovery.mjs'
@@ -43,6 +44,10 @@ try {
   await home.locator('[data-offline-banner]').waitFor()
   await checkInstallIcons(home)
   assert.equal(await home.getByTestId('login-button').isVisible(), false)
+  const about = await open('/about/')
+  assert(await about.locator('#version').getByText(`v${web.version}`, { exact: true }).isVisible())
+  await about.close()
+  console.log('/about/ version', web.version, 'OK')
   const scenarios = await home.evaluate(
     async () => (await (await fetch('/scenarios/index.json')).json()).scenarios
   )
