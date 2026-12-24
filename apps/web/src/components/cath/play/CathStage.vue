@@ -150,8 +150,8 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           :class="[
             'rounded-xl border px-3 py-2 text-sm font-bold',
             vessel === item.value
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ? 'border-sim-600 bg-sim-50 text-sim-900'
+              : 'border-slate-300 text-slate-700 hover:border-sim-500'
           ]"
           :data-testid="`cath-vessel-${item.value}`"
           @click="scene.setVessel(item.value)"
@@ -184,8 +184,8 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
             :class="[
               CHIP,
               shown.lao === view.angles.lao && shown.cranial === view.angles.cranial
-                ? 'border-teal-600 bg-teal-50 text-teal-900'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
+                ? 'border-sim-600 bg-sim-50 text-sim-900'
+                : 'border-slate-300 text-slate-700 hover:border-sim-500'
             ]"
             data-testid="cath-preset"
             @click="preset(view.angles)"
@@ -208,7 +208,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
         </button>
         <button
           type="button"
-          class="ml-auto inline-flex items-center gap-1 rounded-xl bg-teal-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+          class="ml-auto inline-flex items-center gap-1 rounded-xl bg-sim-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-sim-800"
           data-testid="cath-to-findings"
           @click="emit('finish')"
         >

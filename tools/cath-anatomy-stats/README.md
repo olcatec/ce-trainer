@@ -22,7 +22,17 @@ node tools/cath-anatomy-stats/real-cardiag.mjs research_notes/angio-datasets/car
 JITI_ALIAS='{"@/":"<リポジトリ>/apps/web/src/"}' npx jiti tools/cath-anatomy-stats/synthetic.mts > out/anatomy-synthetic.json
 
 node tools/cath-anatomy-stats/compare.mjs tools/cath-anatomy-stats/reference-arcade-anatomy.json out/anatomy-synthetic.json
+
+# 各版の synthetic.mts 30 の結果を、両資料に共通する区域で比べる
+node tools/cath-anatomy-stats/distribution.mjs out/before.json out/after.json
+
+# 病変なしの 3D の分岐角・起始位置・枝長。引数はバーチャル冠動脈の最初の種と件数
+JITI_ALIAS='{"@/":"<リポジトリ>/apps/web/src/"}' npx jiti tools/cath-anatomy-stats/branches.mts 50001 1000
 ```
+
+`distribution.mjs` は区域ごとに 25・50・75 パーセンタイルの絶対差の平均、中央値の絶対差、四分位範囲の幅の絶対差を求め、区域を同じ重みで平均します。単位は入力と同じです。実写資料ごとに分けて表示します。
+
+`branches.mts` は分岐点から親の遠位側と娘枝に沿ってそれぞれ 10 mm 先へ引いた直線のなす角を測ります。両側で 10 mm 取れる分岐だけを使います。LM2 は中間枝なし、LM3 はあり、crux は十字部の後下行枝と房室枝です。起始位置は LAD 側では左主幹部の分岐、LCx 側では回旋枝の最初の点からの中心線長です。末尾に `--rows` を付けると合成モデルの種ごとの値を JSON で出力します。
 
 ## 測る値
 

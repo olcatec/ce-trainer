@@ -141,12 +141,19 @@ impl Space {
                 }
                 for j in block.start..end {
                     // 親との接合部だけを許す。離れた後に戻ってくる枝も検査する。
-                    if block.branch == parent && i < 5 && j.abs_diff(at) <= 6 {
-                        continue;
-                    }
+                    // 接合部を出る線分では終点を検査する。次の線分で枝を切ると、
+                    // その始点が親に近すぎても末端として残ってしまう。
+                    let start = if block.branch == parent && i < 5 && j.abs_diff(at) <= 6 {
+                        if i < 4 {
+                            continue;
+                        }
+                        pair[1]
+                    } else {
+                        p
+                    };
                     let (a, b) = (&other[j], &other[j + 1]);
-                    let limit = p.radius_mm + a.radius_mm.max(b.radius_mm) + GAP_MM;
-                    if separation_sq(p.position, pair[1].position, a.position, b.position)
+                    let limit = start.radius_mm + a.radius_mm.max(b.radius_mm) + GAP_MM;
+                    if separation_sq(start.position, pair[1].position, a.position, b.position)
                         < limit * limit
                     {
                         count = i + 1;

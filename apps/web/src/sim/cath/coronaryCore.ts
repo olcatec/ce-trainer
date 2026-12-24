@@ -33,10 +33,12 @@ export interface TreeSpec {
   lad_reach_pct?: number
   /** 左主幹部の長さ(100 が平均。40〜200。省くと 100) */
   lm_length_pct?: number
-  /** 枝の細かい蛇行の強さ(0〜100。省くと 0) */
+  /** 枝の細かい蛇行の強さ(0〜100。省くと全体の蛇行に連動) */
   branch_tortuosity_pct?: number
   /** 対角枝の数(0〜3。省くと 3) */
   diagonals?: number
+  /** 教材で第 1 対角枝の起始を前下行枝近位部（#6）に指定した場合 */
+  proximal_d1?: boolean
   /** 鈍縁枝の数(1〜3。省くと 3) */
   marginals?: number
   /** 右冠動脈の後側壁枝の数(0〜3。省くと 2) */

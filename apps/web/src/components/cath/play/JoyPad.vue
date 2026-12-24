@@ -99,7 +99,7 @@ onBeforeUnmount(() => emit('move', 0, 0))
       >LAO</span
     >
     <span
-      class="absolute rounded-full bg-gradient-to-b from-teal-500 to-teal-700 shadow-md ring-2 ring-white"
+      class="absolute rounded-full bg-gradient-to-b from-sim-500 to-sim-700 shadow-md ring-2 ring-white"
       :class="active ? '' : 'transition-transform duration-150'"
       :style="{
         width: `${KNOB}px`,

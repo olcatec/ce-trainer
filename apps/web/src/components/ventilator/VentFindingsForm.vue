@@ -52,12 +52,12 @@ function submit(): void {
 
 const chip = (on: boolean, disabled = false) => [
   // 選択肢の input は見えないので、キーボードで移ったときはラベルに枠を出す
-  'cursor-pointer rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-600',
+  'cursor-pointer rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sim-600',
   on
-    ? 'border-teal-600 bg-teal-50 font-medium text-teal-900'
+    ? 'border-sim-600 bg-sim-50 font-medium text-sim-900'
     : disabled
       ? 'cursor-not-allowed border-slate-200 text-slate-400'
-      : 'border-slate-300 text-slate-700 hover:border-teal-500'
+      : 'border-slate-300 text-slate-700 hover:border-sim-500'
 ]
 </script>
 
@@ -142,7 +142,7 @@ const chip = (on: boolean, disabled = false) => [
       <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
         <button
           type="submit"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:opacity-50"
           :disabled="!complete || busy"
           data-testid="vent-findings-submit"
         >

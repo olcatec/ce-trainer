@@ -126,7 +126,7 @@ onBeforeUnmount(() => cancelAnimationFrame(_frame))
               :size="16"
               class="shrink-0"
               :class="
-                item.ok === null ? 'text-slate-400' : item.ok ? 'text-teal-600' : 'text-orange-600'
+                item.ok === null ? 'text-slate-400' : item.ok ? 'text-sim-600' : 'text-orange-600'
               "
             />
             <span :class="item.ok === null ? 'text-slate-400' : 'text-slate-700'">{{
@@ -138,7 +138,7 @@ onBeforeUnmount(() => cancelAnimationFrame(_frame))
                 item.ok === null
                   ? 'text-slate-400'
                   : item.ok
-                    ? 'font-bold text-teal-700'
+                    ? 'font-bold text-sim-700'
                     : 'text-slate-500'
               "
               >{{

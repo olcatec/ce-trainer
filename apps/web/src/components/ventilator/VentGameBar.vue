@@ -86,7 +86,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
         :key="item.speed"
         type="button"
         class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-xs font-bold"
-        :class="speed === item.speed ? 'bg-teal-600' : 'bg-white/10 hover:bg-white/20'"
+        :class="speed === item.speed ? 'bg-sim-600' : 'bg-white/10 hover:bg-white/20'"
         :aria-pressed="speed === item.speed"
         :data-testid="`vent-speed-${item.speed}`"
         @click="emit('speed', item.speed)"
@@ -127,7 +127,7 @@ const SPEEDS: { speed: number; icon: string; label: MessageKey }[] = [
     </button>
     <button
       type="button"
-      class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-teal-600 px-2 text-xs font-bold hover:bg-teal-500 sm:px-3"
+      class="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md bg-sim-600 px-2 text-xs font-bold hover:bg-sim-500 sm:px-3"
       data-testid="vent-to-findings"
       @click="emit('findings')"
     >

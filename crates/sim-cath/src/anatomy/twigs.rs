@@ -1,12 +1,12 @@
 //! 細い枝(論文の表に無い小枝)。実際の造影では、主な枝の間に、径 0.5〜1 mm の小枝がたくさん見える。
 //! 種から、心外膜の枝(左主幹部と中隔枝を除く)に沿って、心臓の表面を走る小枝を生やす。
 //!
-//! - 間隔は 6〜14 mm(多さ `twigs_pct` で変える)。起始の半径は親の 0.28〜0.45 倍(0.25〜0.5 mm)
+//! - 間隔は親の弧に沿って 5〜16 mm が目安(多さ `twigs_pct` で変える)。起始の半径は親の 0.28〜0.45 倍(0.25〜0.5 mm)
 //! - 長さは 10〜40 mm(親が太いほど長い)。先へ細くなる
-//! - 心臓の軸のまわりの座標(高さ h・角度・軸からの距離)で、親の向きから 35〜75° 開いて進み、心尖の側へゆるく曲がる。
+//! - 心臓の軸のまわりの座標(高さ h・角度・軸からの距離)で、親から徐々に開き、心尖の側へゆるく曲がる。
 //!   房室間溝を走る枝(回旋枝・右冠動脈)の小枝は、心尖の側へ出る(心室の枝)
 //! - 2 段目(`twig2`): 太めの小枝(起始の半径 0.32 mm 以上・長さ 18 mm 以上)の中ほどから、さらに細い枝を 1〜2 本
-//!   (起始の半径 0.15〜0.3 mm・長さ 5〜14 mm)
+//!   (起始の半径 0.15〜0.3 mm・長さは親の太さから決める)
 //! - 中隔枝の小枝(`septal-twig`): 中隔枝から 8〜14 mm ごと(多さで変える)に、中隔の面(中隔枝と心臓の軸を含む面)の中で
 //!   35〜65° 開いて、まっすぐに近く 6〜15 mm 伸ばす(中隔枝は心筋の中を走るので、表面には沿わせない)
 //! - 後方中隔穿通枝(`posterior-septal`): 後下行枝から心室中隔内へ向け、心外膜の小枝と別に作る。
@@ -18,7 +18,7 @@ use sim_common::rng::Rng;
 
 use super::clearance::Space;
 use super::tree::{HeartFit, TreeBranch, TreePoint};
-use crate::geom::{Vec3, add_scaled, cross, dot, length, lerp, sub, unit_or};
+use crate::geom::{Vec3, add_scaled, cross, distance, dot, length, lerp, smoothstep, sub, unit_or};
 use crate::segment::Segment;
 
 /// 小枝を出す親の、いちばん細い半径(mm)
@@ -27,7 +27,7 @@ const PARENT_MIN_RADIUS_MM: f64 = 0.55;
 const RADIUS_MM: (f64, f64) = (0.25, 0.5);
 const TIP_FRACTION: f64 = 0.45;
 /// 多さ 100 のときの間隔(mm)
-const SPACING_MM: (f64, f64) = (6.0, 14.0);
+const SPACING_MM: (f64, f64) = (5.0, 16.0);
 
 /// 小枝の段ごとの大きさ: 起始の半径(親の半径に対する割合の範囲・mm での範囲)と長さ(mm の範囲)
 struct Size {
@@ -143,20 +143,17 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
             septal_twigs(branches, b, axes.axis, density, &mut rng, &mut space);
             continue; // 中隔枝は心筋の中を走る(表面の小枝は出さない)
         }
-        let mut s = SPACING_MM.0 + unit(&mut rng) * (SPACING_MM.1 - SPACING_MM.0);
+        let gap = |rng: &mut Rng| SPACING_MM.0 + unit(rng) * (SPACING_MM.1 - SPACING_MM.0);
+        let mut remaining_mm = gap(&mut rng);
         let count = branches[b].points.len();
-        let mut i = 8;
-        while i + 6 < count {
-            let gap =
-                (SPACING_MM.0 + unit(&mut rng) * (SPACING_MM.1 - SPACING_MM.0)) / density.max(0.1);
-            s -= 1.0;
-            if s > 0.0 {
-                i += 1;
+        for i in 8..count.saturating_sub(6) {
+            let parent = &branches[b].points;
+            remaining_mm -= distance(parent[i - 1].position, parent[i].position);
+            if remaining_mm > 0.0 {
                 continue;
             }
-            s = gap;
+            remaining_mm += gap(&mut rng) / density.max(0.1);
             sprout(&axes, branches, (b, i), &FIRST, &mut rng, &mut space);
-            i += 1;
         }
     }
     // 2 段目: 太めの小枝の中ほどから
@@ -170,9 +167,15 @@ pub fn grow(branches: &mut Vec<TreeBranch>, heart: &HeartFit, amount_pct: u32, s
             continue;
         }
         let count = 1 + rng.below(2) as usize;
-        for _ in 0..count {
+        for j in 0..count {
             let len = branches[b].points.len();
-            let at = ((0.35 + 0.4 * unit(&mut rng)) * len as f64) as usize;
+            // 二つの起点が同じ所に集まらないように前後に分ける。
+            let fraction = match (count, j) {
+                (2, 0) => 0.24 + 0.21 * unit(&mut rng),
+                (2, _) => 0.59 + 0.22 * unit(&mut rng),
+                _ => 0.32 + 0.47 * unit(&mut rng),
+            };
+            let at = (fraction * len as f64).round() as usize;
             sprout(
                 &axes,
                 branches,
@@ -385,6 +388,28 @@ fn sprout(
     }
 }
 
+/// 1 mm ごとの進行方向の偏り(rad)。枝によって短い屈曲と長い弧が混じる。
+/// 方向を滑らかにつなぎ、曲がるたびに角度の誤差が積み重ならないようにする。
+fn headings(steps: usize, rng: &mut Rng) -> Vec<f64> {
+    let strength = 0.18 + 0.63 * unit(rng);
+    let mut sign = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+    let mut angles = vec![0.0];
+    let mut start = 0.0;
+    while angles.len() <= steps {
+        let end = sign * strength * (0.4 + 0.6 * unit(rng));
+        let span = (3.0 + 4.0 * unit(rng) + 2.5 * (end - start).abs()).round() as usize;
+        for i in 1..=span.min(steps + 1 - angles.len()) {
+            let w = smoothstep(0.0, span as f64, i as f64);
+            angles.push(start + (end - start) * w);
+        }
+        start = end;
+        if unit(rng) < 0.79 {
+            sign = -sign;
+        }
+    }
+    angles
+}
+
 fn surface_sprout(
     axes: &HeartAxes,
     branches: &mut Vec<TreeBranch>,
@@ -411,10 +436,10 @@ fn surface_sprout(
     let along_a = da * (d0 + d1) / 2.0;
     let parent_dir = libm::atan2(along_a, along_h);
     // 開く角度と側。房室間溝のように横へ走る親では、心尖の側(高さが下がる側)へ
-    let open = (35.0 + 40.0 * unit(rng)).to_radians();
+    let open = (32.0 + 52.0 * unit(rng)).to_radians();
     let candidates = [parent_dir + open, parent_dir - open];
     let toward_apex = |dir: f64| libm::cos(dir);
-    let horizontal = libm::cos(parent_dir).abs() < 0.5;
+    let horizontal = matches!(parent.name, "LCx" | "RCA") && libm::cos(parent_dir).abs() < 0.5;
     let dir = if horizontal {
         if toward_apex(candidates[0]) < toward_apex(candidates[1]) {
             candidates[0]
@@ -432,7 +457,10 @@ fn surface_sprout(
         * (0.6 + 0.4 * (here.radius_mm / 1.5).min(1.0));
     let steps = length.round().max(4.0) as usize;
     // どの候補でも同じ揺らぎを使い、やり直しの回数で次の枝の種を変えない。
-    let turns: Vec<_> = (0..=steps).map(|_| 0.08 * (unit(rng) - 0.5)).collect();
+    let turns = headings(steps, rng);
+    let takeoff = 0.70 + 0.27 * unit(rng);
+    let taper = 0.34 + 0.22 * unit(rng);
+    let down = core::f64::consts::PI;
     let sign = (dir - parent_dir).signum();
     let narrow = sign * (0.25 * open + 0.75 * 35.0_f64.to_radians());
     let wide = sign * (0.25 * open + 0.75 * 75.0_f64.to_radians());
@@ -442,59 +470,44 @@ fn surface_sprout(
         .into_iter()
         .take(if horizontal { 3 } else { 6 })
         .map(|offset| {
-            let mut dir = parent_dir + offset;
-            // 親の壁の少し内側から始める(継ぎ目で造影剤が二重にならないように)
             let mut h = h0;
             let mut a = a0;
-            let surface = d0;
-            let mut wander = 0.0;
+            let surface = d0 / profile(h0);
+            let mut drift = 0.0;
             let mut points = Vec::with_capacity(steps + 1);
-            // 最初の1 mmを越えると次の点で親へ折り返してしまう。
+            // 親の壁の少し内側から始め、以降も同じ表面上を約 1 mm ずつ進む。
             let inset = (here.radius_mm * 0.6).min(0.8);
             for (k, turn) in turns.iter().enumerate() {
                 let t = k as f64 / steps as f64;
-                let distance = surface * profile(h) / profile(h0).max(0.2);
-                let mut position = axes.world(h, a, distance);
-                if k == 0 {
-                    let first = axes.world(
-                        h + libm::cos(dir) * 0.5 / axes.length,
-                        a + libm::sin(dir) * 0.5 / distance.max(5.0),
-                        distance,
-                    );
-                    position = add_scaled(
-                        here.position,
-                        unit_or(sub(first, here.position), [1.0, 0.0, 0.0]),
-                        inset,
-                    );
+                let step_mm = if k == 0 { inset } else { 1.0 };
+                let opening = takeoff + (1.0 - takeoff) * smoothstep(0.0, 3.0, k as f64);
+                let dir = parent_dir + offset * opening + drift + turn;
+                // 心尖側で断面が急に小さくなる。半径の変化も含めて長軸方向の歩幅を決める。
+                let rise = |z: f64| {
+                    let slope = surface * (1.0 - z).max(0.0) / profile(z);
+                    step_mm * libm::cos(dir) / libm::hypot(axes.length, slope)
+                };
+                let mid = h + 0.5 * rise(h);
+                let depth = surface * profile(mid);
+                h += rise(mid);
+                if h < 0.03 || depth < 5.0 {
+                    break;
                 }
+                a += step_mm * libm::sin(dir) / depth;
+                let radius = (r0 * (1.0 - (1.0 - taper) * t)).max(0.15);
                 points.push(TreePoint {
-                    position,
-                    radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
+                    position: axes.world(h, a, surface * profile(h)),
+                    radius_mm: radius,
                     from_ostium_mm: here.from_ostium_mm + inset + k as f64,
                     segment: None,
-                    normal_radius_mm: (r0 * (1.0 - (1.0 - TIP_FRACTION) * t)).max(0.15),
+                    normal_radius_mm: radius,
                     arrival_ms: 0.0,
                     density: 1.0,
                     cross_arrival_ms: f64::INFINITY,
                     cross_density: 0.0,
                     flow_fraction: 1.0,
                 });
-                // 1 mm 進む。ゆるく揺れ、心尖の側(向き π)へ少しずつ曲がる
-                wander = 0.8 * wander + turn;
-                let down = core::f64::consts::PI;
-                let mut toward = down - dir;
-                while toward > core::f64::consts::PI {
-                    toward -= core::f64::consts::TAU;
-                }
-                while toward < -core::f64::consts::PI {
-                    toward += core::f64::consts::TAU;
-                }
-                dir += wander + 0.015 * toward;
-                h += libm::cos(dir) / axes.length;
-                a += libm::sin(dir) / distance.max(5.0);
-                if h < 0.03 {
-                    break; // 心尖を越えない
-                }
+                drift += 0.025 * libm::sin(down - dir);
             }
             points
         });

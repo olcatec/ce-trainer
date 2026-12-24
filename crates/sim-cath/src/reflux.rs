@@ -54,14 +54,16 @@ pub struct RefluxState {
     pub pool_before_ejection: f64,
 }
 
-/// 手押しの強弱の近似。注入時間に対する割合と、設定流量に対する倍率(表示用の推定値)。
-const PRESSURE: [(f64, f64); 7] = [
+/// 手押しの強弱の近似。注入時間に対する割合と、設定流量に対する倍率。
+/// 公開動画との比較で試した波形 B を基に、濃くなる途中と離す途中を長くとる(描画用の推定値)。
+const PRESSURE: [(f64, f64); 8] = [
     (0.0, 0.0),
-    (0.10, 1.10),
-    (0.33, 0.97),
-    (0.46, 1.00),
-    (0.62, 1.09),
-    (0.83, 0.78),
+    (0.12, 0.35),
+    (0.29, 0.51),
+    (0.46, 1.20),
+    (0.64, 1.16),
+    (0.71, 0.38),
+    (0.88, 0.28),
     (1.0, 0.0),
 ];
 /// 拡張期の洗い流しは、収縮期のこの割合
@@ -99,6 +101,20 @@ impl RefluxSpec {
     /// 時刻 `t_ms` に冠動脈へ入る血液の濃さ(0〜1)。注入が流れより少ない間は薄まる
     pub fn inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
+    }
+
+    /// 動脈の投影用の入口濃度(0〜1)。下り始めを注入時間の 8 % だけ遅らせ、
+    /// 88 % で元の波形へ戻す。流れの拍動は今の時刻で読み、注入量と洞への逆流は変えない。
+    pub fn arterial_inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        let elapsed = t_ms - self.start_ms;
+        let duration = self.duration_ms;
+        if elapsed <= 0.64 * duration || elapsed >= 0.88 * duration {
+            return self.inlet(cycle, t_ms);
+        }
+        let delay = (elapsed - 0.64 * duration)
+            .min(0.08 * duration)
+            .min((0.88 * duration - elapsed) * (0.08 / 0.09));
+        (self.injection_rate(t_ms - delay) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
     /// 造影剤の移動時間(ms)を求める。2 ms ごとの流れを 1 拍の平均で正規化して積分する。

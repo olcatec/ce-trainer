@@ -150,7 +150,7 @@ function remove(): void {
             :class="[
               'rounded-md px-2 py-1 text-[11px] font-bold transition',
               currentPreset?.id === preset.id
-                ? 'bg-teal-500 text-white'
+                ? 'bg-sim-500 text-white'
                 : 'bg-white/10 text-white/90 hover:bg-white/20'
             ]"
             :aria-pressed="currentPreset?.id === preset.id"

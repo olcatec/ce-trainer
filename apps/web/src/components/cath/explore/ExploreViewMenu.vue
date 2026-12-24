@@ -29,7 +29,7 @@ const isAt = (next: CarmAngles) =>
 const button = (on: boolean, star = false) => [
   'font-num w-full rounded-lg px-2 py-2 text-left text-xs font-bold whitespace-nowrap transition',
   on
-    ? 'bg-teal-500 text-white'
+    ? 'bg-sim-500 text-white'
     : star
       ? 'bg-yellow-300/15 text-yellow-100 ring-1 ring-yellow-300/60 hover:bg-yellow-300/25'
       : 'bg-white/10 text-white/90 hover:bg-white/20'

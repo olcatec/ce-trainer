@@ -12,16 +12,16 @@ const open = defineModel<boolean>('open', { default: true })
 
 <template>
   <section
-    class="contents lg:absolute lg:top-18 lg:right-3 lg:z-20 lg:mt-1 lg:block lg:max-h-[calc(50%-5.5rem)] lg:w-[min(34vw,28rem)] lg:overflow-auto lg:overscroll-contain lg:rounded-lg lg:border lg:border-teal-200 lg:bg-white lg:px-3 lg:py-2 lg:text-slate-900 lg:shadow-xl"
+    class="contents lg:absolute lg:top-18 lg:right-3 lg:z-20 lg:mt-1 lg:block lg:max-h-[calc(50%-5.5rem)] lg:w-[min(34vw,28rem)] lg:overflow-auto lg:overscroll-contain lg:rounded-lg lg:border lg:border-sim-200 lg:bg-white lg:px-3 lg:py-2 lg:text-slate-900 lg:shadow-xl"
     data-testid="vent-case-guide"
   >
     <div class="col-start-2 row-start-1 flex items-center gap-2">
-      <p class="hidden text-sm font-bold text-teal-800 lg:block">
+      <p class="hidden text-sm font-bold text-sim-800 lg:block">
         {{ t('全体を見て、問題点を探して解決してください') }}
       </p>
       <button
         type="button"
-        class="relative ml-auto flex h-11 w-11 shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg bg-teal-800 text-[11px] leading-tight font-bold text-white hover:bg-teal-700 focus-visible:outline-2 focus-visible:outline-teal-400 lg:h-auto lg:w-auto lg:rounded-md lg:bg-transparent lg:px-2 lg:py-1 lg:text-xs lg:font-normal lg:text-slate-600 lg:hover:bg-slate-100"
+        class="relative ml-auto flex h-11 w-11 shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg bg-sim-800 text-[11px] leading-tight font-bold text-white hover:bg-sim-700 focus-visible:outline-2 focus-visible:outline-sim-400 lg:h-auto lg:w-auto lg:rounded-md lg:bg-transparent lg:px-2 lg:py-1 lg:text-xs lg:font-normal lg:text-slate-600 lg:hover:bg-slate-100"
         :aria-label="open ? t('たたむ') : t('案内を開く')"
         :aria-expanded="open"
         data-testid="vent-case-guide-toggle"
@@ -34,9 +34,9 @@ const open = defineModel<boolean>('open', { default: true })
     </div>
     <div
       v-if="open"
-      class="col-span-2 mt-1 rounded-lg bg-white text-slate-900 max-lg:border max-lg:border-teal-200 max-lg:px-3 max-lg:py-2"
+      class="col-span-2 mt-1 rounded-lg bg-white text-slate-900 max-lg:border max-lg:border-sim-200 max-lg:px-3 max-lg:py-2"
     >
-      <p class="mb-1 text-sm font-bold text-teal-800 lg:hidden">
+      <p class="mb-1 text-sm font-bold text-sim-800 lg:hidden">
         {{ t('全体を見て、問題点を探して解決してください') }}
       </p>
       <ol class="list-decimal space-y-0.5 pl-5 text-sm leading-relaxed">
@@ -56,7 +56,7 @@ const open = defineModel<boolean>('open', { default: true })
       <div class="mt-2 flex justify-end">
         <button
           type="button"
-          class="rounded-lg border border-teal-700 px-4 py-1.5 text-sm font-bold text-teal-700 hover:bg-teal-50"
+          class="rounded-lg border border-sim-700 px-4 py-1.5 text-sm font-bold text-sim-700 hover:bg-sim-50"
           data-testid="vent-case-guide-findings"
           @click="emit('findings')"
         >

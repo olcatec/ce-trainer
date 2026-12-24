@@ -26,6 +26,7 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         lm_length_pct: None,
         branch_tortuosity_pct: None,
         diagonals: None,
+        proximal_d1: false,
         marginals: None,
         posterolaterals: None,
         ramus: None,
@@ -111,6 +112,34 @@ fn twigs_grow_from_epicardial_vessels_and_stay_thin() {
         // 造影剤は親より後に届く
         assert!(twig.points[0].arrival_ms >= parent.points[i].arrival_ms);
     }
+}
+
+#[test]
+fn surface_twigs_keep_even_steps_and_include_both_arcs_and_straighter_paths() {
+    let (mut straight, mut curved) = (0, 0);
+    for seed in 1..=16 {
+        let tree = build(90, seed, vec![]);
+        for branch in twigs(&tree) {
+            let points = &branch.points;
+            let mut arc = 0.0;
+            for pair in points.windows(2) {
+                let step = distance(pair[0].position, pair[1].position);
+                assert!((0.75..1.35).contains(&step), "種 {seed}, {step} mm");
+                arc += step;
+            }
+            if arc < 15.0 {
+                continue;
+            }
+            let chord = distance(points[0].position, points.last().unwrap().position);
+            if arc < 1.02 * chord {
+                straight += 1;
+            }
+            if arc > 1.055 * chord {
+                curved += 1;
+            }
+        }
+    }
+    assert!(straight > 10 && curved > 10, "{straight} / {curved}");
 }
 
 #[test]

@@ -52,14 +52,14 @@ const dailyDone = computed(() => props.simProfile.dailyDay === today)
       </p>
       <template v-if="dailyCaseId && dailyHref">
         <p class="font-num mt-1 text-2xl font-bold text-slate-900">{{ dailyCaseId }}</p>
-        <p v-if="dailyDone" class="mt-1 flex items-center gap-1 text-xs font-bold text-teal-700">
+        <p v-if="dailyDone" class="mt-1 flex items-center gap-1 text-xs font-bold text-brand-700">
           <SvgIcon :path="mdiCheckCircle" :size="16" />
           {{ t('今日は済みました') }}
         </p>
         <a
           v-else
           :href="dailyHref"
-          class="mt-1 inline-block text-sm font-bold text-teal-700 hover:underline"
+          class="mt-1 inline-block text-sm font-bold text-brand-700 hover:underline"
           >{{ t('挑戦する(XP ×1.5)') }}</a
         >
       </template>

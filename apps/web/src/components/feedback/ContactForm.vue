@@ -14,10 +14,10 @@ const _optionalBadge =
   'ml-2 inline-block rounded border border-slate-400 px-2 py-px align-middle text-xs font-bold text-slate-600'
 /** リクエストの入力欄は、項目の境目が分かるように、項目名の帯を付けた枠で囲む */
 const _label = props.appRequest
-  ? 'block overflow-hidden rounded-xl border border-blue-300 bg-white'
+  ? 'block overflow-hidden rounded-xl border border-brand-300 bg-white'
   : 'block text-sm font-medium'
 const _head = props.appRequest
-  ? 'block bg-blue-100 px-4 py-3 font-bold text-blue-950 sm:px-5 lg:text-lg'
+  ? 'block bg-brand-100 px-4 py-3 font-bold text-brand-950 sm:px-5 lg:text-lg'
   : ''
 const _body = props.appRequest ? 'block px-4 pt-3 pb-5 sm:px-5' : 'block'
 const _hint = 'mb-2 block text-sm leading-6 font-normal text-slate-600'
@@ -101,8 +101,8 @@ const invalid = (field: InquiryError) => errors.value.includes(field)
 const inputClass = [
   'mt-1 block w-full rounded-lg border px-3 py-2 focus:outline-none focus:ring-2',
   props.appRequest
-    ? 'border-slate-400 text-base focus:border-blue-700 focus:ring-blue-700/20'
-    : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20'
+    ? 'border-slate-400 text-base focus:border-brand-700 focus:ring-brand-700/20'
+    : 'border-slate-300 focus:border-brand-600 focus:ring-brand-600/20'
 ]
 </script>
 
@@ -111,8 +111,8 @@ const inputClass = [
     v-if="state === 'sent'"
     :class="
       appRequest
-        ? 'border-blue-200 bg-blue-50 text-blue-950'
-        : 'border-teal-200 bg-teal-50 text-teal-900'
+        ? 'border-brand-200 bg-brand-50 text-brand-950'
+        : 'border-brand-200 bg-brand-50 text-brand-900'
     "
     class="rounded-2xl border p-6"
     role="status"
@@ -136,7 +136,7 @@ const inputClass = [
           :class="[
             'cursor-pointer rounded-full border px-3 py-1.5 text-sm',
             form.category === item.value
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
+              ? 'border-brand-600 bg-brand-50 text-brand-900'
               : 'border-slate-300 text-slate-700'
           ]"
         >
@@ -234,7 +234,7 @@ const inputClass = [
       <input
         v-model="agreed"
         type="checkbox"
-        :class="{ 'accent-blue-950': appRequest }"
+        :class="{ 'accent-brand-950': appRequest }"
         class="mt-1"
         data-testid="contact-agree"
       />
@@ -248,8 +248,7 @@ const inputClass = [
         }}
         <a
           :href="appRequest ? '/privacy/' : '/about/#privacy'"
-          :class="appRequest ? 'text-blue-700' : 'text-teal-700'"
-          class="underline"
+          class="text-brand-700 underline"
           target="_blank"
           >{{ t('個人情報の取り扱い') }}</a
         >
@@ -278,8 +277,8 @@ const inputClass = [
       type="submit"
       :class="
         appRequest
-          ? 'w-full bg-blue-950 py-3.5 hover:bg-blue-900'
-          : 'bg-teal-700 py-2.5 hover:bg-teal-800'
+          ? 'w-full bg-brand-950 py-3.5 hover:bg-brand-900'
+          : 'bg-brand-700 py-2.5 hover:bg-brand-800'
       "
       class="rounded-xl px-6 font-bold text-white disabled:opacity-50"
       :disabled="!online || !agreed || state === 'sending'"

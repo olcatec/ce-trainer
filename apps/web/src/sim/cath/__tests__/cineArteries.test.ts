@@ -66,7 +66,7 @@ describe('透視と 3D の末梢枝', () => {
     let minGap = Infinity
     for (const { first, count } of cine.branches.slice(tree.branches.length)) {
       const origin = cine.terminalOrigins!.get(first)!
-      const parent = tree.branches.find(b => origin >= b.first && origin < b.first + b.count)!
+      const parent = cine.branches.find(b => origin >= b.first && origin < b.first + b.count)!
       for (let i = first; i < first + count; i++) {
         const a = i * POINT_STRIDE
         for (let j = 0; j < first; j++) {
@@ -98,16 +98,21 @@ describe('透視と 3D の末梢枝', () => {
     let third = 0
     for (const { first, count } of cine.branches.slice(tree.branches.length)) {
       const origin = cine.terminalOrigins!.get(first)!
-      const parent = tree.branches.findIndex(b => origin >= b.first && origin < b.first + b.count)
+      const parent = cine.branches.findIndex(b => origin >= b.first && origin < b.first + b.count)
+      expect(origin).toBeLessThan(first)
       if (core.names[parent] === 'twig2') third++
       const a = first * POINT_STRIDE
       const b = origin * POINT_STRIDE
-      expect(cine.base.slice(a, a + 3)).toEqual(tree.base.slice(b, b + 3))
-      expect(cine.base[a + 4]).toBe(tree.base[b + 4])
-      expect(cine.base[a + 3]!).toBeLessThanOrEqual(tree.base[b + 3]!)
+      expect(cine.base.slice(a, a + 3)).toEqual(cine.base.slice(b, b + 3))
+      expect(cine.base[a + 4]).toBe(cine.base[b + 4])
+      expect(cine.base[a + 3]!).toBeLessThanOrEqual(cine.base[b + 3]!)
       for (let i = first + 1; i < first + count; i++) {
         const k = i * POINT_STRIDE
-        expect(cine.side[i]).toBe(tree.side[origin])
+        const delta = [0, 1, 2].map(
+          axis => cine.base[k + axis]! - cine.base[k + axis - POINT_STRIDE]!
+        )
+        expect(Math.hypot(...delta)).toBeCloseTo(1, 4)
+        expect(cine.side[i]).toBe(cine.side[origin])
         expect(cine.segments[i]).toBe(0)
         expect(cine.base[k + 3]!).toBeLessThan(cine.base[k - POINT_STRIDE + 3]!)
         expect(cine.base[k + 4]!).toBeGreaterThan(cine.base[k - POINT_STRIDE + 4]!)
@@ -118,7 +123,7 @@ describe('透視と 3D の末梢枝', () => {
   })
 
   it('閉塞の先に順行性の造影を足さず、反対側からの流れだけを受け継ぐ', () => {
-    const { cine, tree } = _prepare({
+    const { cine } = _prepare({
       lesions: [
         {
           ...DEFAULT_TREE.lesions[0]!,
@@ -146,10 +151,10 @@ describe('透視と 3D の末梢枝', () => {
     fillContrastFrom(cine, { rca: source }, 8, right)
     let filled = 0
     for (const [first, origin] of cine.terminalOrigins!) {
-      if (tree.side[origin] || tree.base[origin * POINT_STRIDE + 4]! < 1e8) continue
+      if (cine.side[origin] || cine.base[origin * POINT_STRIDE + 4]! < 1e8) continue
       expect(left[first * POINT_STRIDE + 4]).toBe(0)
-      expect(cine.cross[2 * first]).toBe(tree.cross[2 * origin])
-      if (tree.cross[origin * 2]! >= 1e8) continue
+      expect(cine.cross[2 * first]).toBe(cine.cross[2 * origin])
+      if (cine.cross[origin * 2]! >= 1e8) continue
       expect(right[first * POINT_STRIDE + 4]!).toBeGreaterThan(0)
       expect(cine.cross[2 * first + 2]!).toBeGreaterThan(cine.cross[2 * first]!)
       filled++
@@ -170,11 +175,11 @@ describe('透視と 3D の末梢枝', () => {
   })
 
   it('病変のある末端の先には延長しない', () => {
-    const { cine, tree } = _prepare({
+    const { cine } = _prepare({
       lesions: [{ ...DEFAULT_TREE.lesions[0]!, segment: '9', position_pct: 97 }]
     })
     for (const i of cine.terminalOrigins!.values())
-      expect(SEGMENT_LABELS[tree.segments[i]!]).not.toBe('9')
+      expect(SEGMENT_LABELS[cine.segments[i]!]).not.toBe('9')
   })
 
   it('3D の色を親から引き継ぎ、病変を置く点と主枝のみの表示を変えない', () => {

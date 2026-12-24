@@ -27,7 +27,7 @@ const digits = Math.max(0, -Math.floor(Math.log10(props.step) + 1e-9))
       :max="max"
       :step="step"
       :disabled="disabled"
-      class="w-full accent-teal-700 disabled:opacity-40"
+      class="w-full accent-sim-700 disabled:opacity-40"
     />
     <span class="font-num text-right text-slate-600 tabular-nums">{{
       display ?? `${value.toFixed(digits)}${unit ?? ''}`

@@ -23,7 +23,7 @@ const emit = defineEmits<{ inspect: [site: Site]; fix: [site: Site] }>()
 const selected = defineModel<Site | null>('selected', { required: true })
 
 const _STAGE_CLASS: Record<SiteStage, string> = {
-  unchecked: 'border-teal-600 bg-white text-slate-800',
+  unchecked: 'border-sim-600 bg-white text-slate-800',
   inspecting: 'border-amber-500 bg-amber-50 text-amber-900',
   fixing: 'border-amber-500 bg-amber-50 text-amber-900',
   normal: 'border-slate-300 bg-slate-50 text-slate-600',
@@ -114,7 +114,7 @@ function stageOf(site: Site): SiteStage {
       <div class="mt-2 flex gap-2">
         <button
           type="button"
-          class="min-h-11 flex-1 rounded-lg bg-teal-700 px-3 text-sm font-bold text-white disabled:opacity-40"
+          class="min-h-11 flex-1 rounded-lg bg-sim-700 px-3 text-sm font-bold text-white disabled:opacity-40"
           :disabled="!actions.inspect"
           data-testid="vent-inspect"
           @click="selected && emit('inspect', selected)"

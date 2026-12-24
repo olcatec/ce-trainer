@@ -5,7 +5,7 @@
  * 肺紋理は切り替えられる(setLungMarkings。切っている間は細い枝を伸ばさない)。
  * 出典の表示: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
  */
-import { SphereGeometry, type Mesh, type Scene, type ShaderMaterial } from 'three'
+import { SphereGeometry, type Scene } from 'three'
 import airwayUrl from '@/sim/shared/xray/assets/airway.glb?url'
 import cavityData from '@/sim/shared/xray/assets/cavity.json'
 import lungVesselsUrl from '@/sim/shared/xray/assets/lung-vessels.glb?url'
@@ -17,6 +17,7 @@ import spineInfo from '@/sim/shared/xray/assets/spine.json'
 import { createThicknessMesh } from '@/sim/shared/xray/backgroundLayer'
 import { createLungShadow } from '@/sim/cath/spike/heartShadow'
 import { addBone, loadBoneAsset } from '@/sim/shared/xray/boneLayer'
+import { ribMotion } from '@/sim/cath/anatomy/ribMotion'
 import type { AortaSpec } from '../aortaCore'
 import { POINT_STRIDE, VesselLayer } from '../xray/vesselLayer'
 import { fitDiaphragm, type DiaphragmFit } from './diaphragm'
@@ -48,7 +49,7 @@ export interface Thorax {
   rebuildLungs(heartVertices: Float32Array, aorta: AortaSpec, projection: Scene): void
   /** 肺紋理を入れるか(既定は入れる) */
   setLungMarkings(on: boolean): void
-  /** 呼吸: 横隔膜のドームの下がり(mm。尾側が正)に合わせて、肺と肺の中の血管を動かす */
+  /** 横隔膜の下がり(mm。尾側が正)に合わせて、胸郭・肺・肺の血管を動かす */
   breathe(diaphragmMm: number): void
 }
 
@@ -56,15 +57,16 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const [spine, ribs, shoulder, airway, vessels] = await Promise.all(
     [spineUrl, ribsUrl, shoulderUrl, airwayUrl, lungVesselsUrl].map(loadBoneAsset)
   )
-  const cancellous = spineInfo.bone.cancellous
-  let triangles = 0
-  for (const bone of [spine!, ribs!, shoulder!])
-    triangles += addBone(scene, bone, reference, cancellous)
+  // シネで目立つ皮質の縁を抑える。胸骨・鎖骨・肩甲骨は一つの素材。
+  const triangles =
+    addBone(scene, spine!, reference, spineInfo.bone.cancellous, 0.8) +
+    addBone(scene, ribs!, reference, 0.26, 0.54) +
+    addBone(scene, shoulder!, reference, 0.26, 0.4)
+  const moveRibs = ribMotion(ribs!, shoulder!, _cavity.midlineX)
   // 気管の空気
   scene.add(createThicknessMesh(airway!.outer, 'soft', reference, -1))
   // 肺紋理: 血管のある所は空気ではなく軟部(血液)
   const vesselMesh = createThicknessMesh(vessels!.outer, 'soft', reference, AIR_FRACTION * 0.68)
-  scene.add(vesselMesh)
   const vesselPositions = vessels!.outer.getAttribute('position')
   const vesselBase = new Float32Array(vesselPositions.array)
   const vesselTriangles = vessels!.outer.index!.count / 3
@@ -83,7 +85,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   )
   torso.updateMatrixWorld()
   scene.add(torso)
-  let lungs: Mesh | null = null
+  let lungs: ReturnType<typeof createLungShadow> | null = null
   let twigs: VesselLayer | null = null
   let balls: { aorta: AortaSpec; list: Ball[] } | null = null
   let markings = true
@@ -95,19 +97,19 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
   const removeTwigs = () => {
     moving = moving.filter(m => m.stride === 3)
     if (!twigs) return
-    scene.remove(twigs.mesh)
+    twigs.mesh.removeFromParent()
     twigs.dispose()
     twigs = null
   }
   // 肺紋理の細い枝(心臓に合わせて伸ばし直す)
   const growTwigs = () => {
     removeTwigs()
-    if (!markings || !inside) return
-    const tree = growLungTree(inside, _box, vesselInfo.tips, vesselBase, AIR_FRACTION * 1.25)
+    if (!markings || !inside || !lungs?.parent) return
+    const tree = growLungTree(inside, _box, vesselInfo.tips, vesselBase, AIR_FRACTION * 1.84)
     const layer = new VesselLayer(tree.branches, 'soft')
     twigs = layer
     layer.update(tree.points)
-    scene.add(layer.mesh)
+    lungs.parent.add(layer.mesh)
     if (fit) {
       const out = new Float32Array(tree.points)
       moving.push({
@@ -127,7 +129,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       if (lungs) {
         lungs.removeFromParent()
         lungs.geometry.dispose()
-        ;(lungs.material as ShaderMaterial).dispose()
+        lungs.material.dispose()
       }
       if (balls?.aorta !== aorta) {
         const airwayPoints = airway!.outer.getAttribute('position').array
@@ -142,7 +144,8 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       const layers = lungLayers(_cavity, heart, balls.list, fit.bottom)
       const geometry = buildLungGeometry(_cavity, layers)
       lungs = createLungShadow(geometry, reference)
-      projection.add(lungs)
+      // 心膜・肺と同じ投影で肺血管の重なりを求める。B は肺紋理専用。
+      projection.add(lungs, vesselMesh)
       const lungBase = new Float32Array(geometry.getAttribute('position').array)
       moving = [
         surfaceTarget(geometry, lungBase, breathWeights(_cavity, fit, lungBase, 3)),
@@ -153,6 +156,7 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       move()
     },
     breathe(diaphragmMm) {
+      moveRibs(diaphragmMm)
       // 動きが 0.2 mm 未満なら書き直さない(画面で 1 画素に満たない。2026-12-17 に全症例が安静の呼吸になり、
       // 0.05 mm ではほぼ毎コマ肺を CPU で動かし直していた)
       if (Math.abs(diaphragmMm - diaphragm) < 0.2) return
@@ -164,6 +168,8 @@ export async function addThorax(scene: Scene, reference: number): Promise<Thorax
       markings = on
       vesselMesh.visible = on
       growTwigs()
+      // 吸気の途中で入れ直しても肺の血管と末梢枝を同じ位置に戻す。
+      if (on) move()
     }
   }
 }

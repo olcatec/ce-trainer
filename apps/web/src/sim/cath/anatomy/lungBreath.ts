@@ -5,8 +5,13 @@
  * 重みは肺を作り直すときに 1 回だけ求め、コマごとには掛けて足すだけ(スマホでも軽い)
  */
 import type { BufferGeometry } from 'three'
-import type { Cavity } from './lungs'
-import type { DiaphragmFit } from './diaphragm'
+import type { Cavity } from '@/sim/cath/anatomy/lungs'
+import type { DiaphragmFit } from '@/sim/cath/anatomy/diaphragm'
+
+/** 安静呼吸の吸気量の目安。息止めの漂いでは 0、コアの最大下降 15 mm で 1。 */
+export function quietInspiration(diaphragmMm: number): number {
+  return Math.min(1, Math.max(0, diaphragmMm / 15))
+}
 
 /**
  * 心臓の下面の下がり ÷ 横隔膜のドームの下がり。コアの呼吸の値(motion/field.rs: 横隔膜 15 mm で弁輪が 3.6 mm 下がり、

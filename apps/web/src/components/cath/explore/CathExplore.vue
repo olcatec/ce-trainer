@@ -442,17 +442,17 @@ const toggleItems = computed(() => TOGGLES.filter(item => item.key !== 'carm' ||
 /** 上の帯のボタン */
 const bar = (on: boolean) => [
   'flex items-center gap-1 rounded-md px-2 py-1 font-bold disabled:opacity-40',
-  on ? 'bg-teal-500 text-white' : 'bg-white/10 text-white/80'
+  on ? 'bg-sim-500 text-white' : 'bg-white/10 text-white/80'
 ]
 /** 3D の左上の「病変」「走行」のボタン */
 const paneButton = (on: boolean) => [
   'flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold text-white ring-1 backdrop-blur-sm transition',
-  on ? 'bg-teal-600 ring-teal-300' : 'bg-slate-900/70 ring-white/30 hover:bg-slate-800/80'
+  on ? 'bg-sim-600 ring-sim-300' : 'bg-slate-900/70 ring-white/30 hover:bg-slate-800/80'
 ]
 /** ジョイパッドの上のメニューのボタン(指の端末) */
 const fab = (on: boolean) => [
   'relative flex h-11 w-24 items-center justify-center gap-1 rounded-full text-xs font-bold text-white ring-1 backdrop-blur-sm transition',
-  on ? 'bg-teal-600 ring-teal-300' : 'bg-slate-900/70 ring-white/30'
+  on ? 'bg-sim-600 ring-sim-300' : 'bg-slate-900/70 ring-white/30'
 ]
 /**
  * 正方形の 1 辺。縦向きは 2 つを縦に、横向きは横に並べる。
@@ -471,7 +471,7 @@ const squareClass = computed(() =>
     <div
       ref="viewer"
       :class="[
-        'bg-slate-950 text-white outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+        'bg-slate-950 text-white outline-none focus-visible:ring-2 focus-visible:ring-sim-500',
         fullscreen.active.value
           ? 'fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col'
           : 'relative scroll-mt-16 sm:rounded-lg'
@@ -579,7 +579,7 @@ const squareClass = computed(() =>
         </button>
         <p
           v-if="copied !== 'idle'"
-          class="basis-full text-right text-[11px] text-teal-200"
+          class="basis-full text-right text-[11px] text-sim-200"
           role="status"
           data-testid="cath-explore-copied"
         >
@@ -755,7 +755,7 @@ const squareClass = computed(() =>
                   :aria-checked="pane === item"
                   :class="[
                     'rounded-full px-2.5 py-1 text-xs font-bold transition',
-                    pane === item ? 'bg-teal-600 text-white' : 'text-white/80'
+                    pane === item ? 'bg-sim-600 text-white' : 'text-white/80'
                   ]"
                   :data-testid="`cath-explore-pane-${item}`"
                   @click="setPane(item)"

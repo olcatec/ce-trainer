@@ -137,19 +137,35 @@ function _parentCylinder(
   const dy = points[q + 1]! - points[p + 1]!
   const dz = points[q + 2]! - points[p + 2]!
   const length2 = dx * dx + dy * dy + dz * dz || 1
-  let radius = Infinity
-  let density = Infinity
-  for (let i = p; i <= q; i += POINT_STRIDE) {
+  let radius = points[p + 3]!
+  let density = points[p + 4]!
+  let sx = 0
+  let sy = 0
+  let sz = 0
+  for (let i = p + POINT_STRIDE; i <= q && radius > 0; i += POINT_STRIDE) {
     const x = points[i]! - points[p]!
     const y = points[i + 1]! - points[p + 1]!
     const z = points[i + 2]! - points[p + 2]!
     const t = (x * dx + y * dy + z * dz) / length2
-    const offset = Math.sqrt((x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2)
-    radius = Math.min(radius, points[i + 3]! - offset)
     density = Math.min(density, points[i + 4]!)
+    // 親の曲がりで円柱を細くしすぎると、重複を引ききれず分岐が黒い帯になる。
+    // 軸に垂直な面で、ここまでの内接円と次の断面に共通する円へ中心を寄せる。
+    const u = x - t * dx - sx
+    const v = y - t * dy - sy
+    const w = z - t * dz - sz
+    const distance = Math.sqrt(u * u + v * v + w * w)
+    const r = points[i + 3]!
+    if (distance + radius <= r) continue
+    const shift = Math.min(distance, (distance + radius - r) / 2)
+    const fraction = distance > 0 ? shift / distance : 0
+    sx += u * fraction
+    sy += v * fraction
+    sz += w * fraction
+    radius = Math.min(radius - shift, r)
   }
-  a.setXYZW(segment, points[p]!, points[p + 1]!, points[p + 2]!, Math.max(0, radius))
-  b.setXYZW(segment, points[q]!, points[q + 1]!, points[q + 2]!, radius > 0 ? density : 0)
+  a.setXYZW(segment, points[p]! + sx, points[p + 1]! + sy, points[p + 2]! + sz, Math.max(0, radius))
+  if (radius <= 0) density = 0
+  b.setXYZW(segment, points[q]! + sx, points[q + 1]! + sy, points[q + 2]! + sz, density)
 }
 
 /** 点 mid での継ぎ目の法線: 前の区間(prev→mid)と次の区間(mid→next)の向きの和。端では、その区間の向き */

@@ -16,12 +16,12 @@ const { class: className, track } = Astro.props
 <a
   href="/request/"
   class:list={[
-    'group mx-auto flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-blue-950 hover:bg-blue-900 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg sm:gap-6 sm:text-lg',
+    'group mx-auto flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-brand-950 hover:bg-brand-900 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg sm:gap-6 sm:text-lg',
     className
   ]}
   data-track={track}
 >
-  <span class="grid size-14 shrink-0 place-items-center rounded-full bg-blue-100 sm:size-20">
+  <span class="grid size-14 shrink-0 place-items-center rounded-full bg-brand-100 sm:size-20">
     <img
       src="/images/request/owl.webp"
       width="613"
@@ -32,7 +32,7 @@ const { class: className, track } = Astro.props
     />
   </span>
   <span>
-    <span class="block text-xs text-blue-200 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
+    <span class="block text-xs text-brand-200 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
     <span class="block text-sm sm:text-xl">
       {t('「あったらいいな」を')}
       <span class="inline-block text-amber-300">{t('アプリにします。')}</span>

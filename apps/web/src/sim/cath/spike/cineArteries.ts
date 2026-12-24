@@ -3,7 +3,8 @@ import type { CoronaryTree, TreeSpec } from '@/sim/cath/coronaryCore'
 import type { Sphere } from '@/sim/cath/spike/pericardium'
 import { createHeartShape, type HeartShape } from '@/sim/cath/spike/heartShape'
 import { terminalBranches } from '@/sim/cath/spike/terminalBranches'
-import { treeFromCore, type TestTree } from '@/sim/cath/spike/testTree'
+import { terminalRadiusMm } from '@/sim/cath/spike/terminalSpace'
+import { treeFromCore, type CineTree, type TestTree } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
 
 const _NEVER = 1e9
@@ -32,7 +33,7 @@ export function prepareArteries(
 }
 
 /** 分岐点周囲の到達時間の勾配(ms/mm)。閉塞の反対側から届く流れも別に求める。 */
-function _delay(tree: TestTree, i: number, cross: boolean): number {
+function _delay(tree: Pick<TestTree, 'base' | 'cross'>, i: number, cross: boolean): number {
   const a = (i - 1) * POINT_STRIDE
   const b = i * POINT_STRIDE
   const p = tree.base
@@ -51,7 +52,7 @@ export function cineArteries(
   names: string[],
   shape: HeartShape,
   spec: TreeSpec
-): TestTree & { terminalOrigins?: ReadonlyMap<number, number> } {
+): CineTree {
   const extra = terminalBranches(tree, names, shape, spec)
   if (!extra.length) return tree
   const count = tree.points + extra.reduce((n, b) => n + b.points.length, 0)
@@ -62,18 +63,19 @@ export function cineArteries(
   const segments = _extend(tree.segments, new Uint8Array(count))
   const branches = tree.branches.slice()
   const terminalOrigins = new Map<number, number>()
-  let index = tree.points
-  for (const { origin, points, radiusMm } of extra) {
+  // 親を先に書き、新しく生えた枝の途中からの分岐も同じ表で扱う。
+  for (const { first, origin, points, radiusMm } of extra) {
     const src = origin * POINT_STRIDE
     let arrival = base[src + 4]!
     let opposite = cross[2 * origin]!
-    const directMs = _delay(tree, origin, false)
-    const crossMs = _delay(tree, origin, true)
-    terminalOrigins.set(index, origin)
-    branches.push({ first: index, count: points.length })
+    const directMs = _delay({ base, cross }, origin, false)
+    const crossMs = _delay({ base, cross }, origin, true)
+    terminalOrigins.set(first, origin)
+    branches.push({ first, count: points.length })
     for (const [k, point] of points.entries()) {
+      const index = first + k
       const t = k / (points.length - 1)
-      const radius = radiusMm + (0.074 - radiusMm) * t ** (radiusMm > 0.22 ? 0.9 : 1.4)
+      const radius = terminalRadiusMm(radiusMm, t)
       if (k > 0) {
         // コアの流速と同じく、半径に比例。親より早く到達させず、届かない経路は開けない。
         const step =
@@ -86,7 +88,6 @@ export function cineArteries(
       cross[2 * index + 1] = cross[2 * origin + 1]!
       density[index] = density[origin]!
       side[index] = side[origin]!
-      index++
     }
   }
   return { ...tree, terminalOrigins, base, cross, density, side, segments, branches, points: count }

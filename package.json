@@ -1,6 +1,6 @@
 {
   "name": "ce-trainer",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "description": "臨床工学技士のための学習シミュレータ集",
   "license": "AGPL-3.0-only",
@@ -16,6 +16,7 @@
     "dev": "npm run prepare_sim && npm run dev -w @ce-trainer/web",
     "build": "npm run prepare_sim && npm run build -w @ce-trainer/web",
     "build:scenarios": "node scripts/build-scenarios.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
     "lint": "npm run lint -w @ce-trainer/web",
     "typecheck": "npm run typecheck -w @ce-trainer/web && npm run typecheck -w @ce-trainer/functions",
     "test": "npm run prepare_sim && npm test -w @ce-trainer/web && npm test -w @ce-trainer/functions",

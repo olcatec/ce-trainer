@@ -72,6 +72,10 @@
         "variation_pct": { "$ref": "#/definitions/pct" },
         "seed": { "type": "integer", "minimum": 1, "maximum": 99999 },
         "twigs_pct": { "$ref": "#/definitions/pct" },
+        "proximal_d1": {
+          "description": "第 1 対角枝を前下行枝近位部（#6）から出す。",
+          "type": "boolean"
+        },
         "diagonals": {
           "description": "基準走行の対角枝の本数。走行を変えるときもこの本数以上を残す。",
           "type": "integer",

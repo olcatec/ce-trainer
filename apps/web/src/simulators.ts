@@ -21,8 +21,24 @@ export type SimulatorStatus = 'open' | 'dev' | 'planned'
 export type AppId =
   SimulatorId | 'pacemaker-quick' | 'pacemaker-explore' | 'cath-quick' | 'cath-explore'
 
+/**
+ * 分野のタグ(2026-12-23 オーナー決定: アプリにタグを付けて、ホームの一覧を絞り込めるように)。
+ * 名前は臨床工学技士.com の研修会のカテゴリのタグと同じ。id は臨床工学技士.com の分野のページ(/guide/work/{slug}/)の slug。
+ * 絞り込みに出すのはアプリのあるタグだけ(fieldTagsInUse)。アプリには分野を 1 つずつ付ける
+ */
+export const FIELD_TAGS = [
+  { id: 'arrhythmia', label: '不整脈治療' },
+  { id: 'catheter', label: '心・血管カテーテル治療' },
+  { id: 'respiratory', label: '人工呼吸' }
+] as const satisfies readonly { id: string; label: MessageKey }[]
+
+export type FieldTagId = (typeof FIELD_TAGS)[number]['id']
+export type FieldTag = (typeof FIELD_TAGS)[number]
+
 export interface SimulatorInfo {
   id: AppId
+  /** 分野のタグ(FIELD_TAGS の id) */
+  tags: readonly FieldTagId[]
   title: MessageKey
   audience: MessageKey
   summary: MessageKey
@@ -51,6 +67,7 @@ export const VENTILATOR_OPEN =
 export const SIMULATORS: readonly SimulatorInfo[] = [
   {
     id: 'pacemaker',
+    tags: ['arrhythmia'],
     title: 'ペースメーカマスター',
     audience: 'ペースメーカチェックを行う技士向け',
     summary: '心内心電図から調律と問題点を見分け、閾値・波高のテストと設定の変更を練習します。',
@@ -64,6 +81,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'pacemaker-quick',
+    tags: ['arrhythmia'],
     title: 'ペースメーカクイック判定',
     audience: 'ペースメーカチェックを行う技士向け',
     summary:
@@ -78,6 +96,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'pacemaker-explore',
+    tags: ['arrhythmia'],
     title: 'バーチャルペースメーカプログラマ',
     audience: '心臓の状態とペースメーカの動きを確かめる',
     summary: '心臓のブロック・自己調律・不応期・閾値を変えて、波形とマーカーがどう変わるか見ます',
@@ -91,6 +110,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'cath',
+    tags: ['catheter'],
     title: '心カテマスター',
     audience: 'カテ室で働く技士向け',
     summary:
@@ -105,6 +125,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'cath-quick',
+    tags: ['catheter'],
     title: '心カテクイック判定',
     audience: 'カテ室で働く技士向け',
     summary:
@@ -119,6 +140,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'cath-explore',
+    tags: ['catheter'],
     title: 'バーチャル冠動脈',
     audience: '100万通りの冠動脈走行をシミュレーション',
     summary: '造影と 3D を並べ、好きな場所に病変を置いて見比べます',
@@ -132,6 +154,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
   },
   {
     id: 'ventilator',
+    tags: ['respiratory'],
     title: '人工呼吸器マスター',
     audience: '人工呼吸器の管理・RST に関わる技士向け',
     summary:
@@ -145,3 +168,9 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     ...(VENTILATOR_OPEN ? { status: 'open', route: '/ventilator/' } : { status: 'planned' })
   }
 ]
+
+/** 一覧に出すアプリに付いているタグだけを、FIELD_TAGS の順に返す(アプリの無いタグは絞り込みに出さない) */
+export function fieldTagsInUse(sims: readonly SimulatorInfo[] = SIMULATORS): FieldTag[] {
+  const used = new Set(sims.flatMap(sim => sim.tags))
+  return FIELD_TAGS.filter(tag => used.has(tag.id))
+}

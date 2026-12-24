@@ -86,17 +86,17 @@ onBeforeUnmount(() => {
       <!-- カードの枠。幅だけを合わせるので、高さは見える分だけ出す -->
       <div class="mt-3 max-h-[38vh] overflow-hidden">
         <div
-          class="rounded-[3mm] border-2 border-teal-600 bg-teal-50"
+          class="rounded-[3mm] border-2 border-sim-600 bg-sim-50"
           :style="{ width: `${frameWidth}px`, height: `${frameHeight}px` }"
           data-testid="vpm-scale-frame"
         >
-          <p class="px-2 pt-2 text-xs font-bold text-teal-800">{{ t('カードの幅') }}</p>
+          <p class="px-2 pt-2 text-xs font-bold text-sim-800">{{ t('カードの幅') }}</p>
         </div>
       </div>
       <div class="mt-3 flex items-center gap-2">
         <button
           type="button"
-          class="shrink-0 rounded-lg border border-slate-300 px-3 py-1 font-bold text-slate-700 hover:border-teal-500"
+          class="shrink-0 rounded-lg border border-slate-300 px-3 py-1 font-bold text-slate-700 hover:border-sim-500"
           :aria-label="t('枠を狭く')"
           data-testid="vpm-scale-minus"
           @click="nudge(-0.5)"
@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
         />
         <button
           type="button"
-          class="shrink-0 rounded-lg border border-slate-300 px-3 py-1 font-bold text-slate-700 hover:border-teal-500"
+          class="shrink-0 rounded-lg border border-slate-300 px-3 py-1 font-bold text-slate-700 hover:border-sim-500"
           :aria-label="t('枠を広く')"
           data-testid="vpm-scale-plus"
           @click="nudge(0.5)"
@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
       <div class="mt-4 flex flex-wrap justify-end gap-2">
         <button
           type="button"
-          class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:border-teal-500"
+          class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:border-sim-500"
           data-testid="vpm-scale-reset"
           @click="emit('save', null)"
         >
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
         </button>
         <button
           type="button"
-          class="rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hover:bg-teal-700"
+          class="rounded-lg bg-sim-600 px-4 py-2 text-sm font-bold text-white hover:bg-sim-700"
           data-testid="vpm-scale-save"
           @click="emit('save', draft)"
         >

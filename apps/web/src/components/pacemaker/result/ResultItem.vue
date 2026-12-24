@@ -16,12 +16,12 @@ defineProps<{
 <template>
   <section
     class="rounded-xl border p-3"
-    :class="neutral ? 'border-slate-200' : ok ? 'border-teal-200' : 'border-orange-200'"
+    :class="neutral ? 'border-slate-200' : ok ? 'border-sim-200' : 'border-orange-200'"
     :data-testid="`pm-result-${id}`"
   >
     <p class="flex items-center gap-2">
       <span
-        :class="neutral ? 'text-slate-400' : ok ? 'text-teal-600' : 'text-orange-600'"
+        :class="neutral ? 'text-slate-400' : ok ? 'text-sim-600' : 'text-orange-600'"
         :data-ok="neutral ? 'neutral' : String(ok)"
       >
         <SvgIcon
@@ -38,7 +38,7 @@ defineProps<{
           neutral
             ? 'bg-slate-100 text-slate-500'
             : ok
-              ? 'bg-teal-50 text-teal-700'
+              ? 'bg-sim-50 text-sim-700'
               : 'bg-orange-50 text-orange-700'
         "
         >{{ status }}</span

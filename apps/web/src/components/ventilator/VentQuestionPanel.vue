@@ -67,11 +67,11 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
 
 <template>
   <section
-    class="mt-1 rounded-lg border border-teal-200 bg-white px-3 py-2 text-slate-900"
+    class="mt-1 rounded-lg border border-sim-200 bg-white px-3 py-2 text-slate-900"
     data-testid="vent-questions"
   >
     <div class="flex items-center gap-2">
-      <p class="text-sm font-bold text-teal-800" data-testid="vent-question-progress">
+      <p class="text-sm font-bold text-sim-800" data-testid="vent-question-progress">
         {{
           current
             ? t('問 {n} / {total}', { n: current.index + 1, total: questions.length })
@@ -108,7 +108,7 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
           </p>
           <button
             type="button"
-            class="mt-2 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            class="mt-2 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
             :disabled="busy"
             data-testid="vent-question-ask"
             @click="emit('ask', current.index)"
@@ -119,7 +119,7 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
         <button
           v-else-if="current.status.state === 'not_asked'"
           type="button"
-          class="mt-2 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          class="mt-2 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
           :disabled="busy"
           data-testid="vent-question-ask"
           @click="emit('ask', current.index)"
@@ -134,7 +134,7 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
           </p>
           <button
             type="button"
-            class="mt-2 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            class="mt-2 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
             :disabled="busy || current.status.state !== 'asked'"
             data-testid="vent-question-done"
             @click="answer"
@@ -157,8 +157,8 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
               class="rounded-lg border px-3 py-1.5 text-left text-sm"
               :class="
                 picked.includes(choice.id)
-                  ? 'border-teal-600 bg-teal-50 font-medium text-teal-900'
-                  : 'border-slate-300 hover:border-teal-500'
+                  ? 'border-sim-600 bg-sim-50 font-medium text-sim-900'
+                  : 'border-slate-300 hover:border-sim-500'
               "
               :aria-pressed="picked.includes(choice.id)"
               :data-testid="`vent-question-choice-${choice.id}`"
@@ -169,7 +169,7 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
           </div>
           <button
             type="button"
-            class="mt-2 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            class="mt-2 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
             :disabled="busy || picked.length === 0"
             data-testid="vent-question-answer"
             @click="answer"
@@ -183,7 +183,7 @@ const choiceText = (question: QuestionView, choice: QuestionView['choices'][numb
         <p class="text-sm">{{ t('正誤は結果の画面で出します。') }}</p>
         <button
           type="button"
-          class="ml-auto rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-teal-800"
+          class="ml-auto rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-sim-800"
           data-testid="vent-question-finish"
           @click="emit('finish')"
         >

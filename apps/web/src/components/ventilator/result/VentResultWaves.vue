@@ -39,7 +39,7 @@ const panels = computed<Panel[]>(() => {
       id: 'end',
       title: 'あなたが終えたとき',
       note: '終えた時点の直前の波形です。',
-      tone: 'bg-teal-50 text-teal-800',
+      tone: 'bg-sim-50 text-sim-800',
       snapshot: end,
       loading: false
     })

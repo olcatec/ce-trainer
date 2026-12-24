@@ -322,8 +322,8 @@ onBeforeUnmount(_cleanup)
 
 <template>
   <div :data-sim-phase="phase">
-    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
-      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-sim-100">
+      <div class="h-full w-1/3 animate-pulse bg-sim-600" />
     </div>
     <p
       v-else-if="phase === 'failed'"
@@ -362,7 +362,7 @@ onBeforeUnmount(_cleanup)
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:cursor-wait disabled:opacity-60"
           :disabled="picking"
           data-testid="pm-start"
           @click="start"
@@ -388,7 +388,7 @@ onBeforeUnmount(_cleanup)
         <!-- 機器の画面の「チェックを終える」と同じ。画面の外からも押せるように -->
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+          class="inline-flex items-center gap-1 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-sim-800"
           data-testid="pm-finish-html"
           @click="actions.finish()"
         >

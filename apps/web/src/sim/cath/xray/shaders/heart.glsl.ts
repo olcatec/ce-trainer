@@ -41,8 +41,9 @@ void main(){
   // 心臓と肺は別々に動く。それぞれの静止時の座標で模様を作り、表と裏の差を足す。
   vec3 p = mat3(0.80, 0.60, 0.0, -0.48, 0.64, 0.60, 0.36, -0.48, 0.80)*local;
   #ifdef LUNG
-  float variation = 4.2*tissue(p/14.0) + 2.8*tissue(local/5.0) + 1.6*tissue(p/2.1);
-  gl_FragColor = side * vec4(0.0, 0.0, chord, variation);
+  float variation = 4.2*tissue(p/14.0) + 4.8*tissue(local/5.0) + 3.4*tissue(p/2.1);
+  // 肺のむらも空気の等価厚に含める。B には肺の血管だけを別に積算する。
+  gl_FragColor = side * vec4(0.0, 0.0, 0.0, chord - 1.6 * variation);
   #else
   // 房室溝と室間溝付近の軟部の厚みに緩やかな差を付ける。座標は変形前の心臓に固定する。
   float av = (local.z - uLength + 0.12 * local.y) / 9.0;
@@ -80,17 +81,24 @@ export const COMPOSITE_FRAGMENT = /* glsl */ `
 uniform sampler2D uRaw;
 uniform sampler2D uSoft;
 uniform float uAir;
+uniform float uInspiration;
 varying vec2 coord;
 void main(){
   vec4 raw = texture2D(uRaw, coord);
   vec4 soft = texture2D(uSoft, coord);
-  float blend = smoothstep(5.0, 60.0, soft.r);
-  float lengthMm = mix(soft.r, raw.r, 0.22 * blend);
-  float contribution = 0.69 * lengthMm + blend * (raw.g * 1.25 + soft.g * 0.3);
-  // 肺野・縦隔の投影と心膜を同じ幅でなじませる。横隔膜や心臓のある範囲で空気を二重に引かない。
-  float lung = mix(soft.b, raw.b, 0.34);
-  float air = max(lung - max(contribution, 0.0), 0.0);
-  float marking = smoothstep(0.0, 60.0, air) * raw.a;
-  gl_FragColor = vec4(0.0, 0.0, uAir * (-0.73 * air + marking), 0.0);
+  // 心膜をかすめる光線でも肺との境界を残す。心臓の内部の濃淡は縁まで持ち出さない。
+  float heart = max(0.0, mix(soft.r, raw.r, 0.50));
+  float detail = smoothstep(6.0, 58.0, heart) * (1.65 * raw.g + 0.35 * soft.g);
+  float occupied = max(0.0, 0.94 * heart + detail);
+  // 肺を長く通る光線で横隔膜の縁が帯状に強調されるのを抑える。
+  // 心膜と重なるほど圧縮を弱め、残った空気だけを吸気で明るくする。
+  float lung = mix(soft.a, raw.a, 0.30);
+  float depth = max(0.0, lung - 0.4 * occupied - 85.0);
+  float air = max(lung - occupied - 0.47 * depth, 0.0);
+  float gain = 0.46 + 0.015 * uInspiration;
+  // 肺門部で重なる枝や、光線と平行な枝の影を圧縮する。空気のない所には足さない。
+  float vessels = max(0.0, mix(soft.b, raw.b, 0.71));
+  float marking = smoothstep(0.0, 48.0, air) * 1.42 * vessels / (1.0 + vessels / 20.0);
+  gl_FragColor = vec4(0.0, 0.0, uAir * (-gain * air + marking), 0.0);
 }
 `
