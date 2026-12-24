@@ -146,7 +146,12 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
               {{ t('あなたの答え {yours}(正解 {truth})', { yours: row.yours, truth: row.truth }) }}
             </p>
           </ResultItem>
-          <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="pmq-result-saved">
+          <p
+            v-if="saved !== 'idle'"
+            :aria-busy="saved === 'saving'"
+            class="text-xs text-slate-500"
+            data-testid="pmq-result-saved"
+          >
             {{
               saved === 'saved'
                 ? t('この結果を記録しました。')
