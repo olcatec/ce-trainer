@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-017
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 圧支持(PS)が高すぎて CO2 が下がり、自発呼吸が止まった(無呼吸とバックアップ換気)
+  explanation: >-
+    夜間に呼吸が速くなったため PS を 10 から 20 cmH2O に上げた後でした。1 回換気量は予測体重あたり約 10 mL/kg と大きく、
+    血液ガスは PaCO2 33 mmHg・pH 7.46 の呼吸性アルカローシス、EtCO2 も低い値でした。PaCO2 が呼吸の設定点より下がると
+    呼吸の駆動が落ち、自発呼吸が止まります。PSV は患者が吸わないと送気しないので、無呼吸のアラームが鳴って
+    バックアップ換気に入りました。バックアップの間に CO2 がたまると自発呼吸が戻りますが、PS が高いままだと
+    1 回換気量は大きいままです。この症例では PS を 10 cmH2O 前後に下げると、自発呼吸が戻った後の 1 回換気量が 6〜8 mL/kg に収まります。
+    分時換気量が減るので、設定を変えたらアラームの上下限(分時換気量の下限など)も合わせ直します。
+    無呼吸を見て調節換気に替え、大きい 1 回換気量のまま送ると、替えた直後は患者の吸気努力と合わず無効な吸気努力が出ます。
+    1 回換気量は大きいままで、ピーク圧も上がります。
+  exam_note: >-
+    PSV は自発呼吸がトリガーしないと送気しないモードなので、無呼吸のバックアップ(無呼吸時間とバックアップ換気)が要ります。
+    サポートが多すぎると 1 回換気量が大きくなり、PaCO2 の低下・呼吸性アルカローシス・無呼吸・無効な吸気努力の原因になります。
+    血液ガスで呼吸性アルカローシス(pH 上昇・PaCO2 低下・HCO3 は少し下がる)を読み、PS を下げてサポートを減らすことを選べるかが問われます。
+  references:
+    - title: '板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6):605-612, 2017)'
+      url: 'https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja'
+    - title: '今中秀光. 侵襲的人工呼吸管理(日本呼吸器学会誌 3(6), 2014)'
+      url: 'https://www.jstage.jst.go.jp/article/jjrs/3/6/3_03060741/_pdf/-char/ja'
+    - title: 'Sutherasan Y ほか. Protective mechanical ventilation in the non-injured lung: review and meta-analysis(Crit Care, 2014)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4056601/'
+  findings: { location: settings, problems: [over_support], asynchrony: [none] }
+exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-abg-acidbase, rt3-monitor-vent]
+rubric:
+  version: 1
+  # 1 回換気量 6〜8 mL/kg(症例「目標の数値」・正常肺)。幅は少し広げた
+  # 推定: PaCO2・pH は落ち着いた後の値の幅(正常の近く)。何もしないとき・よくある誤りでも満たし、見分けるのは 1 回換気量
+  targets:
+    vt_per_pbw_dmlpkg: [55, 85]
+    paco2_dmmhg: [350, 470]
+    ph_milli: [7340, 7460]
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 女性 150 cm(予測体重 43.3 kg)
+patient:
+  sex: female
+  height_cm: 150
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 81
+  weight_kg: 44
+  course: 肺炎の回復期で PSV で管理している。夜間に呼吸が速くなったため、PS を 10 から 20 cmH2O に上げた。
+# 推定: 肺はやや硬い(PS 20 で 1 回換気量 約 420 mL・駆動圧 15)
+lung:
+  b_ml: 900
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気管チューブの分を除いた気道抵抗 5
+airway: { rin_cres: 500, rex_cres: 500 }
+tube: { id_dmm: 70, humidifier: { type: heated } }
+# 推定: 回数の多い努力(回数 22・神経の吸気 0.8 秒・駆動 1 で 8 cmH2O)
+effort: { f0_bpm: 22, ti_ms: 800, pmus1_ccm: 800 }
+# 推定: PS を上げて 20 分ほどで、駆動の見る PaCO2 はまだ 38.5 に遅れている
+drive: { sigma_pct: 100, pset_dmmhg: 400, paco2_dmmhg: 385 }
+# 推定: CO2 の産生
+gas: { vco2_mlpm: 190 }
+history:
+  blood_gases:
+    # その時点の設定・駆動で vent_probe --override … --abg-at-start を流した値
+    - {
+        at_min: -300,
+        ph_milli: 7411,
+        paco2_dmmhg: 386,
+        pao2_dmmhg: 1768,
+        hco3_dmmol: 237,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 500 }
+      }
+    # 呼吸が速くなった時点(推定: 駆動の上乗せ)。この後 PS を 20 に上げた
+    - {
+        at_min: -60,
+        ph_milli: 7439,
+        paco2_dmmhg: 351,
+        pao2_dmmhg: 1806,
+        hco3_dmmol: 230,
+        sao2_permil: 996,
+        fio2_pct: 35,
+        settings: { mode: PSV, ps_ccm: 1000, peep_ccm: 500 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7457,
+        paco2_dmmhg: 332,
+        pao2_dmmhg: 1828,
+        hco3_dmmol: 226,
+        sao2_permil: 996,
+        fio2_pct: 35,
+        settings: { mode: PSV, ps_ccm: 2000, peep_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -360 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: PSV, ps_ccm: 2000, peep_ccm: 500, fio2_pct: 35 }

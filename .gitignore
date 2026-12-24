@@ -21,3 +21,10 @@ ui-debug.log
 apps/web/public/scenarios/
 # 関数のビルドの出力
 apps/functions/lib/
+
+# 動画の書き出しの道具の出力(手元で作る)
+tools/cath-studio/out/
+
+# 調査のメモと報告の下書き(手元だけ。まとめは docs/research に入れる)
+research_notes/
+reports/

@@ -1,10 +1,64 @@
 import sitemap from '@astrojs/sitemap'
 import vue from '@astrojs/vue'
 import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
+import { offlineLearning } from './src/pwa/build'
 
 /** 本番の URL。canonical・OGP・サイトマップの基点 */
 export const SITE_URL = 'https://apps.clinicalengineer.jp'
+
+/** 本番のビルドか(人工呼吸器マスターは監修が済むまで本番に出さない。src/simulators.ts の VENTILATOR_OPEN と同じ判定) */
+const PRODUCTION = process.env.PUBLIC_DEPLOY_ENV === 'production'
+
+/** 監修の前の sim(scenarios/unreviewed.json の 1 か所) */
+const UNREVIEWED: string[] = JSON.parse(
+  readFileSync(new URL('../../scenarios/unreviewed.json', import.meta.url), 'utf8')
+).sims
+
+/**
+ * 本番のビルドで、監修の前の人工呼吸器マスターのコードを出さない。
+ * ページは本番ではトップへ移す(VENTILATOR_OPEN)が、Astro はページが描かれなくても島(client:only)と
+ * ページのスクリプトを束ねるので、遊ぶ画面・試作・確かめのページのスクリプト・点の計算を空のモジュールに差し替える
+ * (Worker と sim_ventilator_bg.wasm も、遊ぶ画面からしか読まれないので出なくなる)。監修が済んだら unreviewed.json から外す
+ */
+const HIDE_VENTILATOR = PRODUCTION && UNREVIEWED.includes('ventilator')
+const _HIDDEN_MODULES: readonly [RegExp, string][] = [
+  [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
+  [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
+  [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
+]
+
+function hideUnreviewedVentilator() {
+  const prefix = '\0hidden-unreviewed:'
+  return {
+    name: 'hide-unreviewed-ventilator',
+    enforce: 'pre' as const,
+    async resolveId(
+      this: {
+        resolve: (
+          source: string,
+          importer?: string,
+          options?: object
+        ) => Promise<{ id: string } | null>
+      },
+      source: string,
+      importer: string | undefined,
+      options: object
+    ) {
+      if (!HIDE_VENTILATOR || source.startsWith(prefix)) return null
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+      const id = resolved?.id.replaceAll('\\', '/')
+      if (!id) return null
+      const index = _HIDDEN_MODULES.findIndex(([pattern]) => pattern.test(id))
+      return index < 0 ? null : `${prefix}${index}`
+    },
+    load(id: string) {
+      if (!id.startsWith(prefix)) return null
+      return _HIDDEN_MODULES[Number(id.slice(prefix.length))]?.[1] ?? null
+    }
+  }
+}
 
 export default defineConfig({
   site: SITE_URL,
@@ -12,10 +66,17 @@ export default defineConfig({
   build: { format: 'directory' },
   integrations: [
     vue(),
-    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)は検索に載せない
+    offlineLearning(),
+    // 症例を遊ぶページ(/pacemaker/pm-001/・/pacemaker/random/)と、心カテマスターの症例を遊ぶページ(/cath/ca-001/・/cath/random/)と開発用のページ(/cath/spike/・/cath/lab/・/cath/capture/・/ventilator/spike/・/dev/monitor/・/dev/chest-xray/)は検索に載せない
+    // 人工呼吸器マスターは症例を遊ぶページ(/ventilator/vt-001/・/ventilator/vd-001/・/ventilator/random/)を載せず、監修の前の間(scenarios/unreviewed.json)は本番のビルドで /ventilator/ の下を全部載せない
     sitemap({
       filter: page =>
-        !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) && !/\/(records|auth\/callback)\/$/.test(page)
+        !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
+        !/\/(mypage|auth\/callback)\/$/.test(page) &&
+        !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
+        !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
+        !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
+        !(HIDE_VENTILATOR && /\/ventilator\//.test(page))
     })
   ],
   // CSP はページの meta に出す(インラインのスクリプトのハッシュを Astro が入れる)。GA4 の宛先は Google の案内どおり
@@ -48,7 +109,7 @@ export default defineConfig({
     }
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), hideUnreviewedVentilator()],
     worker: { format: 'es' }
   },
   server: { port: 9000 }

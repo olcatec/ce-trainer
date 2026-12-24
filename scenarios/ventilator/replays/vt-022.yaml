@@ -1,0 +1,59 @@
+# vt-022 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # マスクがずれたまま。リークが大きく、圧が届かず下限のアラームが鳴る。ずれていく間にオートトリガーが出る
+      metrics.incidents.incidents.0.started_tick: [29000, 31000]
+      metrics.incidents.incidents.0.resolved_tick: null
+      metrics.nppv_patient_leak_mlpm: [60000, null]
+      metrics.alarms.paw_low_count: [1, null]
+      # 問 3 の検査の基準(正解の種類は 3 回以上・5 % 以上)に余裕を持たせた
+      metrics.sync.auto_triggers: [8, null]
+      metrics.sync.index_permil: [100, null]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 90000, command: { type: inspect, site: mask } }
+      - { at_ms: 120000, command: { type: fix, site: mask } }
+      - at_ms: 240000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [mask_leak],
+            asynchrony: [auto_trigger]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.incidents.incidents.0.found_tick: [90000, 120000]
+      metrics.incidents.incidents.0.resolved_tick: [120000, 150000]
+      metrics.nppv_patient_leak_mlpm: [null, 20000]
+      metrics.gas.last_spo2_permil: [880, null]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 圧が届かないので IPAP を上げる(マスクは点検しない)
+      - { at_ms: 90000, command: { type: set_settings, ipap_ccm: 1600 } }
+    expect:
+      metrics.incidents.incidents.0.resolved_tick: null
+      metrics.nppv_patient_leak_mlpm: [60000, null]
+      metrics.max_peak_ccm: [null, 1300]
+  - name: early_fix
+    seed: 4
+    end_ms: 240000
+    commands:
+      # ずれている途中(40 秒台)に点検して直すと、その後はリークが残らない
+      - { at_ms: 40000, command: { type: inspect, site: mask } }
+      - { at_ms: 52000, command: { type: fix, site: mask } }
+    expect:
+      metrics.incidents.incidents.0.found_tick: [40000, 52000]
+      metrics.incidents.incidents.0.resolved_tick: [52000, 70000]
+      metrics.nppv_patient_leak_mlpm: [null, 5000]
+      view.alarms: []

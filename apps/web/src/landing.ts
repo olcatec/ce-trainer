@@ -1,26 +1,7 @@
 /** ホーム(ランディングページ)の文言と並び。文はすべて i18n のキー。情報は絞る(2026-12-11 オーナー指示) */
-import { mdiChartBoxOutline, mdiEyeOffOutline, mdiStethoscope } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
 
-export const HIGHLIGHTS: readonly MessageKey[] = ['無料', '登録不要', 'ブラウザで動く']
-
-export const FEATURES: readonly { icon: string; title: MessageKey; body: MessageKey }[] = [
-  {
-    icon: mdiEyeOffOutline,
-    title: '未知の症例を見分ける',
-    body: '診断を伏せたまま、心内心電図から判断します。'
-  },
-  {
-    icon: mdiStethoscope,
-    title: '実機に近い作業の流れ',
-    body: 'インテロゲートからテスト・設定の変更まで。'
-  },
-  {
-    icon: mdiChartBoxOutline,
-    title: '採点と解説',
-    body: '終わったら、出典つきの解説で振り返ります。'
-  }
-]
+export const HIGHLIGHTS: readonly MessageKey[] = ['無料', '登録不要', 'インストール不要']
 
 export const FAQ: readonly { question: MessageKey; answer: MessageKey }[] = [
   {
@@ -35,6 +16,6 @@ export const FAQ: readonly { question: MessageKey; answer: MessageKey }[] = [
   {
     question: 'どの端末で使えますか?',
     answer:
-      'パソコン・タブレット・スマホの新しいブラウザで動きます。スマホでは機器の画面を横向きの全画面で表示します。画面の大きいパソコンかタブレットがおすすめです。'
+      'パソコン・タブレット・スマホの新しいブラウザで動きます。ペースメーカマスターはスマホでは機器の画面を横向きの全画面で表示します。画面の大きいパソコンかタブレットがおすすめです。'
   }
 ]

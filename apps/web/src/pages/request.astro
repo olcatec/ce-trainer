@@ -1,0 +1,66 @@
+---
+import ContactForm from '@/components/feedback/ContactForm.vue'
+import { t } from '@/i18n'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { breadcrumbLd } from '@/seo'
+
+const title = t('臨床工学技士向けアプリのリクエスト')
+const _image = '/images/request/og-request-4.png'
+const _imageUrl =
+  import.meta.env.PUBLIC_DEPLOY_ENV === 'production'
+    ? _image
+    : new URL(_image, 'https://ce-trainer-dev-6e2b8.web.app').href
+const _invitation = t(
+  '業務の困りごとの解決や、勉強・トレーニングに役立つアプリのアイデアを募集しています。'
+)
+const _publication = t(
+  '開発したアプリは無料で公開し、ソースコードもオープンソースとして公開します。'
+)
+---
+
+<BaseLayout
+  title={title}
+  ogImage={{
+    path: _imageUrl,
+    alt: t('臨床工学技士の皆さんへ｜「あったらいいな」をアプリにします。アプリのリクエスト受付中')
+  }}
+  description={_invitation + _publication}
+  jsonLd={[breadcrumbLd(Astro.site!, [{ name: title, path: '/request/' }])]}
+>
+  <article class="md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[5fr_7fr] lg:grid-cols-[6fr_7fr]">
+    <header class="bg-brand-950 px-5 py-8 text-white md:px-8 md:py-14 lg:px-10">
+      <!-- スマホではフクロウを題の右に、PC では説明の下に置く -->
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 md:sticky md:top-24 md:block md:space-y-5">
+        <p class="text-[clamp(0.875rem,4.8vw,1.125rem)] font-bold text-balance text-brand-200 md:text-xl lg:text-2xl">
+          {t('臨床工学技士の皆さんへ')}
+        </p>
+        <h1 class="text-[clamp(1rem,calc(7vw-0.35rem),2.4rem)] [font-feature-settings:'palt'] md:[font-feature-settings:normal] leading-snug font-bold tracking-tight md:tracking-normal md:text-[clamp(1.5rem,3.1vw,2.75rem)] lg:text-[clamp(2.25rem,3.65vw,3.75rem)]">
+          {t('「あったらいいな」を')}
+          <br />
+          <span class="text-amber-300">{t('アプリにします。')}</span>
+        </h1>
+        <p class="col-span-2 mt-2 leading-6 md:mt-0 md:leading-7 lg:text-xl lg:leading-9">
+          {_invitation}
+        </p>
+        <!-- 輪郭と帽子が濃い色なので、紺に沈まないように明るい円を敷く -->
+        <div class="col-start-2 row-span-2 row-start-1 grid size-[clamp(4rem,24vw,10rem)] place-items-center rounded-full bg-brand-100 md:mx-auto md:size-72">
+          <img
+            src="/images/request/owl.webp"
+            width="613"
+            height="960"
+            alt=""
+            class="h-[clamp(3.8rem,23vw,9.6rem)] w-auto md:h-62"
+          />
+        </div>
+        <p class="col-span-2 text-sm leading-5.5 text-brand-100 md:leading-7 lg:text-lg lg:leading-8">
+          {_publication}
+        </p>
+      </div>
+    </header>
+    <div class="bg-white px-5 py-8 md:px-8 md:py-14 lg:px-16">
+      <div class="max-w-2xl">
+        <ContactForm appRequest client:load />
+      </div>
+    </div>
+  </article>
+</BaseLayout>

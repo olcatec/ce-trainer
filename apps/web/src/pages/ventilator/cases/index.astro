@@ -1,0 +1,95 @@
+---
+/**
+ * 「症例を選ぶ」の一覧。選ぶときは内容(診断・始めのモード)を出す(2026-12-11 オーナー決定)。
+ * 症例と基礎の課題を分けて並べる。ランダムに出題するとき(/ventilator/random/)は、内容を終わるまで出さない。
+ * 2026-12-16 に監修が済んだので、検索エンジンに載せる(0.10.0)。監修の前の一覧に戻すと本番ではトップへ移す(src/simulators.ts の VENTILATOR_OPEN)
+ */
+import { mdiPlayCircleOutline, mdiShuffleVariant } from '@mdi/js'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t, type MessageKey } from '@/i18n'
+import { readVentilatorCaseSummaries } from '@/scenarios/buildIndex'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
+import { breadcrumbLd, VENTILATOR_OG_IMAGE } from '@/seo'
+import { VENTILATOR_OPEN } from '@/simulators'
+
+if (!VENTILATOR_OPEN) return Astro.redirect('/')
+
+const all = readVentilatorCaseSummaries()
+const site = Astro.site!
+const title = t('人工呼吸器の症例を選ぶ')
+const GROUPS: { kind: 'case' | 'drill'; heading: MessageKey; testid: string }[] = [
+  { kind: 'case', heading: '症例', testid: 'scenario-list' },
+  { kind: 'drill', heading: '基礎の課題', testid: 'drill-list' }
+]
+---
+
+<BaseLayout
+  title={t('人工呼吸器管理の練習（{cases}症例・基礎{drills}課題）', {
+    cases: all.filter(item => item.kind === 'case').length,
+    drills: all.filter(item => item.kind === 'drill').length
+  })}
+  ogImage={VENTILATOR_OG_IMAGE}
+  description={t(
+    '人工呼吸器マスターの練習用の症例と基礎の課題の一覧。ARDS・COPD・喘息・非同調・回路のリーク・カフ漏れ・停電・ウィーニングなどの症例と、モード・グラフィック・アラームの基礎の課題を選んで練習できます。'
+  )}
+  jsonLd={[
+    breadcrumbLd(site, [
+      { name: t('人工呼吸器マスター'), path: '/ventilator/' },
+      { name: title, path: '/ventilator/cases/' }
+    ])
+  ]}
+>
+  <div class="mx-auto max-w-5xl px-4 py-10">
+    <a href="/ventilator/" class="text-sm text-brand-700 hover:underline">
+      ← {t('人工呼吸器マスター')}
+    </a>
+    <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
+      <h1 class="text-2xl font-bold">{title}</h1>
+      <a
+        href="/ventilator/random/"
+        class="inline-flex items-center gap-2 rounded-xl border border-brand-600 px-4 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50"
+        data-track="cases_random"
+      >
+        <SvgIcon path={mdiShuffleVariant} size={18} />
+        {t('ランダムに出題')}
+      </a>
+    </div>
+
+    {GROUPS.map(group => (
+      <section class="mt-8">
+        <h2 class="text-lg font-bold">{t(group.heading)}</h2>
+        <ol class="mt-3 grid gap-3 md:grid-cols-2" data-testid={group.testid}>
+          {all
+            .filter(item => item.kind === group.kind)
+            .map(item => (
+              <li>
+                <a
+                  href={`/ventilator/${item.entry.id}/`}
+                  class="group flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-brand-500 hover:bg-brand-50/40"
+                  data-testid={`scenario-${item.entry.id}`}
+                  data-track="case_list"
+                >
+                  <span class="flex-1">
+                    <span class="block leading-snug font-medium">{item.diagnosis}</span>
+                    <span class="mt-2 flex flex-wrap gap-1.5 text-xs">
+                      <DifficultyBadge difficulty={difficultyOf('ventilator', item.entry.id)} />
+                      <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                        {item.mode}
+                      </span>
+                    </span>
+                  </span>
+                  <SvgIcon
+                    path={mdiPlayCircleOutline}
+                    size={24}
+                    class="mt-0.5 text-slate-400 group-hover:text-brand-600"
+                  />
+                </a>
+              </li>
+            ))}
+        </ol>
+      </section>
+    ))}
+  </div>
+</BaseLayout>

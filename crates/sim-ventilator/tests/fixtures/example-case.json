@@ -1,0 +1,68 @@
+{
+  "id": "vt-001",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "case",
+  "debrief": {
+    "diagnosis": "右の緊張性気胸",
+    "explanation": "量規定の換気中にピーク圧とプラトー圧が上がり、右の呼吸音が消え、気管が左へ偏った。",
+    "exam_note": "量規定でピーク圧とプラトー圧が一緒に上がるときは、肺・胸郭のコンプライアンスの低下(気胸・片肺挿管など)を考える。",
+    "references": [{ "title": "例: 研修用の教材", "url": "https://example.org/" }],
+    "findings": {
+      "location": "pleura",
+      "problems": ["tension_pneumothorax"],
+      "asynchrony": ["none"]
+    }
+  },
+  "exam_topics": ["rt3-monitor-vent", "rtce-acute-vent"],
+  "rubric": {
+    "version": 1,
+    "targets": { "spo2_permil": [880, 1000], "map_min_mmhg": 65 },
+    "required_actions": ["examine:auscultation", "report:tension_pneumothorax:right"],
+    "time_limit_ms": 600000
+  },
+  "patient": { "sex": "male", "height_cm": 170 },
+  "lung": {
+    "b_ml": 4000,
+    "c_ccm": 800,
+    "d_ccm": 700,
+    "pl0_ccm": 300,
+    "compartments": [{ "w_pct": 55 }, { "w_pct": 45 }]
+  },
+  "chest_wall": { "compliance_ulpc": 200000 },
+  "airway": { "rin_cres": 100, "rex_cres": 100 },
+  "tube": { "id_dmm": 80, "humidifier": { "type": "heated" } },
+  "events": [
+    {
+      "id": "px",
+      "trigger": { "type": "time", "at_ms": 60000, "jitter_ms": 15000 },
+      "change": { "type": "tension_pneumothorax", "side": "right", "gpx_ul_per_s_cmh2o": 11000 }
+    }
+  ],
+  "history": {
+    "blood_gases": [
+      {
+        "at_min": -120,
+        "ph_milli": 7410,
+        "paco2_dmmhg": 390,
+        "pao2_dmmhg": 1650,
+        "hco3_dmmol": 242,
+        "fio2_pct": 40,
+        "settings": { "mode": "VCV", "vt_ml": 500, "rate_bpm": 14, "peep_ccm": 500 }
+      },
+      {
+        "at_min": -15,
+        "ph_milli": 7400,
+        "paco2_dmmhg": 400,
+        "pao2_dmmhg": 1700,
+        "hco3_dmmol": 242,
+        "fio2_pct": 40,
+        "settings": { "mode": "VCV", "vt_ml": 500, "rate_bpm": 14, "peep_ccm": 500 }
+      }
+    ],
+    "chest_xrays": [{ "at_min": -60 }]
+  },
+  "machine": {
+    "settings": { "mode": "VCV", "vt_ml": 500, "rate_bpm": 14, "peep_ccm": 500, "fio2_pct": 40 }
+  }
+}

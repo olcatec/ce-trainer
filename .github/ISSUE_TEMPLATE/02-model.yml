@@ -1,0 +1,49 @@
+name: 医学モデル・教材への指摘
+description: 教材の症例、波形、解剖、判定や解説の妥当性について報告します。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **ここに書いた内容は公開されます。** 患者データ（匿名化済みを含む）、個人情報、実機の画面、認証情報を投稿しないでください。
+        セキュリティ上の問題は [非公開報告フォーム](https://github.com/olcatec/ce-trainer/security/advisories/new) へお寄せください。
+  - type: dropdown
+    id: app
+    attributes:
+      label: 対象のアプリ
+      options:
+        - ペースメーカマスター
+        - 人工呼吸器マスター
+        - 心カテマスター
+        - 心カテクイック判定
+        - バーチャル冠動脈
+        - サイト全体・その他
+    validations:
+      required: true
+  - type: input
+    id: lesson
+    attributes:
+      label: 教材の該当箇所
+      description: アプリ内の症例 ID、画面名、撮影角度など、確認する場所を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: 気づいた点
+      description: 教材のどの挙動や説明が、どのような条件で問題になるかを教えてください。
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: 根拠と考えられる修正
+      description: 文献名、ガイドライン、該当ページや DOI などを添えてください。資料の全文や臨床画像の転載はお控えください。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公開前の確認
+      options:
+        - label: 本文と添付資料に患者情報、個人情報、実機の画面、認証情報を含めていません。
+          required: true

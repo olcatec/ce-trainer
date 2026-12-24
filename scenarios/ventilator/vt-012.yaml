@@ -1,0 +1,125 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 呼吸が速いからと PS を 20 に上げた後、1 回換気量が約 11 mL/kg になり、弱い吸気努力の半分ほどが送気につながらない。
+# 型は docs/research/ventilator-cases.md「無効な吸気努力(ミストリガー)」「サポートが多すぎる」(AA・I・G・W・K)。
+id: vt-012
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 過剰な圧支持による無効な吸気努力(と吸気の終了の遅れ)
+  explanation: >-
+    PS 20 で 1 回換気量は約 620 mL(予測体重あたり約 11 mL/kg)と大きく、呼吸回数の表示は 8 回/分前後と少なく
+    見えます。ところが波形では、呼気の途中に気道内圧の小さな低下と呼気流量の乱れ(へこみ)がくり返し出ているのに、
+    送気が始まっていません。患者は約 16 回/分吸おうとしていて、その半分ほどが機械に届いていない(無効な吸気努力)の
+    です。大きな 1 回換気量を吐ききる前に次の努力が来るので、肺に残った圧(内因性 PEEP)を越えられず、弱い努力では
+    トリガーできません。また、気道の抵抗が高いので PS の吸気は流量がなかなか落ちず、患者が吸い終わった後も
+    続いていました(吸気の終了の遅れ)。PS を 13 に下げて 1 回換気量を 6〜7 mL/kg にし、終了基準を 40 % に上げて
+    吸気を早めに終えると、努力のほとんどが送気につながり、表示の回数は患者の本当の回数に近づきます。
+    PS が大きすぎて送気が患者の吸気より長く続く状態なので、所見の問 2 では「サポートが多すぎる」に当たり、
+    問 1 は病態のある「気道」(慢性の気管支炎で抵抗が高い)です。この症例では、トリガーの感度だけ上げても、大きすぎる
+    換気量と長すぎる吸気はそのままでした。設定を変えたら、アラームの上下限(1 回換気量の下限など)も今の呼吸に
+    合わせ直します。酸素化は十分なので、SpO2 が 98 % を超えないよう酸素濃度も下げます。
+  exam_note: >-
+    無効な吸気努力は、呼気相に気道内圧の低下と流量の乱れがあるのに送気が無いことで見つけます。原因は過剰な
+    サポート(大きい 1 回換気量)・内因性 PEEP・弱い努力・鈍いトリガーで、対応は PS を下げる・吸気時間を短くする
+    (PSV では終了基準を上げる)・counter PEEP などです。表示の回数が患者の本当の回数より少なく出ることも押さえます。
+  references:
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+    - title: 川村篤. Trigger による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_23/_pdf/-char/ja
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: 'Sutherasan Y ほか. Protective mechanical ventilation in the non-injured lung: review and meta-analysis(Crit Care, 2014)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4056601/
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
+    - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
+    - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
+    - title: Thille AW ほか. Reduction of patient-ventilator asynchrony by reducing tidal volume during pressure-support ventilation(Intensive Care Med, 2008)
+      url: https://pubmed.ncbi.nlm.nih.gov/18437356/
+  findings:
+    { location: airway, problems: [over_support], asynchrony: [ineffective_effort, late_cycle] }
+exam_topics: [rt3-monitor-vent, rt3-vent-setting, rtce-acute-vent, kokushi-tech-setting]
+rubric:
+  version: 1
+  # 1 回換気量 6〜8 mL/kg 前後(AA の PS 13 で 5.9 mL/kg・AM。AA は抄録)。非同調指数 10 % 以下(Z・H・Y)。SpO2 94〜98 %(O・M)
+  # 推定: 1 回換気量の範囲は 5.5〜8.5 mL/kg に広げた(AA の 5.9 を含めるため下へ、測る揺れの分を上へ 0.5 ずつ)
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets: { vt_per_pbw_dmlpkg: [55, 85], sync_index_max_permil: 200, spo2_permil: [940, 1000] }
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 68
+  weight_kg: 60
+  course: 肺炎の回復期で PSV に切り替えた。呼吸が速いとの申し送りで、少し前に PS を 20 cmH2O に上げた。
+# 推定: 硬めの肺(呼吸器系のコンプライアンス 約 40 mL/cmH2O)
+lung:
+  b_ml: 1700
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 慢性の気管支炎で気道の抵抗が高い(チューブを除いて吸気 10・呼気 25 cmH2O/L/s。流量の頭打ちは無し)
+airway: { rin_cres: 1000, rex_cres: 2500 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 弱い吸気努力(駆動 1 で 2.5 cmH2O)・回数 16
+effort: { f0_bpm: 16, ti_ms: 800, pmus1_ccm: 250 }
+drive: { sigma_pct: 100 }
+# 推定: 閉塞性の混ざりの容量(仕様書の 150〜300 の下端)
+gas: { vmix_ml: 150 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(鎮静中の量規定 → PS 12 → PS 20 に上げた開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":400,"rate_bpm":14,"fio2_pct":40}}}'
+    - {
+        at_min: -720,
+        ph_milli: 7385,
+        paco2_dmmhg: 418,
+        pao2_dmmhg: 2041,
+        hco3_dmmol: 242,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 400 }
+      }
+    # --override '{"machine":{"settings":{"ps_ccm":1200}}}'
+    - {
+        at_min: -240,
+        ph_milli: 7404,
+        paco2_dmmhg: 396,
+        pao2_dmmhg: 1745,
+        hco3_dmmol: 239,
+        sao2_permil: 996,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1200 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -20,
+        ph_milli: 7407,
+        paco2_dmmhg: 391,
+        pao2_dmmhg: 1750,
+        hco3_dmmol: 238,
+        sao2_permil: 996,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 2000 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -800 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: PSV, ps_ccm: 2000, peep_ccm: 500, fio2_pct: 35 }
+  # 始めから鳴るアラーム(2026-12-15・16 オーナー指示: 現場で妥当な上下限で鳴るものだけ): 1 回換気量の上限は、PS を上げる前の換気量(約 360 mL)に合わせて置いたまま、上げた後に直していない
+  alarm_limits: { vt_high_ml: 600 }

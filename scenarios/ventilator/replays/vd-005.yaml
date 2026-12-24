@@ -1,0 +1,51 @@
+# vd-005 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 60000
+    commands:
+      - { at_ms: 2000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 10000, command: { type: answer_question, index: 0, choice: not_zero } }
+      - { at_ms: 11000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 14000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 20000, command: { type: exp_hold, pressed: false } }
+      - { at_ms: 22000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 23000, command: { type: ask_question, index: 2 } }
+      # seed 1 では a が 7(正解)
+      - { at_ms: 35000, command: { type: answer_question, index: 2, choice: a } }
+      - { at_ms: 36000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 3, choice: total_higher } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.questions.2.correct_value: [5, 9]
+      metrics.questions.3.correct: true
+      metrics.measured.last.intrinsic_peep_ccm: [500, 900]
+  - name: wrong
+    seed: 2
+    end_ms: 60000
+    commands:
+      - { at_ms: 2000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 10000, command: { type: answer_question, index: 0, choice: flat } }
+      # 呼気ホールドの代わりに吸気ホールドを押す
+      - { at_ms: 11000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 14000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 20000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 22000, command: { type: answer_question, index: 1 } }
+      # 測っていないので、計算の問いは出せない
+      - { at_ms: 23000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 25000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 31000, command: { type: exp_hold, pressed: false } }
+      - { at_ms: 33000, command: { type: ask_question, index: 2 } }
+      # seed 2 では b が 12(総 PEEP をそのまま答える)
+      - { at_ms: 40000, command: { type: answer_question, index: 2, choice: b } }
+      - { at_ms: 41000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 3, choice: same } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.blocked_asks: 1
+      metrics.questions.2.correct: false
+      metrics.questions.2.picked_value: [10, 14]
+      metrics.questions.3.correct: false

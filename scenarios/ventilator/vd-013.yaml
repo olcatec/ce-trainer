@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 量規定(圧トリガー)で落ち着いていたところ、開始の約 20 秒後から Y ピースの接続がゆるんで漏れ始める。
+# ピーク圧が下限に届かず、患者に届く 1 回換気量が減って、気道内圧の下限と分時換気量の下限のアラームが鳴る。
+# 圧トリガーにしたのは、漏れによるオートトリガー(回数が増えて分時換気量が保たれる)を出さないため(vt-008 は流量トリガーの形)。
+id: vd-013
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 気道内圧の下限と分時換気量の下限のアラーム(Y ピースの接続のゆるみによる回路のリーク)
+  explanation: >-
+    始めはピーク圧 16 cmH2O 前後・1 回換気量 390 mL 前後でしたが、20 秒ほどから送った気体の一部が Y ピースの
+    接続から逃げ、ピーク圧は 11 cmH2O 前後に下がって下限の 12 cmH2O に届かなくなり、気道内圧の下限のアラームが
+    鳴りました。患者に届く 1 回換気量は 270 mL 前後に減り、分時換気量も 4.3 L/min 前後と下限の 5.0 L/min を割りました。
+    リークの表示は 50 % を超えています。「圧が下がる」「換気量が減る」がそろうのは、回路やカフからのリーク、または
+    回路の外れのときです(抵抗が上がる・肺が硬くなるときは、量規定では圧が上がります)。患者から機械までをたどって
+    点検すると、Y ピースとチューブの接続がゆるんでいました。つなぎ直すと、ピーク圧・1 回換気量・アラームは元に戻ります。
+    この課題では、下限の値をいつものピーク圧の約 70 %、分時換気量の下限をいつもの値の約 80 % に決めてありました。
+    原因を探さずに 1 回換気量を増やしても、漏れは続いたままです。
+  exam_note: >-
+    気道内圧の下限・分時換気量の下限・1 回換気量の下限のアラームは、回路の外れやリークを知らせる救命的なアラームとして
+    扱われ、鳴ったときに患者から機械までをたどって原因を探す手順が、警報時の処置の範囲に当たる。下限の目安
+    (いつもの気道内圧の約 70 %、分時換気量の 70〜80 % 前後)と、下限を低くしすぎると外れても鳴らないことも問われる。
+  references:
+    - title: 日本臨床工学技士会. 医療スタッフのための人工呼吸療法における安全対策マニュアル Ver.1.10(警報装置(アラーム)ガイドライン)
+      url: https://ja-ces.or.jp/ja-ces/03publish/pdf/kokyuuki_manual.pdf
+    - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
+      url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+exam_topics:
+  [
+    rtce-alarm-response,
+    rtce-alarm-lifesaving,
+    rtce-alarm-guide,
+    rt3-machine-alarm,
+    kokushi-safety-measures
+  ]
+questions:
+  - type: read
+    text: 気道内圧の下限と分時換気量の下限のアラームが鳴っています。まず考える原因はどれですか
+    choices:
+      - { id: leak, text: 回路かカフからのリーク、または回路の外れ }
+      - { id: resistance, text: 痰や気管支攣縮で気道の抵抗が上がった }
+      - { id: stiff, text: 肺や胸郭が硬くなった }
+      - { id: fighting, text: 患者が呼吸器とファイティングしている }
+    answer: leak
+  - type: read
+    text: 人工呼吸器の測定値のうち、その判断を支えるものはどれですか
+    choices:
+      - { id: leak_vt, text: リークの表示が大きく、1 回換気量が設定の 400 mL より少ない }
+      - { id: peak_high, text: ピーク圧が上限に当たっている }
+      - { id: rate_high, text: 呼吸回数が 35 回/分を超えている }
+      - { id: etco2_zero, text: EtCO2 が 0 になっている }
+    answer: leak_vt
+  - type: action
+    text: 呼吸器と回路を点検して原因の箇所を見つけ、直してください
+    condition:
+      { type: all_of, conditions: [{ type: found, site: y_piece }, { type: fixed, site: y_piece }] }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 160 }
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 2600
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 160000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 10 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 10, popen_ccm: 800 }
+events:
+  # 推定: 漏れの係数 2.5 L/min(1 cmH2O で)。10 秒かけてゆるむ
+  - id: lk
+    trigger: { type: time, at_ms: 20000, jitter_ms: 5000 }
+    ramp_ms: 10000
+    change: { type: circuit_leak, k_clpm: 250, site: y_piece }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(漏れの前の落ち着いた経過)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7396,
+        paco2_dmmhg: 406,
+        pao2_dmmhg: 2055,
+        hco3_dmmol: 241,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 400 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7436,
+        paco2_dmmhg: 355,
+        pao2_dmmhg: 1559,
+        hco3_dmmol: 231,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 16, vt_ml: 400 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings:
+    {
+      mode: VCV,
+      vt_ml: 400,
+      rate_bpm: 16,
+      ti_ms: 1000,
+      peep_ccm: 500,
+      fio2_pct: 40,
+      trigger_type: pressure
+    }
+  # 下限はいつものピーク圧(約 16)の約 70 %、分時換気量の下限はいつもの値(約 6.3)の約 80 %(安全対策マニュアルの目安)
+  alarm_limits: { paw_high_ccm: 2800, paw_low_ccm: 1200, mv_low_mlpm: 5000 }

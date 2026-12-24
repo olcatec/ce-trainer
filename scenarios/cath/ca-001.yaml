@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 2026-12-12 症例レビュー済み(値と解説を変えたら、もう一度レビューする)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-001
+version: 1
+sim: cath
+tier: 1
+patient:
+  heart_rate_bpm: 68
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct: { lad: 100, lcx: 95, rca: 105 }
+  tortuosity_pct: 30
+  variation_pct: 40
+  seed: 101
+  twigs_pct: 80
+  heart: { size_pct: 100, frontal_ddeg: 0, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '6'
+    kind: stenosis
+    position_pct: 45
+    severity_pct: 90
+    length_dmm: 100
+    eccentricity_pct: 40
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '6'
+  accept: ['6']
+  severity: 90
+  severity_accept: [90]
+debrief:
+  diagnosis: '労作性狭心症(左前下行枝 #6 の 90 % 狭窄)'
+  explanation: >-
+    左前下行枝の近位部(#6。第 1 中隔枝の手前まで)に、短い 90 % の狭窄があります。
+    尾側の角度(RAO・CAU)では前下行枝の近位が短縮して重なるので、頭側の角度(RAO 30 / CRA 30・LAO 50 / CRA 30)で確かめます。
+    右冠動脈には病変がありません。
+  views:
+    - { vessel: lca, lao: -30, cranial: 30, note: 前下行枝の近位〜中間部が長く見える }
+    - { vessel: lca, lao: 50, cranial: 30, note: 対角枝との重なりが少ない }
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

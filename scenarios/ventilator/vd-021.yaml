@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# COPD のある患者の術後の量規定。肺胞死腔が多く、肺胞から CO2 が出てくる速さがそろわない(混ざりの容量が大きい)ため、
+# EtCO2 は 27 mmHg 前後と PaCO2(41 前後)よりかなり低く、EtCO2 の下限のアラームが鳴っている。
+id: vd-021
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: カプノグラムと EtCO2 の読み方(死腔が多く、EtCO2 が PaCO2 よりかなり低い)
+  explanation: >-
+    最新の血液ガスの PaCO2 は 41 mmHg 前後なのに、EtCO2 は 27 mmHg 前後で、差は 14 mmHg 前後あります。差は正常では数 mmHg
+    ですが、換気されても血流の少ない肺胞(肺胞死腔)が多いと、そこから吐く CO2 の無い気体が混ざって EtCO2 が下がり、差が
+    広がります。また、この患者のカプノグラムは、呼気の後半(第 III 相)が平らにならず、右上がりに傾いたまま次の吸気に
+    入ります。気道が狭く、肺胞ごとに吐き出される速さがそろわないと、CO2 の濃い気体ほど遅れて出てくるため、このような形に
+    なります。EtCO2 の下限のアラームが鳴っていても、PaCO2 は正常の範囲です。EtCO2 だけを見て「換気が多すぎる」と考え、
+    回数や 1 回換気量を減らすと、PaCO2 が上がってしまいます。EtCO2 は PaCO2 の代わりにはならないので、差がある患者では、
+    血液ガスで PaCO2 を確かめ、その差を覚えたうえで EtCO2 の変化を追います。
+  exam_note: >-
+    カプノグラムの相(第 I〜IV 相)と正常の形、閉塞性の換気障害での第 III 相の傾き、EtCO2 と PaCO2 の差が死腔(肺胞死腔)で
+    広がること、EtCO2 が急に 0 になるとき(回路の外れ・食道挿管・心停止)などが、カプノメーターとモニタリングの範囲に
+    当たる。
+  references:
+    - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
+      url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
+    - title: 日本呼吸療法医学会. 用語集 第 3 版(2025)
+      url: https://square.umin.ac.jp/jrcm/pdf/yougo3_ry.pdf
+exam_topics: [rt3-monitor-capno, rtce-monitoring, kokushi-principle-monitoring, rt3-monitor]
+questions:
+  - type: read
+    text: 最新の血液ガスの PaCO2 と、いまの EtCO2 を比べて言えることはどれですか
+    choices:
+      - {
+          id: dead_space,
+          text: EtCO2 が PaCO2 よりかなり低く、換気されても血流の少ない肺胞(死腔)が多い
+        }
+      - { id: normal, text: EtCO2 と PaCO2 はほぼ同じで、正常な関係である }
+      - { id: higher, text: EtCO2 のほうが PaCO2 より高い }
+      - { id: zero, text: EtCO2 が 0 で、回路が外れている }
+    answer: dead_space
+  - type: read
+    text: この患者のカプノグラムの、呼気の後半(第 III 相)の形はどれですか
+    choices:
+      - { id: sloped, text: 平らにならず、右上がりに傾いたまま次の吸気に入る }
+      - { id: flat, text: すぐに平らになり、四角い形になる }
+      - { id: drop, text: 呼気の途中で急に 0 に落ちる }
+      - { id: flatline, text: 0 のまま平らで、波形が出ない }
+    answer: sloped
+  - type: action
+    text: >-
+      EtCO2 の下限のアラームが鳴っています。換気の設定(回数 14・1 回換気量 500 mL)は変えずに、血液ガスを採って
+      PaCO2 を確かめてください
+    condition:
+      type: all_of
+      conditions:
+        - { type: abg_drawn }
+        - { type: setting_in_range, field: rate_bpm, min: 14, max: 14 }
+        - { type: setting_in_range, field: vt_ml, min: 500, max: 500 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 168 }
+# 推定: 肺気腫の多い COPD(柔らかい肺)
+lung:
+  b_ml: 3500
+  c_ccm: 600
+  d_ccm: 800
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗(閉塞性で高め)
+airway: { rin_cres: 1200, rex_cres: 1400 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 225 }
+# 推定: 肺胞死腔 0.25・混ざりの容量 200 mL(仕様書の閉塞性の症例の幅 150〜300)
+gas: { ad0_permil: 250, vmix_ml: 200 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から
+  blood_gases:
+    - {
+        at_min: -300,
+        ph_milli: 7336,
+        paco2_dmmhg: 481,
+        pao2_dmmhg: 2645,
+        hco3_dmmol: 248,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 500 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7390,
+        paco2_dmmhg: 413,
+        pao2_dmmhg: 1727,
+        hco3_dmmol: 241,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -360 }]
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 14, ti_ms: 900, peep_ccm: 500, fio2_pct: 35 }

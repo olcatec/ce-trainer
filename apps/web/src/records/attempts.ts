@@ -3,18 +3,27 @@
  * 残すのは結果の概要だけ(診断・操作の記録は残さない。症例は番号)。書くのは gamification/profileStore.ts の recordResult
  */
 
+import type { SimulatorId } from '@/simulators'
+
+/**
+ * 出題の仕方: ランダム・症例を選ぶ・心カテクイック判定(2026-12-17。記録は心カテマスターと共通)。
+ * 増やすときは firestore.rules の attempts と surveys の mode の一覧にも足し、ルールを先に配る
+ */
+export type PlayMode = 'random' | 'pick' | 'quick'
+
 export interface AttemptSummary {
-  sim: 'pacemaker'
+  sim: SimulatorId
   scenarioId: string
-  mode: 'random' | 'pick'
+  mode: PlayMode
   /** 結果の行のうち、良かった数と判定した数 */
   ok: number
   total: number
-  rhythmCorrect: number
-  rhythmTotal: number
-  thresholdA: string | null
-  thresholdV: string
-  pauseOk: boolean
+  /** ここからはペースメーカだけ(ほかのシミュレータは points・items に入れる) */
+  rhythmCorrect?: number
+  rhythmTotal?: number
+  thresholdA?: string | null
+  thresholdV?: string
+  pauseOk?: boolean
   durationS: number
   /** 項目ごとの点の合計・星(0〜3)・項目ごとの ○/×(対象外は残さない)・採点の版。この版より古い記録には無い */
   points?: number

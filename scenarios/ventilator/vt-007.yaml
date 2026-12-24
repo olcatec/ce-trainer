@@ -1,0 +1,112 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 喘息の既往のある術後の患者。量規定で落ち着いていたところ、開始の約 40 秒後から気管支攣縮が起き、ピーク圧が上がり、
+# 呼気が延びて内因性 PEEP がたまる。型は docs/research/ventilator-cases.md「気管支攣縮の急変」(L・V)と「喘息の重積発作」(U)。
+id: vt-007
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 気管支攣縮の急変(呼気が延びて内因性 PEEP がたまる)
+  explanation: >-
+    始めはピーク圧 16・プラトー圧 11 cmH2O で落ち着いていましたが、1 分ほどの間にピーク圧が 30 cmH2O 前後まで
+    上がりました。量規定なので、気道が狭くなると同じ量を送るための圧が上がります(圧規定なら、圧は変わらず
+    1 回換気量が減ります)。ピーク圧とプラトー圧の差が大きく開いたのは気道抵抗が上がった印で、流量の波形では
+    呼気の流量が細く長く続き、0 に戻る前に次の吸気が始まっています。呼気ホールドでは内因性 PEEP が約 7 cmH2O
+    たまり、胸の中の圧が上がって血圧も下がり始めていました。気管支拡張薬などの治療と並行して、設定では呼気の時間を
+    確保します。回数を 14 → 10 に下げ、吸気時間を 0.8 秒に短くすると、呼気は 5 秒以上になり、内因性 PEEP は 1 前後、
+    プラトー圧は 12 前後に下がり、血圧も戻ります。この症例では攣縮で抵抗がとても高く、吸気を 0.5 秒以下にすると
+    ピーク圧が気道内圧の上限 40 に当たって送気が打ち切られるので、吸気は 0.8 秒(流量 約 37 L/分)にとどめます(上限を 45 まで上げて流量を上げる道もあります)。ピーク圧が上がったのを見て吸気流量を落とす(吸気時間を長くする)と、
+    ピーク圧はあまり変わらず、呼気が短くなって内因性 PEEP が 10 を超え、血圧はさらに下がります。
+  exam_note: >-
+    量規定換気でピーク圧だけが上がり、プラトー圧との差が開いたら気道抵抗の上昇(気管支攣縮・痰・チューブの屈曲)、
+    両方が上がったらコンプライアンスの低下を考える、という見分けは、人工呼吸中のモニタの範囲に当たります。
+    圧規定では、同じ変化が 1 回換気量の低下として出ることも問われます。閉塞性の変化には、呼気時間を延ばす設定(回数を下げる・吸気を
+    短くする)で内因性 PEEP を減らします。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4613406/
+    - title: 'Stather DR, Stewart TE. Clinical review: Mechanical ventilation in severe asthma(Crit Care, 2005)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC1414026/
+  findings: { location: airway, problems: [bronchospasm, auto_peep], asynchrony: [none] }
+exam_topics: [rt3-monitor-vent, rt3-failure-mechanics, rtce-acute-vent]
+rubric:
+  version: 1
+  # 内因性 PEEP 5 以下・ピーク圧 40 以下(気道内圧の上限のアラームに当たらない)・平均血圧 65 以上は 推定
+  # (喘息の内因性 PEEP 10 未満・V の「最高圧 40〜45 未満は許容」・プラトー圧 30 未満は V)
+  targets:
+    intrinsic_peep_max_ccm: 500
+    peak_max_ccm: 3900
+    plateau_max_ccm: 3000
+    map_min_mmhg: 65
+  required_actions: [exp_hold, answer_findings]
+  time_limit_ms: 360000
+patient:
+  sex: male
+  height_cm: 175
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 66
+  weight_kg: 72
+  course: 喘息の既往がある。胃切除術の後、挿管のまま ICU に入室し、量規定換気で落ち着いている。
+# 推定: 正常に近い肺(仕様書の正常肺の例の係数)
+lung:
+  b_ml: 4000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた気道抵抗と、ふだんは効かない程度の呼気の流量の頭打ち(攣縮で下がる)
+airway: { rin_cres: 400, rex_cres: 500, flow_limit: { q0_mlps: 300, g_mlps_per_l: 400 } }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 術後の CO2 の産生を少し多めの 240 mL/分にした(回数 14 で PaCO2 40 前後になる強さ)
+gas: { vco2_mlpm: 240 }
+events:
+  # 推定: 気道抵抗 4.5 倍・流量の頭打ちを 15 %・20 % に(60 秒かけて進む)。始めの設定で内因性 PEEP が 7 前後になる強さ
+  - id: bs
+    trigger: { type: time, at_ms: 40000, jitter_ms: 10000 }
+    change: { type: bronchospasm, resistance_pct: 450, q0_pct: 15, g_pct: 20 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(攣縮の前の落ち着いた経過。PaCO2 が少し高いので回数を 12 → 14 に)
+  blood_gases:
+    - {
+        at_min: -360,
+        ph_milli: 7349,
+        paco2_dmmhg: 462,
+        pao2_dmmhg: 3303,
+        hco3_dmmol: 246,
+        sao2_permil: 999,
+        fio2_pct: 60,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 500 }
+      }
+    - {
+        at_min: -180,
+        ph_milli: 7404,
+        paco2_dmmhg: 396,
+        pao2_dmmhg: 2685,
+        hco3_dmmol: 239,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 500 }
+      }
+    - {
+        at_min: -30,
+        ph_milli: 7404,
+        paco2_dmmhg: 396,
+        pao2_dmmhg: 2011,
+        hco3_dmmol: 239,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 14, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
+  # 気道内圧の上限は 40(解説の「上限 40 に当たって」のとおり)。既定(始めのピーク圧 16 + 10 = 26)では、
+  # 攣縮で上がるピーク圧(30 前後)が 26 で打ち切られ、内因性 PEEP のたまり方が変わる
+  alarm_limits: { paw_high_ccm: 4000 }

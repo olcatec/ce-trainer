@@ -1,0 +1,38 @@
+# vt-028 のリプレイ(何もしない・模範・よくある誤り)。痰が乾いて、20 ± 5 秒から 4 分かけて内腔が狭くなる
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      view.last_breath.peak_ccm: [2400, null]
+      metrics.incidents.incidents.0.resolved_tick: null
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 90000, command: { type: inspect, site: humidifier } }
+      - { at_ms: 115000, command: { type: fix, site: humidifier } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: tube_circuit,
+            problems: [misconnection],
+            asynchrony: [none]
+          }
+    expect:
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      view.last_breath.peak_ccm: [null, 2000]
+      view.alarms: []
+      metrics.incidents.incidents.0.found_tick: [90000, 115000]
+      metrics.incidents.incidents.0.resolved_tick: [115000, 140000]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # ピーク圧が上がったので 1 回換気量を下げる(誤接続はそのまま)
+      - { at_ms: 90000, command: { type: set_settings, vt_ml: 380 } }
+    expect:
+      metrics.incidents.incidents.0.resolved_tick: null

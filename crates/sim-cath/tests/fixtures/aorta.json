@@ -1,0 +1,45 @@
+{
+  "annulus": [-14, -2, 14],
+  "axis": [-0.45, -0.12, 0.88],
+  "anterior": [0, -1, 0],
+  "annulus_radius_mm": 12.5,
+  "sinus_radius_mm": 17.5,
+  "sinus_height_mm": 20,
+  "stj_radius_mm": 14.5,
+  "ascending_radius_mm": 16,
+  "arch_radius_mm": 13.5,
+  "descending_radius_mm": 12.5,
+  "left_ostium_height_mm": 14,
+  "right_ostium_height_mm": 17,
+  "right_ostium_angle_deg": -15,
+  "ostia_separation_deg": 123,
+  "centerline": [
+    [-34, -9, 55],
+    [-40, -10, 82],
+    [-28, 6, 106],
+    [-4, 28, 112],
+    [20, 50, 98],
+    [29, 62, 62],
+    [28, 63, 0],
+    [25, 62, -90],
+    [22, 60, -200]
+  ],
+  "arch_start": 1,
+  "arch_end": 4,
+  "brachiocephalic": [
+    [-38, -6, 96],
+    [-44, -4, 125],
+    [-62, -4, 150],
+    [-105, -8, 160],
+    [-160, -10, 150],
+    [-205, -10, 110]
+  ],
+  "left_subclavian": [
+    [16, 46, 108],
+    [28, 42, 135],
+    [62, 34, 155],
+    [115, 20, 158],
+    [165, 5, 145],
+    [205, -5, 105]
+  ]
+}

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 2026-12-12 症例レビュー済み(値と解説を変えたら、もう一度レビューする)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-008
+version: 1
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 82
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct: { lad: 95, lcx: 90, rca: 95 }
+  tortuosity_pct: 55
+  variation_pct: 40
+  seed: 808
+  twigs_pct: 80
+  heart: { size_pct: 90, frontal_ddeg: -30, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '8'
+    kind: stenosis
+    position_pct: 15
+    severity_pct: 75
+    length_dmm: 300
+    eccentricity_pct: 0
+    dissection: scad2a
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '8'
+  accept: ['8']
+  severity: 75
+  severity_accept: [75, 90]
+debrief:
+  diagnosis: 特発性冠動脈解離(SCAD 2A 型)。左前下行枝の遠位(#8)
+  explanation: >-
+    左前下行枝の遠位(#8)に、20 mm を超える長く滑らかな狭窄があり、その先は正常の太さに戻ります(Saw の 2A 型)。
+    壁の中の血腫が内腔を押しているので、はっきりした解離の線は見えません。
+    SCAD は若い女性や産後に多く、冠危険因子が無い人にも起こります(この練習では患者の背景を出していません)。
+  views:
+    - { vessel: lca, lao: -30, cranial: 30, note: 前下行枝の遠位まで長く見える }
+  references:
+    - title: Saw J, et al. SCAD の造影の分類(Catheter Cardiovasc Interv 2014)
+      url: https://pubmed.ncbi.nlm.nih.gov/24227590/
+    - title: Hayes SN, et al. SCAD の AHA の声明(Circulation 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5957087/

@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 肺の病変で吸気の駆動が強い患者に、量規定の短い吸気時間(0.6 秒)。1 回の努力の中で 2 回トリガーし、換気量が積み重なる。
+# 型は docs/research/ventilator-cases.md「ダブルトリガー」(I・G・AB・A)。
+id: vt-011
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 短い吸気時間と強い吸気努力によるダブルトリガー(換気量の積み重なり)
+  explanation: >-
+    量規定(1 回換気量 450 mL・吸気時間 0.6 秒)で、設定の 1 回換気量は予測体重あたり 6 mL/kg です。ところが波形では、
+    ごく短い呼気をはさんで吸気が 2 回続く形(2 峰の気道内圧)がくり返し、2 回目の吸気の後のピーク圧は 35〜40 cmH2O、
+    積み重なった量は 850 mL 前後(約 11 mL/kg)に達していました。患者の吸う時間(約 1.2 秒)より機械の吸気が短いので、
+    機械の吸気が患者の吸気より早く終わり(終了が早い)、まだ吸い続けている患者が、すぐに次の呼吸をトリガーしていました
+    (ダブルトリガー)。設定の量は守れていても、肺には設定の 2 倍近い量が入っています。原因は肺の病変で強まった患者の
+    吸気努力と、それに足りない機械の送り方なので、所見の問 1 は「患者の努力」、問 2 は「サポートが足りない」に当たります。
+    対応は、吸気時間を延ばす(必要なら 1 回換気量を 7〜8 mL/kg に上げる)か、患者が吸う長さに合わせて吸気が続く
+    圧支持(PSV)に変えることです。この症例では吸気の努力がとても強く、量規定のまま吸気時間を延ばすと流量が足りなく
+    なったので、PSV(PS 5)に変えると 2 峰の波形が消え、プラトー圧は 30 cmH2O 未満・駆動圧は 15 cmH2O 未満に
+    収まります。ただし 1 回換気量は、患者自身が吸う量が大きいため 8〜9 mL/kg と目安の上限をやや超えます。プラトー圧と
+    駆動圧を確かめ、駆動が強い原因(発熱・痛み・不安など)への対応や鎮静の見直しを医師と相談します。SpO2 は ARDS の目標(88〜95 %)を超えているので、酸素濃度も下げます。設定を変えたら、アラームの上下限も
+    今の呼吸に合わせ直します(この症例では死腔が大きく、EtCO2 が PaCO2 よりかなり低く出ます)。
+  exam_note: >-
+    ダブルトリガーは、2 つの吸気の間の呼気時間が平均の吸気時間の半分より短い 2 連続の吸気で、換気量が積み重なります。
+    原因は患者の吸気時間に対して機械の吸気時間が短い・補助が弱いことで、対応は吸気時間を延ばす・PSV に変えることが
+    問われます。ARDS ではプラトー圧 30 未満なら 1 回換気量を 7〜8 mL/kg まで上げてよいとする運用もあります。
+  references:
+    - title: 川村篤. Trigger による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_23/_pdf/-char/ja
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: Sinderby C ほか. An automated and standardized neural index to quantify patient-ventilator interaction(Crit Care, 2013)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4056567/
+    - title: NIH ARDSNet Ventilator Protocol(コロラド大学の病院の運用版)
+      url: https://medschool.cuanschutz.edu/docs/librariesprovider74/trauma-and-acute-care-surgery-pdfs/trauma-protocols/acute-respiratory-distress-syndrome.pdf
+    - title: 'Bugedo G ほか. Driving pressure: a marker of severity, a safety limit, or a goal for mechanical ventilation?(Crit Care, 2017)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5543756/
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+  findings:
+    { location: effort, problems: [under_support], asynchrony: [double_trigger, early_cycle] }
+exam_topics: [rt3-monitor-vent, rt3-vent-mode, rt3-failure-disease, rtce-acute-vent]
+rubric:
+  version: 1
+  # プラトー圧 30 以下(AV)・駆動圧 15 以下(Q の提案)。非同調指数 10 % 以下(Z・H・Y)。SpO2 は ARDS の目標 88〜95 %(AV)
+  # 推定: 1 回換気量は 6〜8 mL/kg(AV)。強い自発呼吸では患者自身の吸う量が大きく、PS 5 でも 8〜9 mL/kg になるので上限を 9 に
+  # SpO2 は上限を採点しない(高くても問題にしない。COPD の 88〜92 % だけ上限を残す。12-14 オーナー決定)
+  targets:
+    {
+      sync_index_max_permil: 200,
+      plateau_max_ccm: 3000,
+      driving_max_ccm: 1500,
+      spo2_permil: [880, 1000],
+      vt_per_pbw_dmlpkg: [60, 90]
+    }
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: male
+  height_cm: 180
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 55
+  weight_kg: 85
+  course: 肺炎による低酸素で挿管し、量規定換気で管理している。鎮静を減らしてから、自発の呼吸が強く出てきた。
+# 推定: 肺炎から ARDS の手前の硬めの肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2200
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  opacity: diffuse_bilateral
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 230 }
+# 推定: 強い吸気努力(10 cmH2O)・長い神経の吸気時間(1.2 秒)
+effort: { f0_bpm: 18, ti_ms: 1200, pmus1_ccm: 1000 }
+# 推定: 肺の病変の刺激で駆動が強く、CO2 の設定点が低い(開始の状態と釣り合う値)
+drive: { sigma_pct: 100, pset_dmmhg: 340 }
+# 推定: 肺胞死腔 0.3(仕様書の ARDS の域 0.2〜0.35)・発熱で CO2 の産生が多い・固定のシャント 12 %
+gas: { vco2_mlpm: 260, ad0_permil: 300, shunt_fixed_pct: 12 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(深い鎮静 → 鎮静を浅く → 開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"rate_bpm":22,"fio2_pct":50}}}'
+    - {
+        at_min: -480,
+        ph_milli: 7369,
+        paco2_dmmhg: 437,
+        pao2_dmmhg: 1075,
+        hco3_dmmol: 244,
+        sao2_permil: 982,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 22, vt_ml: 450 }
+      }
+    # --override '{"drive":{"sigma_pct":50},"machine":{"settings":{"rate_bpm":20}}}'
+    - {
+        at_min: -180,
+        ph_milli: 7430,
+        paco2_dmmhg: 363,
+        pao2_dmmhg: 935,
+        hco3_dmmol: 233,
+        sao2_permil: 973,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 20, vt_ml: 450 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -5,
+        ph_milli: 7454,
+        paco2_dmmhg: 335,
+        pao2_dmmhg: 942,
+        hco3_dmmol: 227,
+        sao2_permil: 973,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -500, opacity: diffuse_bilateral }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 15, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 450, rate_bpm: 16, ti_ms: 600, peep_ccm: 800, fio2_pct: 40 }

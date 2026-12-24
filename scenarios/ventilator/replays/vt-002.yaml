@@ -1,0 +1,50 @@
+# vt-002 のリプレイ(何もしない・模範・よくある誤り)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    commands:
+      - { at_ms: 15000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 18000, command: { type: insp_hold, pressed: false } }
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [80, 95]
+      metrics.protection.last.plateau_ccm: [3000, null]
+      metrics.protection.last.driving_ccm: [1800, null]
+      metrics.measured.last.pplat_ccm: [3000, null]
+      metrics.gas.last_pao2_dmmhg: [600, 850]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 15000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 18000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 30000, command: { type: set_settings, vt_ml: 450, rate_bpm: 28 } }
+      - { at_ms: 90000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 93000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 120000, command: { type: set_settings, fio2_pct: 50 } }
+      - at_ms: 230000
+        command:
+          { type: answer_findings, location: lung, problems: [excessive_vt], asynchrony: [none] }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.vt_per_pbw_dmlpkg: [55, 65]
+      metrics.protection.last.plateau_ccm: [null, 2700]
+      metrics.protection.last.driving_ccm: [null, 1450]
+      metrics.measured.last.pplat_ccm: [null, 2700]
+      metrics.measured.last.driving_ccm: [null, 1500]
+      metrics.gas.settled_ph_milli: [7350, 7450]
+      metrics.gas.min_spo2_permil: [900, null]
+      metrics.gas.last_spo2_permil: [880, 950]
+      metrics.gas.last_fio2_pct: [50, 50]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, vt_ml: 450 } }
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [55, 65]
+      metrics.gas.settled_paco2_dmmhg: [540, null]
+      metrics.gas.settled_ph_milli: [null, 7290]

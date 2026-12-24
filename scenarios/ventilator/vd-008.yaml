@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: SIMV の波形で、強制換気(時間で始まるもの・患者に合わせて始まるもの)と PS の自発呼吸を見分ける(読み取り)。
+# 自発呼吸のある患者・SIMV(量規定・1 回換気量 450 mL・回数 8・PS 5・PEEP 5・圧トリガー 1.0 cmH2O)。
+# 圧トリガーにしたのは、同期の目印(始まる直前の気道内圧の下がり)を画面で見せるため。流量トリガー 2 L/min では
+# 下がりが 0.04〜0.08 cmH2O しかなく見えなかった。圧トリガー 1.0 では、補助の強制換気と PS の呼吸の直前に気道内圧が
+# 約 3.7(PEEP 5 から 約 1.3 下がる)まで下がり、時間で始まる強制換気の直前は 5.0 のまま(drillrun の take_samples で確かめた)。
+# 1.5 では無効な吸気努力が多く(seed 3 で 70 秒に 9〜10 回)、seed 3 は最初の 60 秒に同期した強制換気が出なかった。1.0 では
+# 無効な努力は 65 秒に 3〜8 回で、seed 1〜3・5〜7 は最初の 60 秒に同期した強制換気が出る(seed 4 は出ない。SIMV の窓に
+# 努力が重なるかは seed による)。
+# vent_probe と一度流した結果: 強制換気はピーク圧 12〜15・1 回換気量 約 445 mL(矩形の流量)、PS の呼吸はピーク圧 約 10
+# (PEEP + PS)・1 回換気量 400 前後でばらつく。総回数 14〜17 回/分(強制 8・自発 6〜9)。強制換気は時間で始まるもの
+# (mandatory)と、同期の窓の中の努力で始まるもの(assisted)が混ざる。読み取りの正解はこの値から書いた。
+id: vd-008
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: SIMV の強制換気・補助(同期)換気・自発呼吸の見分け
+  explanation: >-
+    SIMV(同期式間欠的強制換気)は、設定の回数(この課題では 8 回/分)だけ強制換気を出し、その間の患者の呼吸は
+    PS で支える自発呼吸にするモードです。量規定の強制換気は、流量が一定の四角い形で、毎回ほぼ同じ 1 回換気量
+    (約 450 mL)が入り、ピーク圧は 12〜15 cmH2O ほどまで上がります。PS の自発呼吸は、気道内圧が PEEP + PS(5 + 5 = 約
+    10 cmH2O)まで上がって平らになり、流量は始めに大きく、だんだん減る形で、1 回換気量は患者の吸う力でばらつきます。
+    強制換気は、次の予定時刻の手前の「同期の窓」の中に患者が吸おうとすると、それに合わせて前倒しで始まります(補助・
+    同期した強制換気)。この課題は圧トリガー(PEEP より 1.0 cmH2O 下がると始まる)なので、始まる直前に気道内圧が PEEP より 1〜2 cmH2O
+    下がるのが目印で、窓の中に
+    努力が無いと、予定時刻に圧の下がりなく始まります。画面の総回数(約 15 回/分)から設定の 8 回/分を引いた分が、
+    おおよそ PS の自発呼吸の回数です。なお、気道内圧が少し下がったのに呼吸が始まらない振れ(無効な吸気努力)も
+    ときどき見えます。同期した強制換気の目印は「下がりのすぐ後に、四角い流量の強制換気が始まる」ことです。
+  exam_note: >-
+    SIMV の強制換気と自発呼吸(PS)の違い、強制換気が患者の吸気努力に同期すること、気道内圧・流量の波形での見分け方が
+    問われる。換気モードの範囲に当たる。
+  references:
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: 'Keller M ほか. How I Teach Mechanical Ventilator Waveform Analysis: A Focus on Normal Ventilator Waveforms(ATS Scholar, 2026)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13519319/
+exam_topics: [rt3-vent-mode, rt3-monitor-vent, kokushi-principle-ventilator]
+questions:
+  - type: read
+    text: SIMV の強制換気(設定の 1 回換気量で送る呼吸)の流量と 1 回換気量は、どう見えますか
+    choices:
+      - { id: square_same, text: 流量が一定の四角い形で、毎回ほぼ同じ 1 回換気量が入る }
+      - {
+          id: decel_vary,
+          text: 流量が始めに大きく、だんだん減る形で、1 回換気量は呼吸ごとにばらつく
+        }
+      - { id: tiny, text: 流量がほとんど出ず、1 回換気量が 100 mL より小さい }
+    answer: square_same
+  - type: read
+    text: PS の自発呼吸のとき、気道内圧はどこまで上がっていますか
+    choices:
+      - { id: peep_ps, text: PEEP + PS(約 10 cmH2O)まで上がって平らになる }
+      - { id: same_peak, text: 強制換気と同じピーク圧(15 前後)まで上がる }
+      - { id: no_rise, text: PEEP のまま上がらない }
+      - { id: higher, text: 強制換気より高く上がる }
+    answer: peep_ps
+  - type: read
+    text: 強制換気のうち、患者の吸気努力に合わせて始まったもの(同期した強制換気)は、何で見分けますか
+    choices:
+      - { id: pre_dip, text: 始まる直前に、気道内圧が PEEP より少し(1〜2 cmH2O)下がる }
+      - { id: decel, text: 流量の形が、だんだん減る形に変わる }
+      - { id: half_vt, text: 1 回換気量が、ほかの強制換気の半分になる }
+      - { id: ps_level, text: 気道内圧が PEEP + PS の高さまでしか上がらない }
+    answer: pre_dip
+  - type: read
+    text: 画面の呼吸回数(総数)は、設定の回数 8 回/分より多くなっています。その差に当たるのはどれですか
+    choices:
+      - { id: spont, text: PS で支えられた自発呼吸の回数 }
+      - { id: assisted, text: 患者の努力に合わせて前倒しで出た強制換気の回数 }
+      - { id: backup, text: 無呼吸のバックアップ換気の回数 }
+    answer: spont
+rubric: { version: 1, time_limit_ms: 150000 }
+patient: { sex: male, height_cm: 170 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 落ち着いた自発呼吸(回数 16・弱めの努力)。PS 5 で 1 回換気量 400 前後になる強さ
+effort: { f0_bpm: 16, ti_ms: 1000, pmus1_ccm: 350 }
+# 推定: 駆動の見る PaCO2 は開始の状態の近く(vent_probe で合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 400, paco2_dmmhg: 400 }
+# 推定: CO2 の産生(既定 200 の 1.2 倍。強制 8 回と自発呼吸で PaCO2 40 前後になる)
+gas: { vco2_mlpm: 240 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(SIMV の回数 12・FiO2 40 % → 回数 8・FiO2 35 %)
+  blood_gases:
+    - {
+        at_min: -180,
+        ph_milli: 7451,
+        paco2_dmmhg: 338,
+        pao2_dmmhg: 2078,
+        hco3_dmmol: 228,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: SIMV_VC, peep_ccm: 500, ps_ccm: 500, rate_bpm: 12, vt_ml: 450 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7408,
+        paco2_dmmhg: 390,
+        pao2_dmmhg: 1705,
+        hco3_dmmol: 238,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: SIMV_VC, peep_ccm: 500, ps_ccm: 500, rate_bpm: 8, vt_ml: 450 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+machine:
+  settings:
+    {
+      mode: SIMV_VC,
+      vt_ml: 450,
+      rate_bpm: 8,
+      ti_ms: 1000,
+      ps_ccm: 500,
+      peep_ccm: 500,
+      fio2_pct: 35,
+      trigger_type: pressure,
+      pressure_trigger_ccm: 100
+    }

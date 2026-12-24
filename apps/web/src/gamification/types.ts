@@ -4,12 +4,22 @@
  */
 import type { MessageKey } from '@/i18n'
 import type { SimulatorId } from '@/simulators'
+import { applyDifficulty, DIFFICULTY_MULTIPLIER, type Difficulty } from './difficulty'
 import type { BadgeDef, CaseInfo, CategoryDef, PlayResult } from './profileTypes'
 
 export type SimId = SimulatorId
 
-/** 項目のまとまり。結果の画面の内訳はこの順に並べる */
-export const SCORE_GROUPS = ['findings', 'measure', 'safety', 'bonus'] as const
+/** 項目のまとまり。結果の画面の内訳はこの順に並べる(answers・goals・actions・time は人工呼吸器マスター) */
+export const SCORE_GROUPS = [
+  'findings',
+  'answers',
+  'goals',
+  'measure',
+  'actions',
+  'safety',
+  'bonus',
+  'time'
+] as const
 export type ScoreGroup = (typeof SCORE_GROUPS)[number]
 
 /** 採点の 1 項目 */
@@ -31,6 +41,11 @@ export type Stars = 0 | 1 | 2 | 3
 
 export interface ScoreResult {
   items: ScoreItem[]
+  /** 項目の点の合計(倍率の前) */
+  basePoints: number
+  difficulty: Difficulty
+  multiplier: number
+  /** 1 回の点(素点 × 難易度の倍率。四捨五入した整数) */
   points: number
   stars: Stars
   /** 星ごとに満たしたか(星の札に使う。順は starLabels と同じ) */
@@ -50,7 +65,7 @@ export interface SimGamification<Input = unknown> {
   casePath(caseId: string): string
   /** 共有の画像の右に置く、機器の画面の絵(public の下のパス) */
   shareImage?: string
-  /** 1 回の結果から、項目ごとの点・星を出す。速さは使わない(オーナー決定) */
+  /** 1 回の結果から、項目ごとの点・星を出す。速さは使わない(オーナー決定)。点には症例の難易度の倍率をかける */
   score(input: Input): ScoreResult
   /**
    * 記録の項目(`items` のキー)の名前。部屋・リードの前置き(`a.`・`v.` など)を外したキーで引く。
@@ -83,14 +98,19 @@ export function scoreItem(item: Omit<ScoreItem, 'points'>): ScoreItem {
   return { ...item, points: item.ok === true ? item.max : 0 }
 }
 
-/** 項目と星の条件から、結果をまとめる */
+/** 項目と星の条件から、結果をまとめる。点は難易度の倍率をかけた合計 */
 export function scoreResult(
   items: ScoreItem[],
-  starsMet: [boolean, boolean, boolean]
+  starsMet: [boolean, boolean, boolean],
+  difficulty: Difficulty
 ): ScoreResult {
+  const basePoints = items.reduce((sum, item) => sum + item.points, 0)
   return {
     items,
-    points: items.reduce((sum, item) => sum + item.points, 0),
+    basePoints,
+    difficulty,
+    multiplier: DIFFICULTY_MULTIPLIER[difficulty],
+    points: applyDifficulty(basePoints, difficulty),
     stars: starsMet.filter(Boolean).length as Stars,
     starsMet
   }

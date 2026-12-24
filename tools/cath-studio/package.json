@@ -1,0 +1,14 @@
+{
+  "name": "@ce-trainer/cath-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "心カテマスターの動画の書き出しの道具(ヘッドレスのブラウザで 1 コマずつ描き、ffmpeg で動画にする)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.59.1"
+  }
+}

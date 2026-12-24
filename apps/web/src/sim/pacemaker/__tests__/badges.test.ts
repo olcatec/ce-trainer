@@ -15,7 +15,7 @@ const _play = (change: Partial<PlayResult> = {}): PlayResult => ({
   ...change
 })
 
-describe('ペースメーカーのバッジ', () => {
+describe('ペースメーカのバッジ', () => {
   it('すべてのシナリオに分類がある', () => {
     const dir = new URL('../../../../../../scenarios/pacemaker/', import.meta.url)
     const ids = readdirSync(dir)
@@ -26,10 +26,10 @@ describe('ペースメーカーのバッジ', () => {
     expect(Object.keys(CATEGORY_BY_CASE).sort()).toEqual(ids.sort())
   })
 
-  it('バッジの ID は重ならず、`common:` か `pacemaker:` で始まる', () => {
+  it('バッジの ID は重ならず、`common:` か、登録したシミュレータの名前で始まる', () => {
     const ids = allBadges().map(def => def.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.every(id => /^(common|pacemaker):[a-z0-9_]+$/.test(id))).toBe(true)
+    expect(ids.every(id => /^(common|pacemaker|cath|ventilator):[a-z0-9_]+$/.test(id))).toBe(true)
   })
 
   it('数: 閾値の正解・安全な閾値テスト・ランダムの連続 ★3・見抜いた問題点', () => {

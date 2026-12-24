@@ -1,0 +1,1084 @@
+{
+  "format": 1,
+  "note": "出題範囲の項目の一覧。docs/research/ventilator-exams.md の 2 節と 5 節から作った。症例と基礎の課題の exam_topics はこの id を使う。公式・公認の範囲と読める書き方を画面でしない。",
+  "exams": {
+    "rt3": "3 学会合同呼吸療法認定士",
+    "rtce": "専門呼吸治療臨床工学技士",
+    "kokushi": "臨床工学技士国家試験(参考)"
+  },
+  "sources": {
+    "official": "公式に公表された講義・講習の題、または出題基準",
+    "secondary": "市販の対策書の目次(公式の範囲ではない)",
+    "guideline": "公式の指針・点検表の項目(出題範囲としての公表ではない)"
+  },
+  "simulatable": {
+    "yes": "波形・測定値・設定・アラーム・血液ガス・点検の操作で確かめられる",
+    "partial": "一部だけ、または計算の課題にすれば扱える",
+    "no": "文章の知識だけ(課題にしない)",
+    "unrated": "調査の 5 節で印を付けていない"
+  },
+  "topics": [
+    {
+      "id": "rt3-abg",
+      "exam": "rt3",
+      "title": "血液ガスの解釈",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-pft",
+      "exam": "rt3",
+      "title": "呼吸機能とその検査法",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-failure",
+      "exam": "rt3",
+      "title": "呼吸不全の病態と管理",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-rehab",
+      "exam": "rt3",
+      "title": "呼吸リハビリテーション",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-o2",
+      "exam": "rt3",
+      "title": "酸素療法",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-machine",
+      "exam": "rt3",
+      "title": "人工呼吸器の基本構造と保守および医療ガス",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-airway-vent",
+      "exam": "rt3",
+      "title": "気道確保と人工呼吸",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-nppv",
+      "exam": "rt3",
+      "title": "NPPV とその管理法",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-postop",
+      "exam": "rt3",
+      "title": "開胸・開腹手術後の肺合併症",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-peds",
+      "exam": "rt3",
+      "title": "新生児・小児の呼吸管理",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-monitor",
+      "exam": "rt3",
+      "title": "人工呼吸中のモニター",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-icu",
+      "exam": "rt3",
+      "title": "人工呼吸中の集中治療",
+      "source": "official",
+      "basis": "第 31 回(2026 年)認定講習会の講義内容",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-machine-alarm",
+      "exam": "rt3",
+      "title": "人工呼吸器の基本構造・アラーム",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-machine",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-machine-gas",
+      "exam": "rt3",
+      "title": "医療ガス・ボンベ",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-machine",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-airway-intubation",
+      "exam": "rt3",
+      "title": "気道確保・気管挿管・気管切開",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-airway-cuff",
+      "exam": "rt3",
+      "title": "気管チューブ・気管切開チューブ・カフ圧",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-airway-suction",
+      "exam": "rt3",
+      "title": "気管吸引",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-airway-humid",
+      "exam": "rt3",
+      "title": "加温加湿",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-vent-indication",
+      "exam": "rt3",
+      "title": "人工呼吸の適応・目的",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-vent-mode",
+      "exam": "rt3",
+      "title": "人工呼吸の換気モード",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-vent-setting",
+      "exam": "rt3",
+      "title": "人工呼吸の設定",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-vent-weaning",
+      "exam": "rt3",
+      "title": "人工呼吸のウィーニングと抜管",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-airway-vent",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-monitor-vent",
+      "exam": "rt3",
+      "title": "人工呼吸器から得られる指標",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-monitor",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-monitor-spo2",
+      "exam": "rt3",
+      "title": "パルスオキシメーター",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-monitor",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-monitor-capno",
+      "exam": "rt3",
+      "title": "カプノメーター",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-monitor",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-monitor-hemo",
+      "exam": "rt3",
+      "title": "循環動態のモニタリング",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-monitor",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-postop-complication",
+      "exam": "rt3",
+      "title": "術後の肺合併症",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-postop",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-icu-mof",
+      "exam": "rt3",
+      "title": "急性呼吸不全と多臓器障害",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-icu-sedation",
+      "exam": "rt3",
+      "title": "人工呼吸中の鎮静・鎮痛管理",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-icu-general",
+      "exam": "rt3",
+      "title": "人工呼吸中の全身管理",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-icu-fluid",
+      "exam": "rt3",
+      "title": "人工呼吸中の水分バランス・栄養管理",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-icu-complication",
+      "exam": "rt3",
+      "title": "人工呼吸管理における合併症",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-o2-goal",
+      "exam": "rt3",
+      "title": "酸素療法の目的と指標",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-o2",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-o2-system",
+      "exam": "rt3",
+      "title": "低流量システムと高流量システム",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-o2",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-o2-caution",
+      "exam": "rt3",
+      "title": "酸素投与の注意点と副作用",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-o2",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-nppv-indication",
+      "exam": "rt3",
+      "title": "NPPV の生理学的効果と適応",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-nppv",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-nppv-setting",
+      "exam": "rt3",
+      "title": "NPPV のモード・設定項目",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-nppv",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-abg-aado2",
+      "exam": "rt3",
+      "title": "A-aDO₂ とガス交換能",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-abg",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-abg-hypoxemia",
+      "exam": "rt3",
+      "title": "低酸素血症の主軸は 4 つ",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-abg",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-abg-acidbase",
+      "exam": "rt3",
+      "title": "酸と塩基と平衡 / アシドーシスとアルカローシス / BE(塩基過剰)と AG(アニオンギャップ)/ 代償作用",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-abg",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-abg-o2transport",
+      "exam": "rt3",
+      "title": "酸素解離曲線と S 字 / 酸素の運搬・供給",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-abg",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-pft-compliance",
+      "exam": "rt3",
+      "title": "肺コンプライアンス",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-pft",
+      "simulatable": "partial"
+    },
+    {
+      "id": "rt3-failure-mechanics",
+      "exam": "rt3",
+      "title": "呼吸のメカニクス",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-failure",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-failure-gasexchange",
+      "exam": "rt3",
+      "title": "ガス交換 / 酸素と二酸化炭素の運搬",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-failure",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-failure-disease",
+      "exam": "rt3",
+      "title": "COPD(慢性閉塞性肺疾患)/ 気管支喘息 / ARDS(急性呼吸窮迫症候群)",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-failure",
+      "simulatable": "yes"
+    },
+    {
+      "id": "rt3-drug-inhalation",
+      "exam": "rt3",
+      "title": "吸入療法",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rt3-drug-vent",
+      "exam": "rt3",
+      "title": "人工呼吸で用いる薬剤",
+      "source": "secondary",
+      "basis": "市販の対策書の目次(公式の範囲ではない)",
+      "parent": "rt3-icu",
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-anatomy",
+      "exam": "rtce",
+      "title": "呼吸器の解剖と呼吸生理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2019 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-acute-vent",
+      "exam": "rtce",
+      "title": "急性期人工呼吸下の呼吸管理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2022 年)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-sedation",
+      "exam": "rtce",
+      "title": "鎮痛・鎮静・せん妄予防",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2022 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-circulation",
+      "exam": "rtce",
+      "title": "急性期の循環管理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2022 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-periop",
+      "exam": "rtce",
+      "title": "周術期呼吸管理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2025 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-vap",
+      "exam": "rtce",
+      "title": "人工呼吸器関連肺炎及び関連事象と合併症予防",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2024 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-physical",
+      "exam": "rtce",
+      "title": "呼吸管理におけるフィジカルアセスメント",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2019 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-physio",
+      "exam": "rtce",
+      "title": "呼吸障害理学療法",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2022 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-imaging",
+      "exam": "rtce",
+      "title": "呼吸管理に必要な画像診断",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2023 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-abg",
+      "exam": "rtce",
+      "title": "血液ガスと酸塩基の評価",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2019 年)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-neonate",
+      "exam": "rtce",
+      "title": "新生児・乳児の呼吸管理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2021 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-role",
+      "exam": "rtce",
+      "title": "呼吸治療専門臨床工学技士の役割と責務",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2024 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-ecmo",
+      "exam": "rtce",
+      "title": "重症呼吸不全に対する ECMO",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2026 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-o2-device",
+      "exam": "rtce",
+      "title": "酸素療法におけるデバイスの選択と患者評価",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2021 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-inhalation-humid",
+      "exam": "rtce",
+      "title": "吸入療法と加温加湿",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2026 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-practice-acute",
+      "exam": "rtce",
+      "title": "呼吸管理の実際①(急性呼吸不全)",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2021 年)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-practice-chronic",
+      "exam": "rtce",
+      "title": "呼吸管理の実際②(慢性呼吸不全)",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2021 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-nppv-hfnc",
+      "exam": "rtce",
+      "title": "NPPV と HFNC",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2021 年)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-safety",
+      "exam": "rtce",
+      "title": "医療安全管理",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2024 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-home",
+      "exam": "rtce",
+      "title": "在宅呼吸療法の課題と臨床工学技士の役割",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2026 年)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-drugs",
+      "exam": "rtce",
+      "title": "呼吸治療における薬剤",
+      "source": "official",
+      "basis": "2026 年度 指定講習のプログラム(最終更新 2026 年)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-maint-precheck",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 開始前の準備と点検 使用前点検(始業点検)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-source",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 始業時点検表: 駆動源",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-circuit",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 始業時点検表: 呼吸回路・加温加湿器",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-vent",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 始業時点検表: 換気動作の確認",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-alarm",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 始業時点検表: 警報動作の確認",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-final",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 始業時点検表: 使用直前の最終点検",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-precheck-record",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 使用前・使用後点検記録(3 団体の例)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-start-setting",
+      "exam": "rtce",
+      "title": "開始時: 開始時の設定と確認",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-start-alarm-test",
+      "exam": "rtce",
+      "title": "開始時: 装着前のアラームテスト",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-inuse",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 治療中の監視業務と機器の点検(使用中点検)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-inuse-table",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 使用中点検表",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J10)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-maint-inuse-record",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 使用中点検記録(3 団体の例)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-alarm-response",
+      "exam": "rtce",
+      "title": "アラーム: 警報時の処置等",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-alarm-guide",
+      "exam": "rtce",
+      "title": "アラーム: 警報装置(アラーム)ガイドライン",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J9)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-alarm-lifesaving",
+      "exam": "rtce",
+      "title": "アラーム: アラーム設定(救命的アラーム)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-alarm-complication",
+      "exam": "rtce",
+      "title": "アラーム: アラーム設定(合併症予防のアラーム)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-alarm-standard",
+      "exam": "rtce",
+      "title": "アラーム: 人工呼吸器警報基準(告示)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-monitoring",
+      "exam": "rtce",
+      "title": "モニタリング: モニタリング",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-suction",
+      "exam": "rtce",
+      "title": "気道管理: 気道分泌物の一時的吸引法",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-humidification",
+      "exam": "rtce",
+      "title": "加温加湿: 加温加湿器・人工鼻・ネブライザー",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-maint-postcheck",
+      "exam": "rtce",
+      "title": "保守点検(日常点検): 終了業務 使用後点検(終業点検)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8, J10)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-maint-periodic",
+      "exam": "rtce",
+      "title": "保守点検: 定期点検",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J7, J8, J10)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-facility-power",
+      "exam": "rtce",
+      "title": "設備: 電源",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-facility-gas",
+      "exam": "rtce",
+      "title": "設備: 医療ガス",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-standards",
+      "exam": "rtce",
+      "title": "設備: 人工呼吸療法に関係する規格",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "rtce-transport",
+      "exam": "rtce",
+      "title": "搬送: 患者搬送時に人工呼吸器を使用する場合の注意点",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-emergency",
+      "exam": "rtce",
+      "title": "緊急時: 緊急事態への対応",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-nppv-safety",
+      "exam": "rtce",
+      "title": "NPPV: 非侵襲的陽圧換気 NPPV",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(G1)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "rtce-home-hmv",
+      "exam": "rtce",
+      "title": "在宅: 在宅人工呼吸器(HMV)",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "rtce-incident",
+      "exam": "rtce",
+      "title": "安全管理: 不具合報告、インシデント・アクシデント報告",
+      "source": "guideline",
+      "basis": "指針・点検表の項目(J8)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-principle-o2",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (1) 酸素療法装置",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "kokushi-principle-inhalation",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (2) 吸入療法装置",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-principle-ventilator",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (3) 人工呼吸器",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-principle-circuit",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (4) 呼吸回路",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-principle-hbo",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (5) 高気圧治療装置",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-principle-monitoring",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (6) モニタリング",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-principle-peripheral",
+      "exam": "kokushi",
+      "title": "1. 原理と構造 (7) 周辺医用機器",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "kokushi-tech-general",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (1) 総論",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-tech-o2",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (2) 酸素療法",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "unrated"
+    },
+    {
+      "id": "kokushi-tech-setting",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (3) 人工呼吸器の設定",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-tech-assessment",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (4) 患者状態の把握",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "kokushi-tech-maintain",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (5) 人工呼吸の維持",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "kokushi-tech-weaning",
+      "exam": "kokushi",
+      "title": "2. 呼吸療法技術 (6) 人工呼吸器からの離脱",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-home-hot",
+      "exam": "kokushi",
+      "title": "3. 在宅呼吸管理 (1) 在宅酸素療法",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-home-hmv",
+      "exam": "kokushi",
+      "title": "3. 在宅呼吸管理 (2) 在宅人工呼吸",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    },
+    {
+      "id": "kokushi-home-cpap",
+      "exam": "kokushi",
+      "title": "3. 在宅呼吸管理 (3) CPAP 療法",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-safety-measures",
+      "exam": "kokushi",
+      "title": "4. 安全管理 (1) 安全対策",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-safety-inspection",
+      "exam": "kokushi",
+      "title": "4. 安全管理 (2) 日常・定期点検",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "yes"
+    },
+    {
+      "id": "kokushi-safety-disinfection",
+      "exam": "kokushi",
+      "title": "4. 安全管理 (3) 消毒と洗浄",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "no"
+    },
+    {
+      "id": "kokushi-safety-disaster",
+      "exam": "kokushi",
+      "title": "4. 安全管理 (4) 災害対策",
+      "source": "official",
+      "basis": "臨床工学技士国家試験 出題基準(令和 8 年版)",
+      "parent": null,
+      "simulatable": "partial"
+    }
+  ]
+}

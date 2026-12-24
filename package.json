@@ -1,12 +1,13 @@
 {
   "name": "ce-trainer",
-  "version": "0.7.0",
+  "version": "0.24.0",
   "private": true,
   "description": "臨床工学技士のための学習シミュレータ集",
   "license": "AGPL-3.0-only",
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "tools/*"
   ],
   "engines": {
     "node": ">=24"
@@ -15,15 +16,26 @@
     "dev": "npm run prepare_sim && npm run dev -w @ce-trainer/web",
     "build": "npm run prepare_sim && npm run build -w @ce-trainer/web",
     "build:scenarios": "node scripts/build-scenarios.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
     "lint": "npm run lint -w @ce-trainer/web",
     "typecheck": "npm run typecheck -w @ce-trainer/web && npm run typecheck -w @ce-trainer/functions",
     "test": "npm run prepare_sim && npm test -w @ce-trainer/web && npm test -w @ce-trainer/functions",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:wasm": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
+    "cath:anatomy": "node tools/cath-anatomy/build.mjs",
+    "build:wasm": "npm run build:wasm:pacemaker && npm run build:wasm:cath && npm run build:wasm:ventilator",
+    "build:wasm:pacemaker": "wasm-pack build crates/sim-pacemaker --target web --release --out-dir ../../apps/web/src/wasm/sim-pacemaker --out-name sim_pacemaker",
+    "build:wasm:cath": "wasm-pack build crates/sim-cath --target web --release --out-dir ../../apps/web/src/wasm/sim-cath --out-name sim_cath",
+    "build:wasm:ventilator": "wasm-pack build crates/sim-ventilator --target web --release --out-dir ../../apps/web/src/wasm/sim-ventilator --out-name sim_ventilator",
     "prepare_sim": "npm run build:scenarios && npm run build:wasm",
+    "cath:render": "npm run render -w @ce-trainer/cath-studio --",
     "preview": "npm run preview -w @ce-trainer/web",
     "test:rules": "firebase emulators:exec --only firestore --project demo-ce-trainer \"vitest run --root . tests/rules\""
+  },
+  "overrides": {
+    "svgo@4.1.0": {
+      "css-what": "^8.1.0"
+    }
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

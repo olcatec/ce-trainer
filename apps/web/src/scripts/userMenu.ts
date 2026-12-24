@@ -8,10 +8,14 @@ import { readProfileCache } from '@/gamification/cache'
 import { testLoginAvailable } from '@/auth/testLogin'
 
 export function startUserMenu(): void {
-  const root = document.querySelector<HTMLElement>('[data-user-menu]')
+  // ヘッダーの右と、スマホのメニューの中(ログアウト)の 2 か所。ログインの札とボタンは最初のものにある
+  const roots = [...document.querySelectorAll<HTMLElement>('[data-user-menu]')]
+  const root = roots[0]
   if (!root || !loginAvailable()) return
   const signedIn = maybeSignedIn()
-  for (const element of root.querySelectorAll<HTMLElement>('[data-when]')) {
+  for (const element of roots.flatMap(each => [
+    ...each.querySelectorAll<HTMLElement>('[data-when]')
+  ])) {
     element.hidden = element.dataset.when !== (signedIn ? 'in' : 'out')
   }
   const testLogin = root.querySelector<HTMLButtonElement>('[data-test-login]')
@@ -25,7 +29,7 @@ export function startUserMenu(): void {
         .catch(() => (testLogin.disabled = false))
     })
   }
-  root.hidden = false
+  for (const each of roots) each.hidden = false
   // レベルの札(記録したとき・記録のページを開いたときの要約。Firestore は読まない)
   const level = root.querySelector<HTMLElement>('[data-level]')
   const cache = signedIn ? readProfileCache() : null
@@ -35,11 +39,12 @@ export function startUserMenu(): void {
   }
   const login = root.querySelector<HTMLButtonElement>('[data-login]')
   if (login) _bindLogin(login)
-  root.querySelector('[data-logout]')?.addEventListener('click', () => {
-    void import('@/auth/session')
-      .then(module => module.signOutUser())
-      .then(() => location.assign('/'))
-  })
+  for (const logout of document.querySelectorAll('[data-user-menu] [data-logout]'))
+    logout.addEventListener('click', () => {
+      void import('@/auth/session')
+        .then(module => module.signOutUser())
+        .then(() => location.assign('/'))
+    })
 }
 
 /** ログインのボタン。MANAMED へ移るまでの間、押したことが分かるように読み込みの印を出す */

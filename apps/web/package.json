@@ -1,6 +1,6 @@
 {
   "name": "@ce-trainer/web",
-  "version": "0.7.0",
+  "version": "0.24.0",
   "private": true,
   "description": "臨床工学技士のための学習シミュレータ(画面)",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --port 9000",
     "lint": "eslint -c ./eslint.config.js \"./src/**/*.{ts,js,mjs,vue}\"",
-    "typecheck": "astro check && vue-tsc --noEmit -p tsconfig.json",
+    "typecheck": "astro check && vue-tsc --noEmit -p tsconfig.json && tsc -p src/pwa/sw",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "astro": "^7.5.0",
     "firebase": "^13.5.0",
     "pixi.js": "^8.23.0",
+    "three": "^0.187.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
@@ -27,6 +28,7 @@
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
     "eslint": "^10.16.0",

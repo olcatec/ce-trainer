@@ -1,0 +1,46 @@
+# vt-018 のリプレイ(tests/scenarios.rs)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 300000
+    expect:
+      # 低圧相の終わりの流量比が低く、酸素化が悪いまま。開放の量が大きく CO2 は下がりすぎ
+      metrics.aprv_release_end_pct: [null, 50]
+      metrics.gas.last_spo2_permil: [null, 935]
+      metrics.gas.settled_ph_milli: [7460, null]
+  - name: model
+    seed: 2
+    end_ms: 300000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, aprv_low_ms: 450 } }
+      # SpO2 が目標(88〜95 %)を超えたので、FiO2 を下げる
+      - { at_ms: 150000, command: { type: set_settings, fio2_pct: 30 } }
+      # EtCO2 が低いままなので、下限を合わせ直す
+      - { at_ms: 200000, command: { type: set_alarm_limits, etco2_low_dmmhg: 180 } }
+      - at_ms: 240000
+        command:
+          {
+            type: answer_findings,
+            location: lung,
+            problems: [derecruitment, hypoxemia],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.aprv_release_end_pct: [60, 85]
+      metrics.gas.last_spo2_permil: [920, 950]
+      metrics.gas.settled_ph_milli: [7280, 7450]
+      metrics.gas.last_fio2_pct: [null, 40]
+  - name: common_error
+    seed: 3
+    end_ms: 300000
+    commands:
+      # 酸素化が悪いので酸素濃度だけを上げる(低圧相はそのまま)
+      - { at_ms: 30000, command: { type: set_settings, fio2_pct: 90 } }
+    expect:
+      metrics.aprv_release_end_pct: [null, 50]
+      metrics.gas.last_fio2_pct: 90
+      metrics.gas.settled_ph_milli: [7460, null]

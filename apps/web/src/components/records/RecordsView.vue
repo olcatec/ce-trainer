@@ -2,14 +2,17 @@
 /**
  * ログインした人の練習の記録: レベル・連続日数・今日の症例・バッジ・症例ごとの星・項目ごとの正答率・履歴。記録を消せる
  */
-import { onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { loginAvailable } from '@/auth/oidc'
+import { maybeSignedIn } from '@/auth/session'
 import { starText } from '@/share/shareResult'
-import type { Stars } from '@/gamification/types'
+import type { SimGamification, SimId, Stars } from '@/gamification/types'
+import { registeredSims, simGamification } from '@/gamification/registry'
 import { useT } from '@/i18n'
 import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTypes'
-import { pacemakerGamification as gamification } from '@/sim/pacemaker/gamification'
 import type { Attempt } from '@/records/attempts'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import BadgeList from './BadgeList.vue'
 import ProfilePanel from './ProfilePanel.vue'
 import StarMap from './StarMap.vue'
@@ -20,10 +23,22 @@ const t = useT()
 type State = 'loading' | 'signedOut' | 'ready' | 'failed'
 const state = ref<State>('loading')
 const attempts = shallowRef<Attempt[]>([])
-const cases = shallowRef<Record<string, { diagnosis: string; mode: string }>>({})
-const profile = shallowRef<{ user: UserProfile; simProfile: SimProfile } | null>(null)
-const caseList = shallowRef<CaseInfo[]>([])
-const dailyCaseId = ref<string | null>(null)
+const cases = shallowRef<Record<string, { diagnosis: string }>>({})
+const loadedProfile = shallowRef<{ user: UserProfile; sims: Record<string, SimProfile> } | null>(
+  null
+)
+const daily = shallowRef<Partial<Record<SimId, { id: string | null; cases: CaseInfo[] }>>>({})
+/** 星の地図・弱いところ・今日の症例を出すシミュレータ(履歴は全部) */
+const sims = registeredSims()
+const selected = ref<SimId>(sims[0]!)
+const gamification = computed(() => simGamification(selected.value) as SimGamification<never>)
+const profile = computed(() =>
+  loadedProfile.value
+    ? { user: loadedProfile.value.user, simProfile: loadedProfile.value.sims[selected.value]! }
+    : null
+)
+const caseList = computed(() => daily.value[selected.value]?.cases ?? [])
+const dailyCaseId = computed(() => daily.value[selected.value]?.id ?? null)
 const uid = ref('')
 const deleting = ref(false)
 const canLogin = loginAvailable()
@@ -36,6 +51,9 @@ const date = (value: Date | null) =>
 
 async function load(): Promise<void> {
   try {
+    // ログインの状態を確かめる間に、Firestore と App Check の準備を並べて始める
+    if (maybeSignedIn())
+      void import('@/firebase/client').then(module => module.preloadDb()).catch(() => {})
     const [{ currentUser }, { listAttempts }, store] = await Promise.all([
       import('@/auth/session'),
       import('@/records/attempts'),
@@ -47,20 +65,24 @@ async function load(): Promise<void> {
       return
     }
     uid.value = user.uid
-    const [list, response, loaded, daily] = await Promise.all([
+    const [list, responses, loaded, days] = await Promise.all([
       listAttempts(user.uid),
-      fetch('/pacemaker/cases.json'),
+      Promise.all(sims.map(sim => fetch(`/${sim}/cases.json`).catch(() => null))),
       // プロフィールを読めなくても、履歴は出す
       store.loadProfile(user.uid).catch(() => null),
-      store.todaysCase(gamification.sim)
+      Promise.all(sims.map(sim => store.todaysCase(sim)))
     ])
     attempts.value = list
-    cases.value = response.ok ? ((await response.json()) as typeof cases.value) : {}
-    profile.value = loaded
-      ? { user: loaded.user, simProfile: loaded.sims[gamification.sim]! }
-      : null
-    caseList.value = daily.cases
-    dailyCaseId.value = daily.id
+    const tables = await Promise.all(
+      responses.map(response =>
+        response?.ok
+          ? (response.json() as Promise<typeof cases.value>)
+          : Promise.resolve<typeof cases.value>({})
+      )
+    )
+    cases.value = Object.assign({}, ...tables) as typeof cases.value
+    loadedProfile.value = loaded
+    daily.value = Object.fromEntries(sims.map((sim, index) => [sim, days[index]]))
     state.value = 'ready'
   } catch {
     state.value = 'failed'
@@ -69,7 +91,7 @@ async function load(): Promise<void> {
 
 async function login(): Promise<void> {
   const { startLogin } = await import('@/auth/oidc')
-  await startLogin('/records/')
+  await startLogin('/mypage/')
 }
 
 async function removeAll(): Promise<void> {
@@ -96,12 +118,12 @@ onMounted(load)
       class="rounded-2xl border border-slate-200 p-6"
       data-testid="records-signed-out"
     >
-      <p>{{ t('記録を見るには、MANAMED ID でログインしてください。') }}</p>
+      <p>{{ t('マイページを見るには、MANAMED ID でログインしてください。') }}</p>
       <p v-if="!canLogin" class="mt-2 text-sm text-slate-500">{{ t('ログインは準備中です。') }}</p>
       <button
         v-else
         type="button"
-        class="mt-4 rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+        class="mt-4 rounded-xl bg-brand-700 px-5 py-2 font-bold text-white hover:bg-brand-800"
         @click="login"
       >
         {{ t('MANAMED ID でログイン') }}
@@ -117,7 +139,7 @@ onMounted(load)
     <template v-else>
       <p
         v-if="savedFromResult === '1'"
-        class="mb-4 rounded-xl bg-teal-50 px-4 py-3 font-medium text-teal-900"
+        class="mb-4 rounded-xl bg-brand-50 px-4 py-3 font-medium text-brand-900"
         role="status"
         data-testid="records-saved-from-result"
       >
@@ -130,6 +152,30 @@ onMounted(load)
       >
         {{ t('ログインしました。さきほどの結果は記録できませんでした。') }}
       </p>
+      <div
+        v-if="sims.length > 1"
+        class="mb-6 flex flex-wrap gap-2"
+        role="tablist"
+        data-testid="records-sims"
+      >
+        <button
+          v-for="sim in sims"
+          :key="sim"
+          type="button"
+          role="tab"
+          :aria-selected="selected === sim"
+          :class="[
+            'rounded-xl border px-4 py-1.5 text-sm',
+            selected === sim
+              ? 'border-brand-600 bg-brand-50 font-bold text-brand-900'
+              : 'border-slate-300 text-slate-700 hover:border-brand-500'
+          ]"
+          :data-testid="`records-sim-${sim}`"
+          @click="selected = sim"
+        >
+          {{ t(simGamification(sim)!.label) }}
+        </button>
+      </div>
       <div v-if="profile" class="mb-10 space-y-10">
         <ProfilePanel
           :user="profile.user"
@@ -168,15 +214,30 @@ onMounted(load)
               <td class="py-2 pr-3 whitespace-nowrap text-slate-500">
                 {{ date(attempt.createdAt) }}
               </td>
-              <td class="py-2 pr-3">{{ label(attempt.scenarioId) }}</td>
+              <td class="py-2 pr-3">
+                {{ label(attempt.scenarioId) }}
+                <!-- 採点の版 1 の記録は倍率の前の点なので、難易度の札を出さない(点を見比べて誤解しないように) -->
+                <DifficultyBadge
+                  v-if="(attempt.scoringVersion ?? 1) >= 2"
+                  class="ml-1 align-middle"
+                  :multiplier="false"
+                  :difficulty="difficultyOf(attempt.sim, attempt.scenarioId)"
+                />
+              </td>
               <td class="py-2 pr-3 whitespace-nowrap">
-                {{ attempt.mode === 'random' ? t('ランダム') : t('選んだ') }}
+                {{
+                  attempt.mode === 'random'
+                    ? t('ランダム')
+                    : attempt.mode === 'quick'
+                      ? t('クイック判定')
+                      : t('選んだ')
+                }}
               </td>
               <td class="py-2 whitespace-nowrap">
                 <template v-if="attempt.stars !== undefined">
                   <span class="text-amber-500">{{ starText(attempt.stars as Stars) }}</span>
                   <span class="font-num ml-2 tabular-nums">{{ attempt.points ?? 0 }} pt</span>
-                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-teal-700 tabular-nums"
+                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-brand-700 tabular-nums"
                     >+{{ attempt.xp }} XP</span
                   >
                 </template>

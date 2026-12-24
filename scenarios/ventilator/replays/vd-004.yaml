@@ -1,0 +1,55 @@
+# vd-004 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 120000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 15000, command: { type: ask_question, index: 1 } }
+      # seed 1 では d が 88(0.88 秒。正解)
+      - { at_ms: 35000, command: { type: answer_question, index: 1, choice: d } }
+      - { at_ms: 36000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 2, choice: t26 } }
+      - { at_ms: 46000, command: { type: ask_question, index: 3 } }
+      - { at_ms: 50000, command: { type: set_settings, rate_bpm: 20 } }
+      - { at_ms: 80000, command: { type: answer_question, index: 3 } }
+      - { at_ms: 81000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 90000, command: { type: answer_question, index: 4, choice: not_zero } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.1.correct_value: [75, 100]
+      metrics.questions.2.correct: true
+      metrics.questions.3.correct: true
+      metrics.questions.4.correct: true
+      metrics.protection.last.intrinsic_peep_ccm: [50, 250]
+  - name: wrong
+    seed: 2
+    end_ms: 120000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 15000, command: { type: ask_question, index: 1 } }
+      # seed 2 では b が 119(± % の誤答。mL のまま掛けた 1000 倍は明らかに外れるのでコアが選択肢に出さない)
+      - { at_ms: 35000, command: { type: answer_question, index: 1, choice: b } }
+      - { at_ms: 36000, command: { type: ask_question, index: 2 } }
+      # 時定数そのもの(1 倍)を答える
+      - { at_ms: 45000, command: { type: answer_question, index: 2, choice: t09 } }
+      - { at_ms: 46000, command: { type: ask_question, index: 3 } }
+      # 吸気時間も延ばしてしまう(呼気時間がさらに短くなる)
+      - { at_ms: 50000, command: { type: set_settings, rate_bpm: 20, ti_ms: 1500 } }
+      - { at_ms: 80000, command: { type: answer_question, index: 3 } }
+      - { at_ms: 81000, command: { type: ask_question, index: 4 } }
+      - { at_ms: 90000, command: { type: answer_question, index: 4, choice: same } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: false
+      metrics.questions.1.picked_value: [110, 125]
+      metrics.questions.2.correct: false
+      metrics.questions.3.correct: false
+      metrics.questions.4.correct: false

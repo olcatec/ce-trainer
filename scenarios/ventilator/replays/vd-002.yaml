@@ -1,0 +1,32 @@
+# vd-002 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 40000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 15000, command: { type: ask_question, index: 1 } }
+      # seed 1 では d が 20(正解)
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: d } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.1.correct_value: [16, 24]
+  - name: wrong
+    seed: 2
+    end_ms: 40000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 15000, command: { type: ask_question, index: 1 } }
+      # seed 2 では d が 34(ピーク圧から PEEP を引いた圧で計算: (22 − 5) ÷ 0.5)
+      - { at_ms: 30000, command: { type: answer_question, index: 1, choice: d } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: false
+      metrics.questions.1.picked_value: [30, 38]

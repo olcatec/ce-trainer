@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 2026-12-12 症例レビュー済み(値と解説を変えたら、もう一度レビューする)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-005
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 52
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct: { lad: 100, lcx: 90, rca: 110 }
+  tortuosity_pct: 40
+  variation_pct: 40
+  seed: 505
+  twigs_pct: 80
+  heart: { size_pct: 105, frontal_ddeg: 30, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '1'
+    kind: acute_occlusion
+    position_pct: 60
+    severity_pct: 100
+    length_dmm: 60
+    eccentricity_pct: 0
+    thrombus: 5
+wall:
+  infarcts:
+    - { segment: '1', position_pct: 60, transmural_pct: 75, phase: acute }
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '1'
+  accept: ['1']
+  severity: 100
+  severity_accept: [100]
+debrief:
+  diagnosis: '急性下壁心筋梗塞(右冠動脈 #1 の血栓による閉塞)'
+  explanation: >-
+    右冠動脈の近位部(#1)が血栓で閉塞し、その先が造影されません(TIMI 0)。
+    左冠動脈からの側副血行路はまだ育っていないので、左冠動脈の造影では異常が見つかりません。
+    下壁が動かず、離れた前壁が少し強く動いています。
+  views:
+    - { vessel: rca, lao: 45, cranial: 0, note: 閉塞した所と断端が見える }
+    - { vessel: rca, lao: -30, cranial: 0, note: 近位部が長く見える }
+  references:
+    - title: Gibson CM, et al. TIMI の血栓の段階(2001)
+      url: https://pubmed.ncbi.nlm.nih.gov/11382722/

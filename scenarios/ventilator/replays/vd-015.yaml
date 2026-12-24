@@ -1,0 +1,38 @@
+# vd-015 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 60000
+    commands:
+      - { at_ms: 10000, command: { type: ask_question, index: 0 } }
+      # seed 1 では b が 178(正解: 89 ÷ 0.5)
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: b } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      # seed 1 では d が 223(正解: 0.5 × 713 − 36 ÷ 0.8 − 89)
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: d } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 2, choice: exchange } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.0.correct_value: [170, 186]
+      metrics.questions.1.correct: true
+      metrics.questions.1.correct_value: [210, 235]
+      metrics.questions.2.correct: true
+  - name: wrong
+    seed: 2
+    end_ms: 60000
+    commands:
+      - { at_ms: 10000, command: { type: ask_question, index: 0 } }
+      # seed 2 では c が 194(PaO2 の代わりに SaO2 を使った。% のまま割った 2 は明らかに外れるのでコアが選択肢に出さない)
+      - { at_ms: 20000, command: { type: answer_question, index: 0, choice: c } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      # seed 2 では d が 246(713 の代わりに 760 を使った)
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: d } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 45000, command: { type: answer_question, index: 2, choice: hypovent } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.0.picked_value: [190, 198]
+      metrics.questions.1.correct: false
+      metrics.questions.1.picked_value: [240, 255]
+      metrics.questions.2.correct: false

@@ -28,6 +28,7 @@ import { computed } from 'vue'
 import { loginAvailable } from '@/auth/oidc'
 import { maybeSignedIn } from '@/auth/session'
 import type { AttemptSummary } from '@/records/attempts'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { useSaveAttempt } from './useSaveAttempt'
 
 const props = defineProps<{
@@ -51,7 +52,11 @@ const t = useT()
 const judgment = computed(() => judge(props.metrics, props.rubric))
 /** 項目ごとの点と星 */
 const score = computed(() =>
-  pacemakerGamification.score({ metrics: props.metrics, rubric: props.rubric })
+  pacemakerGamification.score({
+    metrics: props.metrics,
+    rubric: props.rubric,
+    difficulty: difficultyOf('pacemaker', props.scenarioId)
+  })
 )
 
 /** アンケートに一緒に残す概要(診断は入れない) */
@@ -299,7 +304,12 @@ const lostPaces = computed(
             />
           </ResultItem>
         </section>
-        <p v-if="saved !== 'idle'" class="text-xs text-slate-500" data-testid="pm-result-saved">
+        <p
+          v-if="saved !== 'idle'"
+          :aria-busy="saved === 'saving'"
+          class="text-xs text-slate-500"
+          data-testid="pm-result-saved"
+        >
           {{
             saved === 'saved'
               ? t('この結果を記録しました。')
@@ -327,7 +337,7 @@ const lostPaces = computed(
                 :href="reference.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-teal-700 underline"
+                class="text-sim-700 underline"
                 >{{ reference.title }}</a
               >
             </li>
@@ -338,15 +348,15 @@ const lostPaces = computed(
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
         <a
           :href="random ? '/pacemaker/' : '/pacemaker/cases/'"
-          class="rounded-xl px-4 py-2 font-medium text-teal-700 hover:bg-teal-50"
-          >{{ random ? t('ペースメーカーのトップへ') : t('症例の一覧へ') }}</a
+          class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
+          >{{ random ? t('ペースメーカのトップへ') : t('症例の一覧へ') }}</a
         >
         <button
           type="button"
           :class="
             random
-              ? 'rounded-xl border border-teal-700 px-5 py-2 font-bold text-teal-700 hover:bg-teal-50'
-              : 'rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800'
+              ? 'rounded-xl border border-sim-700 px-5 py-2 font-bold text-sim-700 hover:bg-sim-50'
+              : 'rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800'
           "
           data-testid="pm-retry"
           @click="emit('retry')"
@@ -356,7 +366,7 @@ const lostPaces = computed(
         <button
           v-if="random"
           type="button"
-          class="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800"
           data-testid="pm-next"
           @click="emit('next')"
         >

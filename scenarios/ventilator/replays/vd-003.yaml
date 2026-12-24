@@ -1,0 +1,40 @@
+# vd-003 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 45000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 14000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 22000, command: { type: answer_question, index: 1, choice: resistance } }
+      - { at_ms: 24000, command: { type: ask_question, index: 2 } }
+      # seed 1 では a が 28(正解)
+      - { at_ms: 35000, command: { type: answer_question, index: 2, choice: a } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.questions.2.correct_value: [22, 32]
+      metrics.measured.last.pplat_ccm: [1350, 1650]
+  - name: wrong
+    seed: 2
+    end_ms: 45000
+    commands:
+      - { at_ms: 3000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 6000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 12000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 13000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 14000, command: { type: ask_question, index: 1 } }
+      # ピーク圧の上がりだけを見て、肺が硬くなったと答える
+      - { at_ms: 22000, command: { type: answer_question, index: 1, choice: compliance } }
+      - { at_ms: 24000, command: { type: ask_question, index: 2 } }
+      # seed 2 では b が 48(ピーク圧から PEEP を引いた圧で計算)
+      - { at_ms: 35000, command: { type: answer_question, index: 2, choice: b } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      metrics.questions.2.picked_value: [42, 54]

@@ -1,0 +1,104 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: PSV の終了基準(吸気の流量がピークの何 % まで下がったら吸気を終えるか)と、吸気時間・1 回換気量の関係を見る
+# (読み取り+操作)。自発呼吸のある患者・PSV(PS 6・PEEP 5・終了基準 25 %)。
+# drillrun(コアを直接流す道具)と vent_probe で一度流した結果(seed 1・2): 終了基準 25 % で吸気時間 約 0.97 秒・
+# 1 回換気量 約 460 mL、50 % で 約 0.72 秒・約 385 mL、10 % で 約 0.99 秒・約 460 mL。どれも流量で終わり、非同調は数えない。
+# 読み取りの正解はこの結果から書いた。
+id: vd-010
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: PSV の終了基準と吸気時間
+  explanation: >-
+    PSV(プレッシャーサポート)は、患者が吸い始めると PEEP + PS の圧を保ち、吸気の流量が下がってきて「その呼吸の
+    最大流量の何 %」(終了基準。この課題では始め 25 %)まで落ちたところで吸気を終えます。吸気時間は設定しません。
+    この課題では、終了基準 25 % で吸気時間は 約 1.0 秒・1 回換気量は 約 460 mL でした。終了基準を 50 % に上げると、流量が
+    あまり下がらないうちに吸気が終わるので、吸気時間は 約 0.7 秒に短くなり、1 回換気量も 約 385 mL に減りました。
+    反対に終了基準を下げると、吸気は長くなります。患者が吸い終わる前に吸気が終わる(終了が早い)ときは終了基準を
+    下げ、患者が吐き始めても吸気が続く(終了が遅い。COPD で起きやすい)ときは終了基準を上げる、という合わせ方をします。
+    この課題の患者では、10 % にしても吸気時間はほとんど変わりませんでした(患者が吸う時間がそれ以上は続かないため)。
+  exam_note: >-
+    PSV で吸気の終わりを決める終了基準(呼気トリガー・サイクルオフ。最大吸気流量に対する %)と、その値を変えたときの
+    吸気時間・1 回換気量の変化、吸気の終了が早い・遅い非同調への合わせ方が問われる。換気モードと設定の範囲に当たる。
+  references:
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+exam_topics: [rt3-vent-mode, rt3-vent-setting, rt3-monitor-vent, kokushi-tech-setting]
+questions:
+  - type: read
+    text: いまの PS の呼吸は、何をきっかけに吸気が終わっていますか
+    choices:
+      - { id: flow, text: 吸気の流量が、その呼吸の最大流量の 25 %(終了基準)まで下がったとき }
+      - { id: time, text: 設定した吸気時間が過ぎたとき }
+      - { id: paw_high, text: 気道内圧が上限のアラームの値に達したとき }
+      - { id: volume, text: 設定した 1 回換気量が入ったとき }
+    answer: flow
+  - type: action
+    text: 終了基準を 50 % に上げて、吸気時間と 1 回換気量の変化を見てください。見たら「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PSV }
+        - { type: setting_in_range, field: psv_cycle_pct, min: 50, max: 50 }
+  - type: read
+    text: 終了基準を 25 % から 50 % に上げると、何が変わりましたか
+    choices:
+      - { id: shorter, text: 吸気時間が短くなり、1 回換気量が減った }
+      - { id: longer, text: 吸気時間が長くなり、1 回換気量が増えた }
+      - { id: pressure, text: 吸気の圧(PEEP + PS)が下がった }
+      - { id: no_change, text: ほとんど変わらなかった }
+    answer: shorter
+  - type: action
+    text: 終了基準を元の 25 % に戻してください。戻したら「できた」を押してください
+    condition: { type: setting_in_range, field: psv_cycle_pct, min: 25, max: 25 }
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 170 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 45 mL/cmH2O)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 落ち着いた自発呼吸(回数 16・神経の吸気時間 1.0 秒・弱めの努力)
+effort: { f0_bpm: 16, ti_ms: 1000, pmus1_ccm: 250 }
+# 推定: 駆動の設定点と、駆動の見る始めの PaCO2(vent_probe で、PS 6 で無呼吸にならず回数 16〜18 になる値に合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 380, paco2_dmmhg: 380 }
+# 推定: CO2 の産生(既定 200 の 1.2 倍)
+gas: { vco2_mlpm: 240 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(PS 8・FiO2 40 % → PS 6・FiO2 35 %)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7478,
+        paco2_dmmhg: 310,
+        pao2_dmmhg: 2110,
+        hco3_dmmol: 222,
+        sao2_permil: 998,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 800 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7408,
+        paco2_dmmhg: 390,
+        pao2_dmmhg: 1705,
+        hco3_dmmol: 238,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 600 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -300 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 600, peep_ccm: 500, fio2_pct: 35, psv_cycle_pct: 25 }

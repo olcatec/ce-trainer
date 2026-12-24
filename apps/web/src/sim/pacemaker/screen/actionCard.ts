@@ -1,4 +1,7 @@
-/** 閾値テストの画面の右のカード: 押している間テスト・閾値の保存・ホームへ戻る */
+/**
+ * 閾値テストの画面の右のカード: 押している間テスト・閾値の保存・ホームへ戻る。
+ * onBack が null なら「ホームへ戻る」を出さない(バーチャルペースメーカプログラマの縦画面。上の段の「‹ 一覧」で戻る)
+ */
 import { Container } from 'pixi.js'
 import { clamp, formatPulseWidth, formatVolts } from '../format'
 import type { TestParams, View } from '../types'
@@ -12,7 +15,7 @@ export class ActionCard extends Container {
   private readonly _hold: Button
   private readonly _report: Stepper
   private readonly _reportButton: Button
-  private readonly _back: Button
+  private readonly _back: Button | null
   private readonly _testParams: () => TestParams
   private readonly _t: Translate
   /** テスト中に覚えておく、いまの段と下げ幅(離した段の 1 つ上を、保存する値に入れるため) */
@@ -23,9 +26,9 @@ export class ActionCard extends Container {
     height: number,
     view: View,
     t: Translate,
-    actions: ScreenActions,
+    actions: Pick<ScreenActions, 'startTest' | 'stopTest' | 'report'>,
     testParams: () => TestParams,
-    onBack: () => void
+    onBack: (() => void) | null
   ) {
     super()
     this._t = t
@@ -62,22 +65,18 @@ export class ActionCard extends Container {
       onRelease: () => actions.report(testParams().chamber, this._report.value)
     })
     this._reportButton.position.set(12, 216)
-    this._back = new Button({
-      width: inner,
-      height: 44,
-      text: t('ホームへ戻る'),
-      onRelease: onBack
-    })
-    this._back.position.set(12, height - 56)
-    this.addChild(
-      makeCard(width, height),
-      this._hold,
-      hint,
-      this._report,
-      this._reportButton,
-      this._back
-    )
+    this._back = onBack
+      ? new Button({ width: inner, height: 44, text: t('ホームへ戻る'), onRelease: onBack })
+      : null
+    this._back?.position.set(12, height - 56)
+    this.addChild(makeCard(width, height), this._hold, hint, this._report, this._reportButton)
+    if (this._back) this.addChild(this._back)
     this.update(view)
+  }
+
+  /** 「押している間テスト」を押したままなら離す(縦画面でページを送って指の追いかけが切れたとき) */
+  releaseHold(): void {
+    this._hold.release()
   }
 
   reportValue(): number {
@@ -100,7 +99,7 @@ export class ActionCard extends Container {
         width: formatPulseWidth(pulseWidth)
       })
     )
-    this._back.setEnabled(!testing)
+    this._back?.setEnabled(!testing)
     this._hold.setActive(testing)
     this._report.setEnabled(!testing)
     this._reportButton.setEnabled(!testing)

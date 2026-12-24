@@ -1,0 +1,121 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# COPD の増悪で、口鼻マスクの NPPV(S/T・IPAP 8・EPAP 4)を始めて 1 時間ほど。1 回換気量が予測体重あたり 4 mL/kg 台と少ない。
+# 総リーク・患者リークの表示を読み、1 回換気量が 6〜8 mL/kg になるように IPAP を上げる。
+id: vd-020
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: NPPV の IPAP・EPAP と、1 回換気量・リークの表示の読み方
+  explanation: >-
+    NPPV の圧は大気圧からの値で、IPAP 8・EPAP 4 なら吸気で押し上げる圧の差は 4 cmH2O です。この患者の 1 回換気量は
+    280 mL 前後で、予測体重 66 kg あたり 4.3 mL/kg 前後しかありません。この課題の NPPV(呼気ポートつきの 1 本の回路)では呼気弁が無く、マスクの呼気ポートから
+    いつも気体を流して吐いた CO2 を洗い出しています(意図的なリーク)。総リークは 18 L/min 前後ありますが、機械が知って
+    いる呼気ポートの分を引いた患者リーク(マスクの縁などからの漏れ)は 0 に近く、マスクのずれは問題になっていません。
+    1 回換気量が少ないのは漏れのせいではなく、圧の差が小さいためです。EPAP は 4 のまま IPAP を 14〜16 に上げると、
+    1 回換気量は 420〜470 mL 前後(6.4〜7.1 mL/kg 前後)に、分時換気量も 9 L/min 前後から 14 L/min 前後に増えます。
+    実際には IPAP は 2 cmH2O ずつ、快適さと同調を見ながら段階的に上げます。
+    NPPV の 1 回換気量は、送気の流量から意図的なリークと見積もった漏れを引いて出す推定の値で、漏れが急に変わると、
+    見積もりが追いつくまで値が乱れます。
+  exam_note: >-
+    NPPV の IPAP と EPAP の意味(圧の差が換気を助け、EPAP が呼気の終わりの圧を保つ)、初期設定(S/T・EPAP 4・IPAP 8〜10 から
+    始め、1 回換気量 6〜10 mL/kg・PaCO2・快適さを見て IPAP を変える)、意図的なリーク(呼気ポート)と意図しないリーク(マスクの
+    縁)の見分けが、NPPV の設定とモニタリングの範囲に当たる。
+  references:
+    - title: 日本呼吸器学会. NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(2015)
+      url: https://www.jrs.or.jp/publication/file/NPPVGL.pdf
+    - title: Al Otair HA, BaHammam AS. Ventilator- and interface-related factors influencing patient-ventilator asynchrony during noninvasive ventilation(Ann Thorac Med, 2020)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6967144/
+    - title: 3 団体合同 人工呼吸器安全使用のための指針(日本呼吸療法医学会・日本臨床工学技士会・日本クリティカルケア看護学会, 2026)
+      url: https://square.umin.ac.jp/jrcm/guideline/43-1-guidelines.pdf
+exam_topics: [rt3-nppv, rt3-nppv-setting, rtce-nppv-hfnc, rtce-nppv-safety]
+questions:
+  - type: read
+    text: 総リークと患者リークの表示から言えることはどれですか
+    choices:
+      - {
+          id: port,
+          text: 総リークのほとんどは呼気ポートからの意図的なリークで、マスクの縁からの漏れはほとんど無い
+        }
+      - { id: mask, text: 総リークが多いので、マスクがずれて大きく漏れている }
+      - { id: none, text: リークは無く、回路は閉じている }
+      - { id: vt_leak, text: 1 回換気量が少ないのは、マスクからの漏れのためである }
+    answer: port
+  - type: action
+    text: EPAP は 4 cmH2O のまま、1 回換気量が予測体重あたり 6〜8 mL/kg になるように IPAP を上げてください
+    # 推定: 6〜10 mL/kg のうち、IPAP の目標の幅を 1 つに絞るため 6〜8 mL/kg とした
+    # IPAP 14〜16 で 1 回換気量 420〜470 mL 前後(予測体重 66.0 kg)。12 では 370 mL 前後(5.6 mL/kg)、18 では呼吸ごとの値が乱れた
+    condition:
+      type: all_of
+      conditions:
+        - { type: setting_in_range, field: ipap_ccm, min: 1400, max: 1600 }
+        - { type: setting_in_range, field: epap_ccm, min: 400, max: 400 }
+  - type: read
+    text: EPAP を変えずに IPAP を上げると、表示はどう変わりますか
+    choices:
+      - { id: up, text: 1 回換気量と分時換気量が増えた }
+      - { id: same, text: 1 回換気量も分時換気量も、ほとんど変わらない }
+      - { id: down, text: 1 回換気量が減った }
+      - { id: leak_only, text: 総リークだけが増え、1 回換気量は減った }
+    answer: up
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 170 }
+# 推定: 肺気腫の多い COPD(柔らかい肺)
+lung:
+  b_ml: 4000
+  c_ccm: 600
+  d_ccm: 900
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気道抵抗と、軽い呼気の流量制限
+airway: { rin_cres: 1000, rex_cres: 1000, flow_limit: { q0_mlps: 300, g_mlps_per_l: 500 } }
+# 口鼻マスク(既定の呼気ポート・上気道の抵抗・死腔)。始めからのマスクの縁の漏れは無い
+mask: {}
+# 推定: 駆動は強いが、呼吸筋の疲労で努力の強さが 5.6 cmH2O で頭打ち(vt-020 と同じ型)
+effort: { f0_bpm: 16, ti_ms: 800, pmus1_ccm: 1500, pcap_ccm: 560 }
+# 推定: ふだんの PaCO2 50 mmHg(慢性の高 CO2)。駆動の見る PaCO2 は開始の状態の近く
+drive: { sigma_pct: 100, pset_dmmhg: 500, paco2_dmmhg: 820 }
+# 推定: 慢性の代償(PaCO2 40 での HCO3 30)・肺胞死腔・混ざりの容量・酸素を少し上げると良くなる低酸素
+gas: { hco3_40_dmmol: 300, ad0_permil: 250, vmix_ml: 200, low_vq_pct: 30, low_vq_m_x10: 30 }
+history:
+  blood_gases:
+    # その時点の設定・状態で vent_probe --override … --abg-at-start を流した値
+    # NPPV を始めて 30 分(推定: 疲労が進む前。--override '{"effort":{"pcap_ccm":620},"drive":{"paco2_dmmhg":650}}')
+    - {
+        at_min: -40,
+        ph_milli: 7311,
+        paco2_dmmhg: 670,
+        pao2_dmmhg: 578,
+        hco3_dmmol: 327,
+        sao2_permil: 896,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 800, epap_ccm: 400, rate_bpm: 12 }
+      }
+    # 開始の状態
+    - {
+        at_min: -5,
+        ph_milli: 7235,
+        paco2_dmmhg: 841,
+        pao2_dmmhg: 563,
+        hco3_dmmol: 344,
+        sao2_permil: 889,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 800, epap_ccm: 400, rate_bpm: 12 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -90 }]
+machine:
+  settings:
+    {
+      mode: NPPV,
+      nppv_type: ST,
+      ipap_ccm: 800,
+      epap_ccm: 400,
+      nppv_rate_bpm: 12,
+      fio2_pct: 30,
+      mask_type: oronasal
+    }
+  # 開始時の SpO2 89 %・EtCO2 25(呼気ポートで薄まる)と、IPAP を上げた後の 1 回換気量 420〜470 mL・
+  # 分時換気量 15 L/min 前後で鳴らない値
+  alarm_limits: { spo2_low_permil: 850, mv_high_mlpm: 20000, etco2_low_dmmhg: 150, vt_high_ml: 700 }

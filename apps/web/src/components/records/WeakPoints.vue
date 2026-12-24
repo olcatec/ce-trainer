@@ -43,7 +43,7 @@ const rows = computed(() => {
         <span class="truncate text-slate-700">{{ row.label }}</span>
         <span class="h-3 overflow-hidden rounded-full bg-slate-100">
           <span
-            class="block h-full rounded-full bg-teal-500"
+            class="block h-full rounded-full bg-brand-500"
             :style="{ width: `${Math.max(row.percent, 1)}%` }"
           ></span>
         </span>

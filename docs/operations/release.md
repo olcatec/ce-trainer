@@ -1,6 +1,6 @@
 # リリースの手順
 
-状態: 0.1.0(最初の公開)に合わせた版。CI/CD は Cloud Build で組む予定で、まだない(2026-12-11 オーナー決定)
+Firebase Hosting への配布は手動で行う。CI/CD は Google Cloud Build で構成する予定。
 
 ## 環境
 
@@ -11,8 +11,7 @@
 
 - 本番のプロジェクトにはサイト `ce-trainer-01`(Web アプリの登録のときにできたもの)もありますが、使いません。
   独自ドメイン `apps.clinicalengineer.jp` は既定のサイト `ce-trainer-prod` につなぎます。
-- 配るのは Hosting だけです。ログインと記録の保存がまだないので、Firestore・Authentication は使いません
-  (`firestore.rules` はすべて断る)。
+- Web アプリの配布対象は Hosting です。Firestore ルールや Functions の更新は [Firebase の手順](firebase.md) で別に扱います。
 - **`PUBLIC_DEPLOY_ENV=production` を付けずにビルドすると、全ページが noindex・`robots.txt` がすべて拒否になります。**
   本番のビルドで付け忘れると検索に載らないので、本番のビルドの設定に必ず入れます。
 - GA4(臨床工学技士.com と同じ測定 ID `G-MWNZH033HM`)は、ホストが `apps.clinicalengineer.jp` のときだけ送ります。
@@ -28,18 +27,47 @@ npx firebase-tools deploy --only hosting --project dev   # または prod
 ```
 
 ビルドには Node.js 24・Rust(`rust-toolchain.toml`)・wasm-pack が要ります。
+
+PWA の配布では `sw.js`・`manifest.webmanifest`・アイコンも同じビルドから Hosting に配る。ビルド後の `node tests/pwa/offline.mjs` で通信断と更新を確認する。再配布やロールバック後は、各タブの状態を確認して自動で切り替える。旧版（0.20.0）のページから初めて移行するときは、従来の更新ボタンを使うか、アプリと関連タブをすべて閉じてから開き直す。詳しくは [オフライン学習](../specs/offline-learning.md) を参照。
+
+### 監修の前の sim
+
+監修が済んでいない sim(いまは無い。人工呼吸器マスター `ventilator` は 2026-12-16 に監修が済み、0.10.0 で外した)は、本番のビルド(`PUBLIC_DEPLOY_ENV=production`)に出しません。
+一覧は **`scenarios/unreviewed.json` の `sims` の 1 か所**です。ここにある sim は、本番のビルドで次のようになります。
+
+- 症例の JSON を書き出さない(`scripts/build-scenarios.mjs`。`apps/web/public/scenarios/{sim}/` を作らず、`index.json` にも載せない)。
+  ビルドのログに「本番のビルドなので、監修の前の sim を書き出しません: ventilator」と出ます。
+- ページを作らない(`apps/web/src/simulators.ts` の `VENTILATOR_OPEN`。`/ventilator/` はトップへ移し、ホームのカードは「予定」)。
+- 開発用のページ `/dev/monitor/`・`/dev/chest-xray/` もトップへ移す(人工呼吸器の試作 `/ventilator/spike/` は `VENTILATOR_OPEN`)。
+- コードを出さない(`apps/web/astro.config.mts` の `hideUnreviewedVentilator`)。Astro はページを描かなくても島とページのスクリプトを束ねるので、
+  遊ぶ画面(`VentilatorPlay.vue`)・試作(`VentSpike.vue`)・確かめのページのスクリプト・点の計算(`sim/ventilator/gamification.ts`)を
+  空のモジュールに差し替える。そのため Worker と `sim_ventilator_bg.wasm` も出ない。`/ventilator/cases.json` は空の `{}`。
+
+テスト系・手元のビルド(環境変数なし)では、今までどおりすべて出します。
+
+**監修が済んだら**、`scenarios/unreviewed.json` の `sims` から外します(テスト
+`apps/web/src/scenarios/__tests__/buildScenarios.test.ts` の 3 つ目も直す)。あわせて、`simulators.ts` の状態(`dev` → `open`)・
+ページの noindex・`docs/review/` の確認表を、ペースメーカ・心カテのときと同じ手順で見直します。
+確かめ方: `PUBLIC_DEPLOY_ENV=production npm run build` の後、`apps/web/public/scenarios/` と `apps/web/dist/scenarios/` に
+その sim のフォルダが無く、`index.json` にその sim の行が無いこと。人工呼吸器なら、`apps/web/dist/_astro/` に `sim_ventilator_bg` の wasm・`VentilatorPlay`・`VentSpike` が無いこと(確かめた後は、環境変数なしでビルドし直して手元を戻す)。
 Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査(下)→ ビルド → 配布の順に流します。
 
 検査: `cargo fmt --all --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test`・`npm run format:check`・
 `npm run lint`・`npm run typecheck`・`npm test`。
 
+## 検索と共有の確認
+
+- 本番の `/sitemap-index.xml` からたどれる URL と、自分自身を canonical に指定している検索対象ページを照合する。症例を選ぶ一覧・心カテクイック判定・バーチャル冠動脈は検索対象。個別の症例、ランダム出題、開発用画面、マイページ、認証コールバックは検索対象外にする。
+- 本番でトップへ転送する `/dev/monitor/` と `/dev/chest-xray/` は、転送先を canonical に指定する。どちらも `noindex` があり、サイトマップに含まれないことを確認する。
+- 症例の JSON はアプリから読み込めるまま、Hosting の `X-Robots-Tag: noindex` で検索結果から除く。対象は `/scenarios/` 以下と各シミュレータの `cases.json`。本番では robots.txt で取得を禁止すると検索エンジンがこのヘッダーを読めなくなる。[Google の noindex の説明](https://developers.google.com/search/docs/crawling-indexing/block-indexing?hl=ja)
+- 共有画像は 1200×630。差し替えたらファイル名も変え、OGP と X の画像 URL、代替テキスト、構造化データの画像が一致することを確認する。アプリ画面の撮影には教材だけを使う。心カテでは患者の頭が画面の左にあり、透視の角度と C アームが一致することを確かめる。
+
 ## 最初の 1 回だけの準備
 
-1. **Cloud Build**: テスト系は `main` への push、本番は `v*` タグで動くトリガーを作る。
-   配布するサービス アカウントには Hosting へ配る権限(Firebase Hosting 管理者)だけを付ける。
+1. **Google Cloud Build の導入時** は PR の検査と配布のトリガーを分ける。PR 用のサービスアカウントにはデプロイ権限や配布用の秘密情報へのアクセスを与えない。外部 PR の実行には管理者の確認を挟む。テスト系は `main` への push、本番はリリース用の `v*` タグを対象とし、配布先ごとに権限を分ける。GitHub の `main` 保護ルールには、PR で検査結果が届くことを確認してから実際のチェック名を登録する。
 2. **独自ドメイン**(2026-12-11 に設定済み。下の「DNS」)。
 3. **Search Console**: `apps.clinicalengineer.jp` を登録し、`https://apps.clinicalengineer.jp/sitemap-index.xml` を送る。
-4. **CLA Assistant** を入れる(外部の PR を取り込む前に)。
+4. **外部の PR を取り込む前に** CLA の本文・同意方法・記録先を確定し、同意を確認する。CLA Assistant を導入する場合は外部 PR での案内と記録を検証する。
 
 ## DNS
 
@@ -72,6 +100,10 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 - [x] **臨床の監修**(2026-12-11 レビュー完了): 監修者が症例(`scenarios/pacemaker/`)とモデル([docs/models/pacemaker.md](../models/pacemaker.md))を確かめ、
       直す点を反映した(2026-12-11 オーナー決定: 監修の後に一般公開)。確認表は [docs/review/pacemaker.md](../review/pacemaker.md)。
+- [x] **人工呼吸器マスターの監修**(2026-12-16 完了・オーナー判断): 症例 30 本・基礎の課題 24 本(`scenarios/ventilator/`)。0.10.0 で公開し、`/ventilator/` と症例の一覧を検索に載せた(症例を遊ぶページは載せない)。
+      0.10.0 は `firestore.rules` を変えた(人工呼吸器の 100 点)ので、本番でもルールを Hosting より先に配る。確認表は [docs/review/ventilator.md](../review/ventilator.md)。
+- [x] **心カテマスターの症例のレビュー**(2026-12-12 完了・オーナー判断): 症例 8 本(`scenarios/cath/`)と解説。0.8.0 で公開し、`/cath/` と症例の一覧を検索に載せた。
+      0.8.0 は `firestore.rules` を変えた(心カテの 60 点)ので、本番でもルールを Hosting より先に配る。
 - [ ] 監修者の名前を出すかを決め、出すなら「このサイトについて」に書く。
 - [ ] 利用条件・個人情報の取り扱い(「このサイトについて」)の文を確かめた。
 - [ ] GA4 にカスタム ディメンション(`sim`・`scenario_id`・`placement`)を作った(イベントは下)。
@@ -81,19 +113,19 @@ Cloud Build では、この 3 つが入ったイメージで `npm ci` → 検査
 
 ## GA4 のイベント
 
-| イベント             | いつ                                         | パラメータ                                                             |
-| -------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
-| `page_view`          | ページを開いた(gtag の既定)                  |                                                                        |
-| `sim_start`          | 症例の「始める」・「もう一度」               | `sim`・`scenario_id`(`pm-001` など番号だけ)                            |
-| `sim_finish`         | 「終了して結果を見る」                       | `sim`・`scenario_id`・`duration_s`                                     |
-| `cta_click`          | `data-track` を付けたリンク・ボタン          | `placement`・`link_url`                                                |
-| `login`              | MANAMED ID でログインした                    | `method`                                                               |
-| `login_prompt_click` | 結果の画面の「ログインして記録する」         | `placement`(`result_top`・`result_bottom`)                             |
-| `login_prompt_saved` | 預けた結果をログインの後に記録した           | `sim`                                                                  |
-| `share`              | 結果の画面の「結果を共有」で共有した         | `method`(`native`・`x`・`line`・`copy`・`image`)・`sim`・`scenario_id` |
-| `daily_case_play`    | ログイン中に今日の症例をその日はじめて終えた | `sim`・`scenario_id`                                                   |
-| `level_up`           | ログイン中にレベルが上がった                 | `level`                                                                |
-| `badge_unlock`       | ログイン中にバッジを取った                   | `badge_id`                                                             |
+| イベント             | いつ                                         | パラメータ                                                                                           |
+| -------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `page_view`          | ページを開いた(gtag の既定)                  |                                                                                                      |
+| `sim_start`          | 症例の「始める」・「もう一度」               | `sim`・`scenario_id`(`pm-001` など番号だけ)・`mode`・`difficulty`(1〜3)・`range`(ランダムだけ。1〜3) |
+| `sim_finish`         | 「終了して結果を見る」                       | `sim`・`scenario_id`・`mode`・`difficulty`・`range`・`duration_s`                                    |
+| `cta_click`          | `data-track` を付けたリンク・ボタン          | `placement`・`link_url`                                                                              |
+| `login`              | MANAMED ID でログインした                    | `method`                                                                                             |
+| `login_prompt_click` | 結果の画面の「ログインして記録する」         | `placement`(`result_top`・`result_bottom`)                                                           |
+| `login_prompt_saved` | 預けた結果をログインの後に記録した           | `sim`                                                                                                |
+| `share`              | 結果の画面の「結果を共有」で共有した         | `method`(`native`・`x`・`line`・`copy`・`image`)・`sim`・`scenario_id`                               |
+| `daily_case_play`    | ログイン中に今日の症例をその日はじめて終えた | `sim`・`scenario_id`                                                                                 |
+| `level_up`           | ログイン中にレベルが上がった                 | `level`                                                                                              |
+| `badge_unlock`       | ログイン中にバッジを取った                   | `badge_id`                                                                                           |
 
 診断・所見・点は送りません。確かめるときは `localStorage.setItem('cet:analytics-debug', '1')` で送る内容がコンソールに出ます。
 

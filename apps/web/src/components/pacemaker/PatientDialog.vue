@@ -61,8 +61,8 @@ onMounted(() => closeButton.value?.focus())
           :class="[
             'rounded-xl border px-2 py-2.5 text-center',
             level === index
-              ? 'border-teal-600 bg-teal-600 text-white'
-              : 'border-slate-300 text-slate-800 hover:border-teal-500'
+              ? 'border-sim-600 bg-sim-600 text-white'
+              : 'border-slate-300 text-slate-800 hover:border-sim-500'
           ]"
           :aria-pressed="level === index"
           :data-testid="`pm-patient-${index}`"
@@ -70,7 +70,7 @@ onMounted(() => closeButton.value?.focus())
         >
           <span class="block font-bold">{{ t(item.label) }}</span>
           <span
-            :class="['block text-[11px]', level === index ? 'text-teal-50' : 'text-slate-500']"
+            :class="['block text-[11px]', level === index ? 'text-sim-50' : 'text-slate-500']"
             >{{ t(item.hint) }}</span
           >
         </button>

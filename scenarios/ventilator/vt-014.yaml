@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# COPD の増悪の回復期を PSV(終了基準 10 %)で支えている。呼気の抵抗が高く流量がなかなか落ちないので、送気が患者の吸気より長く続く。
+# 型は docs/research/ventilator-cases.md「サイクルが遅い(PSV)」(K・G・Y)と COPD の設定の目安(V)。
+id: vt-014
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: COPD での PSV の吸気の終了が遅い(遅延サイクル)
+  explanation: >-
+    PSV(PS 12・終了基準 10 %)で、1 回換気量・回数・ガスの値はほぼ落ち着いています。ところが気道内圧の波形では、
+    吸気の終わりに圧が目標より少し持ち上がり、流量の波形では、吸気の流量がゆっくり下がる途中で傾きが急に変わって
+    いました。患者はもう吐こうとしている(呼気の努力)のに、機械の送気が続いている印です。COPD では気道の抵抗が
+    高く、吸気の流量が最大流量の 10 % まで下がるのに時間がかかるので、患者の吸気(約 0.8 秒)が終わった後も送気が
+    続きます。吸気が長いと呼気の時間が削られ、内因性 PEEP や無効な努力の原因にもなります。終了基準を 50 % に
+    上げると、流量が半分に落ちた所で送気が終わり、吸気の終わりの圧の持ち上がりが消えます。送気が患者の吸気より
+    長く続く(機械の支えが多すぎる)ので、所見の問 2 では「サポートが多すぎる」に当たり、問 1 は病態のある「気道」
+    (COPD)です。この症例では、PS を上げると 1 回換気量が大きくなって吸気はさらに長くなり、無効な吸気努力まで
+    出てきました。酸素化は SpO2 91 % 前後で、COPD の目標(88〜92 %)の中なので、酸素濃度は上げません。
+  exam_note: >-
+    PSV の遅い終了(遅延サイクル)は、吸気の終わりに気道内圧が上がる・流量の傾きが急に変わることで見つけます。
+    COPD とリークで起きやすく、対応は終了基準を上げる(COPD では 40〜50 %)・吸気時間を短くすることです。
+    早い終了(コンプライアンスの低い肺)とは逆向きの調整になる点が問われます。
+  references:
+    - title: 中山龍一ほか. Cycling による非同調(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+    - title: Ahmed SM, Athar M. Mechanical ventilation in patients with chronic obstructive pulmonary disease and bronchial asthma(Indian J Anaesth, 2015)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4613406/
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: 板垣大雅. 非同調総論(呼吸療法 42(1), 2025)
+      url: https://www.jstage.jst.go.jp/article/respcare/42/1/42_16/_pdf/-char/ja
+    - title: Thille AW ほか. Patient-ventilator asynchrony during assisted mechanical ventilation(Intensive Care Med, 2006。抄録)
+      url: https://pubmed.ncbi.nlm.nih.gov/16896854/
+    - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
+    - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
+    - title: BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170
+  findings: { location: airway, problems: [over_support], asynchrony: [late_cycle] }
+exam_topics: [rt3-monitor-vent, rt3-vent-mode, rt3-failure-disease, rtce-acute-vent]
+rubric:
+  version: 1
+  # 非同調指数 10 % 以下(Z・H・Y)。COPD の酸素の目標 SpO2 88〜92 %(O・M・N・V)
+  targets: { sync_index_max_permil: 200, spo2_permil: [880, 920] }
+  required_actions: [answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: male
+  height_cm: 170
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 76
+  weight_kg: 60
+  course: COPD の増悪で挿管し、人工呼吸 5 日目。改善してきたので PSV で離脱を進めている。
+# 推定: 肺気腫のある柔らかめの肺
+lung:
+  b_ml: 3500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: COPD の気道の抵抗(チューブを除いて吸気 8・呼気 15 cmH2O/L/s)と呼気の流量の頭打ち
+airway: { rin_cres: 800, rex_cres: 1500, flow_limit: { q0_mlps: 60, g_mlps_per_l: 150 } }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 弱めの努力(駆動 1 で 2.5 cmH2O)・回数 14・吸気が長引いたときの呼気の努力 4 cmH2O
+effort: { f0_bpm: 14, ti_ms: 800, pmus1_ccm: 250, pexp_ccm: 400 }
+drive: { sigma_pct: 100 }
+# 推定: 肺胞死腔 0.25・混ざりの容量 200 mL(仕様書の COPD の域)
+# 推定: 換気の少ない区画(V/Q の不均等)で、FiO2 30 % でも SpO2 は 91〜92 % 前後(COPD の目標 88〜92 % の中)
+gas: { ad0_permil: 250, vmix_ml: 200, low_vq_pct: 70, low_vq_m_x10: 32 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(増悪で鎮静中の量規定 → PS 15 → PS 12 の開始時点)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":480,"rate_bpm":12,"ti_ms":900,"fio2_pct":40}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7315,
+        paco2_dmmhg: 510,
+        pao2_dmmhg: 908,
+        hco3_dmmol: 251,
+        sao2_permil: 970,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 480 }
+      }
+    # --override '{"machine":{"settings":{"ps_ccm":1500,"fio2_pct":35}}}'
+    - {
+        at_min: -300,
+        ph_milli: 7334,
+        paco2_dmmhg: 483,
+        pao2_dmmhg: 643,
+        hco3_dmmol: 248,
+        sao2_permil: 922,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1500 }
+      }
+    # 開始時点(vent_probe --abg-at-start)
+    - {
+        at_min: -30,
+        ph_milli: 7403,
+        paco2_dmmhg: 397,
+        pao2_dmmhg: 623,
+        hco3_dmmol: 239,
+        sao2_permil: 915,
+        fio2_pct: 30,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 1200 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }]
+# 呼吸ごとのゆらぎ(2026-12-15 オーナー決定。この症例は弱い努力の非同調が答えとずれないよう、努力の強さを 5 %)
+variability:
+  { effort_cv_pct: 5, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: PSV, ps_ccm: 1200, peep_ccm: 500, fio2_pct: 30, psv_cycle_pct: 10 }
+  # 肺胞死腔が多く EtCO2 が PaCO2 より低いので、EtCO2 の下限を 20 mmHg にしてある
+  # SpO2 の下限は COPD の目標(88〜92 %)に合わせる(呼吸ごとのゆらぎで 90 % 前後を行き来するため。2026-12-15)
+  alarm_limits: { etco2_low_dmmhg: 200, spo2_low_permil: 880 }

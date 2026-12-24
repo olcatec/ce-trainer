@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-025
+version: 1
+sim: cath
+tier: 1
+patient:
+  heart_rate_bpm: 68
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 105
+    rca: 103
+  tortuosity_pct: 43
+  variation_pct: 38
+  seed: 125
+  twigs_pct: 93
+  heart:
+    size_pct: 97
+    frontal_ddeg: -48
+    axial_ddeg: 18
+    roll_ddeg: 0
+lesions: []
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz: null
+debrief:
+  diagnosis: 対象病変なし（局所的な狭窄のない例）
+  explanation: このモデルには病変を設定していません。分岐の先で徐々に細くなるところや、枝が重なって輪郭が変わるところを、別の角度でも確認しましょう。左右ともに同じ場所で続く局所的なくびれはありません。
+  views:
+    - vessel: lca
+      lao: -30
+      cranial: 30
+    - vessel: lca
+      lao: 50
+      cranial: -30
+    - vessel: rca
+      lao: 45
+      cranial: 0
+    - vessel: rca
+      lao: -30
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

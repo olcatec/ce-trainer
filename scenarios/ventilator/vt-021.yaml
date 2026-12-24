@@ -1,0 +1,104 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-021
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 心原性肺水腫で、マスクの CPAP 5 cmH2O では肺が十分に開かず低酸素が続いている
+  explanation: >-
+    心原性肺水腫で、口鼻マスクの CPAP 5 cmH2O・FiO2 60 % を始めた後でした。SpO2 は 85〜87 %、PaO2 は 50 mmHg 前後で、
+    呼吸回数は 40 /分前後の浅く速い呼吸(呼吸回数の上限のアラームが鳴る)、血圧は高めでした。肺胞に水がたまってつぶれた所を血液が通る(シャント)ための
+    低酸素なので、酸素濃度を上げても SpO2 は上がりにくく、この症例では FiO2 80 % にしても SpO2 88 % ほどで、呼吸回数も
+    変わりませんでした。CPAP を上げると、呼気の終わりにも
+    肺胞が開いたままになり、数分かけてシャントが減って SpO2 が上がり、つぶれた肺からの刺激が減って呼吸回数も下がります。
+    この症例では CPAP を上げると(例: 10 cmH2O)、6 分ほどで SpO2 が 92〜93 %、呼吸回数が 33 /分前後になり、
+    平均血圧は 100 前後から少し下がる程度でした。CPAP の正しい圧の値は決まっていないので、上げた後の SpO2・呼吸回数・
+    血圧を見て決めます。圧を上げた後は、血圧が下がりすぎていないか(胸の中の圧が上がると心臓に戻る血液が減る)も一緒に見ます。
+  exam_note: >-
+    心原性肺水腫は NPPV(とくに CPAP)が第一選択です。CPAP は呼気の終わりにも陽圧をかけて肺胞の虚脱を防ぎ、酸素化を良くします。
+    シャントによる低酸素は酸素濃度を上げても良くなりにくく、PEEP(CPAP)で肺胞を開くことが要ること、効果は SpO2・呼吸回数・血圧で見ることが問われます。
+  references:
+    - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
+      url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
+  findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
+exam_topics:
+  [
+    rt3-nppv-setting,
+    rtce-nppv-hfnc,
+    rt3-abg-hypoxemia,
+    rt3-nppv-indication,
+    rtce-practice-acute,
+    rt3-monitor-spo2
+  ]
+rubric:
+  version: 1
+  # オーナー決定: 正しい圧の範囲は決めず、結果の値(SpO2・血圧)だけで見る(呼吸回数は採点の項目に無いので、リプレイで確かめる)
+  # 推定: SpO2 90 % 以上・平均血圧 65 以上・酸素濃度は始めの 60 % を超えない
+  targets:
+    spo2_permil: [900, 1000]
+    map_min_mmhg: 65
+    fio2_max_pct: 60
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 女性 160 cm(予測体重 52.4 kg)
+patient:
+  sex: female
+  height_cm: 160
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 78
+  weight_kg: 54
+  course: 急性心不全(心原性肺水腫)で救急搬送され、口鼻マスクで CPAP 5 cmH2O・FiO2 60 % を始めた。
+# 推定: 肺水腫でやや硬い肺
+lung:
+  b_ml: 1600
+  c_ccm: 1200
+  d_ccm: 600
+  pl0_ccm: 200
+  frc_ml: 1100
+  opacity: perihilar
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: 気道抵抗
+airway: { rin_cres: 500, rex_cres: 600 }
+# 口鼻マスク(既定の呼気ポート・上気道の抵抗・死腔)
+mask: {}
+# 推定: 回数の多い努力
+effort: { f0_bpm: 22, ti_ms: 800, pmus1_ccm: 800 }
+# 推定: つぶれた肺による回数の上乗せ 500 %(オーナー決定 27。CPAP で肺が開くと回数が下がる)。設定点は開始の PaCO2 の近く
+# (CO2 の駆動が 0 に張り付かないように)。駆動の見る PaCO2・SpO2 は、開始の状態の近く(vent_probe で合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 370, collapse_pct: 500, paco2_dmmhg: 370, spo2_permil: 850 }
+# 推定: 固定のシャント 10 %・開けば減る分 60 %・全部開く経肺圧 15
+gas: { shunt_fixed_pct: 10, shunt_recruitable_pct: 60, popen_ccm: 1500 }
+# オーナー決定: 血圧の始めの値は推定。推定: 体液が多い(volume 50)
+circulation: { map_mmhg: 100, hr_bpm: 110, volume_pct: 50 }
+history:
+  blood_gases:
+    # 推定: NPPV の前の酸素マスクの時点(CPAP 4・FiO2 50 % で vent_probe --override … --abg-at-start を流して代用)
+    - {
+        at_min: -60,
+        ph_milli: 7421,
+        paco2_dmmhg: 374,
+        pao2_dmmhg: 487,
+        hco3_dmmol: 235,
+        sao2_permil: 840,
+        fio2_pct: 50
+      }
+    # CPAP 5・FiO2 60 % を始めて 30 分(開始の状態)
+    - {
+        at_min: -10,
+        ph_milli: 7425,
+        paco2_dmmhg: 369,
+        pao2_dmmhg: 536,
+        hco3_dmmol: 234,
+        sao2_permil: 874,
+        fio2_pct: 60,
+        settings: { mode: NPPV, epap_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -70, opacity: perihilar }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  # 推定(オーナー決定): 始めの設定 CPAP 5・FiO2 60 %
+  settings: { mode: NPPV, nppv_type: CPAP, epap_ccm: 500, fio2_pct: 60, mask_type: oronasal }

@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-020
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: COPD の増悪で、NPPV の IPAP が低く換気の補助が足りない(高 CO2 の呼吸不全が進んでいる)
+  explanation: >-
+    COPD の増悪で、NPPV を S/T・IPAP 8・EPAP 4 cmH2O で始めた後でした。始めて 30 分の血液ガスより、今の血液ガスのほうが
+    PaCO2 が高く pH が低く(PaCO2 70 mmHg 台・pH 7.27 前後)、補助が足りずに呼吸性アシドーシスが進んでいる経過でした。
+    1 回換気量は予測体重あたり 5 mL/kg を切る小ささで、呼吸回数は 30 /分を超える浅く速い呼吸でした。
+    IPAP と EPAP の差(吸気の補助)を広げるため IPAP を上げると(この症例では 13 cmH2O ほど)、1 回換気量が 6 mL/kg を超え、
+    PaCO2 が下がり始めます。効果は 30 分〜1 時間後の血液ガスで確かめます。換気が増えるので、設定を変えたら
+    アラームの上下限(分時換気量の上限など)も合わせ直します。SpO2 は 88〜92 % を目標にします。
+    この症例では、酸素濃度だけを上げると SpO2 は上がっても CO2 は下がらず、高 CO2 を見落としやすくなります。
+  exam_note: >-
+    COPD の増悪の NPPV は、S/T モード・EPAP 4・IPAP 8〜10 cmH2O で始め、PaCO2・1 回換気量・呼吸回数を見て IPAP を上げます。
+    換気を増やすのは IPAP と EPAP の差で、EPAP は主に酸素化とトリガーのために上げます。CO2 がたまる患者の SpO2 の目標は
+    88〜92 % で、酸素を上げすぎないこと、急性の呼吸性アシドーシス(慢性の代償で HCO3 が高い)を読めることが問われます。
+  references:
+    - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
+      url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
+    - title: 'BTS/ICS guideline for the ventilatory management of acute hypercapnic respiratory failure in adults(BMJ Open Respir Res, 2016)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4800170'
+    - title: 'British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/'
+  findings: { location: airway, problems: [under_support, hypoventilation], asynchrony: [none] }
+exam_topics: [rt3-nppv-setting, rtce-nppv-hfnc, rt3-abg-acidbase, rt3-failure-disease]
+rubric:
+  version: 1
+  # 1 回換気量 6〜10 mL/kg(症例「NPPV: COPD 増悪」の D)・SpO2 88〜92 %(CO2 がたまる危険。O・N)
+  # pH 7.35〜7.50(採点は終えたときに約 15 分先まで進めた値)。NPPV の目標は呼吸性アシドーシスの補正で、pH 7.35 未満が
+  # 続くのは失敗の目安(D・BTS)。上限は正常の 7.45 を少し広げ、慢性の高 CO2 を下げすぎた過換気を外す。先読みの値は
+  # IPAP 8 のまま pH 7.29・IPAP 10〜15 で 7.42〜7.44・IPAP 20 で 7.56(推定の確かめ)
+  # PaCO2 は採点しない: 慢性の高 CO2(HCO3 が高い)では PaCO2 を正常に戻すことは目標でなく、pH で見る(リプレイでは確かめる)
+  targets:
+    ph_milli: [7350, 7500]
+    vt_per_pbw_dmlpkg: [60, 100]
+    spo2_permil: [880, 920]
+    fio2_max_pct: 40
+  required_actions: [answer_findings]
+  time_limit_ms: 360000
+# 男性 165 cm(予測体重 61.5 kg)
+patient:
+  sex: male
+  height_cm: 165
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 72
+  weight_kg: 56
+  course: COPD の増悪で救急外来に来た。高 CO2 の呼吸不全のため、30 分前から口鼻マスクで NPPV を始めている。
+# 推定: 肺気腫の多い COPD(柔らかい肺)
+lung:
+  b_ml: 4000
+  c_ccm: 600
+  d_ccm: 900
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気道抵抗と、軽い呼気の流量制限
+airway: { rin_cres: 1000, rex_cres: 1000, flow_limit: { q0_mlps: 300, g_mlps_per_l: 500 } }
+# 口鼻マスク(既定の呼気ポート・上気道の抵抗・死腔)
+mask: {}
+# 推定: 駆動は強いが、呼吸筋の疲労で努力の強さが 5.6 cmH2O で頭打ち
+effort: { f0_bpm: 16, ti_ms: 800, pmus1_ccm: 1500, pcap_ccm: 560 }
+# 推定: ふだんの PaCO2 50 mmHg(慢性の高 CO2)。駆動の見る PaCO2 は開始の状態の近く(vent_probe で合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 500, paco2_dmmhg: 760 }
+# 推定: 慢性の代償(PaCO2 40 での HCO3 30)・肺胞死腔・混ざりの容量・酸素を少し上げると良くなる低酸素
+gas: { hco3_40_dmmol: 300, ad0_permil: 250, vmix_ml: 200, low_vq_pct: 30, low_vq_m_x10: 30 }
+history:
+  blood_gases:
+    # その時点の設定・状態で vent_probe --override … --abg-at-start を流した値
+    # NPPV を始めて 30 分(推定: 疲労が進む前。筋力の上限 6.2 cmH2O・駆動の見る PaCO2 65 で流した)
+    - {
+        at_min: -90,
+        ph_milli: 7339,
+        paco2_dmmhg: 618,
+        pao2_dmmhg: 582,
+        hco3_dmmol: 322,
+        sao2_permil: 898,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 800, epap_ccm: 400, rate_bpm: 12 }
+      }
+    # 開始の状態
+    - {
+        at_min: -20,
+        ph_milli: 7267,
+        paco2_dmmhg: 763,
+        pao2_dmmhg: 571,
+        hco3_dmmol: 336,
+        sao2_permil: 893,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 800, epap_ccm: 400, rate_bpm: 12 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -150 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings:
+    {
+      mode: NPPV,
+      nppv_type: ST,
+      ipap_ccm: 800,
+      epap_ccm: 400,
+      nppv_rate_bpm: 12,
+      fio2_pct: 30,
+      mask_type: oronasal
+    }

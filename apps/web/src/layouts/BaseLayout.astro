@@ -3,15 +3,17 @@
  * すべてのページの枠: head(title・description・canonical・OGP・構造化データ・robots)・ヘッダー・フッター・GA4。
  * 検索エンジンに載せるのは PUBLIC_DEPLOY_ENV=production でビルドしたときだけ(テスト系・手元は noindex)。
  */
-import { mdiGithub, mdiHeartPulse } from '@mdi/js'
+import { mdiChevronDown, mdiGithub, mdiMenu } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
+import UpdateNotice from '@/components/pwa/UpdateNotice.astro'
 import { t } from '@/i18n'
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, type JsonLd, type OgImage } from '@/seo'
 import { CE_SITE_URL, OPERATOR, REPOSITORY_URL } from '@/site'
+import { SIMULATORS } from '@/simulators'
 import '@/styles/global.css'
 
 interface Props {
-  /** ページの題。トップは省いてサイト名だけにする */
+  /** ページの題。トップでは省略する */
   title?: string
   description?: string
   /** 検索エンジンに載せない(症例を遊ぶページ・404) */
@@ -30,20 +32,26 @@ const {
   noindex = false,
   jsonLd = [],
   wide = false,
-  ogImage
+  ogImage = OG_IMAGE
 } = Astro.props
-const fullTitle = title ? `${title}|${SITE_NAME}` : SITE_NAME
+const frameWidth = wide ? 'max-w-[144rem]' : 'max-w-7xl'
+const fullTitle = title
+  ? `${title}｜${SITE_NAME}`
+  : t('臨床工学技士の学習シミュレータ｜ペースメーカ・心カテ・人工呼吸器')
 const site = Astro.site ?? new URL('https://apps.clinicalengineer.jp')
 const canonical = new URL(Astro.url.pathname, site).href
+const imageUrl = new URL(ogImage.path, site).href
 const indexable = import.meta.env.PUBLIC_DEPLOY_ENV === 'production' && !noindex
 const graph = jsonLd.length
   ? JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLd })
   : ''
 const path = Astro.url.pathname
-const nav = [
-  { href: '/pacemaker/', label: t('ペースメーカーマスター') },
-  { href: '/about/', label: t('このサイトについて') }
-]
+// /cath/explore/ では親の /cath/ よりも後に並ぶ専用の項目を選ぶ。
+const currentSim = SIMULATORS.findLast(
+  sim => sim.route && sim.status !== 'planned' && path.startsWith(sim.route)
+)
+const menuItem =
+  'flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-white/10 focus-visible:bg-white/10'
 ---
 
 <!doctype html>
@@ -58,57 +66,127 @@ const nav = [
     ) : (
       <meta name="robots" content="noindex, nofollow" />
     )}
-    <meta property="og:type" content={path === '/' ? 'website' : 'article'} />
+    <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL(ogImage?.path ?? OG_IMAGE, site).href} />
+    <meta property="og:image" content={imageUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    {ogImage && <meta property="og:image:alt" content={ogImage.alt} />}
+    <meta property="og:image:alt" content={ogImage.alt} />
     <meta property="og:locale" content="ja_JP" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
-    {ogImage && <meta name="twitter:image:alt" content={ogImage.alt} />}
+    <meta name="twitter:image" content={imageUrl} />
+    <meta name="twitter:image:alt" content={ogImage.alt} />
     <meta name="theme-color" content="#111a2e" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="apple-touch-icon" href="/icons/ce-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    {indexable && <link rel="sitemap" href="/sitemap-index.xml" />}
     {graph && <script type="application/ld+json" set:html={graph} />}
   </head>
-  <body class="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
-    <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur">
-      <div class="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+  <body class="group/site flex min-h-dvh lg:has-[[data-vent-live]]:h-dvh lg:has-[[data-vent-live]]:overflow-hidden flex-col bg-white font-sans text-slate-900 antialiased">
+    <!-- スマホでは下へスクロールすると隠れ、上へスクロールすると出る(scripts/headerAutoHide.ts) -->
+    <header
+      data-site-header
+      class="sticky top-0 z-30 border-b border-white/10 bg-ink-900/95 text-white backdrop-blur transition-transform duration-200 data-[hidden=true]:-translate-y-full motion-reduce:transition-none"
+    >
+      <div
+        class:list={[
+          'mx-auto flex h-14 items-center gap-2 px-3 max-[360px]:px-2 sm:gap-4 sm:px-4',
+          frameWidth
+        ]}
+      >
         <a
           href="/"
-          class="flex items-center gap-2 font-bold tracking-tight"
+          class="flex min-w-0 shrink items-center gap-2 font-bold tracking-tight"
           data-testid="home-link"
         >
-          <span class="grid size-8 place-items-center rounded-lg bg-teal-500/20 text-teal-300">
-            <SvgIcon path={mdiHeartPulse} size={20} />
-          </span>
-          <span class="whitespace-nowrap sm:hidden">{t('学習シミュレータ')}</span>
-          <span class="hidden whitespace-nowrap sm:inline">{SITE_NAME}</span>
+          <img
+            src="/icons/ce-192.png"
+            width="32"
+            height="32"
+            alt=""
+            class="size-8 shrink-0 rounded-lg"
+          />
+          <span class="truncate max-[360px]:text-sm sm:hidden">{t('CE学習シミュレータ')}</span>
+          <span class="hidden truncate sm:inline">{SITE_NAME}</span>
         </a>
-        <nav class="ml-auto flex items-center gap-1 text-sm" aria-label={t('メニュー')}>
-          {nav.map(item => (
-            <a
-              href={item.href}
+        <nav class="ml-auto flex shrink-0 items-center gap-1 text-sm" aria-label={t('メニュー')}>
+          <!-- PC・タブレット: シミュレータの一覧(開く・閉じるは scripts/headerMenu.ts) -->
+          <details class="relative max-sm:hidden" data-header-menu>
+            <summary
               class:list={[
-                'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10',
-                item.href === '/about/' && 'hidden sm:inline-block',
-                path.startsWith(item.href) ? 'text-teal-300' : 'text-slate-200'
+                'flex cursor-pointer list-none items-center gap-0.5 rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 [&::-webkit-details-marker]:hidden',
+                currentSim ? 'text-brand-300' : 'text-slate-200'
               ]}
-              aria-current={path.startsWith(item.href) ? 'page' : undefined}
-              data-testid={item.href === '/about/' ? 'about-link' : undefined}
+              data-testid="sims-menu"
             >
-              {item.label}
-            </a>
-          ))}
+              {t('シミュレータ')}
+              <SvgIcon path={mdiChevronDown} size={18} />
+            </summary>
+            <div class="absolute mt-2 max-h-[calc(100dvh-3.5rem)] w-80 overflow-y-auto rounded-xl border border-white/10 bg-ink-900 p-1.5 shadow-2xl max-md:left-1/2 max-md:-translate-x-1/2 md:right-0">
+              {SIMULATORS.map(sim =>
+                sim.route && sim.status !== 'planned' ? (
+                  <a
+                    href={sim.route}
+                    class:list={[
+                      menuItem,
+                      currentSim === sim ? 'text-brand-300' : 'text-slate-100'
+                    ]}
+                    aria-current={currentSim === sim ? 'page' : undefined}
+                    data-testid={`menu-sim-${sim.id}`}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-brand-300" />
+                    <span>
+                      <span class="block font-bold">{t(sim.title)}</span>
+                      <span class="block text-xs text-slate-400">{t(sim.audience)}</span>
+                    </span>
+                  </a>
+                ) : (
+                  <span
+                    class:list={[menuItem, 'cursor-default text-slate-500 hover:bg-transparent']}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0" />
+                    <span>
+                      <span class="block font-bold">{t(sim.title)}</span>
+                      <span class="block text-xs">{t('予定')}</span>
+                    </span>
+                  </span>
+                )
+              )}
+            </div>
+          </details>
+          <a
+            href="/request/"
+            class="rounded-md bg-amber-300 px-2.5 py-1.5 font-bold whitespace-nowrap text-ink-950 hover:bg-amber-200 max-sm:hidden"
+            aria-current={path === '/request/' ? 'page' : undefined}
+            data-track="header_request"
+            data-testid="request-link"
+          >
+            {t('アプリのリクエスト')}
+          </a>
+          <a
+            href="/about/"
+            class:list={[
+              'rounded-md px-2.5 py-1.5 whitespace-nowrap hover:bg-white/10 max-sm:hidden',
+              path.startsWith('/about/') ? 'text-brand-300' : 'text-slate-200'
+            ]}
+            aria-current={path.startsWith('/about/') ? 'page' : undefined}
+            data-testid="about-link"
+          >
+            {t('このサイトについて')}
+          </a>
           <!-- ログイン・記録・ログアウト(scripts/userMenu.ts が出す。登録前は隠したまま) -->
-          <span data-user-menu hidden class="flex items-center gap-1">
+          <span
+            data-user-menu
+            hidden
+            class="flex items-center gap-1 group-data-offline/site:hidden"
+          >
             <button
               type="button"
               data-when="out"
@@ -125,51 +203,124 @@ const nav = [
               ></span>
               <span data-label>{t('ログイン')}</span>
             </button>
-            <!-- テスト系だけ: MANAMED ID を使わない匿名ログイン(auth/testLogin.ts) -->
+            <!-- テスト系だけ: MANAMED ID を使わない匿名ログイン(auth/testLogin.ts)。スマホの幅では出さない(ヘッダーからはみ出す。結果の画面にもある) -->
             <button
               type="button"
               data-when="out"
               data-test-login
               hidden
-              class="rounded-md border border-dashed border-amber-400/60 px-2.5 py-1 text-xs whitespace-nowrap text-amber-200 hover:bg-white/10"
+              class="rounded-md border border-dashed border-amber-400/60 px-2.5 py-1 text-xs whitespace-nowrap text-amber-200 hover:bg-white/10 max-sm:!hidden"
               data-testid="test-login-button"
             >
               {t('テスト用ログイン')}
             </button>
             <a
-              href="/records/"
+              href="/mypage/"
               data-when="in"
-              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10"
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-200 hover:bg-white/10 max-[400px]:grid max-[400px]:justify-items-center max-[400px]:px-1"
               data-testid="records-link"
             >
               <span
                 data-level
                 hidden
-                class="font-num mr-1 rounded-full bg-teal-500/20 px-1.5 py-0.5 text-xs font-bold text-teal-200"
+                class="font-num rounded-full bg-brand-500/20 px-1.5 py-0.5 text-xs font-bold text-brand-200 min-[400px]:mr-1"
                 data-testid="header-level"
               ></span>
-              {t('記録')}
+              {t('マイページ')}
             </a>
+            <!-- ログアウトは、スマホではメニューの中に置く -->
             <button
               type="button"
               data-when="in"
               data-logout
-              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-300 hover:bg-white/10"
+              class="rounded-md px-2.5 py-1.5 whitespace-nowrap text-slate-300 hover:bg-white/10 max-sm:!hidden"
               data-testid="logout-button"
             >
               {t('ログアウト')}
             </button>
           </span>
+          <!-- スマホ: メニュー(シミュレータ・このサイトについて・お問い合わせ・ログアウト) -->
+          <details class="sm:hidden" data-header-menu>
+            <summary
+              class="grid size-10 cursor-pointer list-none place-items-center rounded-md text-slate-100 hover:bg-white/10 [&::-webkit-details-marker]:hidden"
+              aria-label={t('メニュー')}
+              data-testid="phone-menu"
+            >
+              <SvgIcon path={mdiMenu} size={24} />
+            </summary>
+            <div class="fixed inset-x-0 top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-white/10 bg-ink-900 px-3 pt-2 pb-4 shadow-2xl">
+              <p class="px-3 pt-1 pb-1 text-xs text-slate-400">{t('シミュレータ')}</p>
+              {SIMULATORS.map(sim =>
+                sim.route && sim.status !== 'planned' ? (
+                  <a
+                    href={sim.route}
+                    class:list={[
+                      menuItem,
+                      currentSim === sim ? 'text-brand-300' : 'text-slate-100'
+                    ]}
+                    aria-current={currentSim === sim ? 'page' : undefined}
+                    data-testid={`phone-menu-sim-${sim.id}`}
+                  >
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0 text-brand-300" />
+                    <span class="font-bold">{t(sim.title)}</span>
+                  </a>
+                ) : (
+                  <span class:list={[menuItem, 'text-slate-500']}>
+                    <SvgIcon path={sim.icon} size={20} class="shrink-0" />
+                    <span class="font-bold">{t(sim.title)}</span>
+                    <span class="ml-auto text-xs">{t('予定')}</span>
+                  </span>
+                )
+              )}
+              <div class="my-2 border-t border-white/10"></div>
+              <a
+                href="/request/"
+                class:list={[menuItem, 'font-bold text-amber-300']}
+                data-track="menu_request"
+              >
+                {t('アプリのリクエスト')}
+              </a>
+              <a href="/about/" class:list={[menuItem, 'text-slate-100']}>
+                {t('このサイトについて')}
+              </a>
+              <a
+                href="/contact/"
+                class:list={[menuItem, 'text-slate-100 group-data-offline/site:hidden']}
+              >
+                {t('お問い合わせ')}
+              </a>
+              <span data-user-menu hidden class="group-data-offline/site:hidden">
+                <button
+                  type="button"
+                  data-when="in"
+                  data-logout
+                  class:list={[menuItem, 'w-full text-left text-slate-300']}
+                  data-testid="phone-logout"
+                >
+                  {t('ログアウト')}
+                </button>
+              </span>
+            </div>
+          </details>
         </nav>
       </div>
     </header>
 
-    <main class:list={['mx-auto w-full flex-1', wide ? 'max-w-7xl px-2 py-4 sm:px-4' : '']}>
+    <UpdateNotice />
+
+    <main
+      class:list={[
+        'lg:has-[[data-vent-live]]:min-h-0 lg:has-[[data-vent-live]]:max-w-none lg:has-[[data-vent-live]]:p-0',
+        'mx-auto w-full flex-1',
+        wide && frameWidth,
+        wide && 'px-2 py-4 sm:px-4'
+      ]}
+    >
       <slot />
     </main>
 
-    <footer class="border-t border-slate-200 bg-slate-50 text-sm text-slate-600">
-      <div class="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:grid-cols-[1fr_auto]">
+    <footer class="lg:group-has-[[data-vent-live]]/site:hidden border-t border-slate-200 bg-slate-50 text-sm text-slate-600">
+      <div class:list={['mx-auto grid gap-4 px-4 py-8 sm:grid-cols-[1fr_auto]', frameWidth]}>
         <div>
           <p class="font-medium text-slate-800">{SITE_NAME}</p>
           <p class="mt-1 text-xs">
@@ -179,24 +330,33 @@ const nav = [
         </div>
         <ul class="flex flex-wrap items-start gap-x-5 gap-y-2">
           <li>
-            <a href="/about/" class="hover:text-teal-700">
+            <a href="/about/" class="hover:text-brand-700">
               {t('このサイトについて')}
             </a>
           </li>
           <li>
-            <a href="/contact/" class="hover:text-teal-700" data-testid="contact-link">
+            <a href="/privacy/" class="hover:text-brand-700" data-testid="privacy-link">
+              {t('プライバシーポリシー')}
+            </a>
+          </li>
+          <li>
+            <a
+              href="/contact/"
+              class="hover:text-brand-700 group-data-offline/site:hidden"
+              data-testid="contact-link"
+            >
               {t('お問い合わせ')}
             </a>
           </li>
           <li>
-            <a href={CE_SITE_URL} class="hover:text-teal-700" data-track="footer_ce">
+            <a href={CE_SITE_URL} class="hover:text-brand-700" data-track="footer_ce">
               {t('臨床工学技士.com')}
             </a>
           </li>
           <li>
             <a
               href={REPOSITORY_URL}
-              class="inline-flex items-center gap-1 hover:text-teal-700"
+              class="inline-flex items-center gap-1 hover:text-brand-700"
               target="_blank"
               rel="noopener"
               data-track="footer_github"
@@ -211,9 +371,15 @@ const nav = [
 
     <script>
       import { startAnalytics } from '@/scripts/analytics'
+      import { startHeaderAutoHide } from '@/scripts/headerAutoHide'
+      import { startHeaderMenu } from '@/scripts/headerMenu'
+      import { startOfflineLearning } from '@/pwa/register'
       import { startUserMenu } from '@/scripts/userMenu'
       startAnalytics()
       startUserMenu()
+      startHeaderMenu()
+      startHeaderAutoHide()
+      if (import.meta.env.PROD) startOfflineLearning()
     </script>
   </body>
 </html>

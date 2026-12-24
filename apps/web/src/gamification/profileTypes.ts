@@ -3,6 +3,7 @@
  * Firestore の users/{uid}(UserProfile)と users/{uid}/sims/{sim}(SimProfile)の形
  */
 import type { MessageKey } from '@/i18n'
+import type { PlayMode } from '@/records/attempts'
 import type { SimId } from './types'
 
 /** 1 つの症例(課題)の進み具合 */
@@ -40,7 +41,7 @@ export interface UserProfile {
 export interface PlayResult {
   sim: SimId
   caseId: string
-  mode: 'random' | 'pick'
+  mode: PlayMode
   points: number
   stars: number
   /** 項目ごとの ○/×(対象外は無い) */

@@ -1,0 +1,46 @@
+# vt-001 のリプレイ(何もしない・模範・よくある誤り)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [100, 120]
+      metrics.protection.last.driving_ccm: [1500, null]
+      metrics.gas.settled_paco2_dmmhg: [null, 310]
+      metrics.gas.settled_ph_milli: [7480, null]
+      view.etco2_dmmhg: [null, 279]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, vt_ml: 400, peep_ccm: 700, rate_bpm: 18 } }
+      - { at_ms: 40000, command: { type: set_alarm_limits, etco2_low_dmmhg: 220 } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: settings,
+            problems: [excessive_vt, hyperventilation],
+            asynchrony: [none]
+          }
+    expect:
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+      metrics.protection.last.vt_per_pbw_dmlpkg: [60, 80]
+      metrics.protection.last.total_peep_ccm: [650, 800]
+      metrics.protection.last.driving_ccm: [null, 1400]
+      metrics.gas.settled_paco2_dmmhg: [370, 450]
+      metrics.gas.settled_ph_milli: [7350, 7430]
+      metrics.gas.min_spo2_permil: [970, null]
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, rate_bpm: 10 } }
+    expect:
+      metrics.protection.last.vt_per_pbw_dmlpkg: [100, 120]
+      metrics.protection.last.total_peep_ccm: [null, 200]
+      metrics.protection.last.driving_ccm: [1500, null]
+      metrics.gas.settled_ph_milli: [7350, 7450]

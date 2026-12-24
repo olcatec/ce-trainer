@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+# 2026-12-12 症例レビュー済み(値と解説を変えたら、もう一度レビューする)。
+# id・一覧(ランダムのとき)・プレイ中の画面には、症例の内容(診断・責任病変)を出さない。
+id: ca-007
+version: 1
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 70
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct: { lad: 100, lcx: 100, rca: 100 }
+  tortuosity_pct: 50
+  variation_pct: 40
+  seed: 707
+  twigs_pct: 80
+  heart: { size_pct: 110, frontal_ddeg: 60, axial_ddeg: 0, roll_ddeg: 0 }
+lesions:
+  - segment: '5'
+    kind: stenosis
+    position_pct: 70
+    severity_pct: 75
+    length_dmm: 60
+    eccentricity_pct: 20
+    calcification: severe
+start: { vessel: lca, lao: -30, cranial: -25 }
+quiz:
+  segment: '5'
+  accept: ['5']
+  severity: 75
+  severity_accept: [75]
+debrief:
+  diagnosis: 左主幹部(#5)の遠位の 75 % 狭窄・高度の石灰化
+  explanation: >-
+    左主幹部の遠位(前下行枝と回旋枝の分かれ目の手前)に 75 % の狭窄があり、造影の前から血管の両側に平行な石灰化の線が見えます。
+    左主幹部は短いので、尾側の角度(LAO 45 / CAU 30・AP / CAU 30)で分岐部を開いて見ます。
+    カテーテルを深く入れると、入口部の病変を隠したり、血流を止めたりするので注意します。
+  views:
+    - { vessel: lca, lao: 45, cranial: -30, note: 左主幹部と分岐部が開いて見える }
+    - { vessel: lca, lao: 0, cranial: -30, note: 左主幹部の全長が見える }
+  references:
+    - title: Mintz GS, et al. 造影と IVUS の石灰化(Circulation 1995)
+      url: https://pubmed.ncbi.nlm.nih.gov/7895353/

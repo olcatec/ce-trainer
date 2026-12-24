@@ -1,0 +1,37 @@
+# vd-014 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 120000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 22000, command: { type: ask_question, index: 2 } }
+      - at_ms: 40000
+        command:
+          { type: set_alarm_limits, paw_high_ccm: 2900, paw_low_ccm: 1300, mv_low_mlpm: 4500 }
+      - { at_ms: 45000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 46000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 47000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      view.alarms: []
+  - name: wrong
+    seed: 2
+    end_ms: 120000
+    commands:
+      - { at_ms: 20000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 21000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 22000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: 既定のような広い値にする・下限を PEEP のすぐ上にする・分時換気量の下限を低くしすぎる
+      - at_ms: 40000
+        command: { type: set_alarm_limits, paw_high_ccm: 4000, paw_low_ccm: 800, mv_low_mlpm: 2000 }
+      - { at_ms: 45000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 46000, command: { type: answer_question, index: 1 } }
+      - { at_ms: 47000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false

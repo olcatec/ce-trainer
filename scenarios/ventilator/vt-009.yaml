@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 自発呼吸トライアル(PS 5・PEEP 5)の途中で、回路の水の揺れが流量トリガーを踏み、回数が急に増える。
+# 型は docs/research/ventilator-cases.md「回路の水・心拍によるオートトリガー」(AK・G・E・Y)。
+id: vt-009
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 呼気の枝にたまった水の揺れによるオートトリガー
+  explanation: >-
+    自発呼吸トライアル(PS 5・PEEP 5)の途中から、呼吸回数が急に増えました。増えた呼吸は、吸気の始まりに気道内圧の
+    へこみ(患者が吸おうとした印)が無く、1 回換気量は小さく、圧と流量の波形の呼気の部分に細かい揺れが乗っています。
+    呼気の枝にたまった水が揺れて回路の中で小さな流れを作り、敏感な流量トリガー(1 L/分)がそれを「患者が吸った」と
+    取り違えて、機械が勝手に送気していました(オートトリガー)。患者の努力が増えたのではないので、トライアルの失敗と
+    考えてサポートを戻すのは誤りです。回路を点検して呼気の枝の水を抜くと、波形の揺れが消え、回数と 1 回換気量が
+    元に戻ります。オートトリガーの送気が続く間は、患者自身の弱い努力が機械の吸気に重なって届かないこともありますが、
+    これは副次的なもので、いちばんの問題はオートトリガーです(水を抜けば両方消えます)。原因を除かずにトリガーの感度だけ鈍くすると、患者の弱い努力が拾われにくくなることがあります。
+  exam_note: >-
+    オートトリガーの原因(回路の結露・リーク・心拍・鋭敏すぎるトリガー)と、波形での見分け方(吸気の始まりに
+    気道内圧の低下が無い・回数が急に増える・波形の揺れ)が問われます。対応は原因を除くこと(水を抜く・リークを
+    直す)で、感度を鈍くするのはその後の調整です。
+  references:
+    - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
+      url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
+    - title: Takekawa D ほか. Delayed tracheal extubation after cardiac surgery due to cardiogenic ventilator auto-triggering(JA Clin Rep, 2021)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8274255/
+    - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
+    - title: 人工呼吸器離脱に関する 3 学会合同プロトコル(日本集中治療医学会・日本呼吸療法医学会・日本クリティカルケア看護学会, 2015)
+      url: https://www.jsicm.org/pdf/kokyuki_ridatsu1503b.pdf
+  findings: { location: tube_circuit, problems: [circuit_water], asynchrony: [auto_trigger] }
+exam_topics: [rt3-monitor-vent, rtce-maint-inuse, rtce-alarm-response, kokushi-principle-circuit]
+rubric:
+  version: 1
+  # 推定: 水を抜いた後の回数・換気の目安(SBT の成功の基準 回数 30 未満・SpO2 94 % 以上は C)
+  targets: { spo2_permil: [940, 1000], sync_index_max_permil: 200, rsbi_max: 105 }
+  required_actions: ['inspect:exp_limb', 'fix:exp_limb', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: male
+  height_cm: 172
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 63
+  weight_kg: 70
+  course: 肺炎で 5 日間人工呼吸を続け、改善したため今朝から PS 5・PEEP 5 で自発呼吸トライアルをしている。回路は加温加湿器を使っている。
+# 推定: 術後の正常肺(仕様書の正常肺の例の係数)
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+# 推定: 落ち着いた自発呼吸(回数 10・弱め・吸気はゆっくり)
+effort: { f0_bpm: 10, ti_ms: 1200, pmus1_ccm: 300 }
+drive: { sigma_pct: 100 }
+# 推定: 鎮静から覚めたばかりの安静の CO2 産生(開始の PaCO2 を駆動の設定点の 40 前後にそろえる)
+gas: { vco2_mlpm: 170 }
+events:
+  - id: w1
+    trigger: { type: time, at_ms: 20000, jitter_ms: 5000 }
+    change: { type: circuit_water, amplitude_mlpm: 3600, freq_dhz: 60, site: exp_limb }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(鎮静中 → 鎮静を浅く → SBT の開始)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"SIMV_PC","pinsp_ccm":800,"ps_ccm":800,"rate_bpm":10}}}'
+    - {
+        at_min: -300,
+        ph_milli: 7363,
+        paco2_dmmhg: 445,
+        pao2_dmmhg: 2052,
+        hco3_dmmol: 244,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: SIMV_PC, peep_ccm: 500, pinsp_ccm: 800, ps_ccm: 800, rate_bpm: 10 }
+      }
+    # --override '{"drive":{"sigma_pct":50},"machine":{"settings":{"mode":"SIMV_PC","pinsp_ccm":800,"ps_ccm":600,"rate_bpm":6}}}'
+    - {
+        at_min: -90,
+        ph_milli: 7383,
+        paco2_dmmhg: 421,
+        pao2_dmmhg: 2080,
+        hco3_dmmol: 242,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: SIMV_PC, peep_ccm: 500, pinsp_ccm: 800, ps_ccm: 600, rate_bpm: 6 }
+      }
+    # 開始時点(SBT を始めた直後。vent_probe --abg-at-start)
+    - {
+        at_min: -5,
+        ph_milli: 7390,
+        paco2_dmmhg: 413,
+        pao2_dmmhg: 2089,
+        hco3_dmmol: 241,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -360 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  # 流量トリガー 1 L/分は SBT の前から引き継いだ鋭敏な設定(AK の型)
+  settings: { mode: PSV, ps_ccm: 500, peep_ccm: 500, fio2_pct: 40, flow_trigger_mlpm: 1000 }

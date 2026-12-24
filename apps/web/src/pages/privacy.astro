@@ -1,0 +1,93 @@
+---
+/**
+ * プライバシーポリシー(2026-12-16 オーナー指示で作成)。中身は src/privacy.ts(実装と合わせる)。
+ * 窓口はお問い合わせのフォーム(メールアドレスは出さない)
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import {
+  PPC_FOREIGN_URL,
+  PRIVACY_ARTICLES,
+  PRIVACY_CONTACT,
+  PRIVACY_DATES,
+  PRIVACY_INTRO
+} from '@/privacy'
+import { breadcrumbLd } from '@/seo'
+import { OPERATOR } from '@/site'
+
+const site = Astro.site!
+const title = t('プライバシーポリシー')
+const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
+---
+
+<BaseLayout
+  title={title}
+  description={t(
+    '本サイトにおける利用者の個人情報その他の利用者情報の取扱いについて定めています。'
+  )}
+  jsonLd={[breadcrumbLd(site, [{ name: title, path: '/privacy/' }])]}
+>
+  <article class="mx-auto max-w-3xl px-4 py-10 leading-relaxed" data-testid="privacy">
+    <h1 class="text-2xl font-bold">{title}</h1>
+    <p class="mt-2 text-xs text-slate-500">
+      {t('制定 {date}', { date: PRIVACY_DATES.established })}・
+      {t('最終改定 {date}', { date: PRIVACY_DATES.updated })}
+    </p>
+    <p class="mt-6 text-sm">{t(PRIVACY_INTRO)}</p>
+
+    {PRIVACY_ARTICLES.map(article => (
+      <section class="mt-8">
+        <h2 class="mb-3 text-lg font-bold">{t(article.title)}</h2>
+        {article.lead && <p class="mb-2 text-sm">{t(article.lead)}</p>}
+        {article.ordered ? (
+          <ol class="list-decimal space-y-1.5 pl-6 text-sm">
+            {article.items.map(item => (
+              <li>{t(item)}</li>
+            ))}
+          </ol>
+        ) : (
+          <ul class="list-disc space-y-1.5 pl-6 text-sm">
+            {article.items.map(item => (
+              <li>{t(item)}</li>
+            ))}
+          </ul>
+        )}
+        {article.title === '第4条(Cookie・ブラウザへの保存)' && (
+          <p class="mt-2 pl-6 text-sm">
+            <a href={optOutUrl} class="text-brand-700 underline" target="_blank" rel="noopener">
+              {t('Google アナリティクス オプトアウト アドオン')}
+            </a>
+          </p>
+        )}
+        {article.title === '第5条(外部のサービスへの送信・業務の委託)' && (
+          <p class="mt-2 pl-6 text-sm">
+            <a
+              href={PPC_FOREIGN_URL}
+              class="text-brand-700 underline"
+              target="_blank"
+              rel="noopener"
+            >
+              {t('個人情報保護委員会のウェブサイト')}
+            </a>
+          </p>
+        )}
+      </section>
+    ))}
+
+    <section class="mt-8" data-testid="privacy-contact">
+      <h2 class="mb-3 text-lg font-bold">{t(PRIVACY_CONTACT.title)}</h2>
+      <p class="text-sm">{t(PRIVACY_CONTACT.lead)}</p>
+      <p class="mt-2 text-sm">
+        {OPERATOR.legalName}({OPERATOR.nameEn})<br />
+        {`〒${PRIVACY_CONTACT.postalCode} ${PRIVACY_CONTACT.address}`}
+        <br />
+        {PRIVACY_CONTACT.representative}
+        <br />
+        <a href="/contact/" class="text-brand-700 underline">
+          {t('お問い合わせのフォームから')}
+        </a>
+      </p>
+    </section>
+    <p class="mt-8 text-right text-sm text-slate-500">{t('以上')}</p>
+  </article>
+</BaseLayout>

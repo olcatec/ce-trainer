@@ -1,0 +1,132 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: ATC(チューブ補償)を入れて、気道内圧の波形と呼吸の変化を読み、ATC が補うものと補えないものを考える(操作+読み取り)。
+# 長い人工呼吸の後で離脱中の女性(身長 158 cm)。細めの気管チューブ(内径 7.0 mm)で、10 分前から自発呼吸トライアル
+# (PSV・PS 5・PEEP 5)を始めたところ、回数が 22 前後とやや多い。vent_probe で一度流した値(モデルに乱数は無い):
+#   ATC 切: ピーク圧 10(PEEP + PS)・1 回換気量 約 350 mL・回数 22 前後・PaCO2 42〜47
+#   ATC 100 %: ピーク圧 約 20(吸気の始めの流量の多い所で上乗せが 10 cmH2O の上限に届く)・回数 18 前後に減る・1 回換気量は 約 355 mL
+#   (ATC を入れると、流量が速く減って、流量での吸気の終わりが早くなる。非同調の数は採点に使わない)
+id: vd-024
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: ATC(チューブ補償)の働き(流量に合わせて圧を上乗せし、気管チューブの抵抗を補う)と、補えないもの
+  explanation: >-
+    気管チューブは細い管なので、流れる量が多いほど(流量のおよそ 2 乗に近い形で)圧が失われます。ATC は、設定したチューブの
+    種類と内径から、いまの流量で失われる圧を計算して、吸気の目標の圧に上乗せします。この課題では、ATC を 100 % にすると、
+    吸気の始めの流量の多い所で気道内圧が PEEP + PS(10 cmH2O)より高い 約 20 cmH2O になり、流量が減るにつれて設定の高さへ
+    下がりました。画面の気道内圧は Y ピースの圧で、上乗せの分はチューブの中で失われるので、気管の中の圧は PEEP + PS に
+    近くなります。チューブの抵抗の分の呼吸の仕事が減り、回数は 22 前後から 18 前後に減りました(1 回換気量はほぼ同じ)。
+    ATC が計算に使うのは「きれいなチューブ」の抵抗です。痰や折れ曲がりで内腔が狭くなると、実際の抵抗は大きく増えますが、
+    ATC はその分を補いません(チューブの抵抗は挿管の後に大きく増えることが多いと報告されています)。また、多くの機種の ATC は
+    吸気だけを補い、呼気の抵抗は補いません。ATC の名前・割合の設定・上乗せの上限は機種によって違います。
+  exam_note: >-
+    気管チューブの抵抗(流量で変わる圧の損失)と、それを補う機能(ATC)の考え方、離脱の自発呼吸トライアルでの使い方が
+    問われる。換気モードと離脱、気管チューブの範囲に当たる。
+  references:
+    - title: Guérin C ほか. Low-pressure support vs automatic tube compensation during spontaneous breathing trial for weaning(Annals of Intensive Care, 2019)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6911134/
+    - title: Haberthür C ほか. Expiratory automatic endotracheal tube compensation reduces dynamic hyperinflation in a physical lung model(Critical Care, 2009)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC2688116/
+    - title: Fabry B, Kuster C, Francis RCE. Continuous monitoring of endotracheal tube obstructions using naturally occurring pressure and flow oscillations(Intensive Care Medicine Experimental, 2026)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13624231/
+exam_topics: [rt3-vent-mode, rt3-vent-weaning, rt3-monitor-vent, rtce-acute-vent]
+questions:
+  - type: action
+    text: >-
+      PSV(PS 5・PEEP 5 cmH2O)のまま、ATC(チューブ補償)を 100 % にしてください。気道内圧と流量の波形を何呼吸か見てから
+      「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: mode_is, mode: PSV }
+        - { type: setting_in_range, field: ps_ccm, min: 500, max: 500 }
+        - { type: setting_in_range, field: atc_pct, min: 100, max: 100 }
+  - type: read
+    text: ATC を入れると、気道内圧の波形はどう変わりましたか
+    choices:
+      - {
+          id: flow_shaped,
+          text: 吸気の始め(流量の多い所)で PEEP + PS より高くなり、流量が減るにつれて設定の高さへ下がった
+        }
+      - { id: flat, text: 吸気の間ずっと PEEP + PS(10 cmH2O)のまま平らで、変わらなかった }
+      - { id: lower, text: 吸気の間ずっと PEEP + PS より低くなった }
+      - { id: rising, text: 吸気の終わりに向かって、だんだん高くなった }
+    answer: flow_shaped
+  - type: read
+    text: ATC が上乗せしている圧は、何を補っていますか
+    choices:
+      - { id: tube, text: 気管チューブの抵抗で失われる圧(流量が多いほど・チューブが細いほど大きい) }
+      - { id: compliance, text: 肺が硬くなった分の圧(コンプライアンスの低下) }
+      - { id: leak, text: 回路やカフから漏れた分の換気量 }
+      - { id: muscle, text: 呼吸筋の弱りの分(吸気の間ずっと同じ圧を足す) }
+    answer: tube
+  - type: read
+    text: ATC を入れてしばらくすると、呼吸はどう変わりましたか
+    choices:
+      - { id: rate_down, text: 呼吸回数が減った(1 回換気量はほぼ同じ) }
+      - { id: rate_up, text: 呼吸回数が増えた }
+      - { id: vt_double, text: 1 回換気量が倍ほどに増え、回数は変わらなかった }
+      - { id: none, text: 回数も 1 回換気量もほとんど変わらなかった }
+    answer: rate_down
+  - type: read
+    text: 痰がこびりついて、気管チューブの内腔が狭くなったとき、ATC はどうなりますか
+    choices:
+      - {
+          id: not_compensated,
+          text: 狭くなった分は補いきれない(設定したチューブの、きれいな管の抵抗で計算しているため)
+        }
+      - { id: auto, text: 狭くなった分を呼吸器が自動で測り、上乗せを増やして補う }
+      - { id: less, text: 狭くなるほど流量が減るので、上乗せはいらなくなり問題ない }
+      - { id: expiratory, text: 呼気の抵抗も補うので、狭くなっても吐きにくくはならない }
+    answer: not_compensated
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: female, height_cm: 158 }
+# 推定: 術後の肺(vd-018 と同じ。呼吸器系のコンプライアンス 約 35 mL/cmH2O)
+lung:
+  b_ml: 1500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 130000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 300, rex_cres: 300 }
+# 細めの気管チューブ(内径 7.0 mm)
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+# 推定: 弱めの自発呼吸(vd-018 と同じ)
+effort: { f0_bpm: 14, ti_ms: 1000, pmus1_ccm: 250 }
+# 推定: 駆動が見る開始の PaCO2 は、PS 5 で落ち着いたときの値に近づけた(書かないと開始の 1 分に回数が跳ねる)
+drive: { sigma_pct: 100, paco2_dmmhg: 420 }
+gas: { vco2_mlpm: 200 }
+history:
+  blood_gases:
+    # vent_probe --override で、その時点の設定・鎮静で流した値(鎮静中の量規定)
+    # --override '{"drive":{"sigma_pct":0},"machine":{"settings":{"mode":"VCV","vt_ml":380,"rate_bpm":16,"fio2_pct":50,"peep_ccm":800}}}'
+    - {
+        at_min: -1440,
+        ph_milli: 7420,
+        paco2_dmmhg: 375,
+        pao2_dmmhg: 2774,
+        hco3_dmmol: 235,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 800, rate_bpm: 16, vt_ml: 380 }
+      }
+    # 自発呼吸トライアルを始めて 10 分(vent_probe --abg-at-start)
+    - {
+        at_min: -5,
+        ph_milli: 7344,
+        paco2_dmmhg: 469,
+        pao2_dmmhg: 1666,
+        hco3_dmmol: 247,
+        sao2_permil: 995,
+        fio2_pct: 35,
+        settings: { mode: PSV, peep_ccm: 500, ps_ccm: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -1500 }, { at_min: -400 }]
+machine:
+  settings: { mode: PSV, ps_ccm: 500, peep_ccm: 500, fio2_pct: 35 }
+  # 推定: ATC の上乗せ(ピーク圧 約 20)で鳴らない気道内圧の上限・回数の多い自発呼吸に合わせた分時換気量の上限
+  alarm_limits: { paw_high_ccm: 3000, mv_high_mlpm: 15000 }

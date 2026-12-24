@@ -1,0 +1,73 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-035
+version: 1
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 66
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 105
+    lcx: 95
+    rca: 105
+  tortuosity_pct: 40
+  variation_pct: 40
+  seed: 135
+  twigs_pct: 80
+  heart:
+    size_pct: 105
+    frontal_ddeg: 0
+    axial_ddeg: 0
+    roll_ddeg: 0
+lesions:
+  - segment: '2'
+    kind: cto
+    position_pct: 58
+    severity_pct: 100
+    length_dmm: 185
+    eccentricity_pct: 0
+    cto:
+      stump: tapered
+      calcification: none
+      bend_gt45: false
+      bridging: 0
+      collaterals:
+        - kind: septal
+          donor: '7'
+          recipient: 4PD
+          werner_cc: 2
+          rentrop: 3
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '2'
+  accept:
+    - '2'
+  severity: 100
+  severity_accept:
+    - 100
+debrief:
+  diagnosis: '右冠動脈 #2 の完全閉塞（100 %）と中隔枝を介した側副血行路'
+  explanation: '右冠動脈の順行性造影は #2 で途絶えます。左冠動脈に切り替え、中隔枝を介して後下行枝から右冠動脈遠位部へ逆向きに染まる過程を確認します。この例は慢性完全閉塞を想定しています。'
+  views:
+    - vessel: rca
+      lao: 45
+      cranial: 0
+    - vessel: rca
+      lao: -30
+      cranial: 0
+    - vessel: lca
+      lao: -30
+      cranial: 30
+    - vessel: lca
+      lao: 0
+      cranial: 30
+  references:
+    - title: Rentrop KP, et al. 側副血行の造影評価(J Am Coll Cardiol 1985)
+      url: https://pubmed.ncbi.nlm.nih.gov/3156171/
+    - title: Werner GS, et al. 側副血行路の評価(Circulation 2003)
+      url: https://pubmed.ncbi.nlm.nih.gov/12665484/

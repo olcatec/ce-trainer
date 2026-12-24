@@ -1,0 +1,80 @@
+---
+/**
+ * 共通の生体情報モニタ(src/sim/shared/monitor/)の確かめのページ。開発用で、どこからもリンクせず、検索にも載せない
+ * (noindex。サイトマップの filter にも足す)。つまみの仮の値だけで動かし、シミュレータの型を読み込まずに動くことを確かめる。
+ * 値は仮のもので、患者のデータではない。文言は i18n の一覧に入れていない(cath/lab と同じ扱い)
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+
+// 開発用なので、本番のビルド(PUBLIC_DEPLOY_ENV=production)ではトップへ移す
+if (import.meta.env.PUBLIC_DEPLOY_ENV === 'production') return Astro.redirect('/')
+
+const sliders = [
+  { name: 'hr', label: '心拍数', min: 0, max: 200, value: 72 },
+  { name: 'sys', label: '収縮期', min: 30, max: 240, value: 122 },
+  { name: 'dia', label: '拡張期', min: 15, max: 140, value: 68 },
+  { name: 'spo2', label: 'SpO2', min: 60, max: 100, value: 97 },
+  { name: 'etco2', label: 'EtCO2', min: 0, max: 80, value: 38 },
+  { name: 'rr', label: '呼吸数', min: 0, max: 50, value: 14 },
+  { name: 'swing', label: '呼吸の揺れ(mmHg)', min: 0, max: 15, value: 0 }
+]
+---
+
+<BaseLayout title="生体情報モニタの確かめ" noindex wide>
+  <section class="px-2 py-4" data-monitor-root>
+    <h1 class="text-xl font-bold">生体情報モニタの確かめ(共通の部品)</h1>
+    <p class="mt-1 mb-4 text-sm text-slate-600">
+      共通の生体情報モニタを、仮の値だけで動かします。値は確かめ用の仮のもので、患者のデータではありません。
+    </p>
+    <div class="overflow-hidden rounded-lg bg-black">
+      <canvas data-monitor-canvas class="block h-auto w-full"></canvas>
+    </div>
+    <form data-monitor-form class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      {sliders.map(s => (
+        <label class="flex flex-col gap-1">
+          <span>
+            {s.label}: <output data-for={s.name} class="font-num font-bold" />
+          </span>
+          <input type="range" name={s.name} min={s.min} max={s.max} value={s.value} />
+        </label>
+      ))}
+      <label class="flex flex-col gap-1">
+        <span>アラーム</span>
+        <select name="alarm" class="rounded border border-slate-300 px-2 py-1">
+          <option value="auto">上下限から自動</option>
+          <option value="none">出さない</option>
+          <option value="crisis">緊急(赤の点滅)</option>
+          <option value="warning">警戒(黄の点滅)</option>
+          <option value="advisory">注意(青の点灯)</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span>配置</span>
+        <select name="layout" class="rounded border border-slate-300 px-2 py-1">
+          <option value="auto">幅で選ぶ</option>
+          <option value="wide">PC(4 段)</option>
+          <option value="compact">スマホ(2 段)</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span>速さ(シミュレーションの時計)</span>
+        <select name="speed" class="rounded border border-slate-300 px-2 py-1">
+          <option value="1">1 倍</option>
+          <option value="0">一時停止</option>
+          <option value="4">4 倍</option>
+        </select>
+      </label>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" name="sound" />
+        <span>アラームの音を鳴らす</span>
+      </label>
+    </form>
+  </section>
+</BaseLayout>
+
+<script>
+  import { startMonitorDev } from '@/scripts/monitorDev'
+
+  const root = document.querySelector<HTMLElement>('[data-monitor-root]')
+  if (root) void startMonitorDev(root)
+</script>

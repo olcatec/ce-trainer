@@ -106,7 +106,11 @@ export class EpisodeStrip extends Container {
   private _draw(): void {
     for (const child of this._grid.removeChildren()) child.destroy()
     this._grid.addChild(
-      makeStripGrid(this._width, this._laneHeight, this._lanes.length, this._span)
+      makeStripGrid(
+        this._width,
+        this._lanes.map(() => this._laneHeight),
+        this._span
+      )
     )
     const g = this._traces.clear()
     const trace = this._trace

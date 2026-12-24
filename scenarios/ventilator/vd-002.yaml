@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: ピーク圧とプラトー圧の差と吸気流量から、気道抵抗を求める(操作+計算)。
+# 鎮静中で自発呼吸の無い患者・VCV(矩形波)・1 回換気量 400 mL・吸気時間 0.8 秒(吸気流量 30 L/min = 0.5 L/s)。
+# vent_probe で一度流した値: ピーク圧 約 22・プラトー圧 約 12(差 約 10)・正解 約 20 cmH2O/(L/s)。
+# 正解はコアが問いを出した刻みの表示の値から出す。
+id: vd-002
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: ピーク圧とプラトー圧の差から求める気道抵抗
+  explanation: >-
+    矩形波の量規定換気(VCV)では、吸気の間ずっと同じ流量が流れます。ピーク圧は「気道の抵抗に流量を通すための圧」と
+    「肺と胸郭を膨らませておくための圧」の和で、吸気ホールドで流れを止めると抵抗の分が消えてプラトー圧になります。
+    そのため、気道抵抗は「(ピーク圧 − プラトー圧) ÷ 吸気流量(L/s)」で求めます。この課題では 1 回換気量 400 mL を
+    0.8 秒で送るので、吸気流量は 30 L/min = 0.5 L/s です。ピーク圧 約 22・プラトー圧 約 12 なら、差の 約 10 cmH2O を
+    0.5 で割って 約 20 cmH2O/(L/s) になります。流量を L/min のまま 30 で割ると 0 に近い値に、ピーク圧から PEEP を
+    引いた圧で計算すると肺を膨らませる圧まで含んだ大きすぎる値になります。Y ピースで測った抵抗には、気管チューブの
+    抵抗も含まれます。流量が一定でない圧規定換気や漸減波では、この式はそのままでは使えません。
+  exam_note: >-
+    気道抵抗 =(ピーク圧 − プラトー圧)÷ 吸気流量 の計算と、流量の単位(L/min から L/s への換算)が問われる。
+    呼吸のメカニクスと、人工呼吸器から得られる指標の範囲に当たる。
+  references:
+    - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8360707/
+    - title: 'Grinnan DC, Truwit JD. Clinical review: Respiratory mechanics in spontaneous and assisted ventilation(Critical Care, 2005)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC1297597/
+exam_topics:
+  [rt3-failure-mechanics, rt3-monitor-vent, rtce-monitoring, kokushi-principle-monitoring]
+questions:
+  - type: action
+    text: 吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください
+    condition: { type: insp_hold_done }
+  - type: calc
+    text: 画面の値と設定の吸気流量から、気道抵抗(cmH2O/(L/s))を求めてください
+    quantity: airway_resistance
+rubric: { version: 1, time_limit_ms: 120000 }
+patient: { sex: female, height_cm: 160 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 50 mL/cmH2O)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: 下気道の抵抗をやや高め(チューブを除いて 13 cmH2O/(L/s))にして、ピーク圧とプラトー圧の差を読みやすくした
+airway: { rin_cres: 1300, rex_cres: 1500 }
+tube: { id_dmm: 75, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 210 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(回数 12・FiO2 40 % → 回数 14・FiO2 35 %)
+  blood_gases:
+    - {
+        at_min: -180,
+        ph_milli: 7338,
+        paco2_dmmhg: 477,
+        pao2_dmmhg: 1973,
+        hco3_dmmol: 248,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 400 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7393,
+        paco2_dmmhg: 410,
+        pao2_dmmhg: 1730,
+        hco3_dmmol: 241,
+        sao2_permil: 996,
+        fio2_pct: 35,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 14, vt_ml: 400 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -120 }]
+machine:
+  settings: { mode: VCV, vt_ml: 400, rate_bpm: 14, ti_ms: 800, peep_ccm: 500, fio2_pct: 35 }

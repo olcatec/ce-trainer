@@ -1,0 +1,112 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+id: vt-022
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: NPPV のマスクがずれて大きなリークが起き、吸気の圧が届かず、同調が乱れた
+  explanation: >-
+    COPD の増悪からの回復中で、NPPV(S/T・IPAP 12・EPAP 5 cmH2O)で落ち着いていました。始めて 30 秒ほどからマスクが
+    段々ずれ、75 秒ほどで患者側のリーク(意図しないリーク)が 150 L/min を超えました。機器はリークを補おうと送気を増やしますが、補える量を超えたため
+    吸気の圧が IPAP に届かず(ピーク圧 8 cmH2O 前後)、気道内圧の下限のアラームが鳴りました。リークが増えていく間は、
+    機器のリークの見積もりが追いつかず、患者が吸っていないのに送気が始まる呼吸(オートトリガー)が続けて出ました。
+    無効な吸気努力も少し混じりますが、この症例では見積もりが追いつくと、どちらも収まります。SpO2 も少し下がっています。
+    3DCG の呼吸器でマスクを点検すると「ずれている」と分かり、マスクを付け直すと、ずれている途中でも
+    ずれ終わった後でもリークが消えて、IPAP に届くようになります。
+    IPAP を上げても、リークが増えるだけで圧は届きません。
+  exam_note: >-
+    NPPV ではリークがつきもので、機器は意図的なリーク(呼気ポート)と意図しないリーク(マスクの隙間)を見積もって補います。
+    意図しないリークが大きいと、圧が届かない・トリガーがずれる(オートトリガー・無効な吸気努力)・吸気の終了が遅れる、が起きます。
+    総リーク・患者リークの値と気道内圧の下限のアラームからリークを疑い、まずマスクのフィッティングを直すことが問われます。
+  references:
+    - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
+      url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
+    - title: 'Al Otair HA, BaHammam AS. Ventilator- and interface-related factors influencing patient-ventilator asynchrony during noninvasive ventilation(Ann Thorac Med, 2020)'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6967144/'
+    - title: '中山龍一ほか. Cycling による非同調(呼吸療法 42(1):34-36, 2025)'
+      url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja'
+  findings: { location: tube_circuit, problems: [mask_leak], asynchrony: [auto_trigger] }
+exam_topics: [rt3-nppv-setting, rtce-nppv-safety, rtce-maint-inuse, rtce-alarm-response]
+rubric:
+  version: 1
+  # 推定: 患者リーク 20 L/min 以下(機器は 60 L/min くらいまで補う。症例「NPPV」の D)・SpO2 88 % 以上
+  # SpO2 の上限(COPD の 88〜92 %)は採点しない(リークを直すのが狙いで、始めの FiO2 30 % では SpO2 92〜94 %)
+  targets:
+    nppv_patient_leak_max_mlpm: 20000
+    spo2_permil: [880, 1000]
+  required_actions: [inspect:mask, fix:mask, answer_findings]
+  time_limit_ms: 300000
+# 男性 178 cm(予測体重 73.3 kg)
+patient:
+  sex: male
+  height_cm: 178
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 69
+  weight_kg: 68
+  course: COPD の増悪からの回復中で、口鼻マスクの NPPV(S/T)で落ち着いていた。
+# 推定: 肺気腫の多い COPD(柔らかい肺)
+lung:
+  b_ml: 4000
+  c_ccm: 600
+  d_ccm: 900
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 200000 }
+# 推定: 気道抵抗と、軽い呼気の流量制限
+airway: { rin_cres: 1000, rex_cres: 1000, flow_limit: { q0_mlps: 300, g_mlps_per_l: 500 } }
+# 口鼻マスク(既定の呼気ポート・上気道の抵抗・死腔)
+mask: {}
+# 推定: ふつうの努力
+effort: { f0_bpm: 16, ti_ms: 900, pmus1_ccm: 1000 }
+# 推定: ふだんの PaCO2 48 mmHg。駆動の見る PaCO2 は開始の状態の近く(vent_probe で合わせた)
+drive: { sigma_pct: 100, pset_dmmhg: 480, paco2_dmmhg: 468 }
+# 推定: 慢性の代償(PaCO2 40 での HCO3 29)・肺胞死腔・混ざりの容量・酸素を少し上げると良くなる低酸素
+gas: { hco3_40_dmmol: 290, ad0_permil: 250, vmix_ml: 200, low_vq_pct: 30, low_vq_m_x10: 30 }
+events:
+  # 推定: マスクが 30 秒から 45 秒かけて段々ずれる(患者リーク 約 155 L/min。機器が補える量を超える)
+  # リークが増えていく間は、見積もりが追いつかず、オートトリガーが続けて出る
+  - id: m1
+    trigger: { type: time, at_ms: 30000 }
+    ramp_ms: 45000
+    change: { type: mask_leak, k_clpm: 7000 }
+history:
+  blood_gases:
+    # その時点の設定・状態で vent_probe --override … --abg-at-start を流した値
+    # IPAP 10・EPAP 4 の時点(推定: 駆動の見る PaCO2 47.0 で流した)。この後 IPAP 12・EPAP 5 に上げた
+    - {
+        at_min: -720,
+        ph_milli: 7426,
+        paco2_dmmhg: 467,
+        pao2_dmmhg: 634,
+        hco3_dmmol: 297,
+        sao2_permil: 919,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 1000, epap_ccm: 400, rate_bpm: 12 }
+      }
+    # 開始の状態(マスクがずれる前)
+    - {
+        at_min: -30,
+        ph_milli: 7439,
+        paco2_dmmhg: 451,
+        pao2_dmmhg: 713,
+        hco3_dmmol: 295,
+        sao2_permil: 941,
+        fio2_pct: 30,
+        settings: { mode: NPPV, ipap_ccm: 1200, epap_ccm: 500, rate_bpm: 12 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -600 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings:
+    {
+      mode: NPPV,
+      nppv_type: ST,
+      ipap_ccm: 1200,
+      epap_ccm: 500,
+      nppv_rate_bpm: 12,
+      fio2_pct: 30,
+      mask_type: oronasal
+    }

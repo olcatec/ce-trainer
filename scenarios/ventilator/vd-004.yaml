@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 基礎の課題: 静的コンプライアンスと気道抵抗から時定数を求め、吐き切るのに要る呼気時間を考える(操作+計算+読み取り)。
+# 鎮静中で自発呼吸の無い患者・VCV(矩形波・1 回換気量 500 mL・吸気時間 1.0 秒・吸気流量 30 L/min = 0.5 L/s)。
+# vent_probe で一度流した値: ピーク圧 21.7・プラトー圧 13.8・呼気の 1 回換気量 493 mL
+#   → コンプライアンス 約 55・抵抗 約 16 → 時定数 約 0.88 秒・3 倍で 約 2.6 秒。
+# 回数 12 では呼気時間 4.0 秒で吐き切れ(内因性 PEEP 0.1)、回数 20 では呼気時間 2.0 秒で吐き切れない(内因性 PEEP 1.2)。
+# 問い 2・4 の正解はこの値から書いた(モデルに乱数は無い)。
+id: vd-004
+version: 1
+sim: ventilator
+kind: drill
+debrief:
+  diagnosis: 時定数と、吐き切るのに要る呼気時間
+  explanation: >-
+    呼気は、肺と胸郭が縮む力で受け身に出ていきます。出ていく速さは、コンプライアンス(どれだけ膨らんでいるか)と
+    気道抵抗(どれだけ通りにくいか)の積の「時定数」で決まります。この課題では、静的コンプライアンス 約 55 mL/cmH2O
+    (493 ÷ (14 − 5))と気道抵抗 約 16 cmH2O/(L/s)((22 − 14) ÷ 0.5)から、時定数は 0.055 L/cmH2O × 16 ≒ 0.88 秒です
+    (mL のまま掛けると 1000 倍の値になります)。指数関数で減るので、1 時定数で約 63 %、3 時定数で約 95 %、
+    5 時定数で約 99 % を吐き出します。3 時定数は 約 2.6 秒で、回数 12 回/分・吸気時間 1.0 秒の呼気時間 4.0 秒なら
+    足りますが、回数を 20 回/分に上げると呼気時間は 2.0 秒になり、流量の波形は 0 に戻る前に次の吸気が始まります。
+    吐き切れなかった分が肺に残り、内因性 PEEP(この課題では 約 1 cmH2O)になります。時定数が長い肺(抵抗が高い・
+    コンプライアンスが大きい)ほど、長い呼気時間が要ります。
+  exam_note: >-
+    時定数 = コンプライアンス × 気道抵抗 の計算(単位の換算: mL/cmH2O を L/cmH2O にする)と、3 時定数で約 95 % を
+    吐き出すこと、呼気時間が足りないと内因性 PEEP が生じることが問われる。呼吸のメカニクスの範囲に当たる。
+  references:
+    - title: 'Depta F, Kallet RH, Gentile MA ほか. Expiratory time constants in mechanically ventilated patients: rethinking the old concept—a narrative review(Intensive Care Medicine Experimental, 2025)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC11947344/
+    - title: 'Keller M, Applefeld W, Acho M, Lee BW. How I Teach Auto-PEEP: Applying the Physiology of Expiration(ATS Scholar, 2022)'
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC9886194/
+    - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8360707/
+exam_topics:
+  [rt3-failure-mechanics, rt3-monitor-vent, rt3-vent-setting, kokushi-principle-ventilator]
+questions:
+  - type: action
+    text: 吸気ホールドを押して、プラトー圧を測ってください。測れたら「できた」を押してください
+    condition: { type: insp_hold_done }
+  - type: calc
+    text: 画面の値と設定の吸気流量から静的コンプライアンスと気道抵抗を求め、その積の時定数(秒)を求めてください
+    quantity: time_constant
+  - type: read
+    text: 求めた時定数から、呼気の約 95 % を吐き出すのに要る時間(時定数の 3 倍)に近いのはどれですか
+    choices:
+      - { id: t03, text: 約 0.3 秒 }
+      - { id: t09, text: 約 0.9 秒 }
+      - { id: t26, text: 約 2.6 秒 }
+      - { id: t44, text: 約 4.4 秒 }
+    answer: t26
+  - type: action
+    text: 呼吸回数を 20 回/分以上に上げ、流量の波形の呼気の終わりを見てください(吸気時間は 1.0 秒のまま)。見たら「できた」を押してください
+    condition:
+      type: all_of
+      conditions:
+        - { type: setting_in_range, field: rate_bpm, min: 20, max: 30 }
+        - { type: setting_in_range, field: ti_ms, min: 1000, max: 1000 }
+  - type: read
+    text: 回数を上げた後、流量の波形の呼気の終わりはどうなりましたか
+    choices:
+      - { id: not_zero, text: 流量が 0 に戻る前に、次の吸気が始まった }
+      - { id: flat, text: 流量が早く 0 に戻り、0 の平らな部分が長くなった }
+      - { id: insp_less, text: 吸気の流量が小さくなった }
+      - { id: same, text: 回数 12 回/分のときと変わらなかった }
+    answer: not_zero
+rubric: { version: 1, time_limit_ms: 180000 }
+patient: { sex: male, height_cm: 168 }
+# 推定: 正常に近い肺(呼吸器系のコンプライアンス 約 55 mL/cmH2O)
+lung:
+  b_ml: 2500
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+# 推定: 胸壁のコンプライアンス
+chest_wall: { compliance_ulpc: 180000 }
+# 推定: 下気道の抵抗をやや高め(チューブを除いて 11 cmH2O/(L/s))にして、時定数を 1 秒近くにした
+airway: { rin_cres: 1100, rex_cres: 1100 }
+tube: { id_dmm: 80, humidifier: { type: heated }, cuff_ccm: 2500, depth_mm: 220 }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(回数 10・FiO2 50 % → 回数 12・FiO2 40 %)
+  blood_gases:
+    - {
+        at_min: -240,
+        ph_milli: 7356,
+        paco2_dmmhg: 453,
+        pao2_dmmhg: 2679,
+        hco3_dmmol: 245,
+        sao2_permil: 999,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 10, vt_ml: 500 }
+      }
+    - {
+        at_min: -20,
+        ph_milli: 7418,
+        paco2_dmmhg: 378,
+        pao2_dmmhg: 2088,
+        hco3_dmmol: 236,
+        sao2_permil: 997,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 500, rate_bpm: 12, vt_ml: 500 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -60 }]
+machine:
+  settings: { mode: VCV, vt_ml: 500, rate_bpm: 12, ti_ms: 1000, peep_ccm: 500, fio2_pct: 40 }
+  # 推定: 分時換気量の上限は、操作の範囲(回数 20〜30・1 回換気量 500 mL で 10〜15 L/min)で鳴らないよう、既定(始めの 1.4 倍・
+  # 約 8.3 L/min)より上に置いた。EtCO2 の下限も、回数 30 で 約 18 mmHg まで下がるので既定(28)より下げた
+  alarm_limits: { mv_high_mlpm: 16000, etco2_low_dmmhg: 150 }

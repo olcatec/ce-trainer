@@ -14,15 +14,18 @@ export interface ShareContent {
   url: string
   points: number
   stars: Stars
+  /** 症例の難易度の名前(訳した文。初級・中級・上級) */
+  level: string
 }
 
 export const starText = (stars: Stars) => '★'.repeat(stars) + '☆'.repeat(3 - stars)
 
 /** 共有の文(URL は入れない。共有の先が別に付ける) */
 export function shareText(content: ShareContent): string {
-  const text = t('{sim}の症例 {caseId} で {stars} {points} pt。同じ症例に挑戦してみて', {
+  const text = t('{sim}の症例 {caseId}({level})で {stars} {points} pt。同じ症例に挑戦してみて', {
     sim: content.simLabel,
     caseId: content.caseId,
+    level: content.level,
     stars: starText(content.stars),
     points: content.points
   })

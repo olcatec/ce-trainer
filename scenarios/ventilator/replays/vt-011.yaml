@@ -1,0 +1,51 @@
+# vt-011 のリプレイ。期待は seed 1・2・3 の vent_probe の値から、ゆとりを持たせた範囲
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 240000
+    expect:
+      metrics.sync.double_triggers: [20, null]
+      metrics.sync.early_cycles: [40, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.worst.vt_per_pbw_dmlpkg: [100, null]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      # 患者の吸う長さに合わせて吸気が続く圧支持へ
+      - { at_ms: 30000, command: { type: set_settings, mode: PSV, ps_ccm: 500 } }
+      # SpO2 を ARDS の目標(88〜95 %)に入れる
+      - { at_ms: 60000, command: { type: set_settings, fio2_pct: 24 } }
+      # 設定を変えたら、アラームの上下限も今の呼吸に合わせ直す(EtCO2 は死腔が大きく PaCO2 より低い)
+      - { at_ms: 90000, command: { type: set_alarm_limits, etco2_low_dmmhg: 180 } }
+      - at_ms: 200000
+        command:
+          {
+            type: answer_findings,
+            location: effort,
+            problems: [under_support],
+            asynchrony: [double_trigger, early_cycle]
+          }
+    expect:
+      metrics.sync.double_triggers: [null, 8]
+      metrics.sync.last_index_permil: [null, 200]
+      metrics.protection.last.vt_per_pbw_dmlpkg: [75, 90]
+      metrics.protection.last.plateau_ccm: [null, 3000]
+      metrics.protection.last.driving_ccm: [null, 1500]
+      metrics.gas.min_spo2_permil: [880, null]
+      metrics.final_settings.fio2_pct: 24
+      metrics.gas.last_spo2_permil: [880, 950]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      # 2 回目を拾わないようにトリガーを鈍くする(吸気時間は短いまま)
+      - { at_ms: 30000, command: { type: set_settings, flow_trigger_mlpm: 5000 } }
+    expect:
+      metrics.sync.double_triggers: [15, null]
+      metrics.sync.last_index_permil: [800, null]
+      metrics.protection.worst.vt_per_pbw_dmlpkg: [100, null]

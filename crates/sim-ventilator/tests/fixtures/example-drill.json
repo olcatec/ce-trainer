@@ -1,0 +1,68 @@
+{
+  "id": "vd-001",
+  "version": 1,
+  "sim": "ventilator",
+  "kind": "drill",
+  "debrief": {
+    "diagnosis": "静的コンプライアンスと駆動圧",
+    "explanation": "吸気ホールドでプラトー圧を測り、1 回換気量 ÷ (プラトー圧 − 総 PEEP) で静的コンプライアンスを出す。",
+    "exam_note": "静的コンプライアンスはプラトー圧から、動的コンプライアンスはピーク圧から計算する。PEEP を引き忘れる誤りが多い。"
+  },
+  "exam_topics": ["rt3-pft-compliance"],
+  "questions": [
+    {
+      "type": "action",
+      "text": "吸気ホールドでプラトー圧を測ってください",
+      "condition": { "type": "insp_hold_done" }
+    },
+    {
+      "type": "calc",
+      "text": "静的コンプライアンスはいくつですか",
+      "quantity": "static_compliance"
+    },
+    {
+      "type": "read",
+      "text": "ピーク圧とプラトー圧の差が表すものはどれですか",
+      "choices": [
+        { "id": "resistance", "text": "気道抵抗による圧" },
+        { "id": "elastic", "text": "肺と胸郭の弾性による圧" },
+        { "id": "peep", "text": "PEEP" }
+      ],
+      "answer": "resistance"
+    }
+  ],
+  "rubric": { "version": 1, "time_limit_ms": 300000 },
+  "patient": { "sex": "female", "height_cm": 160 },
+  "lung": {
+    "b_ml": 84211,
+    "c_ccm": 0,
+    "d_ccm": 40000,
+    "pl0_ccm": 0,
+    "compartments": [{ "w_pct": 100 }]
+  },
+  "chest_wall": { "compliance_ulpc": 1000000 },
+  "airway": { "rin_cres": 1000, "rex_cres": 1000 },
+  "tube": { "id_dmm": 80, "humidifier": { "type": "heated" } },
+  "history": {
+    "blood_gases": [
+      {
+        "at_min": -240,
+        "ph_milli": 7400,
+        "paco2_dmmhg": 400,
+        "pao2_dmmhg": 900,
+        "hco3_dmmol": 240,
+        "fio2_pct": 21
+      },
+      {
+        "at_min": -30,
+        "ph_milli": 7400,
+        "paco2_dmmhg": 400,
+        "pao2_dmmhg": 1800,
+        "hco3_dmmol": 240,
+        "fio2_pct": 40
+      }
+    ],
+    "chest_xrays": [{ "at_min": -60 }]
+  },
+  "machine": { "settings": { "mode": "VCV", "vt_ml": 400, "peep_ccm": 500 } }
+}

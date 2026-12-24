@@ -1,0 +1,40 @@
+# vd-018 のリプレイ(正答・誤答)。計算の問いの選択肢の並びは seed で決まるので、id は run の seed ごとに選ぶ。
+# correct は SBT の設定に進め、RSBI が 105 未満にとどまることも確かめる
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 180000
+    commands:
+      - { at_ms: 30000, command: { type: ask_question, index: 0 } }
+      # seed 1 では b が 45(正解: 16 ÷ 0.36)
+      - { at_ms: 45000, command: { type: answer_question, index: 0, choice: b } }
+      - { at_ms: 46000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 1, choice: start } }
+      - { at_ms: 51000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 55000, command: { type: set_settings, ps_ccm: 500 } }
+      - { at_ms: 60000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.0.correct_value: [35, 55]
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      metrics.rsbi: [40, 104]
+      metrics.gas.settled_spo2_permil: [940, 1000]
+  - name: wrong
+    seed: 2
+    end_ms: 120000
+    commands:
+      - { at_ms: 30000, command: { type: ask_question, index: 0 } }
+      # seed 2 では c が 22(逆数: 1 回換気量 ÷ 回数)
+      - { at_ms: 45000, command: { type: answer_question, index: 0, choice: c } }
+      - { at_ms: 46000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 1, choice: no_rsbi } }
+      - { at_ms: 51000, command: { type: ask_question, index: 2 } }
+      # よくある誤り: PS を下げきらない(PS 8 → 7)
+      - { at_ms: 55000, command: { type: set_settings, ps_ccm: 700 } }
+      - { at_ms: 60000, command: { type: answer_question, index: 2 } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.0.picked_value: [18, 26]
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false

@@ -1,0 +1,95 @@
+# yaml-language-server: $schema=../schema/ventilator.schema.json
+# 加温加湿器の回路に、病棟から付いてきた人工鼻を付けたまま ICU で量規定換気を始めた。人工鼻が加温加湿器の水分を吸って、
+# 開始の約 20 秒後から詰まり始める。吸気も呼気も抵抗が上がる(2026-12-16 オーナー決定の機器・回路の症例。併用は禁忌)。
+id: vt-026
+version: 1
+sim: ventilator
+kind: case
+debrief:
+  diagnosis: 加温加湿器と人工鼻の併用による人工鼻の目詰まり(吸気・呼気の抵抗が上がる)
+  explanation: >-
+    加温加湿器の回路に、病棟で使っていた人工鼻が付いたままになっていました。加温加湿器の水分を人工鼻が吸い続けて重く
+    なり、吸気も呼気も通りにくくなります。量規定換気なので、送る量は変わらずにピーク圧だけが上がり(16 → 26 cmH2O)、
+    プラトー圧はほとんど変わらないため、ピーク圧とプラトー圧の差(気道の抵抗の分)が開いていきました。やがて気道内圧の
+    上限で吸気が打ち切られ、呼気の 1 回換気量と分時換気量が下がります。患者の気道(痰・気管支攣縮)を疑う前に、回路を
+    患者から機械までたどると、Y ピースとチューブの間に、加温加湿器と一緒に使ってはいけない人工鼻が見つかります。人工鼻を
+    外すと抵抗は元に戻り、ピーク圧・換気量・アラームが戻ります。気道内圧の上限を上げてアラームを黙らせると、吸気は
+    打ち切られなくなりますが、詰まった人工鼻は残ったままで、さらに詰まると換気できなくなるおそれがあります。人工鼻と
+    加温加湿器の併用は、添付文書で禁忌とされている、使用中の点検の定番の確認項目です。
+  exam_note: >-
+    加温加湿器と人工鼻の併用が禁忌であること(人工鼻が水を吸って詰まり、換気できなくなる)と、ピーク圧とプラトー圧の差が
+    開く(気道の抵抗の上昇)手掛かりから、患者の気道より先に回路の加湿の部品を確かめられるかが問われます。回路を
+    組み替えたとき・ほかの部署から移ってきたときは、加湿の方法が 1 つだけかを確かめるのが基本です。
+  references:
+    - title: 厚生労働省 薬食審査発第 0911003 号・薬食安発第 0911001 号「人工呼吸器回路における人工鼻と加温加湿器の併用に係る添付文書の自主点検等について」(2008 年 9 月 11 日)
+      url: https://www.pmda.go.jp/files/000143863.pdf
+    - title: PMDA 医療安全情報 No.7「人工呼吸器の取扱い時の注意について(その 1)」(2009 年 1 月。ウォータートラップからのガスリーク・不確実な接続と誤接続・人工鼻と加温加湿器の併用禁忌)
+      url: https://www.pmda.go.jp/files/000143605.pdf
+    - title: 日本医療機能評価機構. 医療安全情報 No.210「加温加湿器との併用による人工鼻の閉塞」
+      url: https://www.med-safe.jp/pdf/med-safe_210.pdf
+    - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
+      url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
+  findings: { location: tube_circuit, problems: [hme_filter_clog], asynchrony: [none] }
+exam_topics: [rt3-monitor-vent, rtce-alarm-response, rtce-maint-inuse]
+rubric:
+  version: 1
+  # 推定: 直した後の換気量(打ち切られずに設定の量が入る)
+  targets: { vt_per_pbw_dmlpkg: [60, 85] }
+  required_actions: ['inspect:humidifier', 'fix:humidifier', answer_findings]
+  time_limit_ms: 240000
+patient:
+  sex: female
+  height_cm: 160
+  # 画面に出す年齢・実体重・経過(2026-12-15 オーナー指示。シミュレーションには使わない。年齢・体重は推定)
+  age_years: 74
+  weight_kg: 55
+  course: 食道がんの手術の後、挿管のまま病棟から ICU に移った。ICU の呼吸器(加温加湿器の回路)に替えて、量規定換気を続けている。
+# 推定: 術後の正常に近い肺
+lung:
+  b_ml: 3000
+  c_ccm: 800
+  d_ccm: 700
+  pl0_ccm: 300
+  compartments: [{ w_pct: 100 }]
+chest_wall: { compliance_ulpc: 170000 }
+# 推定: チューブを除いた下気道の抵抗
+airway: { rin_cres: 400, rex_cres: 400 }
+tube: { id_dmm: 70, humidifier: { type: heated }, cuff_ccm: 2600, depth_mm: 210 }
+# 推定: 固定のシャント 5 %・PEEP で開く分 15 %
+gas: { shunt_fixed_pct: 5, shunt_recruitable_pct: 15, popen_ccm: 800 }
+events:
+  # 推定: 人工鼻が水を吸い、抵抗が 2 分かけて 25 cmH2O/(L/s) まで上がる(乾いた人工鼻の抵抗は小さいので 0 から)
+  - id: hc
+    trigger: { type: time, at_ms: 20000, jitter_ms: 5000 }
+    ramp_ms: 120000
+    change: { type: hme_clog, rhme_cres: 2500, with_heated: true }
+history:
+  # 値は vent_probe --override(その時の設定)--abg-at-start から(病棟から移る前と、移った直後)
+  blood_gases:
+    - {
+        at_min: -180,
+        ph_milli: 7418,
+        paco2_dmmhg: 378,
+        pao2_dmmhg: 2082,
+        hco3_dmmol: 236,
+        sao2_permil: 997,
+        fio2_pct: 50,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 380 }
+      }
+    - {
+        at_min: -15,
+        ph_milli: 7418,
+        paco2_dmmhg: 378,
+        pao2_dmmhg: 1535,
+        hco3_dmmol: 236,
+        sao2_permil: 994,
+        fio2_pct: 40,
+        settings: { mode: VCV, peep_ccm: 600, rate_bpm: 16, vt_ml: 380 },
+        reflects_start: true
+      }
+  chest_xrays: [{ at_min: -240 }]
+# 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+machine:
+  settings: { mode: VCV, vt_ml: 380, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }

@@ -1,0 +1,35 @@
+# vd-011 のリプレイ(正答・誤答)
+runs:
+  - name: correct
+    seed: 1
+    end_ms: 90000
+    commands:
+      - { at_ms: 5000, command: { type: ask_question, index: 0 } }
+      - { at_ms: 10000, command: { type: set_settings, rise_ms: 400 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: ramp } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 2, choice: lower_peak } }
+    expect:
+      metrics.questions.0.correct: true
+      metrics.questions.1.correct: true
+      metrics.questions.2.correct: true
+      view.last_breath.vte_ml: [390, 425]
+  - name: wrong
+    seed: 2
+    end_ms: 90000
+    commands:
+      - { at_ms: 5000, command: { type: ask_question, index: 0 } }
+      # 逆に短くしてしまう
+      - { at_ms: 10000, command: { type: set_settings, rise_ms: 50 } }
+      - { at_ms: 30000, command: { type: answer_question, index: 0 } }
+      - { at_ms: 31000, command: { type: ask_question, index: 1 } }
+      - { at_ms: 40000, command: { type: answer_question, index: 1, choice: square } }
+      - { at_ms: 41000, command: { type: ask_question, index: 2 } }
+      - { at_ms: 50000, command: { type: answer_question, index: 2, choice: higher_peak } }
+    expect:
+      metrics.questions.0.correct: false
+      metrics.questions.1.correct: false
+      metrics.questions.2.correct: false
+      view.last_breath.vte_ml: [425, 450]

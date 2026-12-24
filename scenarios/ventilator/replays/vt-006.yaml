@@ -1,0 +1,52 @@
+# vt-006 のリプレイ(何もしない・模範・よくある誤り)
+runs:
+  - name: untreated
+    seed: 1
+    end_ms: 180000
+    commands:
+      - { at_ms: 15000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 21000, command: { type: exp_hold, pressed: false } }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [800, 1400]
+      metrics.measured.last.intrinsic_peep_ccm: [800, 1400]
+      metrics.protection.last.peak_ccm: [2900, null]
+      metrics.protection.last.plateau_ccm: [null, 2500]
+  - name: model
+    seed: 2
+    end_ms: 240000
+    commands:
+      - { at_ms: 10000, command: { type: insp_hold, pressed: true } }
+      - { at_ms: 13000, command: { type: insp_hold, pressed: false } }
+      - { at_ms: 15000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 21000, command: { type: exp_hold, pressed: false } }
+      - { at_ms: 30000, command: { type: set_settings, rate_bpm: 12, ti_ms: 300, pause_ms: 0 } }
+      - { at_ms: 120000, command: { type: exp_hold, pressed: true } }
+      - { at_ms: 127000, command: { type: exp_hold, pressed: false } }
+      - at_ms: 230000
+        command:
+          {
+            type: answer_findings,
+            location: airway,
+            problems: [bronchospasm, auto_peep],
+            asynchrony: [none]
+          }
+    expect:
+      metrics.protection.last.intrinsic_peep_ccm: [null, 300]
+      metrics.measured.last.intrinsic_peep_ccm: [null, 400]
+      metrics.protection.last.plateau_ccm: [null, 1500]
+      metrics.protection.last.peak_ccm: [3800, 4500]
+      metrics.gas.settled_ph_milli: [7250, 7400]
+      metrics.gas.last_map_mmhg: [85, null]
+      view.alarms: []
+      metrics.findings.location_correct: true
+      metrics.findings.problems_correct: true
+      metrics.findings.asynchrony_correct: true
+  - name: common_error
+    seed: 3
+    end_ms: 240000
+    commands:
+      - { at_ms: 30000, command: { type: set_settings, ti_ms: 1200, pause_ms: 0 } }
+    expect:
+      metrics.protection.last.peak_ccm: [null, 2900]
+      metrics.protection.last.intrinsic_peep_ccm: [900, null]
+      metrics.protection.last.plateau_ccm: [2000, null]

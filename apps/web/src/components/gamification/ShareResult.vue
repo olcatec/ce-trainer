@@ -18,6 +18,8 @@ import {
   type ShareContent
 } from '@/share/shareResult'
 
+import { DIFFICULTY_LABEL } from '@/gamification/difficulty'
+
 const props = defineProps<{
   gamification: SimGamification<never>
   caseId: string
@@ -31,7 +33,8 @@ const content = computed<ShareContent>(() => ({
   caseId: props.caseId,
   url: new URL(props.gamification.casePath(props.caseId), location.origin).href,
   points: props.result.points,
-  stars: props.result.stars
+  stars: props.result.stars,
+  level: t(DIFFICULTY_LABEL[props.result.difficulty])
 }))
 
 const open = ref(false)
@@ -48,6 +51,7 @@ function _imageBlob(): Promise<Blob> {
       met: props.result.starsMet[index] ?? false
     })),
     picture: props.gamification.shareImage,
+    logo: '/images/brand/cecom-white.webp',
     host: location.host
   })
   return _image
@@ -137,7 +141,7 @@ const ITEM =
   <div ref="root" class="relative">
     <button
       type="button"
-      class="inline-flex items-center gap-1.5 rounded-xl border border-teal-700 px-3 py-1.5 text-sm font-bold text-teal-700 hover:bg-teal-50"
+      class="inline-flex items-center gap-1.5 rounded-xl border border-sim-700 px-3 py-1.5 text-sm font-bold text-sim-700 hover:bg-sim-50"
       :aria-expanded="open"
       aria-haspopup="menu"
       data-testid="share-button"

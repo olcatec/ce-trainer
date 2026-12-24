@@ -1,0 +1,69 @@
+---
+/**
+ * シミュレータの入り口の「今日の症例」。日本時間の日付から、全員同じ症例を決める(ブラウザで)。
+ * 症例の番号だけを渡す(内容は出さない)。ログインして終えると XP ×1.5
+ */
+import { mdiArrowRight, mdiCalendarStar, mdiCheckCircle } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+
+interface Props {
+  /** シミュレータの ID(pacemaker・cath) */
+  sim: string
+  /** 入り口のアドレス(/pacemaker/ など)。症例は {base}{id}/ */
+  base: string
+  caseIds: readonly string[]
+}
+const { sim, base, caseIds } = Astro.props
+---
+
+<a
+  href={base}
+  hidden
+  data-daily-case={JSON.stringify(caseIds)}
+  data-daily-sim={sim}
+  data-daily-base={base}
+  class="mt-4 flex items-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm text-slate-200 hover:bg-white/5"
+  data-track="daily_case"
+  data-testid="daily-case"
+>
+  <SvgIcon path={mdiCalendarStar} size={20} class="shrink-0 text-amber-300" />
+  <span>
+    {t('今日の症例')}
+    <span data-daily-id class="font-num ml-1 font-bold text-white"></span>
+  </span>
+  <span data-daily-todo class="text-xs text-amber-200">
+    <span data-when-signed="out">{t('ログインして終えると XP ×1.5')}</span>
+    <span data-when-signed="in" hidden>
+      {t('終えると XP ×1.5')}
+    </span>
+  </span>
+  <span data-daily-done hidden class="flex items-center gap-1 text-xs font-bold text-brand-300">
+    <SvgIcon path={mdiCheckCircle} size={16} />
+    {t('今日は済みました')}
+  </span>
+  <SvgIcon path={mdiArrowRight} size={18} class="ml-auto shrink-0" />
+</a>
+
+<script>
+  import { maybeSignedIn } from '@/auth/session'
+  import { readProfileCache } from '@/gamification/cache'
+  import { dailyCaseId, jstDay } from '@/gamification/day'
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-daily-case]')) {
+    const sim = link.dataset.dailySim ?? ''
+    const today = jstDay(new Date())
+    const id = dailyCaseId(sim, today, JSON.parse(link.dataset.dailyCase ?? '[]') as string[])
+    if (!id) continue
+    link.href = `${link.dataset.dailyBase ?? '/'}${id}/`
+    link.querySelector('[data-daily-id]')!.textContent = id
+    const signedIn = maybeSignedIn()
+    for (const element of link.querySelectorAll<HTMLElement>('[data-when-signed]')) {
+      element.hidden = element.dataset.whenSigned !== (signedIn ? 'in' : 'out')
+    }
+    const done = signedIn && readProfileCache()?.sims[sim]?.dailyDay === today
+    link.querySelector<HTMLElement>('[data-daily-done]')!.hidden = !done
+    link.querySelector<HTMLElement>('[data-daily-todo]')!.hidden = done
+    link.hidden = false
+  }
+</script>

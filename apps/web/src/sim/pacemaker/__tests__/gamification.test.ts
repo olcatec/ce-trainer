@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import type { Difficulty } from '@/gamification/difficulty'
 import { itemOutcomes } from '@/gamification/types'
 import { registeredSims, simGamification } from '@/gamification/registry'
 import { pacemakerGamification } from '../gamification'
@@ -46,21 +47,23 @@ const _perfect: Metrics = {
   true_rhythm: _truth
 }
 
-const _score = (metrics: Metrics, rubric: Rubric = _rubric) =>
-  pacemakerGamification.score({ metrics, rubric })
+const _score = (metrics: Metrics, rubric: Rubric = _rubric, difficulty: Difficulty = 1) =>
+  pacemakerGamification.score({ metrics, rubric, difficulty })
 const _item = (metrics: Metrics, key: string, rubric?: Rubric) =>
   _score(metrics, rubric).items.find(item => item.key === key)
 
 describe('pacemakerGamification.score', () => {
-  it('すべて正しければ ★3 で、点は Firestore のルールの上限と同じ', () => {
-    const result = _score(_perfect)
+  it('すべて正しければ ★3 で、上級の点は Firestore のルールの上限と同じ', () => {
+    const result = _score(_perfect, _rubric, 3)
     expect(result.stars).toBe(3)
     expect(result.starsMet).toEqual([true, true, true])
+    expect(result.basePoints).toBe(145)
+    expect(result.points).toBe(290)
     const rules = readFileSync(
       new URL('../../../../../../firestore.rules', import.meta.url),
       'utf8'
     )
-    expect(rules).toContain(`{'pacemaker': ${result.points}}`)
+    expect(rules).toContain(`'pacemaker': ${result.points},`)
   })
 
   it('所見を 1 問間違えると ★1 を失い、その 10 点だけ減る', () => {
@@ -114,8 +117,8 @@ describe('pacemakerGamification.score', () => {
   })
 
   it('登録表から引ける', () => {
-    expect(registeredSims()).toEqual(['pacemaker'])
+    // 人工呼吸器マスターはテスト系だけ(VENTILATOR_OPEN。テストは本番のビルドでないので入る)
+    expect(registeredSims()).toEqual(['pacemaker', 'cath', 'ventilator'])
     expect(simGamification('pacemaker')).toBe(pacemakerGamification)
-    expect(simGamification('ventilator')).toBeNull()
   })
 })

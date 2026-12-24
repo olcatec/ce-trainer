@@ -1,18 +1,25 @@
 ---
 /**
  * ホーム兼ランディングページ。JavaScript なしの静的な HTML(検索エンジン・AI のクローラがそのまま読める)。
- * 情報は絞る(2026-12-11 オーナー指示): 見出し・特徴 3 つ・シミュレータ・よくある質問 3 つ。
+ * 情報は絞る(2026-12-11 オーナー指示): 見出し・アプリのリクエスト・シミュレータ・よくある質問 3 つ。
+ * どのシミュレータにも向けた入口(2026-12-12 オーナー指示)。始めるボタンはシミュレータの一覧へ。
+ * 見出しは「臨床に入る前に、実践。」。その下に、オープンソースで誰でも開発に参加できること(2026-12-15 オーナー指示)。
  */
 import { Image } from 'astro:assets'
-import { mdiArrowRight } from '@mdi/js'
+import { mdiArrowRight, mdiOpenInNew } from '@mdi/js'
+import cathImage from '@/assets/cath-screen.jpg'
 import screenImage from '@/assets/pacemaker-screen.png'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import RequestBanner from '@/components/landing/RequestBanner.astro'
 import SimulatorCards from '@/components/landing/SimulatorCards.astro'
+import InstallTip from '@/components/pwa/InstallTip.astro'
+import OfflineLearning from '@/components/pwa/OfflineLearning.astro'
 import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
-import { FAQ, FEATURES, HIGHLIGHTS } from '@/landing'
+import { FAQ, HIGHLIGHTS } from '@/landing'
 import { t } from '@/i18n'
 import { organizationLd, websiteLd } from '@/seo'
+import { REPOSITORY_URL } from '@/site'
 
 const site = Astro.site!
 const faqLd = {
@@ -26,29 +33,47 @@ const faqLd = {
 ---
 
 <BaseLayout jsonLd={[organizationLd(site), websiteLd(site), faqLd]}>
-  <section class="relative overflow-hidden bg-ink-950 text-white">
+  <section data-install-intro class="relative overflow-hidden bg-ink-950 text-white">
     <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(45,212,191,0.18),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.12),transparent_50%)]"></div>
     <div class="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 lg:grid-cols-[1fr_1.15fr] lg:py-24">
       <div>
-        <p class="text-sm font-medium tracking-wide text-teal-300">
+        <InstallTip />
+        <p class="text-sm font-medium tracking-wide text-brand-300">
           {t('臨床工学技士のための学習シミュレータ')}
         </p>
         <h1 class="mt-4 text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-          {t('実機に触れる前に、')}
+          {t('臨床に入る前に、')}
           <br />
-          {t('判断を鍛える。')}
+          {t('実践。')}
         </h1>
         <p class="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">
-          {t('ペースメーカーチェックを、未知の症例で何度でも。')}
+          {t(
+            'ペースメーカチェックも、心カテの造影の読影も、人工呼吸器の管理も。未知の症例で何度でも。'
+          )}
+        </p>
+        <p class="mt-3 max-w-xl leading-relaxed text-slate-300" data-testid="hero-open-source">
+          {t(
+            'オープンソースのプロジェクトです。誰でも開発に参加できます。コントリビューターを募集しています。'
+          )}
+          <a
+            href={REPOSITORY_URL}
+            class="ml-1 inline-flex items-center gap-1 font-medium text-brand-300 underline underline-offset-4 hover:text-brand-200"
+            target="_blank"
+            rel="noopener"
+            data-track="hero_repository"
+          >
+            {t('GitHub で開発に参加する')}
+            <SvgIcon path={mdiOpenInNew} size={16} />
+          </a>
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-4">
           <a
-            href="/pacemaker/"
-            class="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-6 py-3 font-bold text-ink-950 shadow-lg shadow-teal-500/20 transition hover:bg-teal-300"
+            href="#simulators"
+            class="inline-flex items-center gap-2 rounded-xl bg-brand-400 px-6 py-3 font-bold text-ink-950 shadow-lg shadow-brand-500/20 transition hover:bg-brand-300"
             data-track="hero_start"
             data-testid="hero-start"
           >
-            {t('ペースメーカーマスターを始める')}
+            {t('シミュレータを選ぶ')}
             <SvgIcon path={mdiArrowRight} size={20} />
           </a>
           <ul class="flex flex-wrap gap-2 text-sm">
@@ -61,11 +86,11 @@ const faqLd = {
         </div>
       </div>
       <figure class="relative">
-        <div class="absolute -inset-4 rounded-3xl bg-teal-400/10 blur-2xl"></div>
+        <div class="absolute -inset-4 rounded-3xl bg-brand-400/10 blur-2xl"></div>
         <Image
           src={screenImage}
           alt={t(
-            'ペースメーカーマスターの画面。上に心電図と心内心電図、下にリードの測定値と操作のカード。'
+            'ペースメーカマスターの画面。上に心電図と心内心電図、下にリードの測定値と操作のカード。'
           )}
           widths={[640, 960, 1280]}
           sizes="(min-width: 1024px) 55vw, 100vw"
@@ -73,30 +98,32 @@ const faqLd = {
           fetchpriority="high"
           class="relative w-full rounded-2xl border border-white/10 shadow-2xl"
         />
+        <Image
+          src={cathImage}
+          alt={t('心カテマスターの画面。冠動脈造影の透視と、C アームの角度。')}
+          widths={[320, 480, 640]}
+          sizes="(min-width: 1024px) 22vw, 40vw"
+          loading="eager"
+          class="absolute -bottom-8 -left-3 w-[40%] rounded-xl border border-white/15 shadow-2xl sm:-left-6"
+          data-testid="hero-cath"
+        />
       </figure>
     </div>
   </section>
 
   <section class="border-b border-slate-200">
-    <ul class="mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-3">
-      {FEATURES.map(feature => (
-        <li class="flex gap-4">
-          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
-            <SvgIcon path={feature.icon} size={24} />
-          </span>
-          <div>
-            <h2 class="font-bold">{t(feature.title)}</h2>
-            <p class="mt-1 text-sm leading-relaxed text-slate-600">{t(feature.body)}</p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div class="px-4 py-10">
+      <RequestBanner track="home_request_top" />
+    </div>
   </section>
 
-  <section class="bg-slate-50">
-    <div class="mx-auto max-w-7xl px-4 py-16">
-      <h2 class="text-center text-2xl font-bold tracking-tight">{t('シミュレータ')}</h2>
-      <SimulatorCards class="mt-10" />
+  <section id="simulators" class="scroll-mt-14 bg-slate-50">
+    <div class="mx-auto max-w-[96rem] px-4 py-16">
+      <!-- 見出しは見せない(2026-12-16 オーナー指示)。読み上げのために残す -->
+      <h2 class="sr-only">{t('シミュレータ')}</h2>
+      <SimulatorCards />
+      <RequestBanner class="mt-8" track="home_request_bottom" />
+      <OfflineLearning />
     </div>
   </section>
 
