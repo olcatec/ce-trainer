@@ -29,6 +29,7 @@ export function offlinePath(file: string): string | null {
   return [
     '/',
     '/cath-quick/',
+    '/pacemaker-quick/',
     '/cath/explore/',
     '/pacemaker/explore/',
     '/request/',
@@ -46,6 +47,7 @@ function _checkLessons(root: string, files: Record<string, string>): void {
     '/manifest.webmanifest',
     '/cath/explore/',
     '/cath-quick/',
+    '/pacemaker-quick/',
     '/pacemaker/explore/',
     '/request/',
     '/images/request/owl.webp'

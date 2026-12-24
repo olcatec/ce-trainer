@@ -7,8 +7,10 @@
  * 答える前も機器の設定を変えて、その設定で録り直した見どころを確かめられる(2026-12-21 オーナー決定・点は変えない)
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { mdiChevronRight } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.vue'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
-import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
+import QuickResultActions from '@/components/gamification/QuickResultActions.vue'
 import {
   levelParams,
   loadRandomRange,
@@ -192,7 +194,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
+  <div :data-sim-phase="phase">
     <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-sim-100">
       <div class="h-full w-1/3 animate-pulse bg-sim-600" />
     </div>
@@ -212,12 +214,12 @@ onBeforeUnmount(() => {
       <div class="space-y-3">
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <DifficultyBadge :difficulty="difficulty" multiplier />
-          <span class="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+          <span class="font-medium text-slate-700">
             {{ t('モード') }} {{ view?.permanent.mode }}
           </span>
           <span
             v-if="activityText"
-            class="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200"
+            class="border-l border-slate-300 pl-2 font-medium text-amber-800"
             data-testid="pmq-activity"
           >
             {{ t('患者の活動: {level}', { level: activityText }) }}
@@ -241,9 +243,9 @@ onBeforeUnmount(() => {
             @reset="programming.reset()"
           />
         </div>
-        <details class="group rounded-xl lg:hidden" data-testid="pmq-device-toggle">
+        <details class="group lg:hidden" data-testid="pmq-device-toggle">
           <summary
-            class="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700"
+            class="cursor-pointer px-1 py-2 text-sm font-medium text-slate-700 hover:text-sim-800"
           >
             {{ t('リード・電池・測定値の推移') }}
           </summary>
@@ -258,7 +260,7 @@ onBeforeUnmount(() => {
       </div>
 
       <aside
-        class="sticky bottom-0 z-10 -mx-2 border-t-4 border-sim-600 bg-sim-50/95 px-2 pt-3 pb-4 shadow-[0_-6px_16px_rgba(15,23,42,0.12)] backdrop-blur sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:self-start lg:rounded-2xl lg:border-2 lg:p-4 lg:shadow-md"
+        class="sticky bottom-0 z-10 -mx-2 border-t border-sim-200 bg-sim-50 px-3 pt-3 pb-4 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:self-start lg:rounded-2xl lg:border lg:p-4 lg:shadow-none"
         data-testid="pmq-answer"
         :data-step="step"
       >
@@ -268,16 +270,19 @@ onBeforeUnmount(() => {
             <span class="rounded-full bg-sim-600 px-2 py-0.5 text-xs text-white">1/2</span>
             {{ t('起きている現象は?') }}
           </h2>
-          <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          <div
+            class="mt-3 grid gap-px overflow-hidden rounded-xl bg-slate-200 ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-1"
+          >
             <button
               v-for="id in choices.phenomena"
               :key="id"
               type="button"
-              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:border-sim-500 focus-visible:outline-2 focus-visible:outline-sim-600"
+              class="flex min-h-11 items-center justify-between gap-3 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-sim-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sim-600 sm:max-lg:odd:last:col-span-full"
               :data-testid="`pmq-phenomenon-${id}`"
               @click="choosePhenomenon(id)"
             >
               {{ t(phenomenonLabel(id)) }}
+              <SvgIcon :path="mdiChevronRight" :size="18" class="text-slate-400" />
             </button>
           </div>
         </template>
@@ -290,16 +295,19 @@ onBeforeUnmount(() => {
             <span class="rounded-full bg-sim-600 px-2 py-0.5 text-xs text-white">2/2</span>
             {{ t('対処は?') }}
           </h2>
-          <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          <div
+            class="mt-3 grid gap-px overflow-hidden rounded-xl bg-slate-200 ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-1"
+          >
             <button
               v-for="id in choices.actions"
               :key="id"
               type="button"
-              class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:border-sim-500 focus-visible:outline-2 focus-visible:outline-sim-600"
+              class="flex min-h-11 items-center justify-between gap-3 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-sim-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sim-600 sm:max-lg:odd:last:col-span-full"
               :data-testid="`pmq-action-${id}`"
               @click="chooseAction(id)"
             >
               {{ t(actionLabel(id)) }}
+              <SvgIcon :path="mdiChevronRight" :size="18" class="text-slate-400" />
             </button>
           </div>
           <button
@@ -325,10 +333,15 @@ onBeforeUnmount(() => {
       :clip="clip"
       :clip-request="clipRequest"
       :view="view"
-      @next="load()"
     >
-      <template #range>
-        <RandomRangePicker :range="range" :difficulty="difficulty" @change="changeRange" />
+      <template #actions>
+        <QuickResultActions
+          sim="pacemaker"
+          :range="range"
+          :difficulty="difficulty"
+          @change="changeRange"
+          @next="load()"
+        />
       </template>
     </PacemakerQuickResult>
   </div>

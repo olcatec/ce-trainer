@@ -17,6 +17,7 @@ defineExpose({ focus: () => exitButton.value?.focus() })
 
 <template>
   <div class="mb-1 flex gap-2">
+    <slot />
     <button
       v-if="!noFinish"
       type="button"

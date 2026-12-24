@@ -39,6 +39,7 @@ import {
   watch,
   type ComponentPublicInstance
 } from 'vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CathApproach from '@/components/cath/CathApproach.vue'
 import CinePlaybackControls from '@/components/cath/CinePlaybackControls.vue'
@@ -409,8 +410,9 @@ function toggleFullscreen(): void {
 
 /** 層だけの全画面のとき、最初の操作でブラウザの全画面にも入る(操作の中でしか入れない) */
 function upgradeFullscreen(event: PointerEvent): void {
-  // 全画面を終えるボタンでは上げない(ブラウザの全画面に入った直後に終えることになる)
-  if ((event.target as Element | null)?.closest('[data-testid="cath-explore-fullscreen"]')) return
+  // 終了とページ移動では、ブラウザの全画面に入らない
+  if ((event.target as Element | null)?.closest('a, [data-testid="cath-explore-fullscreen"]'))
+    return
   fullscreen.upgrade()
 }
 
@@ -442,7 +444,7 @@ const toggleItems = computed(() => TOGGLES.filter(item => item.key !== 'carm' ||
 /** 上の帯のボタン */
 const bar = (on: boolean) => [
   'flex items-center gap-1 rounded-md px-2 py-1 font-bold disabled:opacity-40',
-  on ? 'bg-sim-500 text-white' : 'bg-white/10 text-white/80'
+  on ? 'bg-sim-700 text-white' : 'text-slate-300 hover:bg-white/10'
 ]
 /** 3D の左上の「病変」「走行」のボタン */
 const paneButton = (on: boolean) => [
@@ -485,9 +487,9 @@ const squareClass = computed(() =>
       @pointerup.capture="upgradeFullscreen"
     >
       <div class="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs">
-        <div class="flex flex-auto items-center gap-1 max-sm:basis-full">
+        <div class="flex basis-full items-center gap-1 sm:contents">
           <p
-            class="font-num flex-1 text-sm font-bold whitespace-nowrap"
+            class="font-num flex-1 text-sm font-bold max-[440px]:text-xs sm:min-w-40 lg:mr-3 lg:flex-none"
             data-testid="cath-explore-angle"
           >
             {{ angleLabel(shown) }} · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}
@@ -498,8 +500,15 @@ const squareClass = computed(() =>
             data-testid="cath-explore-pause"
             @step="scene.stepFrame"
           />
+          <div class="ml-1 border-l border-white/20 pl-2 sm:order-1 sm:ml-auto lg:pl-4">
+            <ExploreQuickLink sim="cath" placement="toolbar" class="h-9" />
+          </div>
         </div>
-        <div class="flex gap-1" role="radiogroup" :aria-label="t('造影する冠動脈')">
+        <div
+          class="flex rounded-lg bg-white/10 p-0.5"
+          role="radiogroup"
+          :aria-label="t('造影する冠動脈')"
+        >
           <button
             v-for="item in ['lca', 'rca'] as const"
             :key="item"
@@ -540,7 +549,7 @@ const squareClass = computed(() =>
         </button>
         <button
           type="button"
-          class="rounded-md bg-white/10 p-1 text-white/80 disabled:opacity-40"
+          class="rounded-md p-1 text-white/80 hover:bg-white/10 disabled:opacity-40"
           :disabled="zoom <= ZOOM_RANGE[0]"
           :aria-label="t('離す')"
           @click="step(-1)"
@@ -549,7 +558,7 @@ const squareClass = computed(() =>
         </button>
         <button
           type="button"
-          class="rounded-md bg-white/10 p-1 text-white/80 disabled:opacity-40"
+          class="rounded-md p-1 text-white/80 hover:bg-white/10 disabled:opacity-40"
           :disabled="zoom >= ZOOM_RANGE[1]"
           :aria-label="t('近づける')"
           @click="step(1)"
@@ -569,7 +578,7 @@ const squareClass = computed(() =>
         </button>
         <button
           type="button"
-          class="rounded-md bg-white/10 p-1 text-white/80"
+          class="rounded-md p-1 text-white/80 hover:bg-white/10"
           :aria-label="fullscreen.active.value ? t('全画面を終える') : t('全画面で表示')"
           :title="fullscreen.active.value ? t('全画面を終える') : t('全画面で表示')"
           data-testid="cath-explore-fullscreen"
@@ -579,7 +588,7 @@ const squareClass = computed(() =>
         </button>
         <p
           v-if="copied !== 'idle'"
-          class="basis-full text-right text-[11px] text-sim-200"
+          class="order-2 basis-full text-right text-[11px] text-sim-200"
           role="status"
           data-testid="cath-explore-copied"
         >

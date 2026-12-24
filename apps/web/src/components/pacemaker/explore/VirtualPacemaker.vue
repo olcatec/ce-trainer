@@ -21,6 +21,7 @@ import { statusText } from '@/components/pacemaker/status'
 import { useImmersive } from '@/components/pacemaker/useImmersive'
 import { useScreenScale } from '@/components/pacemaker/useScreenScale'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { track } from '@/scripts/analytics'
@@ -813,6 +814,9 @@ const tabClass = (active: boolean) =>
             : 'top-(--header-offset,3.5rem) -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur transition-[top] duration-200 motion-reduce:transition-none sm:-mx-4 sm:px-4'
         ]"
       >
+        <div class="flex justify-end px-1 py-1">
+          <ExploreQuickLink sim="pacemaker" placement="toolbar" expanded class="h-8" />
+        </div>
         <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
         <div
           class="sr-only mb-1 flex flex-wrap gap-1 focus-within:not-sr-only"
@@ -980,6 +984,7 @@ const tabClass = (active: boolean) =>
          全画面では、この枠ごと画面いっぱいに広げる。広いときは右に列を並べ、狭いときは列をプログラマの上に重ねて開く -->
     <div v-show="!portrait" data-testid="vpm-landscape">
       <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
+        <ExploreQuickLink sim="pacemaker" placement="toolbar" expanded class="mr-auto h-9" />
         <button
           ref="enterButton"
           type="button"
@@ -1007,7 +1012,9 @@ const tabClass = (active: boolean) =>
           class="self-end"
           no-finish
           @exit="immersive.exit()"
-        />
+        >
+          <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-6" />
+        </FullscreenBar>
         <div
           :class="[
             'relative flex gap-2',
@@ -1115,8 +1122,8 @@ const tabClass = (active: boolean) =>
         params-label="設定変更"
       />
     </div>
-    <!-- ページの上(見出しの右)の共有のボタン。見出しは Astro のページにある -->
-    <Teleport to="#vpm-share-top">
+    <!-- 縦画面では操作欄の「共有」だけにして、見出し横には重ねて出さない -->
+    <Teleport v-if="!portrait" to="#vpm-share-top">
       <button
         type="button"
         class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
