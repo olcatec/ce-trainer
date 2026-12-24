@@ -222,6 +222,29 @@ fn hand_pressure_varies_and_releases_gradually() {
 }
 
 #[test]
+fn arterial_display_holds_the_peak_without_advancing_arrival_or_delaying_clearance() {
+    for spec in [left(), right()] {
+        for bpm in [55, 70, 90] {
+            let cycle = Cycle::new(bpm);
+            let mut added_ms = 0;
+            for ms in 0..=6500 {
+                let t = f64::from(ms);
+                let raw = spec.inlet(&cycle, t);
+                let shown = spec.arterial_inlet(&cycle, t);
+                assert!(shown >= raw - 1e-12 && shown <= 1.0);
+                if !(4000..5200).contains(&ms) {
+                    assert_eq!(raw, shown);
+                }
+                if shown >= 0.8 && raw < 0.8 {
+                    added_ms += 1;
+                }
+            }
+            assert!((150..650).contains(&added_ms), "{bpm} bpm, {added_ms} ms");
+        }
+    }
+}
+
+#[test]
 fn longer_ramp_preserves_the_injected_volume_before_reflux() {
     for spec in [left(), right()] {
         let volume_ul: f64 = (0..spec.duration_ms as u32)

@@ -27,6 +27,7 @@ export function contrastSource(
     model,
     source: {
       inlet: model.inletCurve(INLET_STEP_MS, count),
+      arterialInlet: model.inletCurve(INLET_STEP_MS, count, true),
       flowTime: model.flowTimeCurve(INLET_STEP_MS, count)
     }
   }

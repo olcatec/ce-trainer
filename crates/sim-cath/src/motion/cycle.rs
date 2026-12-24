@@ -30,12 +30,16 @@ const ATRIAL_DURATION_MS: f64 = 150.0;
 /// ある時刻の時相
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Phases {
-    /// 心室の収縮の基準(0: 拡張末期 〜 1: 収縮末期)。右室と外部への時相信号に使う
+    /// 心室の収縮の基準(0: 拡張末期 〜 1: 収縮末期)。外部への時相信号に使う
     pub ventricle: f64,
     /// 左室の長軸方向の短縮の進み(0〜1)。弁輪が先に下がる
     pub lv_longitudinal: f64,
     /// 左室外面の径方向の短縮の進み(0〜1)。長軸方向より遅れて速度が最大になる
     pub lv_radial: f64,
+    /// 右室の心尖寄りの短縮と自由壁が中隔へ寄る動きの進み(0〜1)
+    pub rv_free_wall: f64,
+    /// 三尖弁輪が心尖側へ下がる動きの進み(0〜1)。自由壁の心尖側より遅く最大になる
+    pub rv_annulus: f64,
     /// 心尖側の回転の進み(収縮末期 1)。長軸の伸びに先行してほどける
     pub apical_rotation: f64,
     /// 心基部の回転の進み(等容収縮では負、収縮末期 1)。心尖と逆方向を正にとる
@@ -125,10 +129,13 @@ impl Beat {
         let (apical_rotation, basal_rotation) = self.rotation(t);
         let ventricle = self.ventricle(t);
         let (lv_longitudinal, lv_radial) = self.left_ventricle(t, ventricle);
+        let (rv_free_wall, rv_annulus) = self.right_ventricle(t, ventricle);
         Phases {
             ventricle,
             lv_longitudinal,
             lv_radial,
+            rv_free_wall,
+            rv_annulus,
             apical_rotation,
             basal_rotation,
             atrium: self.atrium(t),
@@ -186,6 +193,35 @@ impl Beat {
             return (release(0.10), release(0.18));
         }
         (reference, reference)
+    }
+
+    // 右室自由壁の短縮は心尖側で先に最大となる(SENC MRI, PMID 19025945)。
+    // 三尖弁輪は初めから動き、収縮中盤に加速する。短い拍でも急速充満の終わりで共通の位相に戻す。
+    fn right_ventricle(&self, t: f64, reference: f64) -> (f64, f64) {
+        let end = self.end_systole_ms();
+        let (relax_end, rapid, _) = self.diastole_marks();
+        let filled = relax_end + rapid;
+        if t >= filled {
+            return (reference, reference);
+        }
+        let release = |peak: f64| {
+            let u = (t - peak) / (filled - peak);
+            1.0 - (1.0 - AFTER_RAPID_FILLING) * smooth(u)
+        };
+        let wall_end = 0.96 * end;
+        let annulus_end = end + (0.06 * end).min(0.2 * (filled - end));
+        let wall = if t < wall_end {
+            shortening(t / wall_end, 0.02, 0.34, 0.71)
+        } else {
+            release(wall_end)
+        };
+        let annulus = if t < annulus_end {
+            let u = t / annulus_end;
+            0.5 * shortening(u, 0.0, 0.15, 0.77) + 0.5 * smooth((u - 0.085) / 0.77)
+        } else {
+            release(annulus_end)
+        };
+        (wall, annulus)
     }
 
     // 回転は長軸の短縮と異なる時相を持つ。時刻と強さは動画用の近似(docs/models/cath.md)。

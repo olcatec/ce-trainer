@@ -54,6 +54,8 @@ export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<
 /** 1 本の冠動脈の造影: 入口の濃さと、流れで進む時間(コアの inletCurve・flowTimeCurve。INLET_STEP_MS ごと) */
 export interface ContrastSource {
   inlet: Float32Array
+  /** 動脈の表示用。心筋の染まり・静脈相には元の inlet を使う。 */
+  arterialInlet?: Float32Array
   flowTime: Float32Array
 }
 
@@ -111,7 +113,7 @@ function _invert(table: Float32Array, target: number): number {
  * 先へ行くほど、造影剤の前後のふちがぼける
  */
 export function contrastReader(
-  { inlet, flowTime }: ContrastSource,
+  { inlet, arterialInlet = inlet, flowTime }: ContrastSource,
   seconds: number
 ): (arrival: number) => number {
   const k = Math.min(
@@ -124,7 +126,7 @@ export function contrastReader(
     const at = _invert(flowTime, target)
     const i = Math.floor(at)
     const t = at - i
-    return (inlet[i] ?? 0) * (1 - t) + (inlet[i + 1] ?? 0) * t
+    return (arterialInlet[i] ?? 0) * (1 - t) + (arterialInlet[i + 1] ?? 0) * t
   }
   return arrival => {
     if (arrival >= 1e8) return 0

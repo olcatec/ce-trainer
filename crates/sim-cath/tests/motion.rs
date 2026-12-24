@@ -42,12 +42,47 @@ fn the_av_plane_descends_more_on_the_right_ventricular_side() {
     let descent = |x: f64| 90.0 - m.displace([x, 0.0, 90.0], t)[2];
     let rv = descent(-40.0);
     let lv = descent(40.0);
-    // 右室の自由壁(TAPSE の目安 22 mm)> 左室の自由壁(MAPSE の目安 14 mm)
-    assert!((rv - 22.0).abs() < 0.5, "右室の側 {rv}");
+    // 右室の自由壁(TAPSE の目安 24 mm)> 左室の自由壁(MAPSE の目安 14 mm)
+    assert!((rv - 24.0).abs() < 0.5, "右室の側 {rv}");
     assert!((lv - 14.0).abs() < 0.5, "左室の側 {lv}");
     // 心尖に近いほど小さい
     let mid = 45.0 - m.displace([40.0, 0.0, 45.0], t)[2];
     assert!(mid < lv && mid > 0.0);
+}
+
+#[test]
+fn right_free_wall_shortens_before_the_tricuspid_annulus_finishes_descending() {
+    let m = motion();
+    let descent = |point: [f64; 3], t| point[2] - m.displace(point, t)[2];
+    let peak = |point| {
+        (0..500)
+            .map(f64::from)
+            .max_by(|&a, &b| descent(point, a).total_cmp(&descent(point, b)))
+            .expect("測定区間")
+    };
+    let annulus = [-40.0, 0.0, 90.0];
+    let end = peak(annulus);
+    let apex_end = peak([-22.0, 0.0, 16.0]);
+    assert!((15.0..50.0).contains(&(end - apex_end)));
+    let fraction = |t| descent(annulus, end * t) / descent(annulus, end);
+    assert!((0.14..0.25).contains(&fraction(0.25)));
+    assert!((0.50..0.65).contains(&fraction(0.50)));
+    assert!((0.83..0.96).contains(&fraction(0.75)));
+    assert!(descent(annulus, end + 150.0) < 12.0);
+}
+
+#[test]
+fn right_av_groove_moves_more_anteriorly_than_at_the_ostium_and_margin() {
+    let m = motion();
+    let excursion = |p| distance(p, m.displace(p, 360.0));
+    // 心臓の座標で入口、右冠動脈の中間点、鋭縁付近の代表位置。
+    let origin = excursion([-7.0, -24.0, 96.0]);
+    let middle = excursion([-31.0, -16.0, 92.0]);
+    let margin = excursion([-42.0, 7.0, 83.0]);
+    assert!(origin < margin && margin < middle);
+    assert!((11.0..18.0).contains(&origin));
+    assert!((22.0..30.0).contains(&middle));
+    assert!((19.0..26.0).contains(&margin));
 }
 
 #[test]
@@ -275,6 +310,8 @@ fn rotation_and_shortening_join_continuously_for_short_and_long_beats() {
             for (now, before) in [
                 (p.lv_longitudinal, last.lv_longitudinal),
                 (p.lv_radial, last.lv_radial),
+                (p.rv_free_wall, last.rv_free_wall),
+                (p.rv_annulus, last.rv_annulus),
             ] {
                 assert!((0.0..=1.0).contains(&now));
                 assert!((now - before).abs() < 0.03, "{bpm} bpm, {ms} ms");

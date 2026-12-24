@@ -5,6 +5,7 @@ import { AortaModel, InjectionModel, type VesselName } from '../aortaCore'
 import { DEFAULT_TREE, type LesionSpec } from '../coronaryCore'
 import { loadCathCoreSync } from '../core'
 import { defaultInjection, TEST_AORTA } from '../spike/testAorta'
+import { contrastSource } from '@/sim/cath/spike/dualInjection'
 import {
   contrastReader,
   fillContrast,
@@ -70,6 +71,24 @@ describe('造影剤の流れ(コアの届くまでの時間と、拍動の流れ
     // 1 拍の平均は、実際の時間と同じ
     expect(at(857 * 3) / (857 * 3)).toBeCloseTo(1, 1)
   })
+
+  it.each(['lca', 'rca'] as const)(
+    '%s の動脈像だけ濃い時間を延ばし、心筋・静脈に渡す曲線や流れの時間を保つ',
+    vessel => {
+      const raw = _curves(vessel)
+      const { model, source } = contrastSource(defaultInjection(vessel), { heartRateBpm: 70 })
+      model.dispose()
+      expect(source.inlet).toEqual(raw.inlet)
+      expect(source.flowTime).toEqual(raw.flowTime)
+      const hold = contrastReader(source, 4.45)
+      expect(hold(0)).toBeGreaterThan(0.8)
+      expect(hold(0)).toBeGreaterThan(contrastReader(raw, 4.45)(0))
+      expect(hold(1e9)).toBe(0)
+      for (const t of [1.8, 3.2, 5.8, 9.9]) {
+        expect(contrastReader(source, t)(0)).toBe(contrastReader(raw, t)(0))
+      }
+    }
+  )
 
   it.each(['lca', 'rca'] as const)(
     '%s の既定の注入では、入口から順に染まり、末梢に残る',

@@ -256,10 +256,15 @@ impl Injection {
     }
 
     /// 冠動脈に入る血液の濃さ(0〜1)を、時刻 0 から `step_ms` ごとに `count` 個。
-    /// 血管の中の造影剤の流れ(入口の濃さを、流れの遅れだけずらして使う)のため
-    pub fn inlet_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
+    /// 動脈の投影だけ、濃く見える区間を延ばした表を選べる。
+    pub fn inlet_curve(&self, step_ms: f64, count: usize, arterial: bool) -> Vec<f32> {
+        let inlet = if arterial {
+            RefluxSpec::arterial_inlet
+        } else {
+            RefluxSpec::inlet
+        };
         (0..count)
-            .map(|i| self.spec.inlet(&self.cycle, step_ms * i as f64) as f32)
+            .map(|i| inlet(&self.spec, &self.cycle, step_ms * i as f64) as f32)
             .collect()
     }
 

@@ -103,6 +103,20 @@ impl RefluxSpec {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
+    /// 動脈の投影用の入口濃度(0〜1)。下り始めを注入時間の 8 % だけ遅らせ、
+    /// 88 % で元の波形へ戻す。流れの拍動は今の時刻で読み、注入量と洞への逆流は変えない。
+    pub fn arterial_inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        let elapsed = t_ms - self.start_ms;
+        let duration = self.duration_ms;
+        if elapsed <= 0.64 * duration || elapsed >= 0.88 * duration {
+            return self.inlet(cycle, t_ms);
+        }
+        let delay = (elapsed - 0.64 * duration)
+            .min(0.08 * duration)
+            .min((0.88 * duration - elapsed) * (0.08 / 0.09));
+        (self.injection_rate(t_ms - delay) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
+    }
+
     /// 造影剤の移動時間(ms)を求める。2 ms ごとの流れを 1 拍の平均で正規化して積分する。
     fn flow_times(&self, cycle: &Cycle, step_ms: f64, count: usize) -> impl Iterator<Item = f64> {
         const STEP: f64 = 2.0;
