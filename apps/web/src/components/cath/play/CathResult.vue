@@ -7,6 +7,7 @@
  * クイック判定(quick)は「見方」を採点しない(区域・狭窄度・所見の 3 項目。2026-12-17 オーナー決定)
  */
 import { computed } from 'vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import ScoreCard from '@/components/gamification/ScoreCard.vue'
 import ShareResult from '@/components/gamification/ShareResult.vue'
@@ -282,6 +283,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
       </div>
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4">
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
+        <ExploreQuickLink v-if="quick" sim="cath" placement="result" />
         <a
           :href="quick ? '/cath-quick/' : random ? '/cath/' : '/cath/cases/'"
           class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"

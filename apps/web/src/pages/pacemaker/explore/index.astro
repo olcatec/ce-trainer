@@ -4,6 +4,7 @@
  * 心臓の状態(ブロック・自己調律・不応期・閾値)を変えると流れている波形がその場で変わる。
  * 点数・記録は無い。状態は URL の # の後ろ(リンクで共有)。検索エンジンに載せる
  */
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
 import VirtualPacemaker from '@/components/pacemaker/explore/VirtualPacemaker.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
@@ -77,12 +78,15 @@ const description = t(
         'まず「病態」のプリセットで、自己の調律とペーシングの関係を見ます。次に「事象」で、捕捉不全・アンダーセンシング・オーバーセンシングがマーカーにどう出るか確かめましょう。プログラマの「設定を変える」で、機器の設定を変えて確かめることもできます。'
       )}
     </p>
-    <a
-      href="/pacemaker/random/"
-      class="mt-3 inline-block text-sm font-medium text-brand-700 underline underline-offset-4"
-    >
-      {t('ペースメーカマスターで未知の症例を解く')}
-    </a>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <ExploreQuickLink sim="pacemaker" placement="description" />
+      <a
+        href="/pacemaker/random/"
+        class="inline-block text-sm font-medium text-brand-700 underline underline-offset-4"
+      >
+        {t('ペースメーカマスターで未知の症例を解く')}
+      </a>
+    </div>
   </section>
   <div class="mt-8 max-sm:px-2">
     <DisclaimerBanner />

@@ -39,6 +39,7 @@ import {
   watch,
   type ComponentPublicInstance
 } from 'vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CathApproach from '@/components/cath/CathApproach.vue'
 import CinePlaybackControls from '@/components/cath/CinePlaybackControls.vue'
@@ -409,8 +410,9 @@ function toggleFullscreen(): void {
 
 /** 層だけの全画面のとき、最初の操作でブラウザの全画面にも入る(操作の中でしか入れない) */
 function upgradeFullscreen(event: PointerEvent): void {
-  // 全画面を終えるボタンでは上げない(ブラウザの全画面に入った直後に終えることになる)
-  if ((event.target as Element | null)?.closest('[data-testid="cath-explore-fullscreen"]')) return
+  // 終了とページ移動では、ブラウザの全画面に入らない
+  if ((event.target as Element | null)?.closest('a, [data-testid="cath-explore-fullscreen"]'))
+    return
   fullscreen.upgrade()
 }
 
@@ -487,7 +489,7 @@ const squareClass = computed(() =>
       <div class="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs">
         <div class="flex flex-auto items-center gap-1 max-sm:basis-full">
           <p
-            class="font-num flex-1 text-sm font-bold whitespace-nowrap"
+            class="font-num flex-1 text-sm font-bold max-[440px]:text-xs"
             data-testid="cath-explore-angle"
           >
             {{ angleLabel(shown) }} · {{ vessel === 'lca' ? 'LCA' : 'RCA' }}
@@ -498,6 +500,7 @@ const squareClass = computed(() =>
             data-testid="cath-explore-pause"
             @step="scene.stepFrame"
           />
+          <ExploreQuickLink sim="cath" placement="toolbar" class="ml-1 h-9" />
         </div>
         <div class="flex gap-1" role="radiogroup" :aria-label="t('造影する冠動脈')">
           <button

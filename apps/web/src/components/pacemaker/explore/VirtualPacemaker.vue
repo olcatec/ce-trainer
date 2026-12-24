@@ -21,6 +21,7 @@ import { statusText } from '@/components/pacemaker/status'
 import { useImmersive } from '@/components/pacemaker/useImmersive'
 import { useScreenScale } from '@/components/pacemaker/useScreenScale'
 import ErrorToast from '@/components/ui/ErrorToast.vue'
+import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { track } from '@/scripts/analytics'
@@ -813,6 +814,13 @@ const tabClass = (active: boolean) =>
             : 'top-(--header-offset,3.5rem) -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur transition-[top] duration-200 motion-reduce:transition-none sm:-mx-4 sm:px-4'
         ]"
       >
+        <div
+          class="flex items-center justify-end gap-2 px-1 py-1 text-xs font-bold"
+          :class="portraitImmersive.active.value ? 'text-slate-200' : 'text-slate-700'"
+        >
+          {{ t('ペースメーカクイック判定') }}
+          <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-8" />
+        </div>
         <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
         <div
           class="sr-only mb-1 flex flex-wrap gap-1 focus-within:not-sr-only"
@@ -980,6 +988,7 @@ const tabClass = (active: boolean) =>
          全画面では、この枠ごと画面いっぱいに広げる。広いときは右に列を並べ、狭いときは列をプログラマの上に重ねて開く -->
     <div v-show="!portrait" data-testid="vpm-landscape">
       <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
+        <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-9" />
         <button
           ref="enterButton"
           type="button"
@@ -1007,7 +1016,9 @@ const tabClass = (active: boolean) =>
           class="self-end"
           no-finish
           @exit="immersive.exit()"
-        />
+        >
+          <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-6" />
+        </FullscreenBar>
         <div
           :class="[
             'relative flex gap-2',
