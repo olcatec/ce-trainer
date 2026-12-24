@@ -36,13 +36,32 @@ try {
     if (sim === 'cath')
       await page.locator('[data-testid="cath-explore-viewer"][data-fullscreen="true"]').waitFor()
     await follow('explore_quick_toolbar', quick)
-    if (sim === 'cath') {
-      await page.getByTestId('cath-to-findings').tap()
-      await page.getByTestId('cath-findings-skip').tap()
-    } else {
-      await page.locator('[data-testid^="pmq-phenomenon-"]').first().tap()
-      await page.locator('[data-testid^="pmq-action-"]').first().tap()
+    async function answer() {
+      if (sim === 'cath') {
+        await page.getByTestId('cath-to-findings').tap()
+        await page.getByTestId('cath-findings-skip').tap()
+      } else {
+        await page.locator('[data-testid^="pmq-phenomenon-"]').first().tap()
+        await page.locator('[data-testid^="pmq-action-"]').first().tap()
+      }
     }
+    await answer()
+    const range = page.getByTestId('quick-range')
+    await range.selectOption('1')
+    assert.equal(
+      await page.evaluate(key => localStorage.getItem(key), 'cet:random-range:' + sim),
+      '1'
+    )
+    if (sim === 'cath') {
+      await page.getByTestId('cath-retry').tap()
+      await answer()
+      assert.equal(await range.inputValue(), '1')
+    }
+    await page.getByTestId(sim === 'cath' ? 'cath-next' : 'pmq-next').tap()
+    const stage = page.getByTestId(sim === 'cath' ? 'cath-quick-stage' : 'pmq-stage')
+    await stage.waitFor()
+    assert.equal(await stage.getByTestId('difficulty-badge').getAttribute('data-difficulty'), '1')
+    await answer()
     await follow('quick_explore_result', explore)
     await link('explore_quick_toolbar').waitFor()
     if (sim === 'cath') await page.getByTestId('cath-explore-fullscreen').tap()

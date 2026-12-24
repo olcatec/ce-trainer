@@ -7,7 +7,6 @@
  * クイック判定(quick)は「見方」を採点しない(区域・狭窄度・所見の 3 項目。2026-12-17 オーナー決定)
  */
 import { computed } from 'vue'
-import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import ScoreCard from '@/components/gamification/ScoreCard.vue'
 import ShareResult from '@/components/gamification/ShareResult.vue'
@@ -277,23 +276,18 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
         <p class="mt-2 text-sm leading-relaxed lg:max-w-5xl">{{ doc.debrief.explanation }}</p>
         <CathReview :doc="doc" :quick="quick" class="max-sm:-mx-3" />
       </div>
-      <!-- クイック判定: 次の問題の出題の範囲 -->
-      <div v-if="$slots.range" class="border-t border-slate-200 px-3 py-4 sm:px-6">
-        <slot name="range" />
+      <div v-if="quick" class="border-t border-slate-200">
+        <slot name="actions" />
       </div>
-      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4">
+      <div
+        v-else
+        class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-3 sm:px-6 py-4"
+      >
         <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
-        <ExploreQuickLink v-if="quick" sim="cath" placement="result" />
         <a
-          :href="quick ? '/cath-quick/' : random ? '/cath/' : '/cath/cases/'"
+          :href="random ? '/cath/' : '/cath/cases/'"
           class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
-          >{{
-            quick
-              ? t('クイック判定のトップへ')
-              : random
-                ? t('心カテマスターのトップへ')
-                : t('症例の一覧へ')
-          }}</a
+          >{{ random ? t('心カテマスターのトップへ') : t('症例の一覧へ') }}</a
         >
         <button
           type="button"
@@ -314,7 +308,7 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           data-testid="cath-next"
           @click="emit('next')"
         >
-          {{ quick ? t('次の問題') : t('次の症例(ランダム)') }}
+          {{ t('次の症例(ランダム)') }}
         </button>
       </div>
     </section>

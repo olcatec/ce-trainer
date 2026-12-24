@@ -814,12 +814,8 @@ const tabClass = (active: boolean) =>
             : 'top-(--header-offset,3.5rem) -mx-2 bg-white/95 px-2 pt-1 pb-1 backdrop-blur transition-[top] duration-200 motion-reduce:transition-none sm:-mx-4 sm:px-4'
         ]"
       >
-        <div
-          class="flex items-center justify-end gap-2 px-1 py-1 text-xs font-bold"
-          :class="portraitImmersive.active.value ? 'text-slate-200' : 'text-slate-700'"
-        >
-          {{ t('ペースメーカクイック判定') }}
-          <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-8" />
+        <div class="flex justify-end px-1 py-1">
+          <ExploreQuickLink sim="pacemaker" placement="toolbar" expanded class="h-8" />
         </div>
         <!-- 読み上げ・キーボード用(キャンバスの帯とタブと同じ操作。Tab で入ると見える) -->
         <div
@@ -988,7 +984,7 @@ const tabClass = (active: boolean) =>
          全画面では、この枠ごと画面いっぱいに広げる。広いときは右に列を並べ、狭いときは列をプログラマの上に重ねて開く -->
     <div v-show="!portrait" data-testid="vpm-landscape">
       <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
-        <ExploreQuickLink sim="pacemaker" placement="toolbar" class="h-9" />
+        <ExploreQuickLink sim="pacemaker" placement="toolbar" expanded class="mr-auto h-9" />
         <button
           ref="enterButton"
           type="button"
@@ -1126,8 +1122,8 @@ const tabClass = (active: boolean) =>
         params-label="設定変更"
       />
     </div>
-    <!-- ページの上(見出しの右)の共有のボタン。見出しは Astro のページにある -->
-    <Teleport to="#vpm-share-top">
+    <!-- 縦画面では操作欄の「共有」だけにして、見出し横には重ねて出さない -->
+    <Teleport v-if="!portrait" to="#vpm-share-top">
       <button
         type="button"
         class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"

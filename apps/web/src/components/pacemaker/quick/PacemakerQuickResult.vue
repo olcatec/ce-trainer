@@ -5,7 +5,6 @@
  * 結果でも機器の設定を変えて、選んだ対処や解説の設定を見どころで確かめられる(2026-12-21 オーナー決定)
  */
 import { computed, ref, toRef } from 'vue'
-import ExploreQuickLink from '@/components/ui/ExploreQuickLink.vue'
 import SurveyForm from '@/components/feedback/SurveyForm.vue'
 import ScoreCard from '@/components/gamification/ScoreCard.vue'
 import ShareResult from '@/components/gamification/ShareResult.vue'
@@ -48,7 +47,6 @@ const props = defineProps<{
   clipRequest: RecordingRequest | null
   view: View | null
 }>()
-const emit = defineEmits<{ next: [] }>()
 const t = useT()
 
 /** 「設定を変えて確かめる」を開いているか(開いたときだけ波形を作る) */
@@ -210,26 +208,8 @@ const promptLogin = loginAvailable() && !maybeSignedIn()
           </ul>
         </template>
       </div>
-      <!-- 次の問題の出題の範囲 -->
-      <div v-if="$slots.range" class="border-t border-slate-200 px-6 py-4">
-        <slot name="range" />
-      </div>
-      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-4">
-        <LoginPrompt v-if="promptLogin" :summary="attemptSummary" compact class="mr-auto" />
-        <ExploreQuickLink sim="pacemaker" placement="result" />
-        <a
-          href="/pacemaker/"
-          class="rounded-xl px-4 py-2 font-medium text-sim-700 hover:bg-sim-50"
-          >{{ t('ペースメーカのトップへ') }}</a
-        >
-        <button
-          type="button"
-          class="rounded-xl bg-sim-700 px-5 py-2 font-bold text-white hover:bg-sim-800"
-          data-testid="pmq-next"
-          @click="emit('next')"
-        >
-          {{ t('次の問題') }}
-        </button>
+      <div class="border-t border-slate-200">
+        <slot name="actions" />
       </div>
     </section>
     <SurveyForm :context="surveyContext" />

@@ -297,15 +297,16 @@ defineExpose({ summary: scene.summary })
       />
       <!-- 左右を切り替えても戻すボタンとパッドが動かないよう、7 方向分の最小高を確保する。 -->
       <div
-        class="col-start-2 row-start-2 grid gap-1 min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2 lg:gap-1.5"
-        :class="
+        class="col-start-2 row-start-2 grid gap-px overflow-hidden rounded-xl ring-1 min-[35rem]:landscape:grid-cols-2 lg:grid-cols-2"
+        :class="[
+          full ? 'bg-slate-700 ring-slate-700' : 'bg-slate-200 ring-slate-200',
           !wide && [
             'h-full min-h-[13.75rem] auto-rows-fr self-end min-[35rem]:landscape:min-h-[7.5rem]',
             vessel === 'lca'
               ? 'max-h-96 min-[35rem]:landscape:max-h-56'
               : 'max-h-56 min-[35rem]:landscape:max-h-32'
           ]
-        "
+        ]"
         :aria-label="t('よく使う角度')"
         role="group"
       >
@@ -314,11 +315,11 @@ defineExpose({ summary: scene.summary })
           :key="view.label"
           type="button"
           :title="t(view.shows)"
-          class="rounded-lg border text-xs font-medium whitespace-nowrap transition hover:border-sim-500 lg:px-2.5 lg:py-1.5"
+          class="text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sim-500 lg:min-h-9 lg:px-2.5 lg:py-1.5"
           :class="
             full
-              ? 'border-slate-600 bg-slate-900 text-white aria-pressed:border-sim-400 aria-pressed:bg-sim-800'
-              : 'border-slate-300 text-slate-700 aria-pressed:border-sim-600 aria-pressed:bg-sim-50 aria-pressed:text-sim-900'
+              ? 'bg-slate-900 text-white hover:bg-slate-800 aria-pressed:bg-sim-700'
+              : 'bg-slate-50 text-slate-700 hover:bg-slate-100 aria-pressed:bg-sim-100 aria-pressed:font-bold aria-pressed:text-sim-900'
           "
           data-testid="cath-quick-preset"
           :aria-pressed="
