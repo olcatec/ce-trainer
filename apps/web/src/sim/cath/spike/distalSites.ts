@@ -5,7 +5,6 @@ import { arterialStepMm, type TestTree } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
 
 export function* distalSites(tree: TestTree, names: string[], spec: TreeSpec) {
-  const blocked = new Set(spec.lesions.map(l => l.segment))
   const density = spec.twigs_pct / 100
   for (const [b, { first, count }] of tree.branches.entries()) {
     const name = names[b]!
@@ -22,7 +21,6 @@ export function* distalSites(tree: TestTree, names: string[], spec: TreeSpec) {
       const r = tree.base[i * POINT_STRIDE + 3]!
       if (r < 0.29 || r > (trunk ? 0.95 : 1.1) || next() >= density) continue
       const code = SEGMENT_LABELS[tree.segments[i]!]
-      if (code && blocked.has(code)) continue
       if (
         trunk &&
         code !== '8' &&

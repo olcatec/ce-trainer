@@ -64,6 +64,11 @@ impl Profile {
         profile
     }
 
+    /// 多発の不整が及ぶ範囲の半長(mm)
+    pub fn multiple_half_mm(&self) -> f64 {
+        2.2 * self.half
+    }
+
     /// 病変の中ほどからの距離 offset_mm での重み
     pub fn weight(&self, offset_mm: f64) -> f64 {
         let (flat, edge) = if offset_mm < 0.0 {

@@ -1,8 +1,8 @@
-/** 透視と 3D に共通の末梢枝。元の木は撮影中心・病変・寝台の判定・心陰影の形にそのまま使う。 */
+/** 透視と 3D に共通の末梢枝。撮影中心・病変・寝台の判定は元の木を使う。 */
 import type { CoronaryTree, TreeSpec } from '@/sim/cath/coronaryCore'
 import type { Sphere } from '@/sim/cath/spike/pericardium'
-import { createHeartShape, type HeartShape } from '@/sim/cath/spike/heartShape'
-import { terminalBranches } from '@/sim/cath/spike/terminalBranches'
+import { createHeartShape } from '@/sim/cath/spike/heartShape'
+import { terminalBranches, type TerminalBranch } from '@/sim/cath/spike/terminalBranches'
 import { terminalRadiusMm } from '@/sim/cath/spike/terminalSpace'
 import { treeFromCore, type CineTree, type TestTree } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
@@ -19,17 +19,42 @@ export function vesselSpheres(tree: TestTree): Sphere[] {
   return spheres
 }
 
-/** 元の木で心膜を決めた後、内部に収まる枝だけを表示に加える。 */
+/** 病変前の形で心膜と末梢枝を決め、造影には病変を反映した木を使う。 */
 export function prepareArteries(
   coronary: CoronaryTree,
   spec: TreeSpec,
   aortaRoot: readonly Sphere[]
 ) {
   const tree = treeFromCore(coronary)
-  const contain = [...vesselSpheres(tree), ...aortaRoot]
+  const reference = coronary.branchReference
+  const layout = reference.length ? { ...tree, base: reference } : tree
+  const contain = [...vesselSpheres(layout), ...aortaRoot]
   const shape = createHeartShape(coronary.heart.frame, coronary.heart.girthMm, contain)
-  const cine = cineArteries(tree, coronary.names, shape, spec)
+  const candidates = terminalBranches(layout, coronary.names, shape, spec)
+  const extra = reference.length ? _outsideLesions(candidates, reference) : candidates
+  const cine = _cineArteries(tree, extra)
   return { tree, shape, cine }
+}
+
+/** 乱数列と枝同士の間隔を保つため、全枝を決めた後で病変に重なる起始とその子だけを外す。 */
+function _outsideLesions(candidates: TerminalBranch[], reference: Float32Array) {
+  const count = reference.length / POINT_STRIDE
+  const blocked = (i: number) => i < count && reference[i * POINT_STRIDE + 4] === 1
+  if (!candidates.some(branch => blocked(branch.origin))) return candidates
+  const kept: TerminalBranch[] = []
+  const mapped = new Map<number, number>()
+  let first = count
+  for (const branch of candidates) {
+    const parent = branch.origin
+    if (blocked(parent)) continue
+    const origin = parent < count ? parent : mapped.get(parent)
+    if (origin === undefined) continue
+    kept.push({ ...branch, origin, first })
+    // 子の起点は、除外する前に割り当てた点番号を指している。
+    for (let i = 0; i < branch.points.length; i++) mapped.set(branch.first + i, first + i)
+    first += branch.points.length
+  }
+  return kept
 }
 
 /** 分岐点周囲の到達時間の勾配(ms/mm)。閉塞の反対側から届く流れも別に求める。 */
@@ -47,13 +72,7 @@ function _extend<T extends Float32Array | Uint8Array>(from: T, to: T): T {
   return to
 }
 
-export function cineArteries(
-  tree: TestTree,
-  names: string[],
-  shape: HeartShape,
-  spec: TreeSpec
-): CineTree {
-  const extra = terminalBranches(tree, names, shape, spec)
+function _cineArteries(tree: TestTree, extra: TerminalBranch[]): CineTree {
   if (!extra.length) return tree
   const count = tree.points + extra.reduce((n, b) => n + b.points.length, 0)
   const base = _extend(tree.base, new Float32Array(count * POINT_STRIDE))
@@ -66,6 +85,8 @@ export function cineArteries(
   // 親を先に書き、新しく生えた枝の途中からの分岐も同じ表で扱う。
   for (const { first, origin, points, radiusMm } of extra) {
     const src = origin * POINT_STRIDE
+    // 低流量で親の径が小さくなっても、延長部が親より太くならないようにする。
+    const startRadius = Math.min(radiusMm, base[src + 3]!)
     let arrival = base[src + 4]!
     let opposite = cross[2 * origin]!
     const directMs = _delay({ base, cross }, origin, false)
@@ -75,7 +96,7 @@ export function cineArteries(
     for (const [k, point] of points.entries()) {
       const index = first + k
       const t = k / (points.length - 1)
-      const radius = terminalRadiusMm(radiusMm, t)
+      const radius = terminalRadiusMm(startRadius, t)
       if (k > 0) {
         // コアの流速と同じく、半径に比例。親より早く到達させず、届かない経路は開けない。
         const step =

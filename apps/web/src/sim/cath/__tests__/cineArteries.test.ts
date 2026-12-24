@@ -14,7 +14,7 @@ import {
 } from '@/sim/cath/review/vesselTubes'
 import { prepareArteries } from '@/sim/cath/spike/cineArteries'
 import { aortaRootSpheres, TEST_AORTA } from '@/sim/cath/spike/testAorta'
-import { fillContrastFrom } from '@/sim/cath/spike/testTree'
+import { fillContrastFrom, segmentRuns } from '@/sim/cath/spike/testTree'
 import { POINT_STRIDE } from '@/sim/cath/xray/vesselLayer'
 
 beforeAll(() => {
@@ -174,12 +174,14 @@ describe('透視と 3D の末梢枝', () => {
     expect(extended).not.toContain('LAD')
   })
 
-  it('病変のある末端の先には延長しない', () => {
+  it('末端に病変を置いたときは、その先へ延長しない', () => {
+    const plain = _prepare({ lesions: [] }).cine
+    const tip = segmentRuns(plain).get(SEGMENT_LABELS.indexOf('9'))!.at(-1)!
+    expect([...plain.terminalOrigins!.values()]).toContain(tip)
     const { cine } = _prepare({
       lesions: [{ ...DEFAULT_TREE.lesions[0]!, segment: '9', position_pct: 97 }]
     })
-    for (const i of cine.terminalOrigins!.values())
-      expect(SEGMENT_LABELS[cine.segments[i]!]).not.toBe('9')
+    expect([...cine.terminalOrigins!.values()]).not.toContain(tip)
   })
 
   it('3D の色を親から引き継ぎ、病変を置く点と主枝のみの表示を変えない', () => {

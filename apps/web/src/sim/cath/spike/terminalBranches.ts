@@ -1,6 +1,6 @@
 /** 心外膜の小枝から出る短い末梢枝。拡張末期の座標で 1 回だけ作る。 */
 import { MathUtils, Vector3 } from 'three'
-import { SEGMENT_LABELS, type TreeSpec } from '@/sim/cath/coronaryCore'
+import type { TreeSpec } from '@/sim/cath/coronaryCore'
 import { seededRandom } from '@/sim/cath/anatomy/treeTools'
 import { distalSites } from '@/sim/cath/spike/distalSites'
 import type { HeartShape } from '@/sim/cath/spike/heartShape'
@@ -116,12 +116,10 @@ export function terminalBranches(
       origin = first + Math.round(fraction * (count - 1))
     } else {
       // 終点で急に途切れる側枝にだけ、番号の無い細い続きの部分を作る。
-      // 前下行枝・後下行枝の到達範囲や、病変のある末端には手を加えない。
+      // 前下行枝・後下行枝の到達範囲は変えない。病変に重なる延長は再分岐を決めてから外す。
       if (!/^(D[123]|M[123]|RM|RI|RP|RPL3|CP|CI)$/.test(name) || count < 10) continue
       kind = 'tip'
       origin = first + count - 1
-      const label = SEGMENT_LABELS[tree.segments[origin]!]
-      if (label && spec.lesions.some(l => l.segment === label)) continue
       const r = tree.base[origin * POINT_STRIDE + 3]!
       if (r < 0.2 || r > 0.55) continue
     }

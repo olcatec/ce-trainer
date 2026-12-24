@@ -131,7 +131,7 @@ pub(super) fn narrow(
             let share = w * shaped * (1.0 + ripple.amount * ripple.at(offset, 0));
             // 多発の不整は、病変の倍ほどの長さに広がる
             let wide = if ripple.wide > 0.0 {
-                let u = offset.abs() / (2.2 * site.profile.half);
+                let u = offset.abs() / site.profile.multiple_half_mm();
                 if u < 1.0 { 1.0 - u * u } else { 0.0 }
             } else {
                 0.0

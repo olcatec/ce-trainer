@@ -127,6 +127,9 @@ pub struct HeartFit {
 #[derive(Clone, Debug)]
 pub struct CoronaryTree {
     pub branches: Vec<TreeBranch>,
+    /// 末梢枝の配置用。病変前の [x, y, z, 半径](mm) と、起始を避ける区間の印(1)。
+    /// 病変がない場合と末梢枝を描かない場合は空。
+    pub branch_reference: Vec<[f32; 5]>,
     pub heart: HeartFit,
     /// 病変のまわりの、枝ではない形(石灰化・潰瘍・血栓・解離・側副血行路)
     pub features: Vec<Feature>,
@@ -1288,7 +1291,18 @@ impl CoronaryTree {
             taper_main(main, index, sides);
         }
         twigs::grow(&mut branches, &heart, spec.twigs_pct, spec.seed);
+        // 狭窄の偏心や低流量による径の変化で、表示用の小枝の走行が変わらないようにする。
+        let mut branch_reference = Vec::new();
+        if spec.twigs_pct > 0 && !spec.lesions.is_empty() {
+            for point in branches.iter().flat_map(|b| &b.points) {
+                let [x, y, z] = point.position.map(|v| v as f32);
+                branch_reference.push([x, y, z, point.radius_mm as f32, 0.0]);
+            }
+        }
         let (marks, mut features) = lesion::apply(&mut branches, &spec.lesions, spec.seed);
+        if !branch_reference.is_empty() {
+            lesion::protect_origins(&branches, &marks, &spec.lesions, &mut branch_reference);
+        }
         let flow = flow::compute(&mut branches, &marks);
         let scale = flow.scale;
         features.extend(collateral::apply(
@@ -1307,6 +1321,7 @@ impl CoronaryTree {
         CoronaryTree {
             heart,
             branches,
+            branch_reference,
             features,
             acceptance: flow.acceptance,
         }
