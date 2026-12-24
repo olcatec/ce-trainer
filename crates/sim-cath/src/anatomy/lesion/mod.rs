@@ -15,7 +15,7 @@ use sim_common::rng::Rng;
 
 use super::feature::Feature;
 use super::tree::TreeBranch;
-use crate::case::{Lesion, LesionKind};
+use crate::case::{Lesion, LesionKind, Morphology};
 use crate::geom::{Vec3, add_scaled, cross, lerp, perpendicular, scale, sub, unit_or};
 use profile::Profile;
 
@@ -187,6 +187,35 @@ fn frames(branch: &TreeBranch, center: usize) -> Vec<Frame> {
         f.v = cross(f.tangent, f.u);
     }
     frames
+}
+
+/// 狭窄の両端と前後 3 mm の比較区間に追加の枝を出さない。同じ枝なら区域の境界を越える。
+pub(super) fn protect_origins(
+    branches: &[TreeBranch],
+    marks: &[LesionMark],
+    lesions: &[Lesion],
+    reference: &mut [[f32; 5]],
+) {
+    const MARGIN_MM: f64 = 3.0;
+    for mark in marks {
+        let lesion = &lesions[mark.lesion];
+        let profile = Profile::of(lesion);
+        let wide = if lesion.morphology == Morphology::Multiple {
+            profile.multiple_half_mm()
+        } else {
+            0.0
+        };
+        let points = &branches[mark.branch].points;
+        let center = points[mark.center].from_ostium_mm;
+        let start = center - profile.edge_proximal.max(wide) - MARGIN_MM;
+        let end = center + profile.edge_distal.max(wide) + MARGIN_MM;
+        let first: usize = branches[..mark.branch].iter().map(|b| b.points.len()).sum();
+        for (i, point) in points.iter().enumerate() {
+            if (start..=end).contains(&point.from_ostium_mm) {
+                reference[first + i][4] = 1.0;
+            }
+        }
+    }
 }
 
 /// 病変を入れる。区域がその木に無い病変は飛ばす。入れた病変の場所と、木の外の形を返す

@@ -75,6 +75,8 @@ export const SEGMENT_LABELS = [
 ] as const
 
 export interface CoronaryTree {
+  /** 末梢枝の配置用の病変前の [x, y, z, 半径(mm), 起始を避ける印]。不要なら空。 */
+  branchReference: Float32Array
   /** 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)] */
   points: Float32Array
   /** 点ごとの、届く造影剤の濃さ(0〜1) */
@@ -134,6 +136,7 @@ export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): Coronar
       veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
       wall: readWall(shape, wall),
       points: shape.points(),
+      branchReference: shape.branch_reference(),
       density: shape.densities(),
       cross: shape.cross(),
       features: readLesionFeatures(shape),

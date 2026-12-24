@@ -156,9 +156,8 @@ fn the_amount_and_seed_control_the_twigs() {
     assert!(distance(tip(&a), tip(&build(60, 4, vec![]))) > 1e-6);
 }
 
-#[test]
-fn twigs_beyond_a_severe_lesion_fill_late() {
-    let lesion = Lesion {
+fn severe_lesion() -> Lesion {
+    Lesion {
         segment: Segment::S7,
         kind: LesionKind::Stenosis,
         position_pct: 50,
@@ -170,7 +169,46 @@ fn twigs_beyond_a_severe_lesion_fill_late() {
         calcification: Calcification::None,
         thrombus: 0,
         dissection: None,
-    };
+    }
+}
+
+#[test]
+fn reference_preserves_geometry_and_protects_across_the_segment_boundary() {
+    let mut lesion = severe_lesion();
+    lesion.position_pct = 100;
+    lesion.eccentricity_pct = 90;
+    let plain = build(60, 3, vec![]);
+    assert!(plain.branch_reference.is_empty());
+    assert!(
+        build(0, 3, vec![lesion.clone()])
+            .branch_reference
+            .is_empty()
+    );
+    let placed = build(60, 3, vec![lesion]);
+    let lad = &plain.branches[0].points;
+    let center = lad
+        .iter()
+        .rposition(|p| p.segment == Some(Segment::S7))
+        .unwrap();
+    assert_eq!(lad[center + 1].segment, Some(Segment::S8));
+    for (i, p) in lad.iter().enumerate() {
+        let [x, y, z, radius, protected] = placed.branch_reference[i];
+        assert_eq!([x, y, z], p.position.map(|v| v as f32));
+        assert_eq!(radius, p.radius_mm as f32);
+        // 長さ 8 mm の半分 + 前後各 3 mm。
+        let distance = (p.from_ostium_mm - lad[center].from_ostium_mm).abs();
+        assert_eq!(protected == 1.0, distance <= 7.0);
+    }
+    assert!(
+        placed.branch_reference[lad.len()..]
+            .iter()
+            .all(|p| p[4] == 0.0)
+    );
+}
+
+#[test]
+fn twigs_beyond_a_severe_lesion_fill_late() {
+    let lesion = severe_lesion();
     let normal = build(60, 3, vec![]);
     let severe = build(60, 3, vec![lesion]);
     let late = |tree: &CoronaryTree| {

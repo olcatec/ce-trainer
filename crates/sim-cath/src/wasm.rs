@@ -340,6 +340,11 @@ impl CoronaryShape {
             .collect()
     }
 
+    /// 表示用の末梢枝を配置するための病変前の [x, y, z, 半径](mm) と起始を避ける印。不要なら空。
+    pub fn branch_reference(&self) -> Vec<f32> {
+        self.inner.branch_reference.as_flattened().to_vec()
+    }
+
     /// 点ごとの、届く造影剤の濃さ(0〜1。病変の先の遅い流れでは薄い)
     pub fn densities(&self) -> Vec<f32> {
         self.inner
