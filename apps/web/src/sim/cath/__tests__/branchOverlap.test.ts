@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { branchOverlaps } from '@/sim/cath/xray/branchOverlap'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
 import { VesselLayer } from '@/sim/cath/xray/vesselLayer'
+import { DEFAULT_PARAMS } from '@/sim/shared/xray/params'
 
 const _branches = [
   { first: 0, count: 13 },
@@ -47,15 +49,18 @@ describe('冠動脈の分岐部の造影', () => {
       expect(b.getW(12)).toBe(1)
       expect(b.getW(11)).toBe(0)
       expect(b.getW(15)).toBe(0)
-      // 親が局所的に 0.75 mm 曲がっていれば、近似円柱もその分だけ絞る。
+      // 曲がりの両側に内接するよう軸も動かし、半径の減少を半分に抑える。
       points[5 * 6 + 2] = 0.75
       layer.update(points)
-      expect(a.getW(12)).toBeCloseTo(1.25)
+      expect(a.getZ(12)).toBeCloseTo(0.375)
+      expect(b.getZ(12)).toBeCloseTo(0.375)
+      expect(a.getW(12)).toBeCloseTo(1.625)
       points[5 * 6 + 2] = 0
       points[5 * 7 + 3] = 0.5
       layer.update(points)
+      expect(a.getZ(12)).toBe(0)
       expect(a.getW(12)).toBeCloseTo(0.5)
-      points[5 * joins[0]!.lo + 2] = 3
+      for (let i = 0; i < tree.branches[0]!.count; i++) points[5 * i + 2] = 3
       points[5 * 6 + 4] = 0
       layer.update(points)
       expect(a.getZ(12)).toBe(3)
@@ -63,5 +68,34 @@ describe('冠動脈の分岐部の造影', () => {
     } finally {
       layer.dispose()
     }
+  })
+
+  it('曲がった親枝の狭窄部を越えて差し引かず、共通部分が消えたら補正を止める', () => {
+    const tree = _bifurcation()
+    const joins = branchOverlaps(tree, new Int32Array([-1, 6]))
+    const layer = new VesselLayer(tree.branches, 'iodine', 'coronary', joins)
+    try {
+      const a = layer.mesh.geometry.getAttribute('iParentA')
+      const b = layer.mesh.geometry.getAttribute('iParentB')
+      const points = tree.base.slice()
+      points[5 * 5 + 1] = -0.5
+      points[5 * 6 + 1] = 0.75
+      points[5 * 6 + 3] = 0.4
+      layer.update(points)
+      expect(a.getY(12)).toBeCloseTo(0.75)
+      expect(a.getW(12)).toBeCloseTo(0.4)
+      expect(b.getW(12)).toBe(1)
+      points[5 * 6 + 1] = 2.5
+      layer.update(points)
+      expect(a.getW(12)).toBe(0)
+      expect(b.getW(12)).toBe(0)
+    } finally {
+      layer.dispose()
+    }
+  })
+
+  it('造影の重なりの圧縮は心カテのシネ撮影で有効にする', () => {
+    expect(DEFAULT_PARAMS.iodineCompression).toBe(0)
+    expect(CINE_PARAMS.iodineCompression).toBeGreaterThan(0)
   })
 })

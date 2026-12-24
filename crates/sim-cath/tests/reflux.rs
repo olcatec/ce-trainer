@@ -7,7 +7,7 @@ use sim_cath::reflux::RefluxSpec;
 fn left() -> RefluxSpec {
     RefluxSpec {
         start_ms: 800.0,
-        duration_ms: 3400.0,
+        duration_ms: 5000.0,
         rate_ul_s: 2100.0,
         flow_systole_ul_s: 1500.0,
         flow_diastole_ul_s: 2800.0,
@@ -80,14 +80,14 @@ fn nothing_happens_before_the_injection() {
 fn left_coronary_refluxes_in_systole_and_dilutes_in_diastole() {
     let cycle = Cycle::new(70);
     let spec = left();
-    // 3 拍目の収縮期の中ほど(R 波 + 200 ms)と、拡張期の中ほど(R 波 + 650 ms)
-    let beat = 2.0 * cycle.length_ms;
+    // 手押しの山を挟む拡張期と収縮期。注入を強めている途中とは分けて比べる。
+    let beat = 4.0 * cycle.length_ms;
+    let diastole = spec.at(&cycle, beat - 200.0);
     let systole = spec.at(&cycle, beat + 200.0);
-    let diastole = spec.at(&cycle, beat + 650.0);
     assert!(systole.reflux_ul_s > 500.0);
     assert_eq!(systole.inlet, 1.0);
     assert_eq!(diastole.reflux_ul_s, 0.0);
-    assert!((diastole.inlet - 0.75).abs() < 0.01);
+    assert!((diastole.inlet - 0.89).abs() < 0.01);
     // カテーテルの内腔は、注入を始めると満ちる
     assert_eq!(systole.catheter, 1.0);
 }
@@ -98,13 +98,14 @@ fn the_cusp_fills_during_injection_and_clears_within_a_few_beats() {
     let spec = left();
     let mut peak = 0.0_f64;
     let mut t = 0.0;
-    while t < 4200.0 {
+    let end_ms = spec.start_ms + spec.duration_ms;
+    while t < end_ms {
         peak = peak.max(spec.at(&cycle, t).pool);
         t += 20.0;
     }
     assert!(peak > 0.03 && peak <= 1.0, "洞の濃さの山 {peak}");
     // 注入を止めて 3 拍の後には、ほとんど残らない
-    let after = spec.at(&cycle, 4200.0 + 3.0 * cycle.length_ms).pool;
+    let after = spec.at(&cycle, end_ms + 3.0 * cycle.length_ms).pool;
     assert!(after < peak * 0.1, "3 拍後 {after}(山 {peak})");
     // カテーテルの内腔の造影剤は残る
     assert_eq!(spec.at(&cycle, 6500.0).catheter, 1.0);
@@ -144,7 +145,7 @@ fn right_coronary_refluxes_more_than_left() {
     assert!(right_fraction > left_fraction);
     assert!((0.2..0.6).contains(&right_fraction), "右 {right_fraction}");
     // 右は拡張期にもあふれる
-    let diastole = right().at(&cycle, 2.0 * cycle.length_ms + 650.0);
+    let diastole = right().at(&cycle, 4.0 * cycle.length_ms - 200.0);
     assert!(diastole.reflux_ul_s > 0.0);
 }
 
@@ -193,7 +194,7 @@ fn ejection_washes_out_what_had_pooled_before_it() {
 
 #[test]
 fn hand_pressure_varies_and_releases_gradually() {
-    for duration_ms in [900.0, 3400.0] {
+    for duration_ms in [900.0, 3400.0, 5000.0] {
         let spec = RefluxSpec {
             duration_ms,
             ..left()
@@ -201,7 +202,8 @@ fn hand_pressure_varies_and_releases_gradually() {
         let at = |p: f64| spec.injection_rate(spec.start_ms + p * duration_ms) / spec.rate_ul_s;
         assert_eq!(at(0.0), 0.0);
         assert!(at(0.05) > 0.0 && at(0.05) < at(0.1));
-        assert!(at(0.1) > at(0.33) && at(0.33) < at(0.62));
+        assert!(at(0.1) < at(0.33) && at(0.33) < at(0.46));
+        assert!(at(0.46) > at(0.56) && at(0.56) > at(0.83));
         assert!(at(0.83) > at(0.95) && at(0.95) > 0.0);
         assert_eq!(at(1.0), 0.0);
         assert_eq!(
@@ -217,4 +219,39 @@ fn hand_pressure_varies_and_releases_gradually() {
         .injection_rate(800.0),
         0.0
     );
+}
+
+#[test]
+fn arterial_display_holds_the_peak_without_advancing_arrival_or_delaying_clearance() {
+    for spec in [left(), right()] {
+        for bpm in [55, 70, 90] {
+            let cycle = Cycle::new(bpm);
+            let mut added_ms = 0;
+            for ms in 0..=6500 {
+                let t = f64::from(ms);
+                let raw = spec.inlet(&cycle, t);
+                let shown = spec.arterial_inlet(&cycle, t);
+                assert!(shown >= raw - 1e-12 && shown <= 1.0);
+                if !(4000..5200).contains(&ms) {
+                    assert_eq!(raw, shown);
+                }
+                if shown >= 0.8 && raw < 0.8 {
+                    added_ms += 1;
+                }
+            }
+            assert!((150..650).contains(&added_ms), "{bpm} bpm, {added_ms} ms");
+        }
+    }
+}
+
+#[test]
+fn longer_ramp_preserves_the_injected_volume_before_reflux() {
+    for spec in [left(), right()] {
+        let volume_ul: f64 = (0..spec.duration_ms as u32)
+            .map(|ms| spec.injection_rate(spec.start_ms + f64::from(ms)) / 1000.0)
+            .sum();
+        // 0.1.5 の強弱を積分すると 3.4 秒 × 0.85095。逆流を引く前の総量だけを比較する。
+        let previous_ul = spec.rate_ul_s * 3.4 * 0.85095;
+        assert!((volume_ul / previous_ul - 1.0).abs() < 0.0001);
+    }
 }

@@ -46,6 +46,7 @@ fn spec(dominance: Dominance, seed: u64, lesions: Vec<Lesion>) -> TreeSpec {
         lm_length_pct: None,
         branch_tortuosity_pct: Some(50),
         diagonals: Some(2),
+        proximal_d1: false,
         marginals: Some(2),
         posterolaterals: None,
         ramus: Some(1),

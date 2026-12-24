@@ -161,10 +161,10 @@ impl Site {
 }
 
 /// 枝の点ごとの向き(狭める前に決める)
-fn frames(branch: &TreeBranch) -> Vec<Frame> {
+fn frames(branch: &TreeBranch, center: usize) -> Vec<Frame> {
     let points = &branch.points;
     let count = points.len();
-    (0..count)
+    let mut frames: Vec<_> = (0..count)
         .map(|i| {
             let previous = points[i.saturating_sub(1)].position;
             let next = points[(i + 1).min(count - 1)].position;
@@ -177,7 +177,16 @@ fn frames(branch: &TreeBranch) -> Vec<Frame> {
                 v: cross(tangent, u),
             }
         })
-        .collect()
+        .collect();
+    // 中心の偏心方向を前後の断面へ移す。接線が頭尾軸を横切っても内腔を反対側へ飛ばさない。
+    for i in (0..center).rev().chain(center + 1..count) {
+        let previous = if i < center { i + 1 } else { i - 1 };
+        let u = frames[previous].u;
+        let f = &mut frames[i];
+        f.u = perpendicular(u, f.tangent, f.u);
+        f.v = cross(f.tangent, f.u);
+    }
+    frames
 }
 
 /// 病変を入れる。区域がその木に無い病変は飛ばす。入れた病変の場所と、木の外の形を返す
@@ -211,7 +220,7 @@ pub fn apply(
             at_mm: branch.points[center].from_ostium_mm,
             profile: Profile::of(lesion),
             angle,
-            frames: frames(branch),
+            frames: frames(branch, center),
         };
         let occluded = occludes(lesion);
         shape::narrow(branch, &site, lesion, occluded, &mut local);

@@ -12,20 +12,20 @@ import { folds, SpatialHash, seededRandom } from './treeTools'
 
 export const LUNG_TREE = {
   /** 誘いの点の数 */
-  attractors: 4600,
+  attractors: 6200,
   /** 誘いの点が枝を引く距離・消える距離・1 歩(mm) */
-  influenceMm: 50,
-  killMm: 8,
+  influenceMm: 40,
+  killMm: 6.6,
   stepMm: 4,
   /** 末端と根の太さ(半径 mm) */
-  leafRadiusMm: 0.55,
+  leafRadiusMm: 0.47,
   maxRadiusMm: 2,
   maxIterations: 100,
   /** 1 歩ごとの向きの揺れ(大きいほど曲がる)と、ほかの枝の点にこれより近くは伸ばさない(mm) */
-  jitter: 0.3,
+  jitter: 0.26,
   minGapMm: 2,
   /** 末端の枝の先の太さ(枝の根の太さに対する割合) */
-  tipTaper: 0.5,
+  tipTaper: 0.42,
   /** BodyParts3D の血管の点を、この間隔に間引いて、まわりの誘いの点を消す(そこへは伸ばさない)(mm) */
   blockerSpacingMm: 4,
   seed: 20261212

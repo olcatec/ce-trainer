@@ -38,7 +38,7 @@ function _setup(k = 0) {
       points,
       left: slot(0),
       right: slot(1),
-      state: injection.state(1200),
+      state: injection.state(3600), // 手押しが強く、逆流する収縮期
       conc: mesh.geometry.getAttribute('iConc'),
       pos: mesh.geometry.getAttribute('iA')
     }

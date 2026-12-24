@@ -34,7 +34,15 @@ impl Course {
             let t = i as f64 / 12.0;
             let z = h + (self.tip_h - h) * t;
             let wave = libm::sin(PI * t);
-            let drift = 0.035 * wave * libm::sin(self.phase + TAU * t);
+            // 鋭縁枝と右室枝は房室溝から離れた後で曲がる。起点と終点は保つ。
+            let drift = if matches!(name, "AM" | "RV") {
+                let cycles = 1.55 + 0.54 * libm::cos(self.phase);
+                let shift = 0.075 * libm::sin(PI * t) * libm::sin(self.phase);
+                let width = 0.055 + 0.022 * libm::sin(self.phase + 1.0);
+                width * wave * libm::sin(self.phase + TAU * (cycles * t + shift))
+            } else {
+                0.035 * wave * libm::sin(self.phase + TAU * t)
+            };
             let mut theta = a + self.turn * t + bend * wave + drift;
             let mut d = depth * profile(z) / profile(h);
             // 後室間溝に入る枝は、溝へ寄せてから弧長と太さを計算する。

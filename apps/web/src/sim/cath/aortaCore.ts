@@ -208,8 +208,8 @@ export class InjectionModel {
   }
 
   /** 冠動脈に入る濃さを、step ms ごとに count 個(血管の中の造影剤の流れに使う) */
-  inletCurve(stepMs: number, count: number): Float32Array {
-    return this._injection.inlet_curve(stepMs, count)
+  inletCurve(stepMs: number, count: number, arterial = false): Float32Array {
+    return this._injection.inlet_curve(stepMs, count, arterial)
   }
 
   /** 冠動脈の流れで進む時間(ms)を step ms ごとに count 個。点に届くまでの時間は、この時間で数える */

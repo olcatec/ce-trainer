@@ -32,6 +32,26 @@ describe('心陰影と肺野の投影', () => {
     geometry.dispose()
   })
 
+  it('吸気は肺の合成だけに渡し、息止めの漂いでは明るさを増やさない', () => {
+    const { geometry, base } = _geometry()
+    const shadow = createHeartShadow(geometry, base, _frame, 780, 0.82)
+    const { uInspiration, uAir } = shadow.mesh.material.uniforms
+    expect(uInspiration!.value).toBe(0)
+    for (const [mm, amount] of [
+      [7.5, 0.5],
+      [15, 1],
+      [18, 1],
+      [-1.5, 0],
+      [0, 0]
+    ] as const) {
+      shadow.breathe(mm)
+      expect(uInspiration!.value).toBe(amount)
+      expect(uAir!.value).toBe(0.82)
+    }
+    shadow.dispose()
+    geometry.dispose()
+  })
+
   it('肺の模様は呼吸前の胸郭の座標を保つ', () => {
     const { geometry, base } = _geometry()
     const lung = createLungShadow(geometry, 780)

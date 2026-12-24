@@ -1,5 +1,6 @@
 //! 冠動脈の形(論文の計測値から作る)。
 
+mod branching;
 mod clearance;
 pub mod collateral;
 pub mod feature;

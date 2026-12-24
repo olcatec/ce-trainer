@@ -22,7 +22,7 @@ use super::wall::{COLS, WallMap};
 use crate::carm::Vec3;
 
 /// 房室弁輪の下降の大きさ(mm): 右室の自由壁・中隔・左室の自由壁
-const DESCENT_RV_MM: f64 = 22.0;
+const DESCENT_RV_MM: f64 = 24.0;
 const DESCENT_SEPTUM_MM: f64 = 12.0;
 const DESCENT_LV_MM: f64 = 14.0;
 /// 長軸の傾きによる心尖の前方への移動量(mm)。正常心の動きを参考にした近似
@@ -211,9 +211,13 @@ impl HeartMotion {
             r,
             psi,
         } = self.axes.locate(point);
-        // 左右(+1: 左室の自由壁・−1: 右室の自由壁)。軸の上では 0
-        let side = if r > 1e-9 { x / r } else { 0.0 };
-        let v = phases.ventricle;
+        // 軸の近くでは方位による差を弱める。軸上で左右や前後が急に入れ替わらないようにする。
+        let direction_radius = r.max(12.0);
+        let side = x / direction_radius;
+        let inferior = y / direction_radius;
+        // 左右の境界で速度を滑らかにつなぐ。
+        let lv = smoothstep(-0.85, 0.18, side);
+        let basal = smoothstep(0.60, 1.05, h);
 
         // 房室弁輪の下降の大きさは、周りの位置で変わる
         let descent = if side >= 0.0 {
@@ -221,7 +225,12 @@ impl HeartMotion {
         } else {
             DESCENT_SEPTUM_MM + (DESCENT_RV_MM - DESCENT_SEPTUM_MM) * -side
         };
-        // 心室: 長軸方向には心尖は動かず、弁輪へ向けて比例して下がる。心房: 床(弁輪)が下がり、天井は動かない
+        // 前壁より下壁が大きく下がる。大動脈基部に近い内側では弁輪外周より移動が小さい。
+        let inner = 1.0 - smoothstep(29.0, 42.0, r);
+        // 右房室間溝の前側の動きは右冠動脈の入口や鋭縁側より大きい。
+        let anterior_rv = (1.0 - lv) * (-inferior).max(0.0);
+        let descent = descent + basal * (lv * (1.6 * inferior - 3.1 * inner) + 9.5 * anterior_rv);
+        // 心室: 長軸方向には心尖は動かず、弁輪へ向けて下がる。心房: 床(弁輪)が下がり、天井は動かない
         let roof = self.frame.roof.max(1.0 + 1e-6);
         let follow = if h <= 1.0 {
             h.max(0.0)
@@ -240,27 +249,28 @@ impl HeartMotion {
             }
             None => (1.0, follow),
         };
-        // 中部と弁輪で短縮の進み方をずらす。右室自由壁側は左室側より少し遅れて下がる。
-        let phase_skew = 0.42 * (0.65 - h.clamp(0.0, 1.0)) + 0.20 * side;
-        let longitudinal = v + phase_skew * v * (1.0 - v) * smoothstep(0.36, 0.70, v);
+        // 右室の心尖寄りから弁輪へ、短縮が最大になる時刻をずらす。
+        let height = h.clamp(0.0, 1.0);
+        let rv = phases.rv_free_wall
+            + smoothstep(0.18, 0.92, height) * (phases.rv_annulus - phases.rv_free_wall);
+        let longitudinal = rv + lv * (phases.lv_longitudinal - rv);
         let new_along = along - descent * longitudinal * shortening;
 
         // 径方向: 心室の式と心房の式を、弁輪の上下でなめらかにつなぐ
-        let profile = 0.6 + 0.4 * sin(core::f64::consts::PI * h.clamp(0.0, 1.0));
-        let radial_strength = if side >= 0.0 {
-            RADIAL_LV
-        } else {
-            RADIAL_LV + (RADIAL_RV - RADIAL_LV) * -side
-        };
+        let profile = 0.6 + 0.4 * sin(core::f64::consts::PI * height);
         // 心尖側の絞りを少し先行させる。拡張末期と収縮末期の形はそろえる。
-        let radial_phase = v + (0.38 - 0.6 * h.clamp(0.0, 1.0)) * v * (1.0 - v);
-        let ventricular = 1.0 - radial_strength * radial_phase * profile * wall;
+        let radial = phases.rv_free_wall + lv * (phases.lv_radial - phases.rv_free_wall);
+        let radial_phase = radial + (0.38 - 0.6 * height) * radial * (1.0 - radial);
+        let squeeze = radial_phase * profile * wall;
+        let ventricular = 1.0 - RADIAL_LV * squeeze;
         let atrial = 1.0 + ATRIAL_RESERVOIR * phases.atrial_size;
         let atrial_weight = smoothstep(1.0, 1.0 + 2.0 * BLEND, h);
         let scale = ventricular + (atrial - ventricular) * atrial_weight;
+        // 右室自由壁は中隔へ向かってたたまれる。前後径にはこの追加分を掛けない。
+        let bellows = (RADIAL_RV - RADIAL_LV) * (-side).max(0.0) * squeeze * (1.0 - atrial_weight);
 
         // ねじれ: 左室の側で強く、右室の自由壁では小さい。心房へ向けて消える
-        let lv_weight = 0.24 + 0.76 * smoothstep(-0.85, 0.18, side);
+        let lv_weight = 0.24 + 0.76 * lv;
         // 心尖の点自身は回転の半径がほぼ 0。心尖寄りの断面まで回転を保ち、中部から反転させる。
         let basal_share = smoothstep(0.20, 0.91, h);
         let apical = TWIST_APEX * phases.apical_rotation;
@@ -269,7 +279,7 @@ impl HeartMotion {
         // 奇異性の壁は逆にねじらず、その場の回転を抑える。
         let angle = lv_weight * twist * wall.max(0.0);
         let (c, s) = (cos(angle), sin(angle));
-        let nx = (x * c - y * s) * scale;
+        let nx = (x * c - y * s) * (scale - bellows);
         let ny = (x * s + y * c) * scale;
 
         let axes = &self.axes;
@@ -279,7 +289,7 @@ impl HeartMotion {
         let swing = APEX_SWING_MM
             * self.apex_factor
             * (1.0 - smoothstep(0.0, 1.0, h))
-            * (0.65 * v + 0.35 * phases.apical_rotation);
+            * (0.65 * phases.lv_longitudinal + 0.35 * phases.apical_rotation);
         let beating = add_scaled(add_scaled(on_axis, axes.left, nx), axes.third, ny - swing);
         self.breathe(beating, phases.breath_mm)
     }

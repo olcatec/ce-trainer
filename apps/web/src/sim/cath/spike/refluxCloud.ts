@@ -99,9 +99,12 @@ float sinusShape(vec3 c, float soft, float tear) {
   float top = 1.0 - smoothstep(0.55, 1.35, c.z + (n - 0.5) * 0.6);
   // 入口部から広がる: 少ないうちは入口部の近く、多いと洞の底まで
   float reach = mix(0.9, 2.6, uFill);
-  float near = 1.0 - smoothstep(reach * 0.55, reach, distance(c, vec3(0.95, 0.0, 0.95)) + (n - 0.5) * 0.5);
+  float fromOstium = distance(c, vec3(0.95, 0.0, 0.95)) + (n - 0.5) * 0.5;
+  float near = 1.0 - smoothstep(reach * 0.55, reach, fromOstium);
+  // 洞を満たしても一様な塊にせず、入口部を離れて血液と混ざるほど淡くする
+  float dilution = 1.0 - 0.78 * smoothstep(0.3, 1.85, fromOstium);
   float puffs = smoothstep(0.25 + 0.3 * tear, 0.65 + 0.15 * tear, n);
-  return pocket * top * near * (0.25 + 0.75 * puffs);
+  return pocket * top * near * dilution * (0.25 + 0.75 * puffs);
 }
 
 // 洞の雲 = 洞に残っている分 + その駆出で吸い出された分(上へ伸びながら、上行大動脈で薄まって消える)
@@ -158,7 +161,7 @@ void main() {
 
 /**
  * 洞の雲の濃さの合わせ。広がり(uFill)ごとの、雲の濃さを洞の楕円体の中で積分した値(一様に 1 の楕円体を 1 とする。
- * ノイズを数値で見積もった)。溜まった量 ÷ これで、広がりが小さいうちは入口部の近くが濃くなり、総量は前の一様な塊と同じ
+ * ノイズを数値で見積もった)。溜まった量 ÷ これで広がりの小さいうちは入口付近を濃くし、その後で距離に応じて薄める
  */
 const _SINUS_FILLS = [0, 0.1, 0.25, 0.5, 0.75, 1]
 const _SINUS_OCCUPIED = [0.047, 0.074, 0.13, 0.275, 0.45, 0.584]
