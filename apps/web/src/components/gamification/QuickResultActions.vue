@@ -7,6 +7,7 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { DIFFICULTIES, RANGE_LABEL, type Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import DifficultyBadge from './DifficultyBadge.vue'
+import { DIFFICULTY_THEME } from './difficultyTheme'
 
 const props = defineProps<{
   sim: 'cath' | 'pacemaker'
@@ -32,10 +33,16 @@ const nextRange = computed({
         {{ t('次の出題範囲') }}
         <select
           v-model="nextRange"
-          class="min-h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm font-medium text-slate-900 focus-visible:outline-sim-600"
+          class="min-h-10 rounded-lg px-2 text-sm font-bold ring-1 ring-inset focus-visible:outline-sim-600"
+          :class="DIFFICULTY_THEME[nextRange].badge"
           data-testid="quick-range"
         >
-          <option v-for="level in DIFFICULTIES" :key="level" :value="level">
+          <option
+            v-for="level in DIFFICULTIES"
+            :key="level"
+            :value="level"
+            class="bg-white text-slate-900"
+          >
             {{ t(RANGE_LABEL[level]) }}
           </option>
         </select>

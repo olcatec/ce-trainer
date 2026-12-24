@@ -47,7 +47,12 @@ try {
     }
     await answer()
     const range = page.getByTestId('quick-range')
-    await range.selectOption('1')
+    const backgrounds = new Set()
+    for (const level of ['3', '2', '1']) {
+      await range.selectOption(level)
+      backgrounds.add(await range.evaluate(el => getComputedStyle(el).backgroundColor))
+    }
+    assert.equal(backgrounds.size, 3)
     assert.equal(
       await page.evaluate(key => localStorage.getItem(key), 'cet:random-range:' + sim),
       '1'
