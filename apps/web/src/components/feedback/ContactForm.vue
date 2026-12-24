@@ -12,7 +12,15 @@ const _requiredBadge =
   'ml-2 inline-block rounded bg-red-700 px-2 py-0.5 align-middle text-xs font-bold text-white'
 const _optionalBadge =
   'ml-2 inline-block rounded border border-slate-400 px-2 py-px align-middle text-xs font-bold text-slate-600'
-const _hint = 'mt-1 block text-sm leading-6 font-normal text-slate-600'
+/** リクエストの入力欄は、項目の境目が分かるように、項目名の帯を付けた枠で囲む */
+const _label = props.appRequest
+  ? 'block overflow-hidden rounded-xl border border-brand-300 bg-white'
+  : 'block text-sm font-medium'
+const _head = props.appRequest
+  ? 'block bg-brand-100 px-4 py-3 font-bold text-brand-950 sm:px-5 lg:text-lg'
+  : ''
+const _body = props.appRequest ? 'block px-4 pt-3 pb-5 sm:px-5' : 'block'
+const _hint = 'mb-2 block text-sm leading-6 font-normal text-slate-600'
 /** 入力欄の並び。リクエストでは、いちばん聞きたい「希望するアプリ」を先に置く */
 const _fields = props.appRequest
   ? (['message', 'email', 'name'] as const)
@@ -139,72 +147,80 @@ const inputClass = [
     </fieldset>
 
     <template v-for="field in _fields" :key="field">
-      <label
-        v-if="field === 'name'"
-        :id="appRequest ? 'credit' : undefined"
-        class="block text-sm font-medium"
-      >
-        {{ appRequest ? t('発案者として掲載する名前') : t('お名前(任意)') }}
-        <span v-if="appRequest" :class="_optionalBadge">{{ t('任意') }}</span>
-        <span v-if="appRequest" :class="_hint">
-          {{
-            t(
-              '採用された場合、ここに入力した名前を発案者として公開します。ニックネームでも構いません。匿名を希望する場合は空欄にしてください。'
-            )
-          }}
+      <label v-if="field === 'name'" :id="appRequest ? 'credit' : undefined" :class="_label">
+        <span :class="_head">
+          {{ appRequest ? t('発案者として掲載する名前') : t('お名前(任意)') }}
+          <span v-if="appRequest" :class="_optionalBadge">{{ t('任意') }}</span>
         </span>
-        <input
-          v-model="form.name"
-          type="text"
-          :autocomplete="appRequest ? 'off' : 'name'"
-          :maxlength="INQUIRY_LIMITS.name"
-          :class="inputClass"
-          data-testid="contact-name"
-        />
-      </label>
-      <label v-else-if="field === 'email'" class="block text-sm font-medium">
-        {{ appRequest ? t('メールアドレス') : t('メールアドレス(お返事の宛先)') }}
-        <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
-        <span v-if="appRequest" :class="_hint">
-          {{ t('アドレスは公開されません。こちらからの連絡が必要な場合にのみ使用します。') }}
-        </span>
-        <input
-          v-model="form.email"
-          type="email"
-          autocomplete="email"
-          required
-          :maxlength="INQUIRY_LIMITS.email"
-          :class="[inputClass, invalid('email') ? 'border-red-500' : '']"
-          :aria-invalid="invalid('email')"
-          data-testid="contact-email"
-        />
-        <span v-if="invalid('email')" class="mt-1 block text-xs text-red-700">
-          {{ t('メールアドレスを確かめてください。') }}
+        <span :class="_body">
+          <span v-if="appRequest" :class="_hint">
+            {{
+              t(
+                '採用された場合、ここに入力した名前を発案者として公開します。ニックネームでも構いません。匿名を希望する場合は空欄にしてください。'
+              )
+            }}
+          </span>
+          <input
+            v-model="form.name"
+            type="text"
+            :autocomplete="appRequest ? 'off' : 'name'"
+            :maxlength="INQUIRY_LIMITS.name"
+            :class="inputClass"
+            data-testid="contact-name"
+          />
         </span>
       </label>
-      <label v-else class="block text-sm font-medium">
-        {{ appRequest ? t('希望するアプリや機能') : t('内容') }}
-        <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
-        <span v-if="appRequest" :class="_hint">
-          {{
-            t(
-              '例：医療機器の貸出先を探すのに時間がかかります。管理番号を入力すると、貸出先の病棟と返却予定日がわかるアプリがほしいです。'
-            )
-          }}
-          <br />
-          {{ t('例：人工心肺の操作手順を、スマホで繰り返し練習できるアプリがほしいです。') }}
+      <label v-else-if="field === 'email'" :class="_label">
+        <span :class="_head">
+          {{ appRequest ? t('メールアドレス') : t('メールアドレス(お返事の宛先)') }}
+          <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
         </span>
-        <textarea
-          v-model="form.message"
-          :rows="appRequest ? 5 : 7"
-          required
-          :maxlength="INQUIRY_LIMITS.message"
-          :class="[inputClass, invalid('message') ? 'border-red-500' : '']"
-          :aria-invalid="invalid('message')"
-          data-testid="contact-message"
-        />
-        <span v-if="invalid('message')" class="mt-1 block text-xs text-red-700">
-          {{ t('内容を入力してください。') }}
+        <span :class="_body">
+          <span v-if="appRequest" :class="_hint">
+            {{ t('アドレスは公開されません。こちらからの連絡が必要な場合にのみ使用します。') }}
+          </span>
+          <input
+            v-model="form.email"
+            type="email"
+            autocomplete="email"
+            required
+            :maxlength="INQUIRY_LIMITS.email"
+            :class="[inputClass, invalid('email') ? 'border-red-500' : '']"
+            :aria-invalid="invalid('email')"
+            data-testid="contact-email"
+          />
+          <span v-if="invalid('email')" class="mt-1 block text-xs text-red-700">
+            {{ t('メールアドレスを確かめてください。') }}
+          </span>
+        </span>
+      </label>
+      <label v-else :class="_label">
+        <span :class="_head">
+          {{ appRequest ? t('希望するアプリや機能') : t('内容') }}
+          <span v-if="appRequest" :class="_requiredBadge">{{ t('必須') }}</span>
+        </span>
+        <span :class="_body">
+          <span v-if="appRequest" :class="_hint">
+            {{
+              t(
+                '例：医療機器の貸出先を探すのに時間がかかります。管理番号を入力すると、貸出先の病棟と返却予定日がわかるアプリがほしい。'
+              )
+            }}
+            <br />
+            {{ t('例：人工心肺の操作手順を、スマホで繰り返し練習できるアプリがほしい。') }}
+          </span>
+          <textarea
+            v-model="form.message"
+            :rows="appRequest ? 5 : 7"
+            required
+            :maxlength="INQUIRY_LIMITS.message"
+            :class="[inputClass, invalid('message') ? 'border-red-500' : '']"
+            :aria-invalid="invalid('message')"
+            data-testid="contact-message"
+          />
+          <span v-if="invalid('message')" class="mt-1 block text-xs text-red-700">
+            {{ t('内容を入力してください。') }}
+          </span>
         </span>
       </label>
     </template>

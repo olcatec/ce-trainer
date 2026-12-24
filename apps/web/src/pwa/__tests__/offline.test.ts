@@ -29,7 +29,7 @@ describe('オフライン学習の配布対象', () => {
     'auth/callback/index.html',
     'mypage/index.html',
     'contact/index.html',
-    'images/request/og-request-3.png',
+    'images/request/og-request-4.png',
     'dev/monitor/index.html',
     'cath/lab/index.html',
     'cath/spike/index.html',
