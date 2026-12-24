@@ -207,6 +207,44 @@ fn quiet_breathing_moves_the_heart_caudally_and_the_apex_more_than_the_base() {
 }
 
 #[test]
+fn mitral_descent_peaks_in_speed_before_inward_motion() {
+    // 健常者の MRI (Simpson 2013, Table 2)。体積の変化率や回転速度とは区別する。
+    for bpm in [45, 70, 100, 120] {
+        let beat = sim_cath::motion::Beat::new(bpm);
+        let end = beat.end_systole_ms();
+        let peak = |value: fn(sim_cath::motion::Phases) -> f64| {
+            let mut last = 0.0;
+            let mut fastest = 0.0;
+            let mut at = 0.0;
+            for ms in 1..=end.ceil() as u32 {
+                let now = value(beat.phases(f64::from(ms)));
+                assert!(now >= last, "収縮中に逆行 {bpm} bpm, {ms} ms");
+                if now - last > fastest {
+                    fastest = now - last;
+                    at = (f64::from(ms) - 0.5) / end;
+                }
+                last = now;
+            }
+            at
+        };
+        assert!((0.14..0.20).contains(&peak(|p| p.lv_longitudinal)));
+        assert!((0.29..0.39).contains(&peak(|p| p.lv_radial)));
+    }
+}
+
+#[test]
+fn left_basal_motion_varies_with_wall_and_distance_from_the_axis() {
+    let m = motion();
+    let end = m.cycle().end_systole_ms();
+    let descend = |x, y, t| 90.0 - m.displace([x, y, 90.0], t)[2];
+    assert!(descend(30.0, 20.0, end) > descend(30.0, -20.0, end) + 1.0);
+    assert!(descend(40.0, 0.0, end) > descend(26.0, 0.0, end) + 2.0);
+    let early = descend(40.0, 0.0, end * 0.25) / descend(40.0, 0.0, end);
+    assert!((0.20..0.32).contains(&early));
+    assert!((descend(0.01, 0.0, end) - descend(-0.01, 0.0, end)).abs() < 0.05);
+}
+
+#[test]
 fn torsion_unwinds_before_longitudinal_filling() {
     let m = motion();
     let rotation = |z: f64, t: f64| {
@@ -215,17 +253,18 @@ fn torsion_unwinds_before_longitudinal_filling() {
     };
     let twist = |t: f64| rotation(85.0, t) - rotation(15.0, t);
     let end = m.cycle().end_systole_ms();
-    // 等容収縮と駆出では、心尖と基部の回転がそれぞれ反転する。
-    assert!(rotation(15.0, 45.0) > 0.0 && rotation(85.0, 45.0) < 0.0);
+    // 初期は一緒に反時計回り。心基部だけが反転する。
+    assert!(rotation(15.0, 45.0) < 0.0 && rotation(85.0, 45.0) < 0.0);
+    assert!(twist(45.0).abs() < 0.005);
     assert!(rotation(15.0, 210.0) < 0.0 && rotation(85.0, 210.0) > 0.0);
     assert!((0.40..0.65).contains(&(twist(end + 70.0) / twist(end))));
-    assert!(m.phases(end + 69.0).ventricle > 0.999);
+    assert!(m.phases(end + 70.0).lv_longitudinal > 0.88);
     assert!(twist(end + 155.0) < 0.15 * twist(end));
     assert!(twist(m.cycle().length_ms - 1.0).abs() < 1e-9);
 }
 
 #[test]
-fn rotation_joins_continuously_for_short_and_long_beats() {
+fn rotation_and_shortening_join_continuously_for_short_and_long_beats() {
     for bpm in [30, 70, 100, 150, 180] {
         let cycle = sim_cath::motion::Cycle::new(bpm);
         let mut last = cycle.phases(0.0);
@@ -233,6 +272,13 @@ fn rotation_joins_continuously_for_short_and_long_beats() {
             let p = cycle.phases(f64::from(ms));
             assert!((p.apical_rotation - last.apical_rotation).abs() < 0.03);
             assert!((p.basal_rotation - last.basal_rotation).abs() < 0.03);
+            for (now, before) in [
+                (p.lv_longitudinal, last.lv_longitudinal),
+                (p.lv_radial, last.lv_radial),
+            ] {
+                assert!((0.0..=1.0).contains(&now));
+                assert!((now - before).abs() < 0.03, "{bpm} bpm, {ms} ms");
+            }
             last = p;
         }
     }
