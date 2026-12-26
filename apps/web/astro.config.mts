@@ -72,7 +72,7 @@ export default defineConfig({
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
-        !/\/(mypage|auth\/callback)\/$/.test(page) &&
+        !/\/(mypage|auth\/callback|cleaning)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
         !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
         !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
@@ -109,7 +109,22 @@ export default defineConfig({
     }
   },
   vite: {
-    plugins: [tailwindcss(), hideUnreviewedVentilator()],
+    plugins: [
+      tailwindcss(),
+      hideUnreviewedVentilator(),
+      {
+        name: 'exclude-local-cleaning-models',
+        enforce: 'pre',
+        load(id) {
+          if (PRODUCTION && id.replaceAll('\\', '/').endsWith('/sim/cleaning/assets.ts')) {
+            return 'export const cleaningAssets = {}'
+          }
+          if (PRODUCTION && id.replaceAll('\\', '/').endsWith('/sim/cleaning/surfaceData.ts')) {
+            return 'export const surfaceSource = undefined'
+          }
+        }
+      }
+    ],
     worker: { format: 'es' }
   },
   server: { port: 9000 }

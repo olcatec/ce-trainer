@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cardShown, readTag, withTag } from '@/scripts/appTagFilter'
-import { FIELD_TAGS, fieldTagsInUse, SIMULATORS } from '@/simulators'
+import { CLEANING_OPEN, FIELD_TAGS, fieldTagsInUse, SIMULATORS } from '@/simulators'
 
 describe('アプリの一覧の分野のタグ', () => {
   it('どのアプリにも、知っている分野のタグが 1 つずつ付いている', () => {
@@ -15,7 +15,8 @@ describe('アプリの一覧の分野のタグ', () => {
     expect(fieldTagsInUse().map(tag => tag.label)).toEqual([
       '不整脈治療',
       '心・血管カテーテル治療',
-      '人工呼吸'
+      '人工呼吸',
+      ...(CLEANING_OPEN ? ['医療機器管理'] : [])
     ])
     expect(fieldTagsInUse(SIMULATORS.filter(sim => sim.id === 'cath')).map(tag => tag.id)).toEqual([
       'catheter'

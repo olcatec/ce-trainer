@@ -2,10 +2,16 @@
  * build.ts が一覧を先頭に付け、単独で動く /sw.js を出力する。
  * 各 Worker は自分の一覧だけを見る。同じ URL の新版は別のキーに保存して旧版に触れない。
  */
-declare const _release: { id: string; version: string; files: Record<string, string> }
+declare const _release: {
+  id: string
+  version: string
+  files: Record<string, string>
+  onDemand?: string[]
+}
 const _sw = self as unknown as ServiceWorkerGlobalScope
 const _cacheName = 'ce-learning-v1'
 const _paths = Object.keys(_release.files)
+const _onDemand = new Set(_release.onDemand)
 let _pending = 0
 let _lastRead = 0
 
@@ -21,7 +27,21 @@ async function _track<T>(task: Promise<T>, settle = true): Promise<T> {
   }
 }
 
+// skipWaiting は旧 Worker の処理が途切れるまで進まない。切り替え中に繰り返し
+// 要求されるアイコンは、整合性を検査した応答を共有し、低速な再読込の連鎖を防ぐ。
+let _icons: Map<string, Promise<Response>> | undefined
+
+function _shareIconsDuringUpdate(): void {
+  if (_icons) return
+  _icons = new Map()
+  // 他のタブの都合で切り替えを中止した場合も、操作ロックと同じ時間で破棄する。
+  setTimeout(() => {
+    _icons = undefined
+  }, 8000)
+}
+
 async function _whenIdle(port: MessagePort): Promise<void> {
+  _shareIconsDuringUpdate()
   const deadline = performance.now() + 2000
   do {
     await new Promise(resolve => setTimeout(resolve, 150))
@@ -50,10 +70,10 @@ async function _download(path: string, reload = false): Promise<Response> {
 
 async function _missing(cache: Cache): Promise<string[]> {
   const saved = new Set((await cache.keys()).map(request => request.url))
-  return _paths.filter(path => !saved.has(_key(path)))
+  return _paths.filter(path => !_onDemand.has(path) && !saved.has(_key(path)))
 }
 
-/** 初回は全教材と描画素材、次回からは新規・変更・消失したものだけを取得する。 */
+/** 初回は全教材と基本の描画素材、次回からは新規・変更・消失したものだけを取得する。 */
 async function _prepare(): Promise<void> {
   const cache = await caches.open(_cacheName)
   const paths = await _missing(cache)

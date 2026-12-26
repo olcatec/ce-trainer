@@ -1,0 +1,16 @@
+[package]
+name = "sim-cleaning"
+version = "0.1.0"
+description = "機器清拭マスターの外装の拭き取り判定"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[lints]
+workspace = true

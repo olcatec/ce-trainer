@@ -39,6 +39,8 @@ export interface UserProfile {
 
 /** 1 回の結果のうち、進み具合に使うもの */
 export interface PlayResult {
+  /** シミュレータ固有の集計に使う生の指標（履歴のドキュメントには追加しない）。 */
+  metrics?: Readonly<Record<string, number>>
   sim: SimId
   caseId: string
   mode: PlayMode

@@ -58,6 +58,48 @@ async function seed(xp: number, badges: Record<string, string> = {}) {
 }
 
 describe('users/{uid} と users/{uid}/sims/{sim}', () => {
+  it('清拭の図鑑と最短タイムは本人だけが保存でき、履歴は60点まで', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const path = 'users/alice/sims/cleaning'
+    const profile = {
+      ...sim(60),
+      cases: { 'pulse-oximeter': { bestStars: 3, plays: 1, lastDay: '2026-12-21', dayCount: 1 } },
+      counters: {
+        finished: 1,
+        longest: 1,
+        'plays_pulse-oximeter': 1,
+        'rate_pulse-oximeter': 1000,
+        'ms_pulse-oximeter': 12541
+      },
+      scoringVersion: 6
+    }
+    const attempt = {
+      sim: 'cleaning',
+      mode: 'random',
+      scenarioId: 'pulse-oximeter',
+      ok: 3,
+      total: 3,
+      scoringVersion: 6,
+      points: 60,
+      stars: 3,
+      durationS: 13,
+      createdAt: serverTimestamp()
+    }
+    await assertSucceeds(
+      runTransaction(alice, async tx => {
+        tx.set(doc(alice, path), profile)
+        tx.set(doc(collection(alice, 'users/alice/attempts')), attempt)
+      })
+    )
+    await assertSucceeds(getDoc(doc(alice, path)))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertFails(setDoc(doc(bob, path), profile))
+    await assertFails(
+      setDoc(doc(collection(alice, 'users/alice/attempts')), { ...attempt, points: 61 })
+    )
+  })
+
   it('本人だけが作れる・読める・消せる', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(120)))

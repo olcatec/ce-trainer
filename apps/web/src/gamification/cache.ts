@@ -68,6 +68,8 @@ export function writeProfileCache(
 export function clearProfileCache(): void {
   try {
     localStorage.removeItem(_KEY)
+    // テスト環境でブラウザに残した本人用の図鑑もログアウト・記録削除時に消す。
+    localStorage.removeItem('cet:cleaning:preview:v1')
   } catch {
     // 何もしない
   }

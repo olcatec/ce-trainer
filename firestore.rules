@@ -16,7 +16,7 @@ service cloud.firestore {
     // シミュレータと、1 回で取れる点の上限(apps/web/src/gamification/registry.ts。シミュレータを足すときはここにも)。
     // 素点の上限 × 上級の倍率 2(apps/web/src/gamification/difficulty.ts)
     function maxPoints() {
-      return {'pacemaker': 290, 'ventilator': 200, 'cath': 120};
+      return {'pacemaker': 290, 'ventilator': 200, 'cleaning': 60, 'cath': 120};
     }
 
     function isOptionalInt(data, key, min, max) {

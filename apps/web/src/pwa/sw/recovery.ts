@@ -83,6 +83,16 @@ async function _serve(event: FetchEvent, path: string): Promise<Response> {
   return response
 }
 
+function _icon(event: FetchEvent, path: string, icons: Map<string, Promise<Response>>) {
+  let response = icons.get(path)
+  if (!response) {
+    response = _track(_serve(event, path), false)
+    icons.set(path, response)
+    void response.catch(() => icons.delete(path))
+  }
+  return response.then(icon => icon.clone())
+}
+
 _sw.addEventListener('fetch', event => {
   const request = event.request
   if (
@@ -95,7 +105,10 @@ _sw.addEventListener('fetch', event => {
   if (url.origin !== _sw.location.origin) return
   const path = url.pathname
   if (Object.hasOwn(_release.files, path)) {
-    // アイコンの再取得など、後続の読み込みを起こさない通信で待ち時間を延ばさない。
+    if (_icons && (path === '/favicon.svg' || path.startsWith('/icons/'))) {
+      event.respondWith(_icon(event, path, _icons))
+      return
+    }
     const settle = request.mode === 'navigate' || /\.(js|wasm|json)$/.test(path)
     event.respondWith(_track(_serve(event, path), settle))
   } else if (request.mode !== 'navigate' && _immutable(path)) {
