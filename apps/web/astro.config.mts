@@ -1,8 +1,9 @@
 import sitemap from '@astrojs/sitemap'
 import vue from '@astrojs/vue'
 import tailwindcss from '@tailwindcss/vite'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
+import { DEVICES } from './src/sim/cleaning/devices'
 import { offlineLearning } from './src/pwa/build'
 
 /** 本番の URL。canonical・OGP・サイトマップの基点 */
@@ -17,7 +18,7 @@ const UNREVIEWED: string[] = JSON.parse(
 ).sims
 
 /**
- * 本番のビルドで、監修の前の人工呼吸器マスターのコードを出さない。
+ * 本番の監修前の機能と、素材を用意していない機器清拭マスターのコードを除外する。
  * ページは本番ではトップへ移す(VENTILATOR_OPEN)が、Astro はページが描かれなくても島(client:only)と
  * ページのスクリプトを束ねるので、遊ぶ画面・試作・確かめのページのスクリプト・点の計算を空のモジュールに差し替える
  * (Worker と sim_ventilator_bg.wasm も、遊ぶ画面からしか読まれないので出なくなる)。監修が済んだら unreviewed.json から外す
@@ -30,7 +31,20 @@ if (HIDE_VENTILATOR)
     [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
     [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
   )
-if (PRODUCTION)
+// MANAMEDの素材は公開リポジトリに含めない。部分的な取り込みや余分なCGの配布を防ぐ。
+const _models = new URL('./src/sim/cleaning/models/', import.meta.url)
+const _files = existsSync(_models)
+  ? readdirSync(_models).filter(file => /\.(glb|webp)$/.test(file) || file === 'surfaces.json')
+  : []
+if (_files.length) {
+  const expected = new Set([
+    'surfaces.json',
+    ...DEVICES.flatMap(id => [id + '.glb', (id === 'patient-monitor' ? 'preview' : id) + '.webp'])
+  ])
+  for (const file of _files)
+    if (!expected.delete(file)) throw new Error('清拭用の配布対象外のファイルです ' + file)
+  if (expected.size) throw new Error('清拭用の素材が不足しています ' + [...expected].join(', '))
+} else
   _HIDDEN_MODULES.push(
     [/\/components\/cleaning\/CleaningPlay\.vue$/, 'export default {}'],
     [/\/sim\/cleaning\/assets\.ts$/, 'export const cleaningAssets = {}'],

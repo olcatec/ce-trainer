@@ -67,9 +67,8 @@ export const VENTILATOR_OPEN =
   import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' ||
   !(unreviewed.sims as string[]).includes('ventilator')
 
-// CGの利用条件を確認するまでは、モデルを取り込んだ手元の環境でのみ表示する。
+// 本番でも、配布許可済みのMANAMED素材を取り込んだビルドで公開する。
 export const CLEANING_OPEN =
-  import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' &&
   !!cleaningAssets['./models/preview.webp'] &&
   DEVICES.every(id => !!cleaningAssets['./models/' + id + '.glb'])
 
@@ -186,7 +185,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
           audience: '機器管理を楽しく学びたい人向け',
           summary:
             '60秒の返却ラッシュで、何台拭ける？ ラッシュでも通常清拭でも、3Dの医療機器を100%拭いてピカピカ図鑑に登録しよう。',
-          status: 'dev',
+          status: 'open',
           icon: mdiSprayBottle,
           route: '/cleaning/',
           screen: { src: cleaningAssets['./models/preview.webp']!, alt: '機器清拭マスターの画面' }
