@@ -1,14 +1,13 @@
 import { computed, onUnmounted, shallowRef, shallowReactive } from 'vue'
 import { useCollection } from '@/sim/cleaning/useCollection'
 import { categoryOf, progressOf } from '@/sim/cleaning/categories'
-import { rankAt } from '@/sim/cleaning/collection'
+import { rankAt, PRINTS, printFor, ownsPrint } from '@/sim/cleaning/collection'
 import type { ScoreResult } from '@/gamification/types'
 import type { useRush } from '@/sim/cleaning/rush'
-import type { useEvents } from '@/sim/cleaning/events'
+import type { Round, useEvents } from '@/sim/cleaning/events'
 import { REWARDS } from '@/sim/cleaning/devices'
 import type { Tip } from '@/sim/cleaning/tips'
 import type { Board } from '@/sim/cleaning/board'
-import { PRINTS, printFor, ownsPrint, type Round } from '@/sim/cleaning/events'
 import { t } from '@/i18n'
 import {
   cleaningGamification,

@@ -5,9 +5,8 @@ import { jstDay } from '@/gamification/day'
 import { normalScope } from '@/sim/cleaning/scope'
 import { lineup, recentDevices, rememberDevice } from '@/sim/cleaning/lineup'
 import { deviceAt, type Device } from '@/sim/cleaning/devices'
-import type { Collection } from '@/sim/cleaning/collection'
+import { printFor, ownsPrint, type Collection } from '@/sim/cleaning/collection'
 
-export const PRINTS = ['無地', '水玉', 'チェック', '波模様'] as const
 export type EventKind = 'cart' | 'hunt' | 'rush'
 export interface Round {
   kind: EventKind
@@ -21,12 +20,6 @@ const _devices = ['patient-monitor', 'infusion-pump', 'defibrillator'] as const
 // 日付は開始時に外から渡して固定する。日本時間の暦日を1970年からの日数に変換。
 export function dayNumber(date: Date) {
   return Math.floor(Date.parse(jstDay(date) + 'T00:00:00Z') / 86400000)
-}
-export function printFor(day: number) {
-  return 1 + (day % 3)
-}
-export function ownsPrint(book: Collection, n: number) {
-  return n === 0 || !!((book.prints ?? 0) & (1 << n))
 }
 export function eventDevice(round: Round, queue: ReturnType<typeof rushQueue>): Slot {
   const { kind, day, step } = round

@@ -13,8 +13,8 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { t } from '@/i18n'
 import { FACE_LABELS } from '@/sim/cleaning/faces'
 import type { Board } from '@/sim/cleaning/board'
-import { PRINTS, printFor, ownsPrint, type EventKind, type Round } from '@/sim/cleaning/events'
-import type { Collection } from '@/sim/cleaning/collection'
+import type { EventKind, Round } from '@/sim/cleaning/events'
+import { PRINTS, printFor, ownsPrint, type Collection } from '@/sim/cleaning/collection'
 
 const props = defineProps<{
   report?: RushReport

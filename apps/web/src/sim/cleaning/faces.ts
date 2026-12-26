@@ -5,6 +5,7 @@ import type { MessageKey } from '@/i18n'
 
 const _sides = ['front', 'right', 'back', 'left'] as const
 export const FACES = [..._sides, 'top'] as const
+export const ALL_FACES = (1 << FACES.length) - 1
 export type Face = (typeof FACES)[number]
 export const FACE_LABELS: Record<Face, MessageKey> = {
   front: '正面',

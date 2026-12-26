@@ -4,7 +4,6 @@ import { coverage } from '@/sim/cleaning/gamification'
 import type { makePart } from '@/sim/cleaning/part'
 
 export type Scope = Face | 'full'
-export const ALL_FACES = (1 << FACES.length) - 1
 
 /** 10台に正面4、正面と側面3、正面と背面・上面2、全面1。最初の2台は正面だけ。 */
 export function normalScope(index: number, draw: number): Scope {

@@ -6,11 +6,11 @@ import { Board } from '@/sim/cleaning/board'
 import { Dirt } from '@/sim/cleaning/dirt'
 import { EXTRA } from '@/sim/cleaning/devices'
 import { VIEWS } from '@/sim/cleaning/exterior'
-import { FACES } from '@/sim/cleaning/faces'
+import { ALL_FACES, FACES } from '@/sim/cleaning/faces'
 import { coverage } from '@/sim/cleaning/gamification'
 import { STARTERS, lineup, recentDevices, rememberDevice } from '@/sim/cleaning/lineup'
 import { readAgents } from '@/sim/cleaning/readAgents'
-import { ALL_FACES, faceMask, normalScope, targetPanels } from '@/sim/cleaning/scope'
+import { faceMask, normalScope, targetPanels } from '@/sim/cleaning/scope'
 
 const _wasm = readFileSync(
   new URL('../../../wasm/sim-cleaning/sim_cleaning_bg.wasm', import.meta.url)

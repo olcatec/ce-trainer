@@ -1,10 +1,17 @@
 import { addDevice, recent, withRecap } from '@/sim/cleaning/recaps'
-import { ALL_FACES } from '@/sim/cleaning/scope'
-import { printFor } from '@/sim/cleaning/events'
+import { ALL_FACES } from '@/sim/cleaning/faces'
 import { CLEANING_LEVELS, DEVICES, type Device } from '@/sim/cleaning/devices'
 import type { PlayResult, SimProfile } from '@/gamification/profileTypes'
 
 export type Collection = Readonly<Record<string, number>>
+export const PRINTS = ['無地', '水玉', 'チェック', '波模様'] as const
+export function printFor(day: number) {
+  return 1 + (day % 3)
+}
+export function ownsPrint(book: Collection, n: number) {
+  return n === 0 || !!((book.prints ?? 0) & (1 << n))
+}
+
 export const RANKS = [
   [0, '清拭ルーキー'],
   [2, '清拭サポーター'],
