@@ -5,12 +5,15 @@ import {
   mdiLightningBoltOutline,
   mdiLungs,
   mdiRadiologyBox,
+  mdiSprayBottle,
   mdiTuneVertical
 } from '@mdi/js'
 import type { MessageKey } from '@/i18n'
+import { cleaningAssets } from '@/sim/cleaning/assets'
+import { DEVICES } from '@/sim/cleaning/devices'
 import unreviewed from '../../../scenarios/unreviewed.json'
 
-export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator'
+export type SimulatorId = 'pacemaker' | 'cath' | 'ventilator' | 'cleaning'
 export type SimulatorStatus = 'open' | 'dev' | 'planned'
 /**
  * ホームのカード・メニューに出すアプリ。記録の sim に短縮版と採点しない教材を加える。
@@ -29,7 +32,8 @@ export type AppId =
 export const FIELD_TAGS = [
   { id: 'arrhythmia', label: '不整脈治療' },
   { id: 'catheter', label: '心・血管カテーテル治療' },
-  { id: 'respiratory', label: '人工呼吸' }
+  { id: 'respiratory', label: '人工呼吸' },
+  { id: 'equipment-management', label: '医療機器管理' }
 ] as const satisfies readonly { id: string; label: MessageKey }[]
 
 export type FieldTagId = (typeof FIELD_TAGS)[number]['id']
@@ -62,6 +66,11 @@ export const SCREEN_SIZE = { width: 1232, height: 725 } as const
 export const VENTILATOR_OPEN =
   import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' ||
   !(unreviewed.sims as string[]).includes('ventilator')
+
+// 本番でも、配布許可済みのMANAMED素材を取り込んだビルドで公開する。
+export const CLEANING_OPEN =
+  !!cleaningAssets['./models/preview.webp'] &&
+  DEVICES.every(id => !!cleaningAssets['./models/' + id + '.glb'])
 
 /** 公開する順に並べる */
 export const SIMULATORS: readonly SimulatorInfo[] = [
@@ -166,7 +175,23 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
     },
     // 2026-12-16 に監修が済み、0.10.0 で公開した(オーナー判断)
     ...(VENTILATOR_OPEN ? { status: 'open', route: '/ventilator/' } : { status: 'planned' })
-  }
+  },
+  ...(CLEANING_OPEN
+    ? [
+        {
+          id: 'cleaning',
+          tags: ['equipment-management'],
+          title: '機器清拭マスター',
+          audience: '機器管理を楽しく学びたい人向け',
+          summary:
+            '60秒の返却ラッシュで、何台拭ける？ ラッシュでも通常清拭でも、3Dの医療機器を100%拭いてピカピカ図鑑に登録しよう。',
+          status: 'open',
+          icon: mdiSprayBottle,
+          route: '/cleaning/',
+          screen: { src: cleaningAssets['./models/preview.webp']!, alt: '機器清拭マスターの画面' }
+        } satisfies SimulatorInfo
+      ]
+    : [])
 ]
 
 /** 一覧に出すアプリに付いているタグだけを、FIELD_TAGS の順に返す(アプリの無いタグは絞り込みに出さない) */

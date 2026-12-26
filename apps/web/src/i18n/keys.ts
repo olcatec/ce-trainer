@@ -3,6 +3,7 @@
  * 日本語はキーをそのまま表示する。ほかの言語を足すときは、このキーに対する訳を書く。
  */
 import { CATH_MESSAGE_KEYS } from './keysCath'
+import { CLEANING_KEYS } from './keysCleaning'
 import { CATH_EXPLORE_MESSAGE_KEYS } from './keysCathExplore'
 import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PACEMAKER_QUICK_MESSAGE_KEYS } from './keysPacemakerQuick'
@@ -683,6 +684,7 @@ export const MESSAGE_KEYS = [
   '初級・中級・上級のすべての症例から出します',
   '項目の合計 {points} pt',
   ...CATH_MESSAGE_KEYS,
+  ...CLEANING_KEYS,
   ...CATH_EXPLORE_MESSAGE_KEYS,
   ...CATH_QUICK_MESSAGE_KEYS,
   ...PACEMAKER_QUICK_MESSAGE_KEYS,

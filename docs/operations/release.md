@@ -17,6 +17,14 @@ Firebase Hosting への配布は手動で行う。CI/CD は Google Cloud Build �
 - GA4(臨床工学技士.com と同じ測定 ID `G-MWNZH033HM`)は、ホストが `apps.clinicalengineer.jp` のときだけ送ります。
   ビルドの設定は要りません。
 
+## 機器清拭マスターの配布
+
+MANAMEDのCGは本番サイトでの配布許可を確認済み（2026年12月27日）。公開GitリポジトリにはCG・サムネイル・外形データを入れない。別の環境でリリースを作るときは、ビルド前に以下を行う。
+
+1. `npm ci` の後、`npm run cleaning:models -- <MANAMEDのapps/ce/src/assets/devicesへのパス>` で100機種分のGLBと画像、清拭判定用の外形を用意する。生成先の `apps/web/src/sim/cleaning/models/` はGitの対象外。素材のない環境では清拭を非表示にして他のアプリを検証できる。素材が一部しかない場合はビルドで検出する。
+2. 本番用は `PUBLIC_DEPLOY_ENV=production` でビルドし、`PUBLIC_CLEANING_BROWSER_ONLY` は設定しない。配布前に `node scripts/check-cleaning-release.mjs` で清拭ページ、機種数、配布素材を確認する。素材なしで作られた成果物を本番へ配布しない。
+3. 初回は本人の清拭記録と1回60点の上限を含む `firestore.rules` を先に配布し、同じ版のHostingを配布する。手順は下記を参照。
+
 ## ビルドと配布(Cloud Build を組むまでは手で)
 
 ```sh

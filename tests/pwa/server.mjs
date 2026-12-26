@@ -65,10 +65,17 @@ export async function serveBuild(directory) {
       }
       for (const name of state.retired) delete release.files[name]
       const next = original.replace(line, 'const _release = ' + JSON.stringify(release))
-      // ヘッドレスでは全タブが可視になるため、応答を止めた回答タブだけ非表示扱いにする。
-      const hidden =
+      // この版の有効化後は、次の更新中もアイコン取得が重なる低速な端末を再現する。
+      const frozen =
         state.version === 'frozen'
           ? `
+        const match = Cache.prototype.match
+        Cache.prototype.match = async function (key, options) {
+          if (typeof key === 'string' && new URL(key).pathname === '/favicon.svg')
+            await new Promise(resolve => setTimeout(resolve, 350))
+          return match.call(this, key, options)
+        }
+        // ヘッドレスでは全タブが可視になるため、応答を止めた回答タブだけ非表示扱いにする。
         const visible = Object.getOwnPropertyDescriptor(WindowClient.prototype, 'visibilityState').get
         Object.defineProperty(WindowClient.prototype, 'visibilityState', { get() {
           return this.url.endsWith('/pacemaker/random/') ? 'hidden' : visible.call(this)
@@ -79,7 +86,7 @@ export async function serveBuild(directory) {
         }
       `
           : ''
-      response.end(next.replace(hash(home), hash(updated)) + hidden + '\n// ' + state.version)
+      response.end(next.replace(hash(home), hash(updated)) + frozen + '\n// ' + state.version)
     } else if (path === '/' && !['current', 'broken'].includes(state.version)) {
       response.end(updated)
     } else response.end(readFileSync(file))

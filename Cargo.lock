@@ -214,6 +214,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-cleaning"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "sim-common"
 version = "0.1.0"
 

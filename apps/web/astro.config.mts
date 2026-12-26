@@ -1,8 +1,9 @@
 import sitemap from '@astrojs/sitemap'
 import vue from '@astrojs/vue'
 import tailwindcss from '@tailwindcss/vite'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
+import { DEVICES } from './src/sim/cleaning/devices'
 import { offlineLearning } from './src/pwa/build'
 
 /** 本番の URL。canonical・OGP・サイトマップの基点 */
@@ -17,22 +18,43 @@ const UNREVIEWED: string[] = JSON.parse(
 ).sims
 
 /**
- * 本番のビルドで、監修の前の人工呼吸器マスターのコードを出さない。
+ * 本番の監修前の機能と、素材を用意していない機器清拭マスターのコードを除外する。
  * ページは本番ではトップへ移す(VENTILATOR_OPEN)が、Astro はページが描かれなくても島(client:only)と
  * ページのスクリプトを束ねるので、遊ぶ画面・試作・確かめのページのスクリプト・点の計算を空のモジュールに差し替える
  * (Worker と sim_ventilator_bg.wasm も、遊ぶ画面からしか読まれないので出なくなる)。監修が済んだら unreviewed.json から外す
  */
 const HIDE_VENTILATOR = PRODUCTION && UNREVIEWED.includes('ventilator')
-const _HIDDEN_MODULES: readonly [RegExp, string][] = [
-  [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
-  [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
-  [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
-]
+const _HIDDEN_MODULES: [RegExp, string][] = []
+if (HIDE_VENTILATOR)
+  _HIDDEN_MODULES.push(
+    [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
+    [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
+    [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
+  )
+// MANAMEDの素材は公開リポジトリに含めない。部分的な取り込みや余分なCGの配布を防ぐ。
+const _models = new URL('./src/sim/cleaning/models/', import.meta.url)
+const _files = existsSync(_models)
+  ? readdirSync(_models).filter(file => /\.(glb|webp)$/.test(file) || file === 'surfaces.json')
+  : []
+if (_files.length) {
+  const expected = new Set([
+    'surfaces.json',
+    ...DEVICES.flatMap(id => [id + '.glb', (id === 'patient-monitor' ? 'preview' : id) + '.webp'])
+  ])
+  for (const file of _files)
+    if (!expected.delete(file)) throw new Error('清拭用の配布対象外のファイルです ' + file)
+  if (expected.size) throw new Error('清拭用の素材が不足しています ' + [...expected].join(', '))
+} else
+  _HIDDEN_MODULES.push(
+    [/\/components\/cleaning\/CleaningPlay\.vue$/, 'export default {}'],
+    [/\/sim\/cleaning\/assets\.ts$/, 'export const cleaningAssets = {}'],
+    [/\/sim\/cleaning\/surfaceData\.ts$/, 'export const surfaceSource = undefined']
+  )
 
-function hideUnreviewedVentilator() {
+function hideUnreleasedModules() {
   const prefix = '\0hidden-unreviewed:'
   return {
-    name: 'hide-unreviewed-ventilator',
+    name: 'hide-unreleased-modules',
     enforce: 'pre' as const,
     async resolveId(
       this: {
@@ -46,7 +68,7 @@ function hideUnreviewedVentilator() {
       importer: string | undefined,
       options: object
     ) {
-      if (!HIDE_VENTILATOR || source.startsWith(prefix)) return null
+      if (!_HIDDEN_MODULES.length || source.startsWith(prefix)) return null
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
       const id = resolved?.id.replaceAll('\\', '/')
       if (!id) return null
@@ -72,7 +94,7 @@ export default defineConfig({
     sitemap({
       filter: page =>
         !/\/pacemaker\/(pm-\d+|random)\/$/.test(page) &&
-        !/\/(mypage|auth\/callback)\/$/.test(page) &&
+        !/\/(mypage|auth\/callback|cleaning)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
         !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
         !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
@@ -109,7 +131,7 @@ export default defineConfig({
     }
   },
   vite: {
-    plugins: [tailwindcss(), hideUnreviewedVentilator()],
+    plugins: [tailwindcss(), hideUnreleasedModules()],
     worker: { format: 'es' }
   },
   server: { port: 9000 }

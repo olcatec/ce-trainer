@@ -147,7 +147,12 @@ export async function checkUpdates({ home, context, open, state, session, cached
   await intro.evaluate(() => {
     window.misses = 1
   })
-  await home.evaluate(() => setInterval(() => fetch('/favicon.svg').then(r => r.arrayBuffer()), 65))
+  // 1件目の取得が始まってから更新する。旧版で 350ms かかるアイコンの応答を待ち続けない。
+  await home.evaluate(() => {
+    const readIcon = () => fetch('/favicon.svg').then(r => r.arrayBuffer())
+    void readIcon()
+    setInterval(readIcon, 65)
+  })
   state.version = 'new'
   const fresh = home.waitForEvent('domcontentloaded')
   await update()

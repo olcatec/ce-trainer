@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AstroIntegration } from 'astro'
 import ts from 'typescript'
+import { NEW_NAMES } from '../sim/cleaning/catalog'
 import { version } from '../../package.json'
 import { parseScenarioIndex } from '../scenarios/scenarioIndex'
 
@@ -30,6 +31,8 @@ export function offlinePath(file: string): string | null {
     '/',
     '/cath-quick/',
     '/pacemaker-quick/',
+    '/cleaning/',
+    '/cleaning/cases.json',
     '/cath/explore/',
     '/pacemaker/explore/',
     '/request/',
@@ -87,6 +90,11 @@ export function offlineLearning(): AstroIntegration {
           if ([...wasm].some(other => files[other] === files[path])) delete files[path]
         }
         _checkLessons(root, files)
+        // 追加機器の大容量CGは使ったときに同じ整合性検査を通し保存する。
+        const onDemand = Object.keys(files).filter(path => {
+          const name = /^\/_astro\/([\w-]+)\.[\w-]+\.(?:glb|webp)$/.exec(path)?.[1]
+          return name && Object.hasOwn(NEW_NAMES, name)
+        })
         // sw.js 自体に一覧を含める。教材だけを更新した場合もブラウザが差分を検出する。
         const source = ['worker', 'recovery', 'activation']
           .map(name => readFileSync(new URL(`./sw/${name}.ts`, import.meta.url), 'utf8'))
@@ -100,12 +108,12 @@ export function offlineLearning(): AstroIntegration {
         })
         // 版番号を据え置いた配布でも、教材や更新処理が変われば別の通知として扱う。
         const id = createHash('sha256')
-          .update(JSON.stringify({ version, files }))
+          .update(JSON.stringify({ version, files, onDemand }))
           .update(outputText)
           .digest('hex')
         writeFileSync(
           join(root, 'sw.js'),
-          `const _release = ${JSON.stringify({ id, version, files })}\n${outputText}`
+          `const _release = ${JSON.stringify({ id, version, files, onDemand })}\n${outputText}`
         )
         logger.info(`オフライン学習 v${version} (${Object.keys(files).length} ファイル)`)
       }

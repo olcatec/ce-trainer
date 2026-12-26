@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Difficulty } from '@/gamification/difficulty'
 import { itemOutcomes } from '@/gamification/types'
+import { CLEANING_OPEN } from '@/simulators'
 import { registeredSims, simGamification } from '@/gamification/registry'
 import { pacemakerGamification } from '../gamification'
 import type { Rubric } from '../judge'
@@ -117,8 +118,12 @@ describe('pacemakerGamification.score', () => {
   })
 
   it('登録表から引ける', () => {
-    // 人工呼吸器マスターはテスト系だけ(VENTILATOR_OPEN。テストは本番のビルドでないので入る)
-    expect(registeredSims()).toEqual(['pacemaker', 'cath', 'ventilator'])
+    expect(registeredSims()).toEqual([
+      'pacemaker',
+      'cath',
+      'ventilator',
+      ...(CLEANING_OPEN ? ['cleaning'] : [])
+    ])
     expect(simGamification('pacemaker')).toBe(pacemakerGamification)
   })
 })
