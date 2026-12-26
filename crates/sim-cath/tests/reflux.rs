@@ -222,26 +222,48 @@ fn hand_pressure_varies_and_releases_gradually() {
 }
 
 #[test]
-fn arterial_display_holds_the_peak_without_advancing_arrival_or_delaying_clearance() {
+fn arterial_display_rises_quickly_and_stays_dense_across_beats() {
     for spec in [left(), right()] {
         for bpm in [55, 70, 90] {
             let cycle = Cycle::new(bpm);
-            let mut added_ms = 0;
+            let mut dense_ms = 0;
             for ms in 0..=6500 {
                 let t = f64::from(ms);
                 let raw = spec.inlet(&cycle, t);
                 let shown = spec.arterial_inlet(&cycle, t);
                 assert!(shown >= raw - 1e-12 && shown <= 1.0);
-                if !(4000..5200).contains(&ms) {
-                    assert_eq!(raw, shown);
+                if ms <= 800 || ms >= 5800 {
+                    assert_eq!(shown, 0.0);
                 }
-                if shown >= 0.8 && raw < 0.8 {
-                    added_ms += 1;
+                if (1500..=5200).contains(&ms) {
+                    assert!(shown >= 0.97, "{bpm} bpm, {ms} ms, {shown}");
+                }
+                if shown >= 0.8 {
+                    dense_ms += 1;
                 }
             }
-            assert!((150..650).contains(&added_ms), "{bpm} bpm, {added_ms} ms");
+            assert!((4000..4100).contains(&dense_ms), "{bpm} bpm, {dense_ms} ms");
         }
     }
+}
+
+#[test]
+fn arterial_display_scales_with_injection_duration_and_strength() {
+    let cycle = Cycle::new(70);
+    let spec = RefluxSpec {
+        start_ms: 250.0,
+        duration_ms: 2000.0,
+        ..right()
+    };
+    // 立ち上がりと消退の中間では半分の濃さ。注入がないときは描かない。
+    for t in [390.0, 2130.0] {
+        assert!((spec.arterial_inlet(&cycle, t) - 0.5).abs() < 1e-10);
+    }
+    let mut weak = spec;
+    weak.rate_ul_s = 100.0;
+    assert!(weak.arterial_inlet(&cycle, 1000.0) < 0.15);
+    weak.rate_ul_s = 0.0;
+    assert_eq!(weak.arterial_inlet(&cycle, 1000.0), 0.0);
 }
 
 #[test]

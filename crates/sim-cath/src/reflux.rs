@@ -103,18 +103,22 @@ impl RefluxSpec {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
-    /// 動脈の投影用の入口濃度(0〜1)。下り始めを注入時間の 8 % だけ遅らせ、
-    /// 88 % で元の波形へ戻す。流れの拍動は今の時刻で読み、注入量と洞への逆流は変えない。
+    /// 動脈の投影用の入口濃度(0〜1)。注入の最初の 14 % で濃くし、最後の 12 % で薄くする。
+    /// 表示にだけ濃さの下限を設け、注入量・逆流・心筋と静脈の染まりは変えない。
     pub fn arterial_inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
         let elapsed = t_ms - self.start_ms;
-        let duration = self.duration_ms;
-        if elapsed <= 0.64 * duration || elapsed >= 0.88 * duration {
-            return self.inlet(cycle, t_ms);
+        if elapsed <= 0.0 || elapsed >= self.duration_ms {
+            return 0.0;
         }
-        let delay = (elapsed - 0.64 * duration)
-            .min(0.08 * duration)
-            .min((0.88 * duration - elapsed) * (0.08 / 0.09));
-        (self.injection_rate(t_ms - delay) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
+        let phase = elapsed / self.duration_ms;
+        let x = ramp((phase / 0.14).min((1.0 - phase) / 0.12));
+        let envelope = x * x * (3.0 - 2.0 * x);
+        let flow = self.coronary_flow(cycle, t_ms).max(1.0);
+        // 既定の左冠動脈でも、拡張期に 0.975 を保つ。弱い注入では流量に応じて下げる。
+        let peak = ramp(1.30 * self.rate_ul_s / flow);
+        (self.injection_rate(t_ms) / flow)
+            .max(peak * envelope)
+            .min(1.0)
     }
 
     /// 造影剤の移動時間(ms)を求める。2 ms ごとの流れを 1 拍の平均で正規化して積分する。

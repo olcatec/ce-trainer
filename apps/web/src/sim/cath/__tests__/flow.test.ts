@@ -80,13 +80,20 @@ describe('造影剤の流れ(コアの届くまでの時間と、拍動の流れ
       model.dispose()
       expect(source.inlet).toEqual(raw.inlet)
       expect(source.flowTime).toEqual(raw.flowTime)
-      const hold = contrastReader(source, 4.45)
-      expect(hold(0)).toBeGreaterThan(0.8)
-      expect(hold(0)).toBeGreaterThan(contrastReader(raw, 4.45)(0))
-      expect(hold(1e9)).toBe(0)
-      for (const t of [1.8, 3.2, 5.8, 9.9]) {
-        expect(contrastReader(source, t)(0)).toBe(contrastReader(raw, t)(0))
+      const early = contrastReader(source, 1.5)
+      expect(early(0)).toBeGreaterThan(early(350))
+      expect(early(350)).toBeGreaterThan(early(700))
+      for (const t of [1.5, 1.8, 4.45, 5.2]) {
+        const hold = contrastReader(source, t)
+        expect(hold(0)).toBeGreaterThan(0.97)
+        expect(hold(0)).toBeGreaterThan(contrastReader(raw, t)(0))
+        expect(hold(1e9)).toBe(0)
       }
+      expect(contrastReader(source, 5.5)(0)).toBeCloseTo(0.5, 1)
+      const late = contrastReader(source, 5.8)
+      expect(late(0)).toBe(0)
+      expect(late(700)).toBeGreaterThan(0.9)
+      expect(contrastReader(source, 9.9)(700)).toBe(0)
     }
   )
 
