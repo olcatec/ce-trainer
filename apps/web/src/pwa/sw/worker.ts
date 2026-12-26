@@ -102,7 +102,7 @@ async function _activate(): Promise<void> {
   const keep = new Set(_paths.map(_key))
   // 結果や3D、書きかけのリクエストを表示したまま切り替えた場合は、1タブでも旧版の遅延読み込みが必要。
   const shared = (await _tabs()).some(client =>
-    /^\/(cath|cath-quick|pacemaker|pacemaker-quick|ventilator|request)\//.test(
+    /^\/(cath|cath-quick|pacemaker|pacemaker-quick|ventilator|cleaning|request)\//.test(
       new URL(client.url).pathname
     )
   )

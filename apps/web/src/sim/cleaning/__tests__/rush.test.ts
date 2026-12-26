@@ -1,3 +1,4 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { readFileSync } from 'node:fs'
 import { ref, shallowRef } from 'vue'
 import { describe, it, expect, vi } from 'vitest'
@@ -7,7 +8,6 @@ import { Board } from '@/sim/cleaning/board'
 import { Dirt } from '@/sim/cleaning/dirt'
 import { UNITS } from '@/sim/cleaning/units'
 import { RUSH_SIZE } from '@/sim/cleaning/rushQueue'
-import { DEVICES } from '@/sim/cleaning/devices'
 import { useEvents } from '@/sim/cleaning/events'
 import { readAgents } from '@/sim/cleaning/readAgents'
 import { useRush, rushPoints, RUSH_VERSION } from '@/sim/cleaning/rush'
@@ -95,13 +95,13 @@ describe('返却ラッシュ', () => {
       expect(events.slot(0)).toEqual(next)
     }
     dirt.dispose()
-    expect(ids.size).toBe(DEVICES.length === 100 ? 107 : DEVICES.length)
+    expect(ids.size).toBe(SURFACE_DEVICES.length === 100 ? 107 : SURFACE_DEVICES.length)
     events.pick(undefined, false)
     expect(events.slot(0)).toEqual({ device: 'infusion-pump', seed: 2 })
   })
   it('個別に切り出した外装は5面とも拭き切れる', () => {
     const dirt = new Dirt()
-    for (const id of DEVICES) {
+    for (const id of SURFACE_DEVICES) {
       const labels = UNITS[id]
       if (!labels) continue
       for (const [unit, label] of labels.entries()) {

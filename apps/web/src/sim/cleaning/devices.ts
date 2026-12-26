@@ -1,7 +1,6 @@
 import type { MessageKey } from '@/i18n'
 import { UNITS } from '@/sim/cleaning/units'
 import { NEW_NAMES } from '@/sim/cleaning/catalog'
-import { cleaningAssets } from '@/sim/cleaning/assets'
 
 const _original = {
   'patient-monitor': 1,
@@ -14,9 +13,8 @@ const _original = {
 export type Original = keyof typeof _original
 export type Extra = keyof typeof NEW_NAMES
 export type Device = Original | Extra
-export const EXTRA = (Object.keys(NEW_NAMES) as Extra[]).filter(
-  id => !!cleaningAssets['./models/' + id + '.glb']
-)
+// 図鑑と保存済みの記録は、ビルドした端末のCGの有無に依存させない。
+export const EXTRA = Object.keys(NEW_NAMES) as Extra[]
 export const CLEANING_LEVELS: Record<Device, 1 | 2 | 3> = {
   ..._original,
   ...(Object.fromEntries(EXTRA.map(id => [id, 2])) as Record<Extra, 2>)

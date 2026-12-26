@@ -1,10 +1,10 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { readFileSync } from 'node:fs'
 import { BoxGeometry, BufferAttribute, Mesh, MeshBasicMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 import { initSync } from '@/wasm/sim-cleaning/sim_cleaning'
 import { makeView } from '@/sim/cleaning/view'
 import { Board } from '@/sim/cleaning/board'
-import { DEVICES } from '@/sim/cleaning/devices'
 import { Dirt } from '@/sim/cleaning/dirt'
 import { readAgents } from '@/sim/cleaning/readAgents'
 import { isolateHousing } from '@/sim/cleaning/housing'
@@ -18,7 +18,7 @@ const _rules = readAgents()
 describe('機器単位の布幅', () => {
   it('全機種で表裏・縁・曲面・細部に移っても同じ幅を使う', () => {
     const dirt = new Dirt()
-    for (const device of DEVICES) {
+    for (const device of SURFACE_DEVICES) {
       const b = new Board(device, dirt, 1, false, _rules)
       const span = Math.max(...b.panels.map(p => Math.max(p.width, p.height)))
       for (const level of [0, 2, 5, 6, 12]) {

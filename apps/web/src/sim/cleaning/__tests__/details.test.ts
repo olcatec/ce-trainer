@@ -1,3 +1,4 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { readFileSync } from 'node:fs'
 import { Ray, Raycaster, Vector2, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -6,7 +7,7 @@ import { Board } from '@/sim/cleaning/board'
 import { direction } from '@/sim/cleaning/guidance'
 import { contact } from '@/sim/cleaning/contact'
 import { VIEWS } from '@/sim/cleaning/exterior'
-import { ORIGINALS, DEVICES, FOLDED } from '@/sim/cleaning/devices'
+import { ORIGINALS, FOLDED } from '@/sim/cleaning/devices'
 import { Dirt } from '@/sim/cleaning/dirt'
 import { panelMask, panelPoint } from '@/sim/cleaning/faces'
 import { pattern } from '@/sim/cleaning/pattern'
@@ -88,7 +89,7 @@ describe('細部の清拭', () => {
         }
     }
   )
-  it.each(DEVICES)('%sで虫眼鏡の中心を拭いて全区画に届く', id => {
+  it.each(SURFACE_DEVICES)('%sで虫眼鏡の中心を拭いて全区画に届く', id => {
     const view = makeView({ clientWidth: 370, clientHeight: 440 } as HTMLCanvasElement)
     const dirt = new Dirt()
     const b = new Board(id, dirt, 4, false, _rules)

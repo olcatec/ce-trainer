@@ -1,9 +1,10 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { initSync } from '@/wasm/sim-cleaning/sim_cleaning'
 import { Board } from '@/sim/cleaning/board'
 import { Dirt } from '@/sim/cleaning/dirt'
-import { DEVICES, EXTRA } from '@/sim/cleaning/devices'
+import { EXTRA } from '@/sim/cleaning/devices'
 import { VIEWS } from '@/sim/cleaning/exterior'
 import { FACES } from '@/sim/cleaning/faces'
 import { coverage } from '@/sim/cleaning/gamification'
@@ -75,7 +76,7 @@ describe('通常清拭の出題', () => {
       expect(scopes.filter(s => s === 'full')).toHaveLength(1)
       expect(new Set(scopes)).toEqual(new Set([...FACES, 'full']))
     }
-    for (const id of DEVICES) {
+    for (const id of SURFACE_DEVICES) {
       const panels = VIEWS[id].panels
       expect(faceMask(panels), id).toBe(ALL_FACES)
       for (const face of FACES) {

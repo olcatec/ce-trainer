@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { Direction } from '@/sim/cleaning/guidance'
 import { coverage } from '@/sim/cleaning/gamification'
 import type { MessageKey } from '@/i18n'
@@ -34,6 +34,14 @@ export function useWork() {
   const gripLeft = ref<Board['gripLeft']>()
   const cleared = ref(false)
   const faces = shallowRef<Board['faces']>([])
+  const topRemaining = computed(
+    () =>
+      faces.value.length > 0 &&
+      faces.value.every(side =>
+        side.face === 'top' ? !side.active && side.rate < 1000 : side.rate === 1000
+      )
+  )
+
   const time = ref(0),
     rate = ref(0),
     started = ref(false)
@@ -84,6 +92,7 @@ export function useWork() {
     gripLeft,
     cleared,
     faces,
+    topRemaining,
     time,
     rate,
     panel,

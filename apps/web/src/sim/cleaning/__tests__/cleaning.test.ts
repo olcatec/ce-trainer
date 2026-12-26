@@ -1,8 +1,9 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { initSync } from '@/wasm/sim-cleaning/sim_cleaning'
 import { VIEWS } from '@/sim/cleaning/exterior'
-import { DEVICES, deviceAt, toolFor } from '@/sim/cleaning/devices'
+import { deviceAt, toolFor } from '@/sim/cleaning/devices'
 import { cleaningGamification, coverage } from '@/sim/cleaning/gamification'
 import { chooseTip, type Tip } from '@/sim/cleaning/tips'
 import { readAgents } from '@/sim/cleaning/readAgents'
@@ -156,7 +157,7 @@ describe('機器清拭マスター', () => {
       previous = tip
     }
   })
-  it.each(DEVICES.flatMap(device => [1, 4, 5].map(seed => ({ device, seed }))))(
+  it.each(SURFACE_DEVICES.flatMap(device => [1, 4, 5].map(seed => ({ device, seed }))))(
     '$device の全対象面を初期装備で100%にできる（シード $seed）',
     ({ device, seed }) => {
       const dirt = new Dirt()

@@ -1,7 +1,8 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { shallowRef } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { categoryOf } from '@/sim/cleaning/categories'
-import { DEVICES, type Device } from '@/sim/cleaning/devices'
+import type { Device } from '@/sim/cleaning/devices'
 import { useEvents } from '@/sim/cleaning/events'
 import { STARTERS } from '@/sim/cleaning/lineup'
 import { viewFor } from '@/sim/cleaning/exterior'
@@ -15,7 +16,7 @@ afterEach(() => {
 })
 
 it('ラッシュで広い正面だけを最大1.5倍に補正する', () => {
-  for (const device of DEVICES) {
+  for (const device of SURFACE_DEVICES) {
     const { level, radius } = rushSize({ device, unit: 0 })
     const base = standardRadius(viewFor(device).panels)
     if (level === 3) expect(radius).toBeGreaterThan(base)
@@ -24,7 +25,7 @@ it('ラッシュで広い正面だけを最大1.5倍に補正する', () => {
   }
 })
 it('ラッシュは一巡まで全個体を一度ずつ出し、周の境でも機種と分野を散らす', () => {
-  const all = DEVICES.flatMap(d => (UNITS[d] ?? [d]).map((_, i) => modelKey(d, i)))
+  const all = SURFACE_DEVICES.flatMap(d => (UNITS[d] ?? [d]).map((_, i) => modelKey(d, i)))
   const starts = new Set<Device>()
   for (let draw = 0; draw < 20; draw++) {
     const queue = rushQueue(draw)
@@ -53,7 +54,7 @@ it('ラッシュは一巡まで全個体を一度ずつ出し、周の境でも�
       expect(seen).toEqual(new Set(all))
     }
   }
-  expect(starts).toEqual(new Set(STARTERS.filter(d => DEVICES.includes(d))))
+  expect(starts).toEqual(new Set(STARTERS.filter(d => SURFACE_DEVICES.includes(d))))
 })
 it('再挑戦と再訪は定番から。先読みでは進まず、2台目以降に未出題の機器を残す', () => {
   const data = new Map<string, string>()
@@ -83,7 +84,7 @@ it('再挑戦と再訪は定番から。先読みでは進まず、2台目以降
     seen.add(first.device)
     seen.add(next.device)
   }
-  expect(seen).toEqual(new Set(DEVICES))
+  expect(seen).toEqual(new Set(SURFACE_DEVICES))
 })
 it('旧形式の保存位置は維持し、残りに定番がなければ1台追加して元の列に戻る', () => {
   let saved = ''

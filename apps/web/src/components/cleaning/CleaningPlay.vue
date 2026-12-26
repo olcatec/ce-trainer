@@ -35,6 +35,7 @@ const {
   soil,
   cleared,
   gripLeft,
+  topRemaining,
   direction,
   area,
   preview,
@@ -95,13 +96,6 @@ const units = computed(() => {
 })
 const rare = computed(() => device.value === RARE)
 const target = computed(() => Math.max(rushBest.value, report.value?.best ?? 0))
-const topRemaining = computed(
-  () =>
-    faces.value.length > 0 &&
-    faces.value.every(side =>
-      side.face === 'top' ? !side.active && side.rate < 1000 : side.rate === 1000
-    )
-)
 const dock = computed(
   () => menu.value === 'options' || menu.value === 'collection' || menu.value === 'events'
 )
@@ -123,6 +117,14 @@ onMounted(expand)
 <template>
   <section
     data-testid="cleaning-play"
+    :data-sim-phase="
+      menu === 'rush' || menu === 'summary' || fromResult
+        ? 'result'
+        : running || started || phase === 'swap'
+          ? 'playing'
+          : 'intro'
+    "
+    :aria-busy="saving > 0"
     :class="expanded ? 'fixed inset-0 z-40' : 'relative h-[calc(100dvh-4rem)] min-h-80'"
     class="isolate overflow-hidden overscroll-contain bg-[radial-gradient(ellipse_at_50%_35%,#faffff,#e4f3f6_55%,#c3dce5)] text-slate-800"
   >

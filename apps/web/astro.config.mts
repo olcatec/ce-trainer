@@ -23,16 +23,24 @@ const UNREVIEWED: string[] = JSON.parse(
  * (Worker と sim_ventilator_bg.wasm も、遊ぶ画面からしか読まれないので出なくなる)。監修が済んだら unreviewed.json から外す
  */
 const HIDE_VENTILATOR = PRODUCTION && UNREVIEWED.includes('ventilator')
-const _HIDDEN_MODULES: readonly [RegExp, string][] = [
-  [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
-  [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
-  [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
-]
+const _HIDDEN_MODULES: [RegExp, string][] = []
+if (HIDE_VENTILATOR)
+  _HIDDEN_MODULES.push(
+    [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
+    [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
+    [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
+  )
+if (PRODUCTION)
+  _HIDDEN_MODULES.push(
+    [/\/components\/cleaning\/CleaningPlay\.vue$/, 'export default {}'],
+    [/\/sim\/cleaning\/assets\.ts$/, 'export const cleaningAssets = {}'],
+    [/\/sim\/cleaning\/surfaceData\.ts$/, 'export const surfaceSource = undefined']
+  )
 
-function hideUnreviewedVentilator() {
+function hideUnreleasedModules() {
   const prefix = '\0hidden-unreviewed:'
   return {
-    name: 'hide-unreviewed-ventilator',
+    name: 'hide-unreleased-modules',
     enforce: 'pre' as const,
     async resolveId(
       this: {
@@ -46,7 +54,7 @@ function hideUnreviewedVentilator() {
       importer: string | undefined,
       options: object
     ) {
-      if (!HIDE_VENTILATOR || source.startsWith(prefix)) return null
+      if (!_HIDDEN_MODULES.length || source.startsWith(prefix)) return null
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
       const id = resolved?.id.replaceAll('\\', '/')
       if (!id) return null
@@ -109,22 +117,7 @@ export default defineConfig({
     }
   },
   vite: {
-    plugins: [
-      tailwindcss(),
-      hideUnreviewedVentilator(),
-      {
-        name: 'exclude-local-cleaning-models',
-        enforce: 'pre',
-        load(id) {
-          if (PRODUCTION && id.replaceAll('\\', '/').endsWith('/sim/cleaning/assets.ts')) {
-            return 'export const cleaningAssets = {}'
-          }
-          if (PRODUCTION && id.replaceAll('\\', '/').endsWith('/sim/cleaning/surfaceData.ts')) {
-            return 'export const surfaceSource = undefined'
-          }
-        }
-      }
-    ],
+    plugins: [tailwindcss(), hideUnreleasedModules()],
     worker: { format: 'es' }
   },
   server: { port: 9000 }

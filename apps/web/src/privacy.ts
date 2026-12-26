@@ -6,9 +6,13 @@
  * reCAPTCHA(お問い合わせとアンケート)・ブラウザへの保存(gamification/cache.ts・records/pendingAttempt.ts・表示の設定)。
  * 新しく情報を取る・外へ送る機能を足したら、ここも直して PRIVACY_DATES.updated を更新する
  */
+import { CLEANING_OPEN } from '@/simulators'
 import type { MessageKey } from '@/i18n'
 
-export const PRIVACY_DATES = { established: '2026年12月16日', updated: '2026年12月23日' } as const
+export const PRIVACY_DATES = {
+  established: '2026年12月16日',
+  updated: CLEANING_OPEN ? '2026年12月27日' : '2026年12月23日'
+} as const
 
 export interface PrivacyArticle {
   title: MessageKey
@@ -63,7 +67,12 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     lead: null,
     ordered: false,
     items: [
-      '本サイトは、ログインの状態、レベルの表示に使う記録の写し、ログインの途中の結果の一時的な保存、画面の表示の設定、機器清拭マスターで直近に自動表示した3機種とゲスト用の図鑑・成績(ブラウザ保存限定のプレビューではログイン中の本人用の記録も含みます)を、お使いのブラウザに保存します(Cookie やブラウザのストレージを使います)。これらはブラウザの中だけで使います。',
+      '本サイトは、ログインの状態、レベルの表示に使う記録の写し、ログインの途中の結果の一時的な保存、画面の表示の設定を、お使いのブラウザに保存します(Cookie やブラウザのストレージを使います)。これらはブラウザの中だけで使います。',
+      ...(CLEANING_OPEN
+        ? [
+            '機器清拭マスターでは、出題順と直近の機種、操作設定、ゲストの図鑑と成績もブラウザに保存します。ブラウザ保存限定のプレビューでは、ログイン中の本人の図鑑と成績もこの端末に保存します。' as const
+          ]
+        : []),
       '本サイトは、利用状況を把握して改善するため、Google LLC の Google アナリティクスを使っています。Google アナリティクスは Cookie などを使い、閲覧したページや端末・ブラウザの情報を集めます。集める情報に、氏名・メールアドレスなど個人を特定する情報は含めません。',
       'Google アナリティクスによる収集は、ブラウザの設定で Cookie を断るか、Google アナリティクス オプトアウト アドオンで止められます。止めても練習はそのまま使えます。',
       'ブラウザの設定で Cookie やストレージを無効にできますが、ログインなど一部の機能が使えなくなることがあります。'

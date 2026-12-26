@@ -15,6 +15,11 @@ import { useCollection } from '@/sim/cleaning/useCollection'
 import { cleaningGamification } from '@/sim/cleaning/gamification'
 
 const _auth = vi.hoisted(() => ({ uid: 'cleaning-recap-test', db: vi.fn() }))
+// 配布対象外のCGなしでも、清拭を有効にしたときの保存処理を検証する。
+vi.mock('@/simulators', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/simulators')>()),
+  CLEANING_OPEN: true
+}))
 vi.mock('@/auth/session', () => ({
   maybeSignedIn: () => true,
   currentUser: () => Promise.resolve({ uid: _auth.uid })

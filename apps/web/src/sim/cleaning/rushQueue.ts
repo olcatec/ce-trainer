@@ -1,11 +1,12 @@
+import { SURFACE_DEVICES } from '@/sim/cleaning/surfaces'
 import { balanceRush, rushSize } from '@/sim/cleaning/rushBalance'
-import { DEVICES, type Device } from '@/sim/cleaning/devices'
+import type { Device } from '@/sim/cleaning/devices'
 import { categoryOf } from '@/sim/cleaning/categories'
 import { STARTERS, shuffle } from '@/sim/cleaning/lineup'
 import { UNITS } from '@/sim/cleaning/units'
 import { readRush, saveRushOrder, promoteStarter, type RushItem } from '@/sim/cleaning/rushStart'
 
-const _pool = DEVICES.flatMap(device =>
+const _pool = SURFACE_DEVICES.flatMap(device =>
   (UNITS[device] ?? [device]).map((_, unit) => ({ device, unit }))
 )
 export const RUSH_SIZE = _pool.length

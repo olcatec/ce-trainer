@@ -53,7 +53,7 @@ export function listenForActivation(reset: () => boolean): void {
     if (first || !worker || !safeToUpdate()) return
     if (manual) return location.replace('/')
     // 放置された回答、結果、3D の操作状態、書きかけのリクエストを残す。初回登録や本当の 404 でも再読込しない。
-    if (['/cath/explore/', '/request/'].includes(location.pathname)) return
+    if (['/cath/explore/', '/cleaning/', '/request/'].includes(location.pathname)) return
     if ((await askWorker(worker, 'ce:has-page')) !== true) return
     if (safeToUpdate() && !document.querySelector('[data-sim-phase="result"]')) location.reload()
   }

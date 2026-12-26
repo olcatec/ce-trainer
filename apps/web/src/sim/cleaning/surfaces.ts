@@ -1,6 +1,6 @@
 import { UNITS, modelKey } from '@/sim/cleaning/units'
 import { surfaceSource } from '@/sim/cleaning/surfaceData'
-import { EXTRA, type Extra } from '@/sim/cleaning/devices'
+import { EXTRA, DEVICES, ORIGINALS, type Device, type Extra } from '@/sim/cleaning/devices'
 import { FACES, modelPoint, type Panel } from '@/sim/cleaning/faces'
 import type { DeviceView } from '@/sim/cleaning/exterior'
 
@@ -80,11 +80,14 @@ function _view(data: unknown): DeviceView {
   }
 }
 
+// 最初の6機種には手書きの判定がある。追加機種の判定だけは非公開の外形データが必要。
+export const SURFACE_DEVICES: readonly Device[] = surfaceSource ? DEVICES : ORIGINALS
+
 export function loadSurfaces() {
   const source: unknown = JSON.parse(surfaceSource ?? '{}')
   if (!_object(source)) throw Error('清拭範囲を確認してください')
   return Object.fromEntries(
-    EXTRA.map(id => {
+    (surfaceSource ? EXTRA : []).map(id => {
       const main = _view(source[id])
       const variants = UNITS[id]?.slice(1).map((_, i) => _view(source[modelKey(id, i + 1)]))
       return [id, { ...main, variants }]
