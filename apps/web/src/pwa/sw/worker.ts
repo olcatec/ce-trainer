@@ -12,6 +12,19 @@ const _sw = self as unknown as ServiceWorkerGlobalScope
 const _cacheName = 'ce-learning-v1'
 const _paths = Object.keys(_release.files)
 const _onDemand = new Set(_release.onDemand)
+// Workerには画面情報がないため登録URLで判別する。追加機種は両版とも初回利用まで保留。
+if (_sw.location.search === '?phone') {
+  for (const mobile of _release.onDemand ?? []) {
+    const match = /^\/_astro\/mobile-([\w-]+)\.[\w-]+\.glb$/.exec(mobile)
+    if (!match) continue
+    const standard = _paths.find(
+      path => path.startsWith('/_astro/' + match[1] + '.') && path.endsWith('.glb')
+    )
+    if (!standard || _onDemand.has(standard)) continue
+    _onDemand.add(standard)
+    _onDemand.delete(mobile)
+  }
+}
 let _pending = 0
 let _lastRead = 0
 

@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { offlinePath, onDemandAsset } from '@/pwa/build'
+import { isPhone } from '@/pwa/phone'
 import { canUpdate } from '@/pwa/updateSafety'
 
 describe('オフライン学習の配布対象', () => {
-  it('高精細な患者CGと追加機種だけを後から取得し、軽量版と基本機種は初回に保存する', () => {
+  it('タッチ可能な小型画面だけで縦横ともスマホ用CGを使う', () => {
+    expect(isPhone({ width: 390, height: 844 }, 5)).toBe(true)
+    expect(isPhone({ width: 844, height: 390 }, 5)).toBe(true)
+    expect(isPhone({ width: 768, height: 1024 }, 5)).toBe(false)
+    expect(isPhone({ width: 390, height: 844 }, 0)).toBe(false)
+  })
+
+  it('PCではスマホ用CG、高精細な患者CG、追加機種を初回保存しない', () => {
+    expect(onDemandAsset('/_astro/mobile-patient-monitor.abc.glb')).toBe(true)
+    expect(onDemandAsset('/_astro/mobile-thermometer.abc.glb')).toBe(true)
     for (const name of ['male', 'female']) {
       expect(onDemandAsset('/_astro/' + name + '.abc.glb')).toBe(true)
       expect(onDemandAsset('/_astro/' + name + '-lite.abc.glb')).toBe(false)

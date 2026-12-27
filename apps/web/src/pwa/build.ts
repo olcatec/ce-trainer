@@ -9,13 +9,14 @@ import { NEW_NAMES } from '../sim/cleaning/catalog'
 import { version } from '../../package.json'
 import { parseScenarioIndex } from '../scenarios/scenarioIndex'
 
-/** 追加機器とベッドサイドの高精細版は初めて使うときに保存する。軽量版は常備する。 */
+/** 既定はPC用。スマホのWorkerは基本機種の保存対象を軽量版と入れ替える。 */
 export function onDemandAsset(path: string): boolean {
   const asset = /^\/_astro\/([\w-]+)\.[\w-]+\.(glb|webp)$/.exec(path)
   if (!asset) return false
   const name = asset[1]!
   return (
-    Object.hasOwn(NEW_NAMES, name) || (asset[2] === 'glb' && (name === 'male' || name === 'female'))
+    Object.hasOwn(NEW_NAMES, name) ||
+    (asset[2] === 'glb' && (name.startsWith('mobile-') || name === 'male' || name === 'female'))
   )
 }
 

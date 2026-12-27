@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import decoder from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url'
 import wasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url'
+import { isPhone } from '@/pwa/phone'
 import type { Device } from '@/sim/cleaning/devices'
 import type { Dirt } from '@/sim/cleaning/dirt'
 import { cleaningAssets as _models } from '@/sim/cleaning/assets'
@@ -40,6 +41,7 @@ export class Models {
     return { name: 'cleaning-embedded-images' }
   })
   private readonly _cache = new Map<string, Promise<Group>>()
+  private readonly _phone = isPhone()
   private readonly _ahead = new ModelLookahead()
   private _revision = 0
   private readonly _dirt: Dirt | undefined
@@ -64,7 +66,7 @@ export class Models {
     if (revision !== this._revision) return model
     const connection = 'connection' in navigator ? navigator.connection : undefined
     const canFetch = following && !document.hidden && navigator.onLine && allowLookahead(connection)
-    this._ahead.prepare(canFetch ? _models['./models/' + following + '.glb'] : undefined)
+    this._ahead.prepare(canFetch ? this._url(following) : undefined)
     return model
   }
   get(device: Device, unit = 0) {
@@ -83,14 +85,25 @@ export class Models {
     return result
   }
 
-  private async _load(device: Device, unit: number) {
-    const url = _models['./models/' + device + '.glb']
-    if (!url) throw new Error(device)
+  private _url(device: Device) {
+    const mobile = this._phone && _models['./models/mobile/mobile-' + device + '.glb']
+    return mobile || _models['./models/' + device + '.glb']
+  }
+
+  private async _read(url: string) {
     const pending = this._ahead.take(url)
     const bytes = pending && (await pending)
-    const { scene } = bytes
-      ? await this._loader.parseAsync(bytes, '')
-      : await this._loader.loadAsync(url)
+    return bytes ? await this._loader.parseAsync(bytes, '') : await this._loader.loadAsync(url)
+  }
+
+  private async _load(device: Device, unit: number) {
+    const url = this._url(device)
+    if (!url) throw new Error(device)
+    const { scene } = await this._read(url).catch(error => {
+      const standard = _models['./models/' + device + '.glb']
+      if (!standard || standard === url) throw error
+      return this._read(standard)
+    })
     scene.traverse(node => {
       if (!(node instanceof Mesh)) return
       if (node.parent?.name.startsWith('anim') || node.name.startsWith('anim')) {

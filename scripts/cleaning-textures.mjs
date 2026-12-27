@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
-async function _webp(input, edge, quality) {
+export async function compactWebp(input, edge, quality) {
   const data = await sharp(input)
     .resize(edge, edge, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality, alphaQuality: 100 })
@@ -11,7 +11,7 @@ async function _webp(input, edge, quality) {
 }
 
 export function compactPoster(bytes, preview) {
-  return _webp(bytes, preview ? 960 : 384, 83)
+  return compactWebp(bytes, preview ? 960 : 384, 83)
 }
 
 function _pad(bytes) {
@@ -36,7 +36,9 @@ export async function compactModel(bytes) {
     const original = bin.subarray(start, start + view.byteLength)
     // 陰影のマップと、文字を含む表示面を別の品質で縮小する。
     const data =
-      image.name === 'occlusion' ? await _webp(original, 768, 75) : await _webp(original, 1024, 90)
+      image.name === 'occlusion'
+        ? await compactWebp(original, 768, 75)
+        : await compactWebp(original, 1024, 90)
     if (data === original) continue
     replacements.set(image.bufferView, data)
     image.mimeType = 'image/webp'

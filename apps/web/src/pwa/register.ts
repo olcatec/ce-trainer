@@ -1,3 +1,4 @@
+import { isPhone } from '@/pwa/phone'
 import { setupInstall } from '@/pwa/install'
 import { setupUpdates } from '@/pwa/update'
 import { askWorker } from '@/pwa/workerMessage'
@@ -32,7 +33,9 @@ export function startOfflineLearning(): void {
   }
   const register = async () => {
     try {
-      registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      registration = await navigator.serviceWorker.register(isPhone() ? '/sw.js?phone' : '/sw.js', {
+        updateViaCache: 'none'
+      })
       registration.addEventListener('updatefound', installing)
       installing()
       if (registration.waiting) void watch(registration.waiting)

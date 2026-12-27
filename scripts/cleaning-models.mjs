@@ -1,6 +1,7 @@
-// MANAMEDの標準版モデルだけを手元に用意する。元の作業ツリーには書き込まない。
+// MANAMEDの標準版から配布用モデルを手元に用意する。元の作業ツリーには書き込まない。
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { format } from 'prettier'
+import { buildMobileModels } from './cleaning-mobile.mjs'
 import { bakeSurfaces } from './cleaning-surfaces.mjs'
 import { compactModel, compactPoster } from './cleaning-textures.mjs'
 import { join } from 'node:path'
@@ -86,3 +87,4 @@ for (const [i, name] of names.entries()) {
   await writeFile(new URL(thumb + '.webp', out), await compactPoster(poster, thumb === 'preview'))
   await writeFile(new URL(name + '.glb', out), await compactModel(assets[i]))
 }
+await buildMobileModels()

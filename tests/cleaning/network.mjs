@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { chromium } from 'playwright'
 import { serveBuild } from '../pwa/server.mjs'
+import { MOBILE_MODELS } from '../../apps/web/src/sim/cleaning/mobileModels.ts'
 import { seedDraw } from './fixtures.mjs'
 
 const directory = process.argv[2] ?? 'apps/web/dist'
@@ -39,8 +40,11 @@ const manifest = JSON.parse(
     .split(' = ')[1]
 )
 const ids = Object.keys(JSON.parse(readFileSync(directory + '/cleaning/cases.json')))
-const extra = models(manifest.onDemand)
-  .filter(path => ids.includes(path.split('/').at(-1).split('.')[0]))
+const assetName = path => path.split('/').at(-1).split('.')[0]
+const variants = new Map(models(manifest.onDemand).map(path => [assetName(path), path]))
+const extra = ids
+  .slice(6)
+  .map(id => variants.get('mobile-' + id) ?? variants.get(id))
   .map(bytes)
   .sort((a, b) => a - b)
 assert.equal(extra.length, 94)
@@ -72,6 +76,11 @@ try {
     report(cold ? 'cold' : 'warm', paths)
     if (!process.env.MEASURE_ONLY) {
       assert(!models(paths).some(p => /\/(fe)?male\./.test(p)))
+      const loaded = models(paths).map(assetName)
+      for (const id of MOBILE_MODELS) {
+        assert(!loaded.includes(id), id)
+        if (cold && !ids.slice(6).includes(id)) assert(loaded.includes('mobile-' + id), id)
+      }
       if (!cold) assert.deepEqual(models(paths), [])
     }
     if (!cold) {
