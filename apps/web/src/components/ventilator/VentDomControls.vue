@@ -22,6 +22,8 @@ const props = defineProps<{
   view: View | null
   /** ホールド・P0.1 を区画によらず出す(PC) */
   holdsAlways?: boolean
+  /** バーチャル人工呼吸器では機器の設定だけを扱う */
+  settingsOnly?: boolean
 }>()
 
 const t = useT()
@@ -76,7 +78,7 @@ function hold(kind: HoldKind, pressed: boolean): void {
     data-testid="vent-dom-controls"
   >
     <button
-      v-for="section in SECTIONS"
+      v-for="section in settingsOnly ? [] : SECTIONS"
       :key="section.id"
       type="button"
       :aria-pressed="state.panel.section === section.id"
@@ -173,11 +175,17 @@ function hold(kind: HoldKind, pressed: boolean): void {
         {{ t('P0.1') }}
       </button>
     </template>
-    <button type="button" data-testid="vent-dom-silence" @click="state.panel.silence()">
+    <button
+      v-if="!settingsOnly"
+      type="button"
+      data-testid="vent-dom-silence"
+      @click="state.panel.silence()"
+    >
       {{ t('消音 2 分') }}
     </button>
     <button
       type="button"
+      v-if="!settingsOnly"
       :aria-pressed="view?.o2_boost_left_ms !== null && view?.o2_boost_left_ms !== undefined"
       data-testid="vent-dom-o2"
       @click="state.panel.o2Boost(view?.o2_boost_left_ms === null)"

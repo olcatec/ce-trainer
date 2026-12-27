@@ -48,6 +48,16 @@ impl VentilatorSim {
         self.inner.take_samples()
     }
 
+    /// バーチャル人工呼吸器で次の step から肺容積の観察を始める。
+    pub fn start_lung_trace(&mut self) {
+        self.inner.start_lung_trace();
+    }
+
+    /// 波形と同期した肺容積（mL、弛緩位からの変化）を取り出し、観察を終える。
+    pub fn take_lung_trace_ml(&mut self) -> Vec<f32> {
+        self.inner.take_lung_trace_ml()
+    }
+
     pub fn tick(&self) -> f64 {
         self.inner.tick() as f64
     }

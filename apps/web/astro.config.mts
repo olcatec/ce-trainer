@@ -23,7 +23,10 @@ const UNREVIEWED: string[] = JSON.parse(
  */
 const HIDE_VENTILATOR = PRODUCTION && UNREVIEWED.includes('ventilator')
 const _HIDDEN_MODULES: readonly [RegExp, string][] = [
-  [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
+  [
+    /\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike|explore\/VirtualVentilator)\.vue$/,
+    'export default {}'
+  ],
   [/\/sim\/ventilator\/gamification\.ts$/, 'export const ventilatorGamification = undefined'],
   [/\/pages\/dev\/(monitor|chest-xray)\.astro\?astro&type=script/, 'export {}']
 ]
@@ -73,7 +76,7 @@ export default defineConfig({
         !/\/(records|auth\/callback)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
         !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
-        !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
+        !/\/ventilator\/(spike|explore|random|v[td]-\d+)\/$/.test(page) &&
         !(PRODUCTION && /\/ventilator\//.test(page))
     })
   ],

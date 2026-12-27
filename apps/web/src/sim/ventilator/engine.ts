@@ -71,6 +71,14 @@ export class VentilatorEngine {
     return this._sim.tick()
   }
 
+  startLungTrace(): void {
+    this._sim.start_lung_trace()
+  }
+
+  takeLungTraceMl(): Float32Array {
+    return this._sim.take_lung_trace_ml()
+  }
+
   view(): View {
     return JSON.parse(this._sim.view()) as View
   }

@@ -46,7 +46,8 @@ export class PanelView extends Container {
   constructor(
     spec: VentLayout,
     private readonly _model: PanelModel,
-    private readonly _t: Translate
+    private readonly _t: Translate,
+    private readonly _settingsOnly = false
   ) {
     super()
     this._wide = spec.kind === 'wide'
@@ -63,7 +64,7 @@ export class PanelView extends Container {
     )
     // 「設定」「アラーム」は呼吸器の画面の上の段のボタン(header.ts。2026-12-15 オーナー指示)。
     // パネルの区画のタブは置かない。PC の「閉じる」はタブがあった左端に
-    if (boxes.close) {
+    if (boxes.close && !this._settingsOnly) {
       const box = { ...boxes.close, x: boxes.tabs.x }
       this._close = new Button({
         width: box.width,
@@ -210,7 +211,7 @@ export class PanelView extends Container {
     this._bars.visible = alarms && !diagram
     this._adjust.visible = open
     this._message.visible = open
-    this._actions.visible = this._wide || m.section === 'actions'
+    this._actions.visible = !this._settingsOnly && (this._wide || m.section === 'actions')
     if (this._tiles.visible) this._tiles.update(m.items(), m.selected, nppvType)
     if (this._diagram.visible) {
       this._diagram.update({
