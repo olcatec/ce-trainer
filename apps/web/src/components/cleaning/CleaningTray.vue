@@ -2,20 +2,14 @@
 import { computed } from 'vue'
 import { mdiSprayBottle, mdiArrowRight, mdiLightningBolt } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
-import CleaningTip from '@/components/cleaning/CleaningTip.vue'
 import { AGENTS, treatment, type Soil } from '@/sim/cleaning/soil'
 import { FOLDED, TOOLS, toolFor } from '@/sim/cleaning/devices'
-import type { Tip } from '@/sim/cleaning/tips'
 import { t } from '@/i18n'
 const props = defineProps<{
-  tip?: Tip
-  racing: boolean
-  waiting: boolean
   hunt: boolean
   started: boolean
   normal: boolean
   live: boolean
-  best: number
   activeTool: number
   count: number
   manual: number
@@ -39,11 +33,8 @@ const choice = computed(() => (props.soil ? treatment(props.soil, props.agent) :
 <template>
   <div
     class="flex min-h-14 shrink-0 items-center justify-between gap-x-1 rounded-2xl bg-white/90 p-1 shadow-sm lg:gap-x-3 lg:px-3"
-    :class="!racing && 'portrait:min-h-24 portrait:flex-wrap'"
   >
-    <CleaningTip :tip="tip" :rush="racing" />
     <button
-      v-if="!racing"
       class="pointer-events-auto flex min-h-10 min-w-9 items-center justify-center gap-1 rounded-xl text-left text-sim-800 hover:bg-sim-50"
       :disabled="!live"
       @click="$emit('open')"
@@ -58,13 +49,6 @@ const choice = computed(() => (props.soil ? treatment(props.soil, props.agent) :
       >
       <span v-if="choice?.fallback" class="sr-only">{{ t('適合する剤に自動切替') }}</span>
     </button>
-    <div v-if="waiting" class="shrink-0 px-2 text-right text-xs font-bold text-ink-950 sm:text-sm">
-      <span class="flex items-center gap-1">
-        <SvgIcon :path="mdiLightningBolt" :size="17" class="text-amber-600" />
-        {{ t('60秒の返却ラッシュ') }}
-      </span>
-      <small v-if="best" class="text-sim-800">{{ t('ベスト {n}点', { n: best }) }}</small>
-    </div>
     <button
       v-if="normal"
       data-testid="to-rush"
@@ -78,7 +62,7 @@ const choice = computed(() => (props.soil ? treatment(props.soil, props.agent) :
       <span class="sm:hidden">{{ t('ラッシュ') }}</span>
     </button>
     <button
-      v-if="!hunt && !racing && started"
+      v-if="!hunt && started"
       class="pointer-events-auto flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-sim-700 px-2 text-sm whitespace-nowrap font-bold text-white hover:bg-sim-800 disabled:bg-slate-200 disabled:text-slate-500 min-[375px]:px-4 lg:px-8"
       :title="t('拭いた分を記録して次へ')"
       :disabled="!live || !started"

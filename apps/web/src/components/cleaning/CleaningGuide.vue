@@ -51,7 +51,7 @@ const gripText = computed(() =>
   </span>
   <div
     v-else-if="top"
-    class="pointer-events-none absolute inset-x-0 top-14 flex justify-center sm:top-2"
+    class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"
     role="status"
   >
     <div
@@ -66,7 +66,7 @@ const gripText = computed(() =>
     v-else-if="gesture"
     data-testid="gesture-hint"
     role="status"
-    class="pointer-events-none absolute top-14 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs font-bold whitespace-nowrap text-sim-900 shadow-sm landscape:sm:top-2"
+    class="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs font-bold whitespace-nowrap text-sim-900 shadow-sm"
   >
     <SvgIcon :path="mdiGestureTwoTap" :size="16" />
     {{ t('2本指で回転・ズーム') }}

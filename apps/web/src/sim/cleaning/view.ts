@@ -16,6 +16,7 @@ export function makeView(canvas: HTMLCanvasElement, area: HTMLElement = canvas) 
   let zoom = 1,
     width = 1,
     height = 1
+  let offsetY = 0
   const bounds = new WeakMap<Object3D, Map<string, { width: number; height: number }>>()
   // 初期角度とショートカットごとに一度だけ測る。自由回転中に倍率は変えない。
   function measure(model: Object3D, angle: string) {
@@ -55,23 +56,21 @@ export function makeView(canvas: HTMLCanvasElement, area: HTMLElement = canvas) 
     // 描画と入力は全面。初期倍率だけを上下の操作パネルの間に合わせる。
     const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight)
     const portrait = canvas.clientWidth < canvas.clientHeight
-    // 機器はキャンバス中央にある。下の操作列までの距離を上下とも確保する。
-    let available = area.clientHeight
-    if (area !== canvas) {
-      available -= portrait ? 56 : 14
-      if (portrait) {
-        const bottom = area.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top
-        const room = 2 * bottom - canvas.clientHeight - 16
-        available = Math.min(available, Math.max(area.clientHeight * 0.6, room))
-      }
-    }
+    const available = area.clientHeight - (area === canvas ? 0 : portrait ? 56 : 16)
     const units = Math.max(height / Math.max(1, available), width / Math.max(1, area.clientWidth))
     const half = (units * canvas.clientHeight) / 2 / zoom
     camera.left = -half * ratio
     camera.right = half * ratio
     camera.top = half
     camera.bottom = -half
-    camera.updateProjectionMatrix()
+    // 標準倍率で上部の案内にかかる分だけ機器を下げる。描画と清拭位置に同じ投影を使う。
+    if (area !== canvas && canvas.clientHeight && canvas.clientWidth) {
+      const top = area.getBoundingClientRect().top - canvas.getBoundingClientRect().top
+      const shift = Math.max(0, top + 8 - (canvas.clientHeight - height / units) / 2)
+      const { clientWidth: w, clientHeight: h } = canvas
+      offsetY = (2 * shift) / h
+      camera.setViewOffset(w, h, 0, -shift, w, h)
+    } else camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
   function reset(board: Pick<Board, 'device'> & { rush?: boolean; unit?: number }, face?: Face) {
@@ -90,6 +89,12 @@ export function makeView(canvas: HTMLCanvasElement, area: HTMLElement = canvas) 
       local.position.y = -panel.y
       width = panel.contour ? panel.width * 1.1 : Math.max(panel.width * 1.25, width * 0.64)
       height = panel.contour ? panel.height * 1.1 : Math.max(panel.height * 1.35, height * 0.64)
+      // 正面の上に取っ手がある機器でも、清拭面を大きく保ちながら上端に余白を取る。
+      if (!panel.contour && local.children[0])
+        height = Math.max(
+          height,
+          Math.min(height * 1.15, measure(local.children[0], 'rush').height)
+        )
     } else if (local.children[0]) {
       const size = measure(local.children[0], face ?? 'initial')
       width = size.width
@@ -110,7 +115,7 @@ export function makeView(canvas: HTMLCanvasElement, area: HTMLElement = canvas) 
     if (wheelAt) {
       const shift = 1 - zoom / next
       camera.position.x += wheelAt.x * camera.right * shift
-      camera.position.y += wheelAt.y * camera.top * shift
+      camera.position.y += (wheelAt.y + offsetY) * camera.top * shift
     }
     // 等倍に戻すときに中心へ飛ばず、拡大で生じた余白に合わせて徐々に中央へ戻す。
     const clamp = (v: number, span: number, half: number) => {
@@ -156,6 +161,9 @@ export function makeView(canvas: HTMLCanvasElement, area: HTMLElement = canvas) 
       )
     )
     fit()
+    // 拭き残しへのショートカットは従来どおり画面中央を狙う。
+    camera.position.y -= offsetY * camera.top
+    camera.updateMatrixWorld()
   }
   function snapshot() {
     const rotation = pivot.rotation.clone(),
