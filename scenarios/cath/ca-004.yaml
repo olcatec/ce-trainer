@@ -7,7 +7,7 @@ sim: cath
 tier: 2
 patient:
   heart_rate_bpm: 88
-  breath: hold
+  breath: quiet
 anatomy:
   dominance: right
   size_pct: { lad: 105, lcx: 95, rca: 100 }

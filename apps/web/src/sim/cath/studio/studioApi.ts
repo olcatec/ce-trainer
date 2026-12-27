@@ -3,13 +3,14 @@
  * `/cath/capture/` のページが `window.cathStudio` に置く。1 コマずつ決まった時刻で描き、グレーの画素をそのまま返す。
  * いまの場面は測定用の仮のもの(sim/cath/spike/)。コアの症例から描けるようになったら、症例を受け取る形に変える
  */
+import type { OstiaSpec } from '@/sim/cath/quiz/caseDoc'
 import type { CatheterSpec, RefluxSpec } from '../aortaCore'
 import spineInfo from '@/sim/shared/xray/assets/spine.json'
 import { DEFAULT_TREE, type TreeSpec } from '../coronaryCore'
 import { cathCoreVersion } from '../core'
 import type { Rhythm } from '../core'
 import { createSpikeScene, DEFAULT_RHYTHM } from '../spike/spikeScene'
-import { DEFAULT_CATHETER, defaultInjection } from '../spike/testAorta'
+import { DEFAULT_CATHETER, defaultInjection, TEST_AORTA } from '../spike/testAorta'
 import type { CarmAngles } from '@/sim/shared/xray/carmCamera'
 import type { XrayParams } from '@/sim/shared/xray/params'
 
@@ -22,6 +23,8 @@ export interface StudioJob {
   catheter?: Partial<CatheterSpec>
   /** 冠動脈の木の指定(省いた項目は既定: 右優位・蛇行 35・ばらつき 0・種 1) */
   anatomy?: Partial<TreeSpec>
+  /** 走行に合わせた冠動脈入口部の高さと方向。省略時は標準の大動脈。 */
+  aorta?: OstiaSpec
   /** 肺紋理を入れるか(既定: 入れる) */
   lungMarkings?: boolean
   /** 注入と逆流の値の上書き(省いた項目は、その冠動脈の既定) */
@@ -83,7 +86,7 @@ export async function createStudio(canvas: HTMLCanvasElement): Promise<Studio> {
       // 画像の大きさは、開いているレンダラーと変えられない
       xray.params = { ...defaults, ...job.params, size }
       scene.setRhythm({ ...DEFAULT_RHYTHM, ...job.rhythm })
-      scene.setAnatomy({ ...DEFAULT_TREE, ...job.anatomy })
+      scene.setAnatomy({ ...DEFAULT_TREE, ...job.anatomy }, { ...TEST_AORTA, ...job.aorta })
       scene.setLungMarkings(job.lungMarkings !== false)
       scene.setCatheter({ ...DEFAULT_CATHETER, ...job.catheter })
       scene.setInjection({ ...defaultInjection(scene.engagement().vessel), ...job.injection })

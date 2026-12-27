@@ -48,3 +48,21 @@ export class ViewLog {
     }
   }
 }
+
+/** 2 つの画面の見た記録を合わせる(心カテクイック判定。離れていない方向は 1 つに数える) */
+export function mergeViewSummaries(a: ViewSummary, b: ViewSummary): ViewSummary {
+  const merge = (left: CarmAngles[], right: CarmAngles[]) => {
+    const out = left.map(view => ({ ...view }))
+    for (const view of right) {
+      const apart = (other: CarmAngles) =>
+        Math.abs(other.lao - view.lao) >= MIN_APART_DEG ||
+        Math.abs(other.cranial - view.cranial) >= MIN_APART_DEG
+      if (out.every(apart)) out.push({ ...view })
+    }
+    return out
+  }
+  return {
+    vessels: [...new Set([...a.vessels, ...b.vessels])],
+    views: { lca: merge(a.views.lca, b.views.lca), rca: merge(a.views.rca, b.views.rca) }
+  }
+}

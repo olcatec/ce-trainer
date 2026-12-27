@@ -58,7 +58,7 @@ const TILTS = [
         />
       </label>
       <label class="flex items-center gap-1.5">
-        <input v-model="showSegments" type="checkbox" class="accent-teal-700" />
+        <input v-model="showSegments" type="checkbox" class="accent-sim-700" />
         区域の番号を重ねる
       </label>
     </div>

@@ -1,0 +1,17 @@
+# ゲーム内の架空の適合表。実機の材質・薬剤のデータではない。
+# layers は濃い部分の層数、power は A・B・C の順にひと拭きで減る層数。
+stains:
+  print: { layers: 2, power: [2, 1, 1] }
+  oil: { layers: 2, power: [1, 2, 1] }
+  liquid: { layers: 2, power: [1, 2, 1] }
+  dry: { layers: 5, power: [2, 2, 3] }
+  blood: { layers: 5, power: [2, 2, 3] }
+# 新機種の外装に共通のゲーム内設定
+extra: { screen: A, controls: AB, case: ABC, grip: AB }
+allowed:
+  patient-monitor: { screen: A, controls: AB, case: AB, grip: AB }
+  infusion-pump: { screen: B, controls: BC, case: BC, grip: B }
+  defibrillator: { screen: AB, controls: ABC, case: ABC, grip: AB }
+  dialysis-console: { screen: A, controls: AB, case: BC, grip: B }
+  temporary-pacemaker: { screen: A, controls: AB, case: BC, grip: B }
+  pulse-oximeter: { screen: A, controls: AB, case: BC, grip: B }

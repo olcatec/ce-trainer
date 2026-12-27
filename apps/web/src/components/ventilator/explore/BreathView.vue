@@ -52,10 +52,10 @@ onUnmounted(() => observer?.disconnect())
         <h2 class="text-sm font-bold sm:text-lg" data-testid="lung-displayed">{{ label }}</h2>
         <span
           class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-1 text-xs tabular-nums"
-          :class="paused ? 'text-slate-200' : 'text-teal-200'"
+          :class="paused ? 'text-slate-200' : 'text-sim-200'"
           data-testid="lung-status"
         >
-          <span class="size-2 rounded-full" :class="paused ? 'bg-slate-400' : 'bg-teal-300'" />
+          <span class="size-2 rounded-full" :class="paused ? 'bg-slate-400' : 'bg-sim-300'" />
           {{ paused ? t('一時停止中') : t('リアルタイム') }}
           <span data-testid="lung-elapsed">{{ clock(elapsed) }}</span>
         </span>
@@ -110,13 +110,13 @@ onUnmounted(() => observer?.disconnect())
         </div>
       </div>
       <p class="mt-1 text-center text-[11px] text-slate-300 sm:text-xs">
-        <span v-if="!offset" class="mr-1 font-bold text-teal-200" data-testid="lung-phase">{{
+        <span v-if="!offset" class="mr-1 font-bold text-sim-200" data-testid="lung-phase">{{
           history.view.phase === 'insp' ? t('吸気') : t('呼気')
         }}</span>
-        <span v-else class="mr-1 font-bold text-teal-200">{{ since }} s</span>
+        <span v-else class="mr-1 font-bold text-sim-200">{{ since }} s</span>
         {{ t('肺容積の変化（弛緩位から）') }}
         <b
-          class="ml-1 inline-block min-w-16 text-right text-teal-200 tabular-nums"
+          class="ml-1 inline-block min-w-16 text-right text-sim-200 tabular-nums"
           data-testid="lung-volume"
           >{{ Math.round(volume) }} mL</b
         >
@@ -141,7 +141,7 @@ onUnmounted(() => observer?.disconnect())
       <button
         type="button"
         data-testid="lung-play"
-        class="min-h-10 min-w-20 rounded-lg bg-teal-200 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-teal-100"
+        class="min-h-10 min-w-20 rounded-lg bg-sim-200 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-sim-100"
         @click="paused = !paused"
       >
         {{ paused ? t('再開') : t('一時停止') }}
@@ -181,9 +181,9 @@ onUnmounted(() => observer?.disconnect())
           step="1"
           :aria-label="t('停止位置からの時間')"
           :aria-valuetext="`${since} s`"
-          class="h-8 min-w-0 flex-1 accent-teal-300"
+          class="h-8 min-w-0 flex-1 accent-sim-300"
         />
-        <span class="w-16 text-right text-sm text-teal-100 tabular-nums">{{ since }} s</span>
+        <span class="w-16 text-right text-sm text-sim-100 tabular-nums">{{ since }} s</span>
       </div>
     </div>
   </section>

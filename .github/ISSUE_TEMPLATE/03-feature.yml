@@ -1,0 +1,43 @@
+name: 機能の提案
+description: 学習体験や操作性の改善、新しい架空症例のアイデアを提案します。
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **ここに書いた内容は公開されます。** 患者データ（匿名化済みを含む）、個人情報、実機の画面、認証情報を投稿しないでください。
+        セキュリティ上の問題は [非公開報告フォーム](https://github.com/olcatec/ce-trainer/security/advisories/new) へお寄せください。
+  - type: dropdown
+    id: app
+    attributes:
+      label: 対象のアプリ
+      options:
+        - ペースメーカマスター
+        - 人工呼吸器マスター
+        - 心カテマスター
+        - 心カテクイック判定
+        - バーチャル冠動脈
+        - サイト全体・その他
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 学習時の課題
+      description: どの場面で何に困っていますか。
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 提案する変更
+      description: どんな機能や教材があると、何を練習しやすくなるかを教えてください。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公開前の確認
+      options:
+        - label: 本文と添付資料に患者情報、個人情報、実機の画面、認証情報を含めていません。
+          required: true

@@ -22,7 +22,7 @@ debrief:
     - title: 'NPPV(非侵襲的陽圧換気療法)ガイドライン 改訂第 2 版(日本呼吸器学会, 2015)'
       url: 'https://www.jrs.or.jp/publication/file/NPPVGL.pdf'
     - title: 'Al Otair HA, BaHammam AS. Ventilator- and interface-related factors influencing patient-ventilator asynchrony during noninvasive ventilation(Ann Thorac Med, 2020)'
-      url: 'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6967144/fullTextXML'
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6967144/'
     - title: '中山龍一ほか. Cycling による非同調(呼吸療法 42(1):34-36, 2025)'
       url: 'https://www.jstage.jst.go.jp/article/respcare/42/1/42_34/_pdf/-char/ja'
   findings: { location: tube_circuit, problems: [mask_leak], asynchrony: [auto_trigger] }
@@ -97,7 +97,8 @@ history:
       }
   chest_xrays: [{ at_min: -600 }]
 # 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
-variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings:
     {

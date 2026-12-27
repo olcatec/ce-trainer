@@ -30,9 +30,9 @@ debrief:
     - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
     - title: 'Keller M ほか. How I Teach Mechanical Ventilator Waveform Analysis: A Focus on Normal Ventilator Waveforms(ATS Scholar, 2026)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13519319/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13519319/
     - title: 'Lu Q, Rouby JJ. Measurement of pressure-volume curves in patients on mechanical ventilation: methods and significance(Critical Care, 2000)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC137332/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC137332/
 exam_topics: [rt3-vent-mode, rt3-failure-mechanics, rt3-monitor-vent, kokushi-principle-ventilator]
 questions:
   - type: action

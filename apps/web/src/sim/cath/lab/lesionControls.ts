@@ -105,7 +105,8 @@ export function normalizeLesion(next: LesionSpec, change: Partial<LesionSpec>): 
 
 /**
  * 閉塞した区域へ来る、よくある側副血行路(供血する区域と受ける区域)。
- * 前下行枝へは後下行枝から(中隔・心尖を回る心外膜)、右冠動脈へは前下行枝の中隔枝か回旋枝から、回旋枝へは右冠動脈から
+ * 前下行枝へは後下行枝から(中隔・心尖を回る心外膜)、対角枝へは前下行枝の先から、左主幹部へは右冠動脈から、
+ * 右冠動脈へは前下行枝の中隔枝か回旋枝から、回旋枝へは右冠動脈から
  */
 export function collateralRoute(
   route: Exclude<CollateralRoute, 'none'>,
@@ -117,9 +118,17 @@ export function collateralRoute(
   const pda = dominance === 'left' ? '15' : '4PD'
   let donor: string
   let recipient: string
-  if (LAD.has(segment)) {
+  if (segment === '9' || segment === '10') {
+    // 対角枝へは前下行枝の先から(閉塞の先は対角枝の中だけ)
+    donor = '8'
+    recipient = segment
+  } else if (LAD.has(segment)) {
     donor = pda
     recipient = segment === '6' ? '7' : '8'
+  } else if (segment === '5') {
+    // 左主幹部へは右冠動脈から(左冠動脈は全部が閉塞の先)
+    donor = dominance === 'left' ? '3' : '4PD'
+    recipient = '7'
   } else if (LEFT.has(segment)) {
     donor = dominance === 'right' ? '4AV' : '9'
     recipient = segment === '11' ? '13' : segment

@@ -28,7 +28,7 @@ debrief:
     - title: 板垣大雅, 西村匡司. Patient-ventilator asynchrony(患者−人工呼吸器非同調)(日集中医誌 24(6), 2017)
       url: https://www.jstage.jst.go.jp/article/jsicm/24/6/24_24_605/_pdf/-char/ja
     - title: Holanda MA ほか. Patient-ventilator asynchrony(J Bras Pneumol, 2018)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6326703/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6326703/
 exam_topics: [rt3-vent-setting, rt3-vent-mode, kokushi-tech-setting, rtce-start-setting]
 questions:
   - type: read

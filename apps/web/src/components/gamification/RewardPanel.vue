@@ -25,12 +25,12 @@ const levelUp = computed(() => props.outcome.levelAfter > props.outcome.levelBef
 
 <template>
   <section
-    class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4"
+    class="rounded-2xl border border-sim-200 bg-sim-50/50 p-4"
     data-testid="reward-panel"
     :data-xp="outcome.xp.total"
   >
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span class="font-num text-2xl font-bold text-teal-800 tabular-nums"
+      <span class="font-num text-2xl font-bold text-sim-800 tabular-nums"
         >+{{ outcome.xp.total }} XP</span
       >
       <span class="flex flex-wrap gap-1.5 text-xs">
@@ -60,7 +60,7 @@ const levelUp = computed(() => props.outcome.levelAfter > props.outcome.levelBef
     </div>
     <p
       v-if="levelUp"
-      class="mt-3 flex items-center gap-2 rounded-xl bg-white px-3 py-2 font-bold text-teal-800"
+      class="mt-3 flex items-center gap-2 rounded-xl bg-white px-3 py-2 font-bold text-sim-800"
       role="status"
       data-testid="reward-level-up"
     >
@@ -86,8 +86,8 @@ const levelUp = computed(() => props.outcome.levelAfter > props.outcome.levelBef
         </li>
       </ul>
     </div>
-    <a href="/records/" class="mt-3 inline-block text-sm text-teal-700 hover:underline">{{
-      t('記録とバッジを見る')
+    <a href="/mypage/" class="mt-3 inline-block text-sm text-sim-700 hover:underline">{{
+      t('マイページで記録とバッジを見る')
     }}</a>
   </section>
 </template>

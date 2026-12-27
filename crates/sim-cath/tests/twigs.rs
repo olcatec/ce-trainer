@@ -26,6 +26,7 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
         lm_length_pct: None,
         branch_tortuosity_pct: None,
         diagonals: None,
+        proximal_d1: false,
         marginals: None,
         posterolaterals: None,
         ramus: None,
@@ -37,6 +38,45 @@ fn build(twigs_pct: u32, seed: u64, lesions: Vec<Lesion>) -> CoronaryTree {
 
 fn twigs(tree: &CoronaryTree) -> Vec<&sim_cath::anatomy::TreeBranch> {
     tree.branches.iter().filter(|b| b.name == "twig").collect()
+}
+
+#[test]
+fn small_branches_leave_room_for_existing_vessels_outside_the_junction() {
+    for seed in [3, 13, 43] {
+        let tree = build(100, seed, vec![]);
+        for (b, twig) in tree.branches.iter().enumerate() {
+            if !matches!(
+                twig.name,
+                "twig"
+                    | "twig2"
+                    | "septal-twig"
+                    | "posterior-septal"
+                    | "AM"
+                    | "RV"
+                    | "PRDA"
+                    | "CI"
+                    | "RI"
+                    | "RP"
+                    | "RPL3"
+            ) {
+                continue;
+            }
+            let (parent, origin) = twig.parent.unwrap();
+            assert!(parent < b && twig.points.len() >= 5);
+            for (i, p) in twig.points.iter().enumerate() {
+                assert_eq!(p.radius_mm, p.normal_radius_mm);
+                for (other, branch) in tree.branches[..b].iter().enumerate() {
+                    for (j, q) in branch.points.iter().enumerate() {
+                        if parent == other && i < 5 && j.abs_diff(origin) <= 7 {
+                            continue;
+                        }
+                        let gap = distance(p.position, q.position) - p.radius_mm - q.radius_mm;
+                        assert!(gap >= 1.49, "{seed}: {b}/{i} -> {other}/{j}, {gap} mm");
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -75,6 +115,34 @@ fn twigs_grow_from_epicardial_vessels_and_stay_thin() {
 }
 
 #[test]
+fn surface_twigs_keep_even_steps_and_include_both_arcs_and_straighter_paths() {
+    let (mut straight, mut curved) = (0, 0);
+    for seed in 1..=16 {
+        let tree = build(90, seed, vec![]);
+        for branch in twigs(&tree) {
+            let points = &branch.points;
+            let mut arc = 0.0;
+            for pair in points.windows(2) {
+                let step = distance(pair[0].position, pair[1].position);
+                assert!((0.75..1.35).contains(&step), "種 {seed}, {step} mm");
+                arc += step;
+            }
+            if arc < 15.0 {
+                continue;
+            }
+            let chord = distance(points[0].position, points.last().unwrap().position);
+            if arc < 1.02 * chord {
+                straight += 1;
+            }
+            if arc > 1.055 * chord {
+                curved += 1;
+            }
+        }
+    }
+    assert!(straight > 10 && curved > 10, "{straight} / {curved}");
+}
+
+#[test]
 fn the_amount_and_seed_control_the_twigs() {
     assert!(twigs(&build(0, 3, vec![])).is_empty());
     let few = twigs(&build(30, 3, vec![])).len();
@@ -88,9 +156,8 @@ fn the_amount_and_seed_control_the_twigs() {
     assert!(distance(tip(&a), tip(&build(60, 4, vec![]))) > 1e-6);
 }
 
-#[test]
-fn twigs_beyond_a_severe_lesion_fill_late() {
-    let lesion = Lesion {
+fn severe_lesion() -> Lesion {
+    Lesion {
         segment: Segment::S7,
         kind: LesionKind::Stenosis,
         position_pct: 50,
@@ -102,7 +169,46 @@ fn twigs_beyond_a_severe_lesion_fill_late() {
         calcification: Calcification::None,
         thrombus: 0,
         dissection: None,
-    };
+    }
+}
+
+#[test]
+fn reference_preserves_geometry_and_protects_across_the_segment_boundary() {
+    let mut lesion = severe_lesion();
+    lesion.position_pct = 100;
+    lesion.eccentricity_pct = 90;
+    let plain = build(60, 3, vec![]);
+    assert!(plain.branch_reference.is_empty());
+    assert!(
+        build(0, 3, vec![lesion.clone()])
+            .branch_reference
+            .is_empty()
+    );
+    let placed = build(60, 3, vec![lesion]);
+    let lad = &plain.branches[0].points;
+    let center = lad
+        .iter()
+        .rposition(|p| p.segment == Some(Segment::S7))
+        .unwrap();
+    assert_eq!(lad[center + 1].segment, Some(Segment::S8));
+    for (i, p) in lad.iter().enumerate() {
+        let [x, y, z, radius, protected] = placed.branch_reference[i];
+        assert_eq!([x, y, z], p.position.map(|v| v as f32));
+        assert_eq!(radius, p.radius_mm as f32);
+        // 長さ 8 mm の半分 + 前後各 3 mm。
+        let distance = (p.from_ostium_mm - lad[center].from_ostium_mm).abs();
+        assert_eq!(protected == 1.0, distance <= 7.0);
+    }
+    assert!(
+        placed.branch_reference[lad.len()..]
+            .iter()
+            .all(|p| p[4] == 0.0)
+    );
+}
+
+#[test]
+fn twigs_beyond_a_severe_lesion_fill_late() {
+    let lesion = severe_lesion();
     let normal = build(60, 3, vec![]);
     let severe = build(60, 3, vec![lesion]);
     let late = |tree: &CoronaryTree| {

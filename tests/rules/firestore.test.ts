@@ -105,11 +105,12 @@ describe('surveys', () => {
     await assertFails(addDoc(collection(db, 'surveys'), { ...survey(), mode: 'cheat' }))
     await assertFails(addDoc(collection(db, 'surveys'), { ...survey(), sim: 'ecmo' }))
   })
-  it('心カテのアンケートは、ペースメーカーだけの項目なしで作れる', async () => {
+  it('心カテのアンケートは、ペースメーカだけの項目なしで作れる', async () => {
     const db = env.unauthenticatedContext().firestore()
     const cath = { ...survey(), sim: 'cath', scenarioId: 'ca-001' } as Record<string, unknown>
     for (const key of ['rhythmCorrect', 'rhythmTotal', 'thresholdA', 'thresholdV']) delete cath[key]
     await assertSucceeds(addDoc(collection(db, 'surveys'), cath))
+    await assertSucceeds(addDoc(collection(db, 'surveys'), { ...cath, mode: 'quick' }))
   })
   it('人工呼吸器のアンケートも作れる', async () => {
     const db = env.unauthenticatedContext().firestore()
@@ -149,19 +150,19 @@ describe('users/{uid}/attempts', () => {
     await assertFails(
       setDoc(doc(alice, 'users/alice/attempts/a2'), { ...attempt(), ok: 6, total: 5 })
     )
-    // 1 回で取れる点の上限(ペースメーカーは 145)・星は 3 まで・知らないシミュレータは断る
+    // 1 回で取れる点の上限(ペースメーカは上級で 290)・星は 3 まで・知らないシミュレータは断る
     const create = (change: object) =>
       setDoc(doc(alice, 'users/alice/attempts/a3'), { ...attempt(), ...change })
-    await assertFails(create({ points: 146 }))
+    await assertFails(create({ points: 291 }))
     await assertFails(create({ points: -1 }))
     await assertFails(create({ points: 10.5 }))
     await assertFails(create({ stars: 4 }))
     await assertFails(create({ scoringVersion: 0 }))
     await assertFails(create({ items: 'all' }))
     await assertFails(create({ sim: 'ecmo' }))
-    await assertSucceeds(create({ points: 145, stars: 3 }))
+    await assertSucceeds(create({ points: 290, stars: 3 }))
   })
-  it('心カテの記録は、ペースメーカーだけの項目なしで作れる(点の上限は 60)', async () => {
+  it('心カテの記録は、ペースメーカだけの項目なしで作れる(点の上限は上級で 120)', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     const cath = {
       sim: 'cath',
@@ -170,16 +171,45 @@ describe('users/{uid}/attempts', () => {
       ok: 4,
       total: 5,
       durationS: 90,
-      points: 60,
+      points: 120,
       stars: 3,
       items: { 'finding.segment': true, 'view.both_sides': true },
       scoringVersion: 1,
       createdAt: serverTimestamp()
     }
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c1'), cath))
-    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 61 }))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c2'), { ...cath, points: 121 }))
+    // 心カテクイック判定(見方の項目なし)。知らない mode は断る
+    const quick = {
+      ...cath,
+      mode: 'quick',
+      ok: 3,
+      total: 3,
+      points: 80,
+      items: { 'finding.segment': true }
+    }
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/c3'), quick))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/c4'), { ...quick, mode: 'speed' }))
   })
-  it('人工呼吸器の記録は、ペースメーカーだけの項目なしで作れる(点の上限は 100)', async () => {
+  it('ペースメーカクイック判定の記録は、ペースメーカだけの項目なしで作れる', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const quick = {
+      sim: 'pacemaker',
+      scenarioId: 'pm-014',
+      mode: 'quick',
+      ok: 2,
+      total: 2,
+      durationS: 20,
+      points: 60,
+      stars: 3,
+      items: { 'quick.phenomenon': true, 'quick.action': true },
+      scoringVersion: 2,
+      createdAt: serverTimestamp()
+    }
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/pq1'), quick))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/pq2'), { ...quick, mode: 'speed' }))
+  })
+  it('人工呼吸器の記録は、ペースメーカだけの項目なしで作れる(点の上限は上級で 200)', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     const vent = {
       sim: 'ventilator',
@@ -188,14 +218,14 @@ describe('users/{uid}/attempts', () => {
       ok: 12,
       total: 12,
       durationS: 300,
-      points: 100,
+      points: 200,
       stars: 3,
       items: { 'finding.location': true, 'target.ph_milli': true, 'time.in_limit': true },
       scoringVersion: 1,
       createdAt: serverTimestamp()
     }
     await assertSucceeds(setDoc(doc(alice, 'users/alice/attempts/v1'), vent))
-    await assertFails(setDoc(doc(alice, 'users/alice/attempts/v2'), { ...vent, points: 101 }))
+    await assertFails(setDoc(doc(alice, 'users/alice/attempts/v2'), { ...vent, points: 201 }))
   })
   it('点の無い古い形の記録も作れる(ログインの前に預けた結果)', async () => {
     const alice = env.authenticatedContext('alice').firestore()

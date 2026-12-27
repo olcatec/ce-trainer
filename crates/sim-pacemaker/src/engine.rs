@@ -1,4 +1,4 @@
-//! シミュレーションの本体。心臓とペースメーカーを 1 刻みずつ進め、出来事と指標を記録する。
+//! シミュレーションの本体。心臓とペースメーカを 1 刻みずつ進め、出来事と指標を記録する。
 
 use serde::{Deserialize, Serialize};
 
@@ -10,10 +10,10 @@ use crate::device::{
 use crate::error::SimError;
 use crate::findings::Rhythm;
 use crate::hash::Fnv;
-use crate::heart::{AOrigin, Heart, PaceOutcome, VOrigin};
+use crate::heart::{AOrigin, AtrialSource, AvOutcome, Heart, PaceOutcome, VOrigin};
 use crate::replay::{Checkpoint, LoggedCommand, ReplayCore};
 use crate::rng::Rng;
-use crate::scenario::{HeartPatch, Lead, Mode, Scenario};
+use crate::scenario::{HeartPatch, Lead, LeadPatch, Mode, Scenario};
 use crate::wave::{Shape, WaveSynth};
 
 /// クロストーク: 心房の刺激のアーチファクトが消えるまでの時間(ms)と、`crosstalk_uv` の基準の出力
@@ -50,14 +50,25 @@ pub enum Command {
     SetActivity {
         level: u32,
     },
-    /// 心臓の設定の一部を変える(利用者の操作ではなく、エピソードの保存波形を作るときに使う)
+    /// 心臓の設定の一部を変える(エピソードの保存波形を作るとき・バーチャルペースメーカプログラマの心臓のパネル)
     PatchHeart(HeartPatch),
+    /// リードの性質を変える(エンジン 0.11.0。バーチャルペースメーカプログラマの心臓のパネル)
+    PatchLead(LeadPatch),
 }
 
 /// コアが出す出来事。`Pace` の `outcome` は正解なので、プレイ中の画面には出さない。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
+    /// 心房の興奮のもとと、房室結節での行方(エンジン 0.11.0。バーチャルペースメーカプログラマの刺激伝導系の絵のため)。
+    /// 同じ刻みの `Beat`(心房)と対になる。`av_due` は心室へ着く刻み(伝わるときだけ)
+    AtrialActivation {
+        tick: u64,
+        source: AtrialSource,
+        av: AvOutcome,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        av_due: Option<u64>,
+    },
     /// 興奮。心室のときだけ `origin` を持つ
     Beat {
         tick: u64,
@@ -261,6 +272,72 @@ fn reject<T>(message: &str) -> Result<T, SimError> {
     Err(SimError::Command(message.to_string()))
 }
 
+/// 心臓の設定の変更(エンジン 0.11.0 で足した項目)の範囲
+fn check_heart_patch(patch: &HeartPatch) -> Result<(), SimError> {
+    let checks = [
+        ("av_conduction_ms", patch.av_conduction_ms, 40, 600),
+        ("block_every", patch.block_every, 2, 12),
+        (
+            "wenckebach_increment_ms",
+            patch.wenckebach_increment_ms,
+            0,
+            200,
+        ),
+        ("a_erp_ms", patch.a_erp_ms, 100, 500),
+        ("v_erp_ms", patch.v_erp_ms, 150, 500),
+        ("sinus_pause_every", patch.sinus_pause_every, 0, 20),
+        ("sinus_pause_ms", patch.sinus_pause_ms, 0, 10_000),
+        (
+            "overdrive_suppression_ms",
+            patch.overdrive_suppression_ms,
+            0,
+            5000,
+        ),
+        ("pvc_every", patch.pvc_every, 0, 10),
+        ("pvc_percent", patch.pvc_percent, 0, 100),
+        ("pvc_coupling_ms", patch.pvc_coupling_ms, 250, 1500),
+    ];
+    for (name, value, min, max) in checks {
+        if let Some(value) = value {
+            check_range(name, value, min, max)?;
+        }
+    }
+    if let Some(active) = patch.sinus_cycle_active_ms
+        && active > 0
+    {
+        check_range("sinus_cycle_active_ms", active, 200, 3000)?;
+    }
+    Ok(())
+}
+
+/// リードの変更の範囲
+fn check_lead_patch(patch: &LeadPatch) -> Result<(), SimError> {
+    let checks = [
+        ("rheobase_na", patch.rheobase_na, 1_000, 50_000_000),
+        ("chronaxie_us", patch.chronaxie_us, 50, 2000),
+        ("impedance_ohm", patch.impedance_ohm, 100, 5000),
+        ("p_wave_uv", patch.p_wave_uv, 0, 30_000),
+        ("r_wave_uv", patch.r_wave_uv, 0, 30_000),
+        ("t_wave_uv", patch.t_wave_uv, 0, 30_000),
+        ("far_field_uv", patch.far_field_uv, 0, 30_000),
+        ("far_field_delay_ms", patch.far_field_delay_ms, 0, 300),
+        ("crosstalk_uv", patch.crosstalk_uv, 0, 30_000),
+        (
+            "intermittent_failure_percent",
+            patch.intermittent_failure_percent,
+            0,
+            100,
+        ),
+        ("pvc_r_wave_uv", patch.pvc_r_wave_uv, 0, 30_000),
+    ];
+    for (name, value, min, max) in checks {
+        if let Some(value) = value {
+            check_range(name, value, min, max)?;
+        }
+    }
+    Ok(())
+}
+
 fn check_range(name: &str, value: u32, min: u32, max: u32) -> Result<(), SimError> {
     if (min..=max).contains(&value) {
         Ok(())
@@ -299,7 +376,12 @@ fn program_range(name: &str) -> (u32, u32) {
 impl Sim {
     pub fn new(scenario_json: &str, seed: u64) -> Result<Self, SimError> {
         let scenario = Scenario::from_json(scenario_json)?;
-        let heart = Heart::new(scenario.heart.clone(), seed);
+        let mut heart = Heart::new(scenario.heart.clone(), seed);
+        let mut case_seed = crate::hash::Fnv::default();
+        for byte in scenario.id.bytes() {
+            case_seed.write_u64(u64::from(byte));
+        }
+        heart.seed_pvc(case_seed.finish());
         let device = Device::new(&scenario.device);
         Ok(Sim {
             scenario,
@@ -363,6 +445,14 @@ impl Sim {
                 tick: t,
                 av_extended: after.0,
                 atrial_priority: after.1,
+            });
+        }
+        for activation in self.heart.take_activations() {
+            self.events.push(Event::AtrialActivation {
+                tick: activation.tick,
+                source: activation.source,
+                av: activation.av,
+                av_due: activation.av_due,
             });
         }
         self.wave.render(t);
@@ -469,17 +559,25 @@ impl Sim {
         });
         self.on_v_depol(t);
         self.schedule_signals(t, origin != VOrigin::Conducted);
-        let r_wave_uv = self.scenario.leads.v.r_wave_uv.unwrap_or(0);
-        let egm_mv = r_wave_uv as f32 / 1000.0;
-        let shape = if origin == VOrigin::Escape {
-            Shape::Escape { egm_mv }
+        let lead = &self.scenario.leads.v;
+        let r_wave_uv = if origin == VOrigin::Premature {
+            lead.pvc_r_wave_uv.or(lead.r_wave_uv).unwrap_or(0)
         } else {
-            Shape::Conducted { egm_mv }
+            lead.r_wave_uv.unwrap_or(0)
+        };
+        let egm_mv = r_wave_uv as f32 / 1000.0;
+        let shape = match origin {
+            VOrigin::Escape => Shape::Escape { egm_mv },
+            VOrigin::Premature => Shape::Premature { egm_mv },
+            _ => Shape::Conducted { egm_mv },
         };
         self.wave.add(t, shape);
         let result = self.device.sense_v(t, r_wave_uv);
         self.push_sense(t, Chamber::V, result);
-        self.measure(t, Chamber::V);
+        // 波高テストで測るのはふだんの QRS だけ。PVC の拍は数えない
+        if origin != VOrigin::Premature {
+            self.measure(t, Chamber::V);
+        }
     }
 
     fn pace(&mut self, t: u64, chamber: Chamber) {
@@ -682,20 +780,55 @@ impl Sim {
                 if let Some(cycle) = patch.sinus_cycle_ms {
                     check_range("sinus_cycle_ms", cycle, 200, 3000)?;
                 }
-                if let Some(cycle) = patch.escape_cycle_ms {
+                if let Some(cycle) = patch.escape_cycle_ms
+                    && cycle > 0
+                {
                     check_range("escape_cycle_ms", cycle, 200, 5000)?;
                 }
                 if let Some(erp) = patch.av_node_erp_ms {
-                    check_range("av_node_erp_ms", erp, 0, 1000)?;
+                    check_range("av_node_erp_ms", erp, 0, 2000)?;
                 }
                 if let Some([low, high]) = patch.af_cycle_ms {
                     check_range("af_cycle_ms", low, 80, 1000)?;
                     check_range("af_cycle_ms", high, low, 1000)?;
                 }
-                if let Some(va) = patch.va_conduction_ms {
+                if let Some(va) = patch.va_conduction_ms
+                    && va > 0
+                {
                     check_range("va_conduction_ms", va, 50, 5000)?;
                 }
-                self.heart.patch(self.tick, patch);
+                check_heart_patch(patch)?;
+                self.heart.check_patch(patch).or_else(reject)?;
+                self.heart.patch(self.tick, patch, self.device.activity);
+                Ok(())
+            }
+            Command::PatchLead(patch) => {
+                check_lead_patch(patch)?;
+                let lead = match patch.chamber {
+                    Chamber::A => self.scenario.leads.a.as_mut(),
+                    Chamber::V => Some(&mut self.scenario.leads.v),
+                };
+                let Some(lead) = lead else {
+                    return reject("心房リードがありません");
+                };
+                // その部屋のリードが拾わない信号は受け付けない(送っても何も変わらないため)
+                let wrong: &[(&str, Option<u32>)] = match patch.chamber {
+                    Chamber::A => &[
+                        ("r_wave_uv", patch.r_wave_uv),
+                        ("t_wave_uv", patch.t_wave_uv),
+                        ("crosstalk_uv", patch.crosstalk_uv),
+                        ("pvc_r_wave_uv", patch.pvc_r_wave_uv),
+                    ],
+                    Chamber::V => &[
+                        ("p_wave_uv", patch.p_wave_uv),
+                        ("far_field_uv", patch.far_field_uv),
+                        ("far_field_delay_ms", patch.far_field_delay_ms),
+                    ],
+                };
+                if let Some((name, _)) = wrong.iter().find(|(_, value)| value.is_some()) {
+                    return reject(&format!("{name} はこの部屋のリードでは変えられません"));
+                }
+                lead.patch(patch);
                 Ok(())
             }
         }
@@ -876,7 +1009,7 @@ impl Sim {
                 &self.scenario.leads.v,
                 &tracker.v,
                 (s.v_amplitude_cv, s.v_pulse_width_us),
-                self.scenario.leads.v.r_wave_uv,
+                self.v_wave_to_sense(),
                 s.v_sensitivity_uv,
             ),
             test_duration_ms: tracker.test_duration_ms + running_test,
@@ -884,6 +1017,18 @@ impl Sim {
             final_mode: s.mode,
             reported_rhythm: tracker.reported_rhythm,
             true_rhythm: Rhythm::of(&self.scenario.heart, self.scenario.debrief.problem),
+        }
+    }
+
+    /// 心室で感知すべきいちばん小さい波高。PVC が出る症例で PVC の R 波が小さければ、それで感度の余裕を見る
+    /// (波高テストで測れるのはふだんの QRS だけなので、PVC のアンダーセンシングは見落としやすい。エンジン 0.11.0)
+    fn v_wave_to_sense(&self) -> Option<u32> {
+        let lead = &self.scenario.leads.v;
+        // patch で変えた後の心臓の設定で見る
+        let pvc = self.heart.pvc_enabled();
+        match (lead.r_wave_uv, lead.pvc_r_wave_uv) {
+            (Some(r_wave), Some(pvc_wave)) if pvc => Some(r_wave.min(pvc_wave)),
+            (r_wave, _) => r_wave,
         }
     }
 

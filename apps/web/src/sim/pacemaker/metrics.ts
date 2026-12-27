@@ -13,6 +13,7 @@ export type Problem =
   | 'battery_depletion'
   | 'pmt'
   | 'pacemaker_syndrome'
+  | 'rnrvas'
 
 /** 所見(コアの findings.rs と同じ形) */
 export interface Rhythm {

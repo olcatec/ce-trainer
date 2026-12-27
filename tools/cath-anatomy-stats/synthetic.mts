@@ -47,6 +47,7 @@ const SIDE_NAMES: Record<string, string> = {
   RM: '12',
   RI: '16a',
   RP: '16b',
+  RPL3: '16c',
   CP: '14',
   CI: '14b',
   CD: '15'

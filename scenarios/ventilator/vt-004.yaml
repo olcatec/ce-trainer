@@ -23,11 +23,11 @@ debrief:
     圧の分を考えて解釈できるかも問われます。
   references:
     - title: De Jong A ほか. How to ventilate obese patients in the ICU(Intensive Care Med, 2020)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7582031/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7582031/
     - title: NIH NHLBI ARDS Clinical Network. Mechanical Ventilation Protocol Summary(2008)
       url: https://www.ardsnet.org/files/ventilator_protocol_2008-07.pdf
     - title: British Thoracic Society Guideline for oxygen use in adults in healthcare and emergency settings(BMJ Open Respir Res, 2017)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5531304/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5531304/
     - title: 野口裕幸. 酸素療法の基礎からハイフローまで(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_288/_html/-char/ja
   findings: { location: lung, problems: [derecruitment, hypoxemia], asynchrony: [none] }
@@ -109,6 +109,7 @@ history:
       }
   chest_xrays: [{ at_min: -240 }]
 # 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
-variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: VCV, vt_ml: 460, rate_bpm: 18, ti_ms: 1000, peep_ccm: 500, fio2_pct: 50 }

@@ -21,6 +21,9 @@ export function createPipelineMaterials(): PipelineMaterials {
   return {
     transmit: createPassMaterial(TRANSMIT_FRAGMENT, {
       uThickness: { value: null },
+      uIodineCompression: { value: 0 },
+      uBoneSmoothing: { value: 0 },
+      uBoneCompression: { value: 0 },
       uMu: { value: [0, 0, 0, 0] }
     }),
     blur: createPassMaterial(BLUR_FRAGMENT, {
@@ -49,6 +52,7 @@ export function createPipelineMaterials(): PipelineMaterials {
       uCompress: { value: 0 },
       uAround: { value: null },
       uSharpen: { value: 0 },
+      uSharpenCompression: { value: 0 },
       uCenter: { value: 0.2 },
       uContrast: { value: 1 },
       uCollimator: { value: 1 },

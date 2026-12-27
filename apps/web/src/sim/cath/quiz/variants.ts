@@ -6,7 +6,7 @@
  * 病変(区域・位置・狭窄度)は変えないので、答えと採点は変わらない。優位の型は、症例に要る区域がどの型にもあるときだけ変える
  */
 import type { Dominance } from '../coronaryCore'
-import type { CathCaseDoc } from './caseDoc'
+import type { CathCaseDoc, OstiaSpec } from './caseDoc'
 import { applyExtremes } from './variantExtremes'
 import {
   DIAGONALS,
@@ -64,24 +64,50 @@ export function allowedDominances(doc: CathCaseDoc): Dominance[] {
   )
 }
 
-/** 区域の病変があるとき、残す枝の数の下限(#9 は対角枝 1・#10 は 2、#12 は鈍縁枝 1・#14 は 2) */
-function _atLeast(required: string[], counts: Record<string, number>, n: number): number {
+/** 出題する枝と、区域の境界に使う枝を残す。 */
+function _atLeast(required: readonly string[], counts: Record<string, number>, n: number): number {
   return Math.max(n, ...required.map(s => counts[s] ?? 0))
 }
 
 /** パターン k の症例(分布と根拠は variantTables.ts) */
 export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
   if (k <= 0) return doc
-  const next = _random(doc.anatomy.seed * 7919 + k * 104729)
-  const anatomy = doc.anatomy
+  const { anatomy, aorta } = variantAnatomy(doc.anatomy, k, {
+    required: _requiredSegments(doc),
+    allowed: allowedDominances(doc)
+  })
+  // 左優位の #15 も後下行枝。病変の遠位に比較できる区間を残す。
+  if (
+    doc.lesions.some(l => l.segment === '4PD' || l.segment === '15') &&
+    anatomy.pd_reach_pct !== undefined
+  )
+    anatomy.pd_reach_pct = Math.max(60, anatomy.pd_reach_pct)
+  return { ...doc, anatomy, aorta }
+}
+
+/** 走行のパターンで変えた木の形と、入口部 */
+export interface VariantAnatomy {
+  anatomy: CathCaseDoc['anatomy']
+  aorta: Required<OstiaSpec>
+}
+
+/**
+ * 元の形 anatomy の、パターン k(1 以上)の走行(症例に依らない部分。「バーチャル冠動脈」も使う)。
+ * required は残す区域(対角枝・鈍縁枝の数の下限に使う)、allowed は選べる優位の型
+ * (引いた型が無ければ元の形の型)。同じ anatomy・k・指定なら毎回同じ形
+ */
+export function variantAnatomy(
+  anatomy: CathCaseDoc['anatomy'],
+  k: number,
+  { required, allowed }: { required: readonly string[]; allowed: readonly Dominance[] }
+): VariantAnatomy {
+  const next = _random(anatomy.seed * 7919 + k * 104729)
   const heart = anatomy.heart
-  const required = _requiredSegments(doc)
-  const allowed = allowedDominances(doc)
   const drawn = pick(DOMINANCE, next)
   const dominance = allowed.includes(drawn) ? drawn : anatomy.dominance
   // 症例は性別を持たない(背景は出さない)。パターンごとに中で決め、蛇行の割合と太さだけに使う(カテの患者は男性が多い)。
   // 別の乱数の列から引く(ほかの項目の引き方を変えず、12-12 に見たパターンの形を保つ)
-  const female = _random(doc.anatomy.seed * 6007 + k * 92821)() < FEMALE_SHARE
+  const female = _random(anatomy.seed * 6007 + k * 92821)() < FEMALE_SHARE
   const tortuous = next() < TORTUOUS_SHARE[female ? 'female' : 'male']
   const size = (pct: number) =>
     _clamp(pct * (female ? SIZE.female : 1) * normal(next, 1, SIZE.sd), 60, 140)
@@ -89,10 +115,15 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
     LM_LENGTH_MM.max,
     Math.max(LM_LENGTH_MM.min, normal(next, LM_LENGTH_MM.mean, LM_LENGTH_MM.sd))
   )
-  const [pdLow, pdHigh] = pick(PD_REACH, next)
-  const [ladLow, ladHigh] = pick(LAD_REACH[dominance === 'left' ? 'left' : 'right'], next)
-  const variant: CathCaseDoc = {
-    ...doc,
+  // 下壁の分担。後下行枝と LAD の発達を逆順の四分位から取り、四分位内には幅を持たせる。
+  const territory = next()
+  const [pdLow, pdHigh] = pick(PD_REACH, () => territory)
+  const [ladLow, ladHigh] = pick(
+    LAD_REACH[dominance === 'left' ? 'left' : 'right'],
+    () => (3 - Math.floor(territory * 4) + next()) / 4
+  )
+  const ladMin = pdHigh <= 32 ? Math.max(84, ladLow) : ladLow
+  const variant: VariantAnatomy = {
     anatomy: {
       ...anatomy,
       dominance,
@@ -111,12 +142,17 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
         lcx: size(anatomy.size_pct.lcx),
         rca: size(anatomy.size_pct.rca)
       },
-      diagonals: _atLeast(required, { '9': 1, '10': 2 }, pick(DIAGONALS, next)),
-      marginals: _atLeast(required, { '12': 1, '14': 2 }, pick(MARGINALS, next)),
+      // 基準走行で明示された分岐を残す。指定がない症例では従来の分布を保つ。
+      diagonals: _atLeast(
+        required,
+        { '9': 1, '10': 2 },
+        Math.max(anatomy.diagonals ?? 0, pick(DIAGONALS, next))
+      ),
+      marginals: _atLeast(required, { '12': 1 }, pick(MARGINALS, next)),
       posterolaterals: pick(POSTEROLATERALS, next),
       ramus: next() < RAMUS_SHARE ? 1 : 0,
       pd_reach_pct: Math.round(pdLow + (pdHigh - pdLow) * next()),
-      lad_reach_pct: Math.round(ladLow + (ladHigh - ladLow) * next()),
+      lad_reach_pct: Math.round(ladMin + (ladHigh - ladMin) * next()),
       lm_length_pct: _clamp((lmMm / LM_LENGTH_MM.model) * 100, 40, 200),
       heart: {
         size_pct: _clamp(heart.size_pct * normal(next, 1, HEART.sizeSdPct / 100), 80, 130),
@@ -137,7 +173,7 @@ export function caseVariant(doc: CathCaseDoc, k: number): CathCaseDoc {
     }
   }
   // 5 つに 1 つは、やや極端な走行にする(variantExtremes.ts)
-  applyExtremes(k, variant.anatomy, variant.aorta!, next)
+  applyExtremes(k, variant.anatomy, variant.aorta, next)
   return variant
 }
 

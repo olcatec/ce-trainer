@@ -1,0 +1,61 @@
+---
+import {
+  mdiCellphoneArrowDown,
+  mdiChevronRight,
+  mdiClose,
+  mdiDotsVertical,
+  mdiExportVariant
+} from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+---
+
+<aside
+  hidden
+  data-install-tip
+  aria-label={t('ホーム画面に追加')}
+  class="relative z-20 mx-auto -mt-12 mb-7 flex max-w-sm items-center gap-3 max-[360px]:gap-1.5 rounded-2xl bg-white py-3 pr-1.5 pl-3.5 text-ink-900 shadow-xl ring-1 ring-ink-900/10 after:absolute after:size-4 after:rotate-45 after:bg-white group-has-[[data-header-menu][open]]/site:hidden group-has-[[data-update-notice]:not([hidden])]/site:hidden md:after:hidden [@media(height<720px)]:after:-top-2 [@media(height<720px)]:after:left-5 [@media(height>=720px)]:fixed [@media(height>=720px)]:inset-x-3 [@media(height>=720px)]:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] [@media(height>=720px)]:my-0 [@media(height>=720px)]:after:-bottom-2 [@media(height>=720px)]:after:left-1/2 [@media(height>=720px)]:after:-translate-x-1/2 [@media(height>=720px)]:md:mr-3"
+>
+  <img
+    src="/icons/ce-192.png"
+    width="44"
+    height="44"
+    alt=""
+    class="size-11 shrink-0 rounded-xl ring-1 ring-ink-900/10 max-[360px]:size-9"
+  />
+  <div class="min-w-0 flex-1">
+    <p class="text-sm font-bold">{t('アイコンからすぐに起動')}</p>
+    <p
+      data-install-steps
+      class="mt-1 flex flex-wrap items-center gap-x-1 text-[13px] max-[360px]:text-xs font-medium text-slate-700"
+    >
+      <span hidden data-install-share class="inline-flex items-center gap-1">
+        <SvgIcon path={mdiExportVariant} size={17} class="text-brand-700" />
+        {t('共有')}
+      </span>
+      <span hidden data-install-menu class="inline-flex items-center">
+        <SvgIcon path={mdiDotsVertical} size={17} class="text-brand-700" />
+        {t('メニュー')}
+      </span>
+      <SvgIcon path={mdiChevronRight} size={16} class="text-slate-400" />
+      <span class="font-bold text-brand-800">{t('ホーム画面に追加')}</span>
+    </p>
+    <button
+      hidden
+      type="button"
+      data-install-action
+      class="mt-1.5 inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-sm font-bold text-white hover:bg-brand-800"
+    >
+      <SvgIcon path={mdiCellphoneArrowDown} size={18} />
+      {t('ホーム画面に追加')}
+    </button>
+  </div>
+  <button
+    type="button"
+    data-install-dismiss
+    aria-label={t('閉じる')}
+    class="grid size-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink-900"
+  >
+    <SvgIcon path={mdiClose} size={20} />
+  </button>
+</aside>

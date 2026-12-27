@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { dailyCaseId, jstDay, previousDay } from '../day'
 import { levelOf, levelProgress, MAX_LEVEL, titleOf, xpToReach } from '../level'
 import { XP_RULES, xpForPlay } from '../xp'
@@ -55,9 +56,13 @@ describe('XP', () => {
     const third = xpForPlay({ ...base, playsTodayBefore: 2 })
     expect([third.repeat, third.total]).toEqual([true, 50])
   })
-  it('1 回の上限(ルールと同じ)を超えない', () => {
-    const most = xpForPlay({ ...base, points: 145, stars: 3, previousBestStars: 0, daily: true })
+  it('1 回の上限(ルールと同じ)を超えない。上級の満点・今日の症例・新しい星 3 つでも削らない', () => {
+    const most = xpForPlay({ ...base, points: 290, stars: 3, previousBestStars: 0, daily: true })
+    expect(most.total).toBe(585)
     expect(most.total).toBeLessThanOrEqual(XP_RULES.maxPerPlay)
+    const rules = readFileSync(new URL('../../../../../firestore.rules', import.meta.url), 'utf8')
+    expect(rules).toContain(`'xp', 0, ${XP_RULES.maxPerPlay})`)
+    expect(rules).toContain(`resource.data.xp) + ${XP_RULES.maxPerPlay};`)
     expect(xpForPlay({ ...base, points: 10_000 }).total).toBe(XP_RULES.maxPerPlay)
   })
 })

@@ -21,6 +21,12 @@ debrief:
     開く(気道の抵抗の上昇)手掛かりから、患者の気道より先に回路の加湿の部品を確かめられるかが問われます。回路を
     組み替えたとき・ほかの部署から移ってきたときは、加湿の方法が 1 つだけかを確かめるのが基本です。
   references:
+    - title: 厚生労働省 薬食審査発第 0911003 号・薬食安発第 0911001 号「人工呼吸器回路における人工鼻と加温加湿器の併用に係る添付文書の自主点検等について」(2008 年 9 月 11 日)
+      url: https://www.pmda.go.jp/files/000143863.pdf
+    - title: PMDA 医療安全情報 No.7「人工呼吸器の取扱い時の注意について(その 1)」(2009 年 1 月。ウォータートラップからのガスリーク・不確実な接続と誤接続・人工鼻と加温加湿器の併用禁忌)
+      url: https://www.pmda.go.jp/files/000143605.pdf
+    - title: 日本医療機能評価機構. 医療安全情報 No.210「加温加湿器との併用による人工鼻の閉塞」
+      url: https://www.med-safe.jp/pdf/med-safe_210.pdf
     - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
   findings: { location: tube_circuit, problems: [hme_filter_clog], asynchrony: [none] }
@@ -83,6 +89,7 @@ history:
       }
   chest_xrays: [{ at_min: -240 }]
 # 呼吸ごとのゆらぎ(2026-12-15・16 オーナー決定)。努力の強さ 30 %・周期と神経の吸気時間 5 %・心拍の揺れ 0.05 cmH2O(docs/models/ventilator.md「呼吸ごとのゆらぎ」)
-variability: { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
+variability:
+  { effort_cv_pct: 30, period_cv_pct: 5, ti_cv_pct: 5, lung_cv_permil: 25, cardiac_ccm: 5 }
 machine:
   settings: { mode: VCV, vt_ml: 380, rate_bpm: 16, ti_ms: 1000, peep_ccm: 600, fio2_pct: 40 }

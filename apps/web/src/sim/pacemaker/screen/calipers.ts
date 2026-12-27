@@ -15,7 +15,7 @@ export class Calipers extends Container {
   private readonly _label: Text
   private readonly _width: number
   private _height: number
-  private readonly _msPerPx: number
+  private _msPerPx: number
   private readonly _perMinute: (bpm: number) => string
   /** 2 本の線の横の位置(px) */
   private readonly _x: [number, number]
@@ -52,6 +52,12 @@ export class Calipers extends Container {
     this.on('pointerupoutside', () => (this._dragging = null))
     this._draw()
   }
+  /** 画面の幅に当たる時間が変わったとき(ペーパースピード) */
+  setWindow(windowMs: number): void {
+    this._msPerPx = windowMs / this._width
+    this._draw()
+  }
+
   /** 波形の高さが変わったとき(ホーム・設定の画面)に合わせる */
   setHeight(height: number): void {
     this._height = height

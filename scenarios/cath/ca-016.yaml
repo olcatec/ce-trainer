@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-016
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 67
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 100
+    lcx: 100
+    rca: 100
+  tortuosity_pct: 56
+  variation_pct: 34
+  seed: 116
+  twigs_pct: 93
+  heart:
+    size_pct: 95
+    frontal_ddeg: -24
+    axial_ddeg: -18
+    roll_ddeg: 0
+lesions:
+  - segment: 4AV
+    kind: stenosis
+    position_pct: 36
+    severity_pct: 90
+    length_dmm: 55
+    eccentricity_pct: 30
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: 4AV
+  accept:
+    - 4AV
+  severity: 90
+  severity_accept:
+    - 90
+debrief:
+  diagnosis: '右冠動脈の房室枝 #4AV の 90 % 狭窄'
+  explanation: '後下行枝が分かれた後も房室溝に沿って続く #4AV に狭窄があります。末梢の枝を本幹の方へたどり、#4PD が分かれる位置との関係を確認します。'
+  views:
+    - vessel: rca
+      lao: 15
+      cranial: 30
+    - vessel: rca
+      lao: 15
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/

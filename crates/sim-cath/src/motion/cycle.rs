@@ -30,8 +30,20 @@ const ATRIAL_DURATION_MS: f64 = 150.0;
 /// ある時刻の時相
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Phases {
-    /// 心室の収縮(0: 拡張末期 〜 1: 収縮末期)。房室弁輪の下降・径方向の縮み・ねじれに使う
+    /// 心室の収縮の基準(0: 拡張末期 〜 1: 収縮末期)。外部への時相信号に使う
     pub ventricle: f64,
+    /// 左室の長軸方向の短縮の進み(0〜1)。弁輪が先に下がる
+    pub lv_longitudinal: f64,
+    /// 左室外面の径方向の短縮の進み(0〜1)。長軸方向より遅れて速度が最大になる
+    pub lv_radial: f64,
+    /// 右室の心尖寄りの短縮と自由壁が中隔へ寄る動きの進み(0〜1)
+    pub rv_free_wall: f64,
+    /// 三尖弁輪が心尖側へ下がる動きの進み(0〜1)。自由壁の心尖側より遅く最大になる
+    pub rv_annulus: f64,
+    /// 心尖側の回転の進み(収縮末期 1)。長軸の伸びに先行してほどける
+    pub apical_rotation: f64,
+    /// 心基部の回転の進み(等容収縮では負、収縮末期 1)。心尖と逆方向を正にとる
+    pub basal_rotation: f64,
     /// 心房の収縮の強さ(0〜1)。心房の収縮の間だけ 0 より大きい
     pub atrium: f64,
     /// 心房の大きさ(0: 最小 = R 波 〜 1: 最大 = 収縮末期)。心房の壁の径方向の動きに使う
@@ -56,6 +68,26 @@ fn smooth(x: f64) -> f64 {
     (1.0 - cos(PI * x)) / 2.0
 }
 
+// 速度を 0 → 1 → 0.65 → 0 と折れ線で近似し、積分を全区間の面積で割って変位にする。
+// 時間は収縮期の割合。早い速度のピークの後も短縮は続き、末期に減速する。
+fn shortening(t: f64, start: f64, peak: f64, brake: f64) -> f64 {
+    const LATE: f64 = 0.65;
+    let rise = peak - start;
+    let coast = brake - peak;
+    let fall = 1.0 - brake;
+    let area = (rise + (1.0 + LATE) * coast + LATE * fall) * 0.5;
+    if t < peak {
+        let dt = (t - start).max(0.0);
+        dt * dt / (2.0 * rise * area)
+    } else if t < brake {
+        let dt = t - peak;
+        (0.5 * rise + dt * (1.0 - 0.5 * (1.0 - LATE) * dt / coast)) / area
+    } else {
+        let dt = 1.0 - t.min(1.0);
+        1.0 - LATE * dt * dt / (2.0 * fall * area)
+    }
+}
+
 impl Beat {
     pub fn new(heart_rate_bpm: u32) -> Self {
         Beat::with_length(60_000.0 / f64::from(heart_rate_bpm.clamp(30, 180)))
@@ -77,11 +109,35 @@ impl Beat {
         ISOVOLUMIC_CONTRACTION_MS + self.ejection_ms
     }
 
+    /// 時刻 `t_ms`(この拍の R 波から)の駆出の進み: (この拍の駆出の進んだ割合 0〜1, 駆出が終わってからの時間 ms)。
+    /// 駆出の前は (0, 前の拍の駆出の終わりからの時間)。前の拍は、この拍と同じ長さとみなす
+    pub fn ejection_progress(&self, t_ms: f64) -> (f64, f64) {
+        let t = t_ms.rem_euclid(self.length_ms);
+        let progress = ((t - ISOVOLUMIC_CONTRACTION_MS) / self.ejection_ms).clamp(0.0, 1.0);
+        let end = self.end_systole_ms();
+        let since = if t >= end {
+            t - end
+        } else {
+            t + self.length_ms - end
+        };
+        (progress, since)
+    }
+
     /// 時刻 `t_ms`(この拍の R 波から。1 拍で繰り返す)の時相。呼吸は入れない
     pub fn phases(&self, t_ms: f64) -> Phases {
         let t = t_ms.rem_euclid(self.length_ms);
+        let (apical_rotation, basal_rotation) = self.rotation(t);
+        let ventricle = self.ventricle(t);
+        let (lv_longitudinal, lv_radial) = self.left_ventricle(t, ventricle);
+        let (rv_free_wall, rv_annulus) = self.right_ventricle(t, ventricle);
         Phases {
-            ventricle: self.ventricle(t),
+            ventricle,
+            lv_longitudinal,
+            lv_radial,
+            rv_free_wall,
+            rv_annulus,
+            apical_rotation,
+            basal_rotation,
             atrium: self.atrium(t),
             atrial_size: self.atrial_size(t),
             arterial: self.arterial(t),
@@ -113,6 +169,82 @@ impl Beat {
         let rapid = (diastole * 0.35).clamp(120.0, 200.0).min(diastole * 0.6);
         let atrial_start = self.length_ms - ATRIAL_LEAD_MS.min(diastole - rapid);
         (relax_end, rapid, atrial_start)
+    }
+
+    // 健常者の心筋速度 MRI (Simpson 2013, Table 2) に合わせ、長軸と径方向の速度の山を分ける。
+    fn left_ventricle(&self, t: f64, reference: f64) -> (f64, f64) {
+        let end = self.end_systole_ms();
+        if t < end {
+            let u = t / end;
+            return (
+                shortening(u, 0.0, 0.17, 0.78),
+                shortening(u, 0.12, 0.34, 0.73),
+            );
+        }
+        // ねじれが解け始めてから弁輪が戻る。急速充満の終わりで共通の緩徐充満につなぐ。
+        let (relax_end, rapid, _) = self.diastole_marks();
+        let duration = relax_end + rapid - end;
+        if t < relax_end + rapid {
+            let u = (t - end) / duration;
+            let release = |start: f64| {
+                let p = ((u - start) / (1.0 - start)).clamp(0.0, 1.0);
+                1.0 - (1.0 - AFTER_RAPID_FILLING) * p * p * (3.0 - 2.0 * p)
+            };
+            return (release(0.10), release(0.18));
+        }
+        (reference, reference)
+    }
+
+    // 右室自由壁の短縮は心尖側で先に最大となる(SENC MRI, PMID 19025945)。
+    // 三尖弁輪は初めから動き、収縮中盤に加速する。短い拍でも急速充満の終わりで共通の位相に戻す。
+    fn right_ventricle(&self, t: f64, reference: f64) -> (f64, f64) {
+        let end = self.end_systole_ms();
+        let (relax_end, rapid, _) = self.diastole_marks();
+        let filled = relax_end + rapid;
+        if t >= filled {
+            return (reference, reference);
+        }
+        let release = |peak: f64| {
+            let u = (t - peak) / (filled - peak);
+            1.0 - (1.0 - AFTER_RAPID_FILLING) * smooth(u)
+        };
+        let wall_end = 0.96 * end;
+        let annulus_end = end + (0.06 * end).min(0.2 * (filled - end));
+        let wall = if t < wall_end {
+            shortening(t / wall_end, 0.02, 0.34, 0.71)
+        } else {
+            release(wall_end)
+        };
+        let annulus = if t < annulus_end {
+            let u = t / annulus_end;
+            0.5 * shortening(u, 0.0, 0.15, 0.77) + 0.5 * smooth((u - 0.085) / 0.77)
+        } else {
+            release(annulus_end)
+        };
+        (wall, annulus)
+    }
+
+    // 回転は長軸の短縮と異なる時相を持つ。時刻と強さは動画用の近似(docs/models/cath.md)。
+    fn rotation(&self, t: f64) -> (f64, f64) {
+        let end = self.end_systole_ms();
+        if t < end {
+            // 心尖から見て初めは全体が反時計回り。心基部が反転してからねじれが増す。
+            let u = t / end;
+            let early = smooth(u / 0.24);
+            let apex = 0.15 * early + 0.85 * smooth((u - 0.19) / 0.76);
+            let base = 1.30 * shortening(u, 0.24, 0.40, 0.76) - 0.30 * early;
+            return (apex, base);
+        }
+        // 等容弛緩中に約半分が戻り、急速充満でほぼ消える。次の R 波に持ち越さない。
+        let (_, rapid, _) = self.diastole_marks();
+        let elapsed = t - end;
+        let duration = (ISOVOLUMIC_RELAXATION_MS + rapid).min(self.length_ms - end);
+        let recoil = |fast_ms: f64| {
+            let fast = smooth(elapsed / fast_ms.min(duration));
+            let tail = smooth(elapsed / duration);
+            1.0 - 0.68 * fast - 0.32 * tail
+        };
+        (recoil(120.0), recoil(148.0))
     }
 
     fn ventricle(&self, t: f64) -> f64 {
@@ -196,6 +328,22 @@ impl Beat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ejection_progress_runs_through_ejection_and_counts_time_after_it() {
+        let beat = Beat::new(70);
+        let end = beat.end_systole_ms();
+        // 駆出の前は 0 で、前の拍の駆出の終わりから数える
+        let (before, since) = beat.ejection_progress(10.0);
+        assert_eq!(before, 0.0);
+        assert!((since - (10.0 + beat.length_ms - end)).abs() < 1e-9);
+        // 駆出の中ほどで半分、終わりで 1、その後も 1 のまま時間だけ進む
+        let (half, _) = beat.ejection_progress(ISOVOLUMIC_CONTRACTION_MS + beat.ejection_ms / 2.0);
+        assert!((half - 0.5).abs() < 1e-9);
+        let (after, since) = beat.ejection_progress(end + 100.0);
+        assert_eq!(after, 1.0);
+        assert!((since - 100.0).abs() < 1e-9);
+    }
 
     #[test]
     fn ventricle_contracts_then_relaxes_within_one_beat() {

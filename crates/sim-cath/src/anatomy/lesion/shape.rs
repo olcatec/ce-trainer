@@ -119,7 +119,7 @@ pub(super) fn narrow(
     let ripple = Ripple::new(lesion.morphology, rng);
     let relief = Relief::new(lesion, site, occluded, rng);
     let side_angle = site.angle;
-    // 点ごとの、病変の狭まり(狭窄度に掛ける割合。起伏とふちの不整を入れたもの)と、多発の不整の広がり
+    // 点ごとの、病変の狭まり。病変の外に広がる不整も含めてから最大値を合わせる。
     let shares: Vec<(f64, f64, f64)> = site
         .frames
         .iter()
@@ -131,24 +131,27 @@ pub(super) fn narrow(
             let share = w * shaped * (1.0 + ripple.amount * ripple.at(offset, 0));
             // 多発の不整は、病変の倍ほどの長さに広がる
             let wide = if ripple.wide > 0.0 {
-                let u = offset.abs() / (2.2 * site.profile.half);
+                let u = offset.abs() / site.profile.multiple_half_mm();
                 if u < 1.0 { 1.0 - u * u } else { 0.0 }
             } else {
                 0.0
             };
-            (w, share, wide)
+            (
+                w,
+                severity * share + ripple.wide * wide * ripple.at(offset * 0.7, 1),
+                wide,
+            )
         })
         .collect();
     // 一番強い狭まりが、ちょうど狭窄度になるように割り戻す(閉塞は中ほどを 0 にするので割り戻さない)
     let peak = shares
         .iter()
-        .filter(|&&(w, _, _)| w > 0.0)
         .map(|&(_, share, _)| share)
         .fold(0.0, f64::max);
     let norm = if occluded || peak <= 0.0 {
         1.0
     } else {
-        1.0 / peak
+        severity / peak
     };
     for (i, frame) in site.frames.iter().enumerate() {
         let offset = branch.points[i].from_ostium_mm - site.at_mm;
@@ -158,8 +161,7 @@ pub(super) fn narrow(
         }
         let point = &mut branch.points[i];
         let r = point.radius_mm;
-        let mut plaque = r * severity * share * norm;
-        plaque += r * ripple.wide * wide * ripple.at(offset * 0.7, 1);
+        let plaque = r * share * norm;
         let narrowed = (r - plaque).clamp(r * 0.01, r * 1.1);
         if occluded && w >= 0.999 {
             point.radius_mm = 0.0;

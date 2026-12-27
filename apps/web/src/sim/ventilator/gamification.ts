@@ -4,6 +4,7 @@
  * 変えるときは VENT_POINTS と星の条件を直し、scoringVersion を上げる。
  * 上限は firestore.rules の maxPoints() と合わせる(単体テストが確かめる)
  */
+import { MAX_DIFFICULTY_MULTIPLIER, type Difficulty } from '@/gamification/difficulty'
 import type { MessageKey } from '@/i18n'
 import {
   scoreItem,
@@ -19,6 +20,8 @@ import { actionLabel, TARGET_SPECS } from './scoreLabels'
 
 export interface VentScoreInput {
   judgment: VentJudgment
+  /** 症例(課題)の難易度(点の倍率) */
+  difficulty: Difficulty
 }
 
 /** 項目ごとの点(案) */
@@ -35,8 +38,11 @@ export const VENT_POINTS = {
   inTime: 10
 } as const
 
-/** 1 回の点の上限(firestore.rules の maxPoints() の ventilator)。いまの症例では vt-002・004・005・006 の 100 */
-export const VENT_MAX_POINTS = 100
+/** 倍率の前の 1 回の点の上限。いまの症例では vt-002・004・005・006 の 100 */
+export const VENT_MAX_BASE_POINTS = 100
+
+/** 1 回の点の上限(firestore.rules の maxPoints() の ventilator)= 素点の上限 × 上級の倍率 */
+export const VENT_MAX_POINTS = VENT_MAX_BASE_POINTS * MAX_DIFFICULTY_MULTIPLIER
 
 const _FINDINGS = [
   ['location', '問 1 病態の場所'],
@@ -71,7 +77,7 @@ function _timeItem(judgment: VentJudgment, earned: boolean): ScoreItem {
   })
 }
 
-function _scoreCase(judgment: VentJudgment): ScoreResult {
+function _scoreCase(judgment: VentJudgment, difficulty: Difficulty): ScoreResult {
   const findings = judgment.findings
   const findingItems = _FINDINGS.map(([part, label]) =>
     scoreItem({
@@ -110,11 +116,12 @@ function _scoreCase(judgment: VentJudgment): ScoreResult {
       judgment.targetsMet,
       // 星は項目と別に見る(時間の星は、目標を外しても時間内なら取れる。時間の点は目標をすべて満たしたときだけ)
       judgment.actionsMet && judgment.time.ok !== false
-    ]
+    ],
+    difficulty
   )
 }
 
-function _scoreDrill(judgment: VentJudgment): ScoreResult {
+function _scoreDrill(judgment: VentJudgment, difficulty: Difficulty): ScoreResult {
   const items = judgment.questions.map(question =>
     scoreItem({
       key: `question.${question.index + 1}`,
@@ -136,7 +143,8 @@ function _scoreDrill(judgment: VentJudgment): ScoreResult {
       correct * 2 >= items.length && correct > 0,
       allCorrect,
       allCorrect && judgment.time.ok !== false
-    ]
+    ],
+    difficulty
   )
 }
 
@@ -159,7 +167,8 @@ function _itemLabel(key: string): MessageKey | null {
 export const ventilatorGamification: SimGamification<VentScoreInput> = {
   sim: 'ventilator',
   label: '人工呼吸器マスター',
-  scoringVersion: 1,
+  // 2: 難易度の倍率をかけた(2026-12-16)
+  scoringVersion: 2,
   starLabels: VENT_CASE_STAR_LABELS,
   hashtag: '人工呼吸器マスター',
   casePath: caseId => `/ventilator/${caseId}/`,
@@ -168,6 +177,6 @@ export const ventilatorGamification: SimGamification<VentScoreInput> = {
   cases: loadVentCases,
   badges: VENT_BADGES,
   updateCounters: updateVentCounters,
-  score: ({ judgment }) =>
-    judgment.kind === 'drill' ? _scoreDrill(judgment) : _scoreCase(judgment)
+  score: ({ judgment, difficulty }) =>
+    judgment.kind === 'drill' ? _scoreDrill(judgment, difficulty) : _scoreCase(judgment, difficulty)
 }

@@ -15,7 +15,7 @@ const _play = (change: Partial<PlayResult> = {}): PlayResult => ({
   ...change
 })
 
-describe('ペースメーカーのバッジ', () => {
+describe('ペースメーカのバッジ', () => {
   it('すべてのシナリオに分類がある', () => {
     const dir = new URL('../../../../../../scenarios/pacemaker/', import.meta.url)
     const ids = readdirSync(dir)

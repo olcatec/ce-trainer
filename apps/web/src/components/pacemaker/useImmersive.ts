@@ -76,13 +76,19 @@ export function useImmersive(onChange: () => void, options: { landscape?: boolea
     return innerHeight > innerWidth ? innerWidth < _AUTO_MAX_WIDTH : innerHeight < _AUTO_MAX_HEIGHT
   }
 
-  /** クリックなどの操作の中から呼ぶ(ブラウザの全画面は操作の中でしか入れない) */
-  async function enter(): Promise<void> {
+  /** ページ表示時など、利用者の操作なしで表示領域いっぱいに広げる。 */
+  function expand(): void {
     if (active.value) return
     active.value = true
     document.documentElement.classList.add('overflow-hidden')
     _setBehindInert(true)
     _measure()
+  }
+
+  /** クリックなどの操作の中から呼ぶ(ブラウザの全画面は操作の中でしか入れない) */
+  async function enter(): Promise<void> {
+    if (active.value) return
+    expand()
     try {
       if (document.fullscreenEnabled && !document.fullscreenElement) {
         await document.documentElement.requestFullscreen()
@@ -130,5 +136,5 @@ export function useImmersive(onChange: () => void, options: { landscape?: boolea
     void exit()
   })
 
-  return { active, rotated, viewport, canvasStyle, shouldAutoEnter, enter, exit }
+  return { active, rotated, viewport, canvasStyle, shouldAutoEnter, expand, enter, exit }
 }

@@ -94,13 +94,13 @@ const _badge = (index: number) => {
         d="M68 40 C96 44 112 60 120 74 C128 86 134 90 140 92"
         fill="none"
         stroke-width="3"
-        class="stroke-teal-600"
+        class="stroke-sim-600"
       />
       <path
         d="M68 46 C96 70 110 110 118 150 C126 186 150 208 176 214"
         fill="none"
         stroke-width="3"
-        class="stroke-teal-600"
+        class="stroke-sim-600"
       />
       <!-- 印(番号と、種類の絵) -->
       <g v-for="(mark, index) in props.marks" :key="index">

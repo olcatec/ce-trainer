@@ -44,7 +44,8 @@ export interface LesionLayer {
  * (欠損と止まった内腔が、その所の内腔の濃さを使う)
  */
 export function createFeatureContrast(
-  tree: TestTree
+  tree: TestTree,
+  gain?: Float32Array
 ): (lumen: Float32Array, sources: ContrastSources, seconds: number, out: Float32Array) => void {
   const { features } = tree
   const base = features.points
@@ -53,6 +54,8 @@ export function createFeatureContrast(
     const anchor = features.anchor[i]!
     return anchor >= 0 ? density / Math.max(tree.density[anchor]!, 1e-6) : density
   })
+  // 内腔に結びつく造影だけを同じ係数で補正する。欠損は補正済みの内腔から直接引く。
+  const density = features.density.map((v, i) => v * (gain?.[features.anchor[i]!] ?? 1))
   // 流れ去る時定数ごとの、ならした入口の濃さ(入口が変わったら作り直す)
   const curves = new Map<string, { inlet: Float32Array; curve: Float32Array }>()
   const curve = (side: number, inlet: Float32Array, washoutMs: number) => {
@@ -83,11 +86,10 @@ export function createFeatureContrast(
         const here = anchor >= 0 ? lumen[anchor * POINT_STRIDE + 4]! : 0
         let value = 0
         if (f.kind === FEATURE_KIND.calcium) value = features.density[i]!
-        else if (f.kind === FEATURE_KIND.lumen)
-          value = reader ? reader(arrival) * features.density[i]! : 0
+        else if (f.kind === FEATURE_KIND.lumen) value = reader ? reader(arrival) * density[i]! : 0
         else if (f.kind === FEATURE_KIND.defect) value = -here * level[i]!
         else if (stain) {
-          const lingered = stain(arrival) * features.density[i]!
+          const lingered = stain(arrival) * density[i]!
           value = f.kind === FEATURE_KIND.stain ? lingered : Math.max(0, lingered - here)
         }
         out[i * POINT_STRIDE + 4] = value
@@ -96,7 +98,7 @@ export function createFeatureContrast(
   }
 }
 
-export function createLesionLayer(scene: Scene, tree: TestTree): LesionLayer {
+export function createLesionLayer(scene: Scene, tree: TestTree, gain: Float32Array): LesionLayer {
   const { features } = tree
   const calcium = features.list.filter(f => f.kind === FEATURE_KIND.calcium)
   const contrast = features.list.filter(f => f.kind !== FEATURE_KIND.calcium)
@@ -106,7 +108,7 @@ export function createLesionLayer(scene: Scene, tree: TestTree): LesionLayer {
   ].filter(layer => layer !== null)
   for (const layer of layers) scene.add(layer.mesh)
   const points = new Float32Array(features.points.length)
-  const fill = createFeatureContrast(tree)
+  const fill = createFeatureContrast(tree, gain)
   return {
     segments: layers.reduce((sum, layer) => sum + layer.segments, 0),
     update(move, lumen, sources, seconds) {

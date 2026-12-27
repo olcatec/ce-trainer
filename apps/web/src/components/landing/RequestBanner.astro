@@ -1,0 +1,46 @@
+---
+/** アプリのリクエスト(/request/)への入口。ホームの 2 か所(見出しの下・シミュレータの一覧の下)に置く */
+import { mdiArrowRight } from '@mdi/js'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
+import { t } from '@/i18n'
+
+interface Props {
+  class?: string
+  /** GA4 で場所を見分ける名前 */
+  track: string
+}
+
+const { class: className, track } = Astro.props
+---
+
+<a
+  href="/request/"
+  class:list={[
+    'group mx-auto flex max-w-xl items-center justify-center gap-3 rounded-2xl bg-brand-950 hover:bg-brand-900 px-4 py-3 font-bold text-white shadow-sm hover:shadow-lg sm:gap-6 sm:text-lg',
+    className
+  ]}
+  data-track={track}
+>
+  <span class="grid size-14 shrink-0 place-items-center rounded-full bg-brand-100 sm:size-20">
+    <img
+      src="/images/request/owl.webp"
+      width="613"
+      height="960"
+      loading="lazy"
+      alt=""
+      class="h-12 w-auto sm:h-17"
+    />
+  </span>
+  <span>
+    <span class="block text-xs text-brand-200 sm:text-sm">{t('臨床工学技士の皆さんへ')}</span>
+    <span class="block text-sm sm:text-xl">
+      {t('「あったらいいな」を')}
+      <span class="inline-block text-amber-300">{t('アプリにします。')}</span>
+    </span>
+    <span class="block text-xs sm:text-sm">{t('アプリのリクエスト受付中')}</span>
+  </span>
+  <SvgIcon
+    path={mdiArrowRight}
+    class="text-amber-300 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+  />
+</a>

@@ -23,7 +23,8 @@ const t = useT()
     <div class="mt-6 flex justify-end gap-2">
       <button
         type="button"
-        class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+        class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        :disabled="busy"
         data-testid="vent-back"
         @click="emit('back')"
       >
@@ -31,7 +32,7 @@ const t = useT()
       </button>
       <button
         type="button"
-        class="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+        class="rounded-xl bg-sim-700 px-4 py-2 text-sm font-bold text-white hover:bg-sim-800 disabled:opacity-50"
         :disabled="busy"
         data-testid="vent-finish"
         @click="emit('finish')"

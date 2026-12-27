@@ -44,10 +44,28 @@ pub struct RefluxState {
     pub plume: f64,
     /// その瞬間に洞へあふれている量(µL/秒)
     pub reflux_ul_s: f64,
+    /// いまの拍の駆出の進んだ割合(0〜1。駆出の前は 0、終わった後は 1)
+    pub ejection: f64,
+    /// 駆出が終わってからの時間(ms)
+    pub since_ejection_ms: f64,
+    /// 動画の始まりからの、駆出の間の時間の合計(ms。増え続ける)。上行大動脈へ運ばれる流れの目安
+    pub transport_ms: f64,
+    /// 直近の駆出が始まったときの、洞に溜まっていた濃さ(いまとの差が、その駆出で吸い出された分)
+    pub pool_before_ejection: f64,
 }
 
-/// 注入の立ち上がり・立ち下がりの時間(ms)
-const RAMP_MS: f64 = 150.0;
+/// 手押しの強弱の近似。注入時間に対する割合と、設定流量に対する倍率。
+/// 公開動画との比較で試した波形 B を基に、濃くなる途中と離す途中を長くとる(描画用の推定値)。
+const PRESSURE: [(f64, f64); 8] = [
+    (0.0, 0.0),
+    (0.12, 0.35),
+    (0.29, 0.51),
+    (0.46, 1.20),
+    (0.64, 1.16),
+    (0.71, 0.38),
+    (0.88, 0.28),
+    (1.0, 0.0),
+];
 /// 拡張期の洗い流しは、収縮期のこの割合
 const DIASTOLIC_WASHOUT: f64 = 0.1;
 const STEP_MS: f64 = 2.0;
@@ -59,10 +77,19 @@ fn ramp(x: f64) -> f64 {
 impl RefluxSpec {
     /// 時刻 `t_ms` の注入の速さ(µL/秒)
     pub fn injection_rate(&self, t_ms: f64) -> f64 {
-        let since = t_ms - self.start_ms;
-        let rise = ramp(since / RAMP_MS);
-        let fall = ramp((self.start_ms + self.duration_ms - t_ms) / RAMP_MS);
-        self.rate_ul_s * rise.min(fall)
+        let elapsed_ms = t_ms - self.start_ms;
+        if elapsed_ms <= 0.0 || elapsed_ms >= self.duration_ms {
+            return 0.0;
+        }
+        let phase = elapsed_ms / self.duration_ms;
+        for pair in PRESSURE.windows(2) {
+            let ((a, low), (b, high)) = (pair[0], pair[1]);
+            if phase <= b {
+                let w = (phase - a) / (b - a);
+                return self.rate_ul_s * (low + (high - low) * w * w * (3.0 - 2.0 * w));
+            }
+        }
+        0.0
     }
 
     /// 時刻 `t_ms` の冠動脈の流れ(µL/秒)
@@ -76,9 +103,26 @@ impl RefluxSpec {
         (self.injection_rate(t_ms) / self.coronary_flow(cycle, t_ms).max(1.0)).min(1.0)
     }
 
-    /// 冠動脈の流れで進む時間(ms): 時刻 0 から `t_ms` までの、流れの重み(1 拍の平均で 1)の積分。
-    /// 造影剤は流れの多い拡張期に速く進み、収縮期にはほとんど止まって見える
-    pub fn flow_time(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+    /// 動脈の投影用の入口濃度(0〜1)。注入の最初の 14 % で濃くし、最後の 12 % で薄くする。
+    /// 表示にだけ濃さの下限を設け、注入量・逆流・心筋と静脈の染まりは変えない。
+    pub fn arterial_inlet(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        let elapsed = t_ms - self.start_ms;
+        if elapsed <= 0.0 || elapsed >= self.duration_ms {
+            return 0.0;
+        }
+        let phase = elapsed / self.duration_ms;
+        let x = ramp((phase / 0.14).min((1.0 - phase) / 0.12));
+        let envelope = x * x * (3.0 - 2.0 * x);
+        let flow = self.coronary_flow(cycle, t_ms).max(1.0);
+        // 既定の左冠動脈でも、拡張期に 0.975 を保つ。弱い注入では流量に応じて下げる。
+        let peak = ramp(1.30 * self.rate_ul_s / flow);
+        (self.injection_rate(t_ms) / flow)
+            .max(peak * envelope)
+            .min(1.0)
+    }
+
+    /// 造影剤の移動時間(ms)を求める。2 ms ごとの流れを 1 拍の平均で正規化して積分する。
+    fn flow_times(&self, cycle: &Cycle, step_ms: f64, count: usize) -> impl Iterator<Item = f64> {
         const STEP: f64 = 2.0;
         let mut mean = 0.0;
         let mut s = 0.0;
@@ -89,12 +133,31 @@ impl RefluxSpec {
         let mean = (mean / (cycle.length_ms / STEP)).max(1.0);
         let mut total = 0.0;
         let mut s = 0.0;
-        while s < t_ms {
-            let step = STEP.min(t_ms - s);
-            total += self.coronary_flow(cycle, s) / mean * step;
-            s += STEP;
-        }
-        total
+        (0..count).map(move |i| {
+            let t = step_ms * i as f64;
+            // 完了した区間だけ積算する。出力時刻が刻みの途中なら端数を次に持ち越さない。
+            while s + STEP <= t {
+                total += self.coronary_flow(cycle, s) / mean * STEP;
+                s += STEP;
+            }
+            if t > s {
+                total + self.coronary_flow(cycle, s) / mean * (t - s)
+            } else {
+                total
+            }
+        })
+    }
+
+    /// 時刻 0 から `t_ms` までの冠動脈の流れで進む時間(ms)。
+    pub fn flow_time(&self, cycle: &Cycle, t_ms: f64) -> f64 {
+        self.flow_times(cycle, t_ms, 2).last().unwrap_or_default()
+    }
+
+    /// 最初の時刻を 0 とする移動時間の表(ms)。角度を比較するときも積分は一度で済ませる。
+    pub fn flow_time_curve(&self, cycle: &Cycle, step_ms: f64, count: usize) -> Vec<f32> {
+        self.flow_times(cycle, step_ms, count)
+            .map(|t| t as f32)
+            .collect()
     }
 
     /// 動画の始まりから時刻 `t_ms` までを少しずつ進めて、その時刻の状態を出す
@@ -104,6 +167,9 @@ impl RefluxSpec {
         // 駆出の間に、溜まった量が residual 倍になる速さ
         let washout = -log(residual) / cycle.ejection_ms;
         let mut pooled = 0.0;
+        let mut transport = 0.0;
+        let mut before_ejection = 0.0;
+        let mut was_ejecting = false;
         let mut t = 0.0;
         loop {
             let injection = self.injection_rate(t);
@@ -111,11 +177,16 @@ impl RefluxSpec {
             let reflux = (injection - flow).max(0.0);
             let ejecting = cycle.ejection_weight(t);
             let systole = cycle.systole_weight(t);
+            if ejecting > 0.0 && !was_ejecting {
+                before_ejection = (pooled / volume).min(1.0);
+            }
+            was_ejecting = ejecting > 0.0;
             // 収縮期は、あふれた分の一部がそのまま上行大動脈へ流れる
             let into_pool = reflux * (1.0 - self.plume.clamp(0.0, 1.0) * 0.6 * ejecting);
             let rate = washout * (DIASTOLIC_WASHOUT + (1.0 - DIASTOLIC_WASHOUT) * ejecting);
             if t >= t_ms {
                 let pool = (pooled / volume).min(1.0);
+                let (ejection, since_ejection_ms) = cycle.ejection_progress(t);
                 return RefluxState {
                     catheter: ramp((t - self.start_ms + 60.0) / 120.0),
                     inlet: self.inlet(cycle, t),
@@ -124,11 +195,16 @@ impl RefluxSpec {
                         + 0.3 * pool * ejecting)
                         .min(1.0),
                     reflux_ul_s: reflux,
+                    ejection,
+                    since_ejection_ms,
+                    transport_ms: transport,
+                    pool_before_ejection: before_ejection,
                 };
             }
             pooled = (pooled + into_pool * STEP_MS / 1000.0) * exp(-rate * STEP_MS);
             // 溜まる所からあふれた分は、上行大動脈へ流れる
             pooled = pooled.min(volume * 1.2);
+            transport += ejecting * STEP_MS;
             t += STEP_MS;
         }
     }

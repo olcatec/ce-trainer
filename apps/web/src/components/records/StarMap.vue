@@ -44,7 +44,7 @@ const total = computed(() =>
         <li v-for="item in group.cases" :key="item.id">
           <a
             :href="href(item.id)"
-            class="flex h-full items-center gap-3 rounded-xl border p-3 hover:border-teal-500"
+            class="flex h-full items-center gap-3 rounded-xl border p-3 hover:border-brand-500"
             :class="item.progress ? 'border-slate-200' : 'border-dashed border-slate-300'"
             :data-testid="`star-map-${item.id}`"
           >

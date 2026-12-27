@@ -94,13 +94,13 @@ const _last = computed(() => props.points[props.points.length - 1])
         :y="_bandRect.y"
         :width="W - PAD.left - PAD.right"
         :height="_bandRect.height"
-        class="fill-teal-50"
+        class="fill-sim-50"
       />
       <path
         :d="_path"
         fill="none"
         stroke-width="2"
-        class="stroke-teal-600"
+        class="stroke-sim-600"
         stroke-linejoin="round"
       />
       <g v-for="(point, index) in points" :key="index">
@@ -112,7 +112,7 @@ const _last = computed(() => props.points[props.points.length - 1])
           :cx="_x(index)"
           :cy="_y(point.value)"
           :r="point.flag ? 6 : 4"
-          :class="point.flag ? 'fill-white stroke-orange-600' : 'fill-teal-600 stroke-white'"
+          :class="point.flag ? 'fill-white stroke-orange-600' : 'fill-sim-600 stroke-white'"
           stroke-width="2"
           pointer-events="none"
         />
@@ -123,7 +123,7 @@ const _last = computed(() => props.points[props.points.length - 1])
       </text>
     </svg>
     <p v-if="band" class="font-num mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
-      <span class="inline-block h-2.5 w-4 rounded-sm bg-teal-50 ring-1 ring-teal-100"></span>
+      <span class="inline-block h-2.5 w-4 rounded-sm bg-sim-50 ring-1 ring-sim-100"></span>
       {{ band.label }}
     </p>
     <ul v-if="_flags.length" class="mt-1 space-y-0.5">

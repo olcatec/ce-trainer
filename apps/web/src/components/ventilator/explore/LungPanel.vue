@@ -106,7 +106,7 @@ function adjust(key: string, event: Event): void {
         :value="preset.id"
         :aria-label="t('肺の状態')"
         data-testid="lung-quick"
-        class="min-h-11 min-w-0 flex-1 rounded-lg border border-teal-700 bg-teal-50 px-1 text-base font-semibold text-teal-900 lg:hidden"
+        class="min-h-11 min-w-0 flex-1 rounded-lg border border-sim-700 bg-sim-50 px-1 text-base font-semibold text-sim-900 lg:hidden"
         @change="choose"
       >
         <optgroup v-for="group in LUNG_GROUPS" :key="group" :label="t(group)">
@@ -128,7 +128,7 @@ function adjust(key: string, event: Event): void {
         {{ t('標準に戻す') }}
       </button>
     </div>
-    <div class="mt-2 rounded-xl bg-teal-50 px-3 py-2.5 text-teal-950">
+    <div class="mt-2 rounded-xl bg-sim-50 px-3 py-2.5 text-sim-950">
       <div class="flex flex-wrap items-center gap-2" aria-live="polite">
         <strong class="hidden text-base lg:block" data-testid="lung-current">{{
           t(preset.label)
@@ -154,7 +154,7 @@ function adjust(key: string, event: Event): void {
         type="checkbox"
         :checked="!!lung.effort"
         data-testid="lung-effort"
-        class="size-5 accent-teal-700"
+        class="size-5 accent-sim-700"
         @change="toggleEffort"
       />
       {{ t('自発呼吸を加える') }}
@@ -165,7 +165,7 @@ function adjust(key: string, event: Event): void {
         :key="String(item)"
         type="button"
         class="min-h-10 flex-1 rounded-md"
-        :class="edit === item ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'"
+        :class="edit === item ? 'bg-white text-sim-800 shadow-sm' : 'text-slate-600'"
         :aria-pressed="edit === item"
         :data-testid="item ? 'lung-detail' : 'lung-presets'"
         @click="edit = item"
@@ -185,8 +185,8 @@ function adjust(key: string, event: Event): void {
             :data-testid="'lung-preset-' + item.id"
             :class="
               item.id === preset.id
-                ? 'border-teal-700 bg-teal-700 font-bold text-white'
-                : 'border-slate-300 text-slate-800 hover:border-teal-600 hover:bg-teal-50'
+                ? 'border-sim-700 bg-sim-700 font-bold text-white'
+                : 'border-slate-300 text-slate-800 hover:border-sim-600 hover:bg-sim-50'
             "
             class="min-h-11 rounded-lg border px-1.5 py-1.5 text-[13px] leading-snug"
             @click="selection = selectLung(item)"
@@ -213,7 +213,7 @@ function adjust(key: string, event: Event): void {
         <span class="flex flex-wrap items-baseline justify-between gap-1">
           <span class="font-bold text-slate-800">{{ field.label }}</span>
           <span class="text-xs text-slate-700"
-            ><b class="text-base text-teal-800 tabular-nums">{{ field.value }}</b>
+            ><b class="text-base text-sim-800 tabular-nums">{{ field.value }}</b>
             {{ field.unit }}</span
           >
         </span>
@@ -225,7 +225,7 @@ function adjust(key: string, event: Event): void {
           :step="field.step"
           :value="field.value"
           :data-testid="'lung-' + field.key"
-          class="mt-1 h-7 w-full accent-teal-700"
+          class="mt-1 h-7 w-full accent-sim-700"
           @input="adjust(field.key, $event)"
         />
       </label>
@@ -235,7 +235,7 @@ function adjust(key: string, event: Event): void {
       <button
         type="button"
         data-testid="lung-restore"
-        class="w-full rounded-lg border border-teal-700 px-3 py-2.5 font-bold text-teal-800 disabled:border-slate-200 disabled:text-slate-400"
+        class="w-full rounded-lg border border-sim-700 px-3 py-2.5 font-bold text-sim-800 disabled:border-slate-200 disabled:text-slate-400"
         :disabled="!edited"
         @click="selection = selectLung(preset)"
       >

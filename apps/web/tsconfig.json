@@ -1,7 +1,7 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "src/**/*", "astro.config.mts", "vitest.config.ts"],
-  "exclude": ["dist", "src/wasm"],
+  "exclude": ["dist", "src/wasm", "src/pwa/sw"],
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] },

@@ -139,6 +139,12 @@ impl Cycle {
         let (start, beat) = self.beat_at(t_ms);
         beat.ejection_weight(t_ms - start)
     }
+
+    /// 駆出の進み: (いまの拍の駆出の進んだ割合 0〜1, 駆出が終わってからの時間 ms)。カスプの雲の動きに使う
+    pub fn ejection_progress(&self, t_ms: f64) -> (f64, f64) {
+        let (start, beat) = self.beat_at(t_ms);
+        beat.ejection_progress(t_ms - start)
+    }
 }
 
 #[cfg(test)]

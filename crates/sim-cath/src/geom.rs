@@ -75,6 +75,15 @@ pub struct Curve {
 
 impl Curve {
     pub fn through(control: &[Vec3], step_mm: f64) -> Self {
+        Self::spline(control, step_mm, false)
+    }
+
+    /// 点間隔の差が大きい中心線用。隣り合う点の距離の平方根を節点の間隔にする。
+    pub(crate) fn centripetal(control: &[Vec3], step_mm: f64) -> Self {
+        Self::spline(control, step_mm, true)
+    }
+
+    fn spline(control: &[Vec3], step_mm: f64, centripetal: bool) -> Self {
         let mut fine: Vec<Vec3> = Vec::new();
         let n = control.len();
         if n < 2 {
@@ -88,6 +97,25 @@ impl Curve {
             let p1 = control[i];
             let p2 = control[i + 1];
             let p3 = control[(i + 2).min(n - 1)];
+            let (p0, p3) = if centripetal {
+                // 既存の補間式の接線 (p2 - p0) / 2 と (p3 - p1) / 2 を置き換える。
+                let handle = |a, b, c| {
+                    let prev = libm::sqrt(distance(a, b));
+                    let span = libm::sqrt(distance(b, c));
+                    if prev < 1e-9 || span < 1e-9 {
+                        return b;
+                    }
+                    let tangent = lerp(
+                        scale(sub(b, a), span / prev),
+                        sub(c, b),
+                        prev / (prev + span),
+                    );
+                    add_scaled(c, tangent, -2.0)
+                };
+                (handle(p0, p1, p2), handle(p3, p2, p1))
+            } else {
+                (p0, p3)
+            };
             // 区間の長さに合わせて細かく刻む(後で等間隔に取り直す)
             let pieces = (distance(p1, p2) / 0.25).ceil().max(4.0) as usize;
             for k in 0..pieces {
@@ -267,6 +295,24 @@ mod tests {
                 .all(|&s| (s - steps[0]).abs() < 1e-6 && s > 0.8 && s < 1.2)
         );
         assert!((curve.total() - *curve.along.last().unwrap()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn centripetal_curve_keeps_advancing_across_unequal_spans() {
+        // #3 の長い区間のすぐ先に #4AV の短い区間が続く場合。
+        let points = [
+            [0.0, 0.0, 0.0],
+            [39.0, 0.0, 0.0],
+            [41.0, 0.5, 0.0],
+            [44.0, 2.0, 0.0],
+        ];
+        let curve = Curve::centripetal(&points, 0.25);
+        assert!(curve.points.windows(2).all(|w| w[0][0] < w[1][0]));
+        for point in points {
+            assert!(curve.nearest(point).1 < 0.15);
+        }
+        let repeated = Curve::centripetal(&[points[0], points[1], points[1], points[2]], 1.0);
+        assert!(repeated.points.iter().flatten().all(|x| x.is_finite()));
     }
 
     #[test]

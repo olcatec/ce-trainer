@@ -275,7 +275,7 @@ defineExpose<StageApi>({
             class="absolute bottom-16 left-3 z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-ink-950/90 px-3 text-sm font-bold text-white shadow-md hover:bg-ink-900 lg:top-19 lg:bottom-auto"
             @click="bedside.resetView()"
           >
-            <SvgIcon :path="mdiCameraRetakeOutline" :size="18" class="text-teal-300" />
+            <SvgIcon :path="mdiCameraRetakeOutline" :size="18" class="text-sim-300" />
             {{ t('視点を戻す') }}
           </button>
           <!-- カメラの注視領域だけを重ねた操作部に合わせる。描画は常に全面。 -->

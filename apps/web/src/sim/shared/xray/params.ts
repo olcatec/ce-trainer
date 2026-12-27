@@ -14,7 +14,12 @@ export interface XrayParams {
   fieldOfView: number
   /** 減弱(1/mm): 造影剤で満ちた血管・骨・軟部・カテーテル */
   muIodine: number
+  /** 周囲より厚い造影柱の圧縮係数（1/mm）。0 で無効。 */
+  iodineCompression: number
   muBone: number
+  /** 骨の投影厚だけにかける平滑化の割合（0〜1）と、厚みの圧縮係数（1/mm）。 */
+  boneSmoothing: number
+  boneCompression: number
   muSoft: number
   muCatheter: number
   /** 散乱のかすみの割合(一次線に対して) */
@@ -29,6 +34,8 @@ export interface XrayParams {
   /** 輪郭の強調の強さと幅(画素。ぼかした画像との差を足すアンシャープマスク。実機の画像処理にあたる) */
   sharpen: number
   sharpenRadius: number
+  /** 強い輪郭の強調を抑える係数。対数透過の差に掛ける。0 で従来の線形強調。 */
+  sharpenCompression: number
   /**
    * 大きな明暗の差を縮める割合(0: なし〜1)。対数の値から、縮めてぼかした画像(幅およそ 2 cm)の明暗を
    * この割合だけ引く。実機の画像処理(ダイナミックレンジの圧縮)にあたり、細い構造は本来の濃さのまま残る
@@ -55,7 +62,10 @@ export const DEFAULT_PARAMS: XrayParams = {
   sourceToDetector: 1150,
   fieldOfView: 160,
   muIodine: 0.23,
+  iodineCompression: 0,
   muBone: 0.025,
+  boneSmoothing: 0,
+  boneCompression: 0,
   muSoft: 0.02,
   muCatheter: 0.35,
   scatterRatio: 0.55,
@@ -65,6 +75,7 @@ export const DEFAULT_PARAMS: XrayParams = {
   lag: 0.25,
   sharpen: 2,
   sharpenRadius: 1.6,
+  sharpenCompression: 0,
   rangeCompression: 0.5,
   windowCenter: 0.17,
   windowContrast: 2.0,

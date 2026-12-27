@@ -8,19 +8,27 @@
  */
 import { mdiClipboardTextOutline, mdiCubeOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import type { Difficulty } from '@/gamification/difficulty'
 import { useT } from '@/i18n'
 import type { VesselName } from '@/sim/cath/aortaCore'
 import { roundAngles, STANDARD_VIEWS } from '@/sim/cath/quiz/angleControl'
 import type { CathCaseDoc } from '@/sim/cath/quiz/caseDoc'
 import { angleLabel, type CarmAngles } from '@/sim/shared/xray/carmCamera'
 import CarmView from './CarmView.vue'
+import CathApproach from '@/components/cath/CathApproach.vue'
 import AngleSliders from './AngleSliders.vue'
 import JoyPad from './JoyPad.vue'
 import { useAngleInput } from './useAngleInput'
 import { useCathScene } from './useCathScene'
 
-const props = defineProps<{ doc: CathCaseDoc; active: boolean }>()
+const props = defineProps<{
+  doc: CathCaseDoc
+  active: boolean
+  /** 症例の難易度(点の倍率。プレイ中も見せる) */
+  difficulty?: Difficulty
+}>()
 const emit = defineEmits<{ finish: [] }>()
 const t = useT()
 
@@ -70,9 +78,15 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
 </script>
 
 <template>
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]" data-testid="cath-stage">
+  <!-- 透視の上限(画面高から 7rem 引いた正方形)に、操作列(最大 39rem)と間隔を足す -->
+  <div
+    class="mx-auto grid gap-4 lg:max-w-[max(82rem,calc(100dvh+33rem))] lg:grid-cols-[minmax(0,1fr)_clamp(22.5rem,calc(50%_-_15rem),39rem)]"
+    data-testid="cath-stage"
+  >
     <div>
-      <div class="relative mx-auto w-full max-w-[calc(100vh-11rem)] min-w-0">
+      <div
+        class="relative mx-auto w-full max-w-[calc(100vh-11rem)] min-w-0 lg:max-w-[calc(100dvh-7rem)]"
+      >
         <canvas
           ref="canvas"
           width="512"
@@ -117,8 +131,15 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
       </p>
     </div>
 
-    <aside class="space-y-4">
-      <CarmView v-if="wide" v-bind="roomProps" data-testid="cath-room-view" />
+    <aside class="space-y-4 lg:space-y-2 lg:[@media(min-height:960px)]:space-y-4">
+      <DifficultyBadge v-if="difficulty" :difficulty="difficulty" />
+      <!-- 高さの限られた PC でも下の操作と「所見入力に進む」の場所を確保する -->
+      <CarmView
+        v-if="wide"
+        v-bind="roomProps"
+        class="[&>canvas]:max-h-[max(12rem,calc(100dvh-33.5rem))]"
+        data-testid="cath-room-view"
+      />
       <div role="radiogroup" :aria-label="t('造影する冠動脈')" class="grid grid-cols-2 gap-2">
         <button
           v-for="item in VESSELS"
@@ -129,8 +150,8 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           :class="[
             'rounded-xl border px-3 py-2 text-sm font-bold',
             vessel === item.value
-              ? 'border-teal-600 bg-teal-50 text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ? 'border-sim-600 bg-sim-50 text-sim-900'
+              : 'border-slate-300 text-slate-700 hover:border-sim-500'
           ]"
           :data-testid="`cath-vessel-${item.value}`"
           @click="scene.setVessel(item.value)"
@@ -138,6 +159,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           {{ t(item.label) }}
         </button>
       </div>
+      <CathApproach v-model="scene.approach.value" />
       <AngleSliders v-if="wide" :angles="shown" @change="next => Object.assign(angles, next)" />
       <div class="flex flex-wrap items-start gap-4">
         <JoyPad v-if="!wide" @move="input.padMove" />
@@ -155,14 +177,15 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
           role="group"
         >
           <button
-            v-for="view in STANDARD_VIEWS"
+            v-for="view in STANDARD_VIEWS[vessel]"
             :key="view.label"
             type="button"
+            :title="t(view.shows)"
             :class="[
               CHIP,
               shown.lao === view.angles.lao && shown.cranial === view.angles.cranial
-                ? 'border-teal-600 bg-teal-50 text-teal-900'
-                : 'border-slate-300 text-slate-700 hover:border-teal-500'
+                ? 'border-sim-600 bg-sim-50 text-sim-900'
+                : 'border-slate-300 text-slate-700 hover:border-sim-500'
             ]"
             data-testid="cath-preset"
             @click="preset(view.angles)"
@@ -185,7 +208,7 @@ const CHIP = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition'
         </button>
         <button
           type="button"
-          class="ml-auto inline-flex items-center gap-1 rounded-xl bg-teal-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+          class="ml-auto inline-flex items-center gap-1 rounded-xl bg-sim-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-sim-800"
           data-testid="cath-to-findings"
           @click="emit('finish')"
         >

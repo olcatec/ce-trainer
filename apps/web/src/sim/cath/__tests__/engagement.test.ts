@@ -154,28 +154,31 @@ describe('冠動脈の木(コア)を描く形にしたもの', () => {
 
 describe('注入と、カスプへの逆流', () => {
   it('注入の前は何も無く、注入の間に洞に溜まり、止めると数拍で消える', () => {
-    const injection = new InjectionModel(defaultInjection('lca'), 70)
+    const spec = defaultInjection('lca')
+    const endMs = spec.start_ms + spec.duration_ms
+    const injection = new InjectionModel(spec, 70)
     const before = injection.state(500)
     expect(before.pool).toBe(0)
     expect(before.inlet).toBe(0)
     let peak = 0
-    for (let ms = 800; ms <= 4200; ms += 20) peak = Math.max(peak, injection.state(ms).pool)
+    for (let ms = spec.start_ms; ms <= endMs; ms += 20)
+      peak = Math.max(peak, injection.state(ms).pool)
     expect(peak).toBeGreaterThan(0.03)
     expect(peak).toBeLessThanOrEqual(1)
-    expect(injection.state(4200 + 3 * 857).pool).toBeLessThan(peak * 0.1)
+    expect(injection.state(endMs + 3 * 857).pool).toBeLessThan(peak * 0.1)
     // カテーテルの内腔には残る
-    expect(injection.state(6500).catheter).toBe(1)
+    expect(injection.state(endMs + 2300).catheter).toBe(1)
     injection.dispose()
   })
 
   it('右は左より多くあふれる(拡張期にもあふれる)', () => {
     const left = new InjectionModel(defaultInjection('lca'), 70)
     const right = new InjectionModel(defaultInjection('rca'), 70)
-    // 3 拍目の拡張期の中ほど
-    const ms = 2 * 857 + 650
+    // 手押しのピーク付近、4 拍目の拡張期
+    const ms = 4 * 857 - 200
     expect(left.state(ms).refluxUlS).toBe(0)
     expect(right.state(ms).refluxUlS).toBeGreaterThan(0)
-    expect(left.state(ms).inlet).toBeCloseTo(0.75, 1)
+    expect(left.state(ms).inlet).toBeCloseTo(0.9, 1)
     left.dispose()
     right.dispose()
   })

@@ -49,7 +49,7 @@ const summary = computed(() => {
     class="mb-2 flex items-center gap-2 text-xs text-slate-700 sm:text-sm"
     data-testid="vent-settings-summary"
   >
-    <strong class="shrink-0 rounded-lg bg-teal-800 px-3 py-2 text-sm text-white">{{
+    <strong class="shrink-0 rounded-lg bg-sim-800 px-3 py-2 text-sm text-white">{{
       optionLabel('mode', history.settings.mode, t)
     }}</strong>
     <div class="flex flex-wrap gap-x-3 gap-y-0.5 font-semibold">
@@ -88,7 +88,7 @@ const summary = computed(() => {
         :aria-pressed="showLung === lung"
         :data-testid="lung ? 'tab-lung' : 'tab-vent'"
         class="min-h-11 flex-1 rounded-lg"
-        :class="showLung === lung ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'"
+        :class="showLung === lung ? 'bg-white text-sim-800 shadow-sm' : 'text-slate-600'"
         @click="showLung = lung"
       >
         {{ lung ? t('肺の状態') : t('人工呼吸器の設定') }}

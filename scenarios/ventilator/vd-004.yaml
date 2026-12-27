@@ -25,11 +25,11 @@ debrief:
     吐き出すこと、呼気時間が足りないと内因性 PEEP が生じることが問われる。呼吸のメカニクスの範囲に当たる。
   references:
     - title: 'Depta F, Kallet RH, Gentile MA ほか. Expiratory time constants in mechanically ventilated patients: rethinking the old concept—a narrative review(Intensive Care Medicine Experimental, 2025)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11947344/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC11947344/
     - title: 'Keller M, Applefeld W, Acho M, Lee BW. How I Teach Auto-PEEP: Applying the Physiology of Expiration(ATS Scholar, 2022)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9886194/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC9886194/
     - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8360707/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8360707/
 exam_topics:
   [rt3-failure-mechanics, rt3-monitor-vent, rt3-vent-setting, kokushi-principle-ventilator]
 questions:

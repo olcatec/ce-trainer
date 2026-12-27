@@ -1,12 +1,13 @@
 ---
+/** マイページ(前の「練習の記録」。/records/ は /mypage/ へ移す: firebase.json の redirects。2026-12-16 オーナー指示) */
 import RecordsView from '@/components/records/RecordsView.vue'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 ---
 
-<BaseLayout title={t('練習の記録')} noindex>
+<BaseLayout title={t('マイページ')} noindex>
   <article class="mx-auto max-w-4xl px-4 py-10">
-    <h1 class="text-2xl font-bold">{t('練習の記録')}</h1>
+    <h1 class="text-2xl font-bold">{t('マイページ')}</h1>
     <p class="mt-2 text-sm text-slate-600">
       {t('ログインしたまま終えた練習の結果です。記録はあなただけが見られます。')}
     </p>

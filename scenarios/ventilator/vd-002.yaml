@@ -22,9 +22,9 @@ debrief:
     呼吸のメカニクスと、人工呼吸器から得られる指標の範囲に当たる。
   references:
     - title: Gertler R. Respiratory Mechanics(Anesthesiology Clinics, 2021)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8360707/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8360707/
     - title: 'Grinnan DC, Truwit JD. Clinical review: Respiratory mechanics in spontaneous and assisted ventilation(Critical Care, 2005)'
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1297597/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC1297597/
 exam_topics:
   [rt3-failure-mechanics, rt3-monitor-vent, rtce-monitoring, kokushi-principle-monitoring]
 questions:

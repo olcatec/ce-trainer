@@ -12,7 +12,8 @@ import type { Rhythm } from '@/sim/cath/core'
 import { createSpikeScene, DEFAULT_RHYTHM, type SpikeScene } from '@/sim/cath/spike/spikeScene'
 import { DEFAULT_CATHETER, defaultInjection } from '@/sim/cath/spike/testAorta'
 import { angleLabel } from '@/sim/shared/xray/carmCamera'
-import { DEFAULT_PARAMS, type ChannelName, type XrayParams } from '@/sim/shared/xray/params'
+import { CINE_PARAMS } from '@/sim/cath/xray/cineParams'
+import type { ChannelName, XrayParams } from '@/sim/shared/xray/params'
 import AnatomyPanel from './AnatomyPanel.vue'
 import CatheterPanel from './CatheterPanel.vue'
 import LesionPanel from './LesionPanel.vue'
@@ -23,7 +24,7 @@ const FPS = 15
 const canvas = ref<HTMLCanvasElement | null>(null)
 const scene = shallowRef<SpikeScene | null>(null)
 const status = ref('準備しています…')
-const params = reactive<XrayParams>({ ...DEFAULT_PARAMS })
+const params = reactive<XrayParams>({ ...CINE_PARAMS })
 const view = reactive({ lao: -30, cranial: -25 })
 const rhythm = reactive<Required<Rhythm>>({ ...DEFAULT_RHYTHM } as Required<Rhythm>)
 const catheter = ref<CatheterSpec>({ ...DEFAULT_CATHETER })
@@ -157,7 +158,7 @@ function recalibrate(): void {
 }
 
 function reset(): void {
-  Object.assign(params, DEFAULT_PARAMS)
+  Object.assign(params, CINE_PARAMS)
   recalibrate()
   message.value = '既定の値に戻しました'
 }
@@ -255,7 +256,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           type="range"
           min="0"
           :max="loopFrames - 1"
-          class="min-w-32 flex-1 accent-teal-700"
+          class="min-w-32 flex-1 accent-sim-700"
           aria-label="時刻"
           @input="playing = false"
         />
@@ -343,18 +344,18 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
             </option>
           </select>
           <label class="flex items-center gap-1.5">
-            <input v-model="noNoise" type="checkbox" class="accent-teal-700" />ノイズなし
+            <input v-model="noNoise" type="checkbox" class="accent-sim-700" />ノイズなし
           </label>
           <label class="flex items-center gap-1.5">
             <input
               v-model="lungMarkings"
               type="checkbox"
-              class="accent-teal-700"
+              class="accent-sim-700"
               data-testid="cath-lab-lung-markings"
             />肺紋理
           </label>
           <label class="flex items-center gap-1.5">
-            <input v-model="autoExposure" type="checkbox" class="accent-teal-700" />
+            <input v-model="autoExposure" type="checkbox" class="accent-sim-700" />
             明るさを自動で合わせる
           </label>
           <button type="button" :class="BUTTON" @click="recalibrate">いま測り直す</button>
@@ -390,7 +391,7 @@ const BUTTON = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-
           class="font-num mt-2 w-full rounded-lg border border-slate-300 p-2 text-xs"
           placeholder="コピーした設定(JSON)を貼り付けて「下の欄から読み込む」"
         ></textarea>
-        <p v-if="message" class="mt-1 text-xs text-teal-800" role="status">{{ message }}</p>
+        <p v-if="message" class="mt-1 text-xs text-sim-800" role="status">{{ message }}</p>
       </section>
     </div>
   </div>

@@ -17,6 +17,8 @@ const props = defineProps<{
   standalone: boolean
   /** 横長に詰める(スマホでジョイパッドの横に置くとき) */
   compact?: boolean
+  /** 親の大きさいっぱいに描き、角度の文字を出さない(バーチャル冠動脈の 3D の中に置くとき) */
+  fill?: boolean
 }>()
 const t = useT()
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -88,15 +90,19 @@ onBeforeUnmount(_release)
 </script>
 
 <template>
-  <figure class="relative overflow-hidden rounded-xl bg-slate-200" data-testid="cath-room">
+  <figure
+    :class="['relative overflow-hidden bg-slate-200', fill ? 'h-full w-full' : 'rounded-xl']"
+    data-testid="cath-room"
+  >
     <canvas
       ref="canvas"
       class="block w-full"
-      :class="compact ? 'aspect-[16/10]' : 'aspect-[4/3]'"
+      :class="fill ? 'h-full' : compact ? 'aspect-[16/10]' : 'aspect-[4/3]'"
       :aria-label="t('患者と C アームの 3D。角度に合わせて C アームが回ります')"
       role="img"
     />
     <figcaption
+      v-if="!fill"
       class="font-num absolute top-2 left-2 rounded bg-white/85 px-2 py-0.5 text-xs font-bold text-slate-800"
     >
       {{ angleLabel(angles) }}

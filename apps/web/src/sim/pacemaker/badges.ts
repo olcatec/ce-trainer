@@ -1,5 +1,5 @@
 /**
- * ペースメーカーマスターのバッジ(`pacemaker:`)と、その条件に使う数(counters)。docs/specs/gamification.md
+ * ペースメーカマスターのバッジ(`pacemaker:`)と、その条件に使う数(counters)。docs/specs/gamification.md
  */
 import {
   mdiCheckAll,
@@ -25,7 +25,8 @@ const _PROBLEMS: readonly [Problem, MessageKey][] = [
   ['insulation_failure', 'リード絶縁不良'],
   ['battery_depletion', '電池の消耗'],
   ['pmt', 'PMT'],
-  ['pacemaker_syndrome', 'ペースメーカー症候群']
+  ['pacemaker_syndrome', 'ペースメーカ症候群'],
+  ['rnrvas', 'RNRVAS']
 ]
 
 export const COUNTERS = {
@@ -52,7 +53,11 @@ export function updatePacemakerCounters(
   if (result.mode === 'random') {
     next[COUNTERS.randomStreak] = result.stars === 3 ? (next[COUNTERS.randomStreak] ?? 0) + 1 : 0
   }
-  if (info && info.problem !== 'none' && result.items['finding.problem'] === true) {
+  // クイック判定は、現象が正解なら問題点を見抜いたとみなす(現象は問題点より細かい)
+  const detected =
+    result.items['finding.problem'] === true ||
+    (result.mode === 'quick' && result.items['quick.phenomenon'] === true)
+  if (info && info.problem !== 'none' && detected) {
     next[COUNTERS.detect(info.problem)] = 1
   }
   return next

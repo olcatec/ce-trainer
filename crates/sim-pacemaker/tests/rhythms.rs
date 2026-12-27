@@ -143,7 +143,7 @@ fn atrial_fibrillation_gives_irregular_slow_ventricular_rhythm() {
     assert!(max > min, "心室の間隔が不規則");
 }
 
-/// 洞停止: 洞結節が 5 拍ごとに 3 秒止まり、その間にペースメーカーが刺激する
+/// 洞停止: 洞結節が 5 拍ごとに 3 秒止まり、その間にペースメーカが刺激する
 #[test]
 fn sinus_pauses_are_paced() {
     let mut sim = sim(

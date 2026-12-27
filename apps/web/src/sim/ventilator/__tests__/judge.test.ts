@@ -112,11 +112,24 @@ describe('所見・問い・時間', () => {
     expect(result.questions).toEqual([])
   })
 
-  it('制限時間は終えた刻みと比べるだけ。無ければ対象外', () => {
+  it('制限時間は終えた刻みから結果待ち(wait_ms)を引いて比べる。無ければ対象外', () => {
     const limited = judge(_metrics, parseRubric({ version: 1, time_limit_ms: 200_000 }), _case)
-    expect(limited.time).toEqual({ limitMs: 200_000, finishedMs: 200_000, ok: true })
+    expect(limited.time).toEqual({
+      limitMs: 200_000,
+      finishedMs: 200_000,
+      waitMs: 0,
+      countedMs: 200_000,
+      ok: true
+    })
     const late = judge(_metrics, parseRubric({ version: 1, time_limit_ms: 120_000 }), _case)
     expect(late.time.ok).toBe(false)
+    // レントゲン(5 分)の待ちは数えない(2026-12-16 オーナー決定)
+    const waited = judge(
+      { ..._metrics, wait_ms: 90_000 },
+      parseRubric({ version: 1, time_limit_ms: 120_000 }),
+      _case
+    )
+    expect(waited.time).toMatchObject({ waitMs: 90_000, countedMs: 110_000, ok: true })
     expect(judge(_metrics, parseRubric({ version: 1 }), _case).time.ok).toBeNull()
   })
 

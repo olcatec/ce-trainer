@@ -2,14 +2,16 @@
 # id・一覧・プレイ中の画面には、症例の内容(診断・課題)を出さない。
 {
   'id': 'pm-016',
-  'version': 2,
+  'version': 3,
   'sim': 'pacemaker',
   'debrief':
     {
-      'diagnosis': 'ペースメーカー起因性頻拍(PMT)',
+      'diagnosis': 'ペースメーカ起因性頻拍(PMT)',
       'problem': 'pmt',
-      'explanation': '心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275
-        ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。マグネットで止められます。医師の指示で
+      'explanation':
+        '心室期外収縮(PVC)をきっかけに、心室の刺激が心房へ逆行性に伝わり(室房伝導 350 ms)、その P 波を PVARP(275
+        ms)の外で感知して心室を刺激する、の繰り返しで上限レート(120 /分)の頻拍になっています。ふだんの AS–VP では、心房の興奮が房室結節を通っている途中なので逆行性には伝わりません。PVC の後の
+        VP は房室結節を通る興奮が無いので逆行性に伝わり、輪が始まります。マグネットで止められます。医師の指示で
         PVARP を室房伝導より長く(例: 400 ms)すると止まりますが、TARP(PV + PVARP)が延び、2:1
         になる心拍数が下がります。PVARP を延ばす代わりに、機器の PMT の対策の機能(PMT を見つけて止める・心室期外収縮の後に PVARP を延ばす)を使うこともあります。もとの調律は洞徐脈(約 55
         /分)です。',
@@ -31,7 +33,7 @@
                   {
                     'site': 'ventricles',
                     'kind': 'retrograde',
-                    'text': '心室の刺激が心房へ逆行性に伝わる(室房伝導 350 ms)'
+                    'text': 'PVC の後から、心室の刺激が心房へ逆行性に伝わる(室房伝導 350 ms)'
                   },
                   {
                     'site': 'ra_tip',
@@ -43,10 +45,14 @@
           'timing': true,
           'strip':
             {
-              'start_s': 0.5,
+              'start_s': 4.0,
               'length_s': 3,
               'notes':
                 [
+                  {
+                    'anchor': { 'type': 'beat', 'chamber': 'v', 'origin': 'premature', 'nth': 1 },
+                    'text': '心室期外収縮(PVC)。この後の VP から逆行性に伝わり始める'
+                  },
                   {
                     'anchor': { 'type': 'sense', 'chamber': 'a', 'nth': 2 },
                     'text': 'VP の 350 ms 後の逆行性の P 波を、PVARP(275 ms)の外で AS と感知'
@@ -78,12 +84,7 @@
             'rate_bpm': 120,
             'duration_s': 240,
             recording:
-              {
-                onset_s: 8,
-                length_s: 20,
-                before: { va_conduction_ms: 5000 },
-                during: { va_conduction_ms: 350 }
-              }
+              { onset_s: 8, length_s: 20, before: { pvc_every: 0 }, during: { pvc_every: 2 } }
           }
         ],
       'leads':
@@ -112,7 +113,9 @@
       'sinus_cycle_ms': 1100,
       'av_block': 'none',
       'av_conduction_ms': 220,
-      'va_conduction_ms': 350
+      'va_conduction_ms': 350,
+      'pvc_every': 5,
+      'pvc_coupling_ms': 600
     },
   'leads':
     {

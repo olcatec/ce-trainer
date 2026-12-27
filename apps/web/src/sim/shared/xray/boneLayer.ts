@@ -25,16 +25,17 @@ export async function loadBoneAsset(url: string): Promise<BoneAsset> {
   return { outer, inner: find('inner') }
 }
 
-/** 骨を場面に足す。cancellous は海綿骨の濃さ(皮質骨に対する割合)。三角形の数を返す */
+/** 皮質の重みと、それに対する海綿骨の比で骨を描く。外面の三角形の数を返す。 */
 export function addBone(
   scene: Scene,
   asset: BoneAsset,
   reference: number,
-  cancellous: number
+  cancellous: number,
+  cortex = 1
 ): number {
   if (!asset.inner) throw new Error('骨の素材に inner がありません')
-  const outer = createThicknessMesh(asset.outer, 'bone', reference, 1)
-  const inner = createThicknessMesh(asset.inner, 'bone', reference, -(1 - cancellous))
+  const outer = createThicknessMesh(asset.outer, 'bone', reference, cortex)
+  const inner = createThicknessMesh(asset.inner, 'bone', reference, -cortex * (1 - cancellous))
   scene.add(outer, inner)
   const index = asset.outer.index
   return (index ? index.count : asset.outer.getAttribute('position').count) / 3

@@ -136,7 +136,7 @@ const FLAG_CLASS = {
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        class="rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800 disabled:bg-slate-300"
+        class="rounded-lg bg-sim-700 px-3 py-1.5 font-bold text-white hover:bg-sim-800 disabled:bg-slate-300"
         :disabled="!view || noPatient || abgLeft !== null || skipping"
         data-testid="vent-draw-abg"
         @click="emit('drawAbg')"
@@ -146,7 +146,7 @@ const FLAG_CLASS = {
       </button>
       <button
         type="button"
-        class="rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800 disabled:bg-slate-300"
+        class="rounded-lg bg-sim-700 px-3 py-1.5 font-bold text-white hover:bg-sim-800 disabled:bg-slate-300"
         :disabled="!view || noPatient || xrayLeft !== null || skipping"
         data-testid="vent-xray"
         @click="emit('xray')"
@@ -184,7 +184,7 @@ const FLAG_CLASS = {
         class="-mb-px rounded-t-md border px-3 py-1.5 font-bold"
         :class="
           tab === item.id
-            ? 'border-slate-200 border-b-white bg-white text-teal-800'
+            ? 'border-slate-200 border-b-white bg-white text-sim-800'
             : 'border-transparent text-slate-500 hover:text-slate-800'
         "
         :data-testid="`vent-exam-tab-${item.id}`"
@@ -367,7 +367,7 @@ const FLAG_CLASS = {
           <input
             v-model="compare"
             type="checkbox"
-            class="h-4 w-4 accent-teal-700"
+            class="h-4 w-4 accent-sim-700"
             :disabled="shownIndex === 0"
             data-testid="vent-xray-compare"
           />
@@ -386,7 +386,7 @@ const FLAG_CLASS = {
             class="font-num min-h-11 rounded-md border px-2 py-1 text-left text-xs leading-tight"
             :class="[
               index === shownIndex
-                ? 'border-teal-700 bg-teal-50 font-bold text-teal-900'
+                ? 'border-sim-700 bg-sim-50 font-bold text-sim-900'
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
               index === freshXray ? 'ring-2 ring-amber-400' : ''
             ]"

@@ -31,7 +31,7 @@ debrief:
     - title: 春田良雄. 人工呼吸器モードの使い分けとグラフィックモニター(日本呼吸ケア・リハビリテーション学会誌 32(3))
       url: https://www.jstage.jst.go.jp/article/jsrcr/32/3/32_274/_html/-char/ja
     - title: Samantaray A, Hemanth N. Comparison of two ventilation modes in post-cardiac surgical patients(Saudi Journal of Anaesthesia, 2011)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC3139311/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC3139311/
 exam_topics: [rt3-vent-mode, rt3-machine-alarm, rt3-monitor-vent, rt3-failure-mechanics]
 questions:
   - type: action

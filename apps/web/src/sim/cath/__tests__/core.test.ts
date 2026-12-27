@@ -38,11 +38,7 @@ describe('コア(WebAssembly)の拍動', () => {
   it('拡張末期は動かず、収縮末期に房室弁輪が心尖の側へ下がる(右室の側が大きい)', () => {
     const { frame, shape } = _anatomy()
     const motion = new HeartMotion(frame, 70)
-    const base = new Float32Array([
-      ...shape.point(1, 180),
-      ...shape.point(1, 0),
-      ...shape.point(0, 0)
-    ])
+    const base = new Float32Array([...shape.point(1, 180), ...shape.point(1, 0), ...frame.apex])
     const out = new Float32Array(base.length)
     motion.displace(base, 3, 0, out)
     expect(_distance(base, out, 0)).toBeLessThan(1e-3)
@@ -53,7 +49,10 @@ describe('コア(WebAssembly)の拍動', () => {
     expect(rightSide).toBeGreaterThan(leftSide)
     expect(rightSide).toBeGreaterThan(18)
     expect(leftSide).toBeGreaterThan(10)
-    // 心尖は動かない
+    // 心尖は前方へわずかに傾く。拍の境界で拡張末期の位置へ戻る。
+    expect(_distance(base, out, 6)).toBeCloseTo(2.1, 3)
+    expect(out[7]!).toBeLessThan(base[7]!)
+    motion.displace(base, 3, motion.cycleMs, out)
     expect(_distance(base, out, 6)).toBeLessThan(1e-3)
     motion.dispose()
   })

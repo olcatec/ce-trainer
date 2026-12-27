@@ -130,7 +130,7 @@ function value(event: Event): string {
       <label class="flex items-center gap-1.5">
         <input
           type="checkbox"
-          class="accent-teal-700"
+          class="accent-sim-700"
           :checked="infarct !== null"
           data-testid="cath-lab-infarct"
           @change="patchInfarct(($event.target as HTMLInputElement).checked ? {} : null)"

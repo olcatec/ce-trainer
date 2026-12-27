@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-020
+version: 2
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 74
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 95
+    lcx: 100
+    rca: 100
+  tortuosity_pct: 46
+  variation_pct: 46
+  seed: 120
+  twigs_pct: 78
+  heart:
+    size_pct: 103
+    frontal_ddeg: -48
+    axial_ddeg: 54
+    roll_ddeg: 32
+lesions:
+  - segment: '2'
+    kind: stenosis
+    position_pct: 63
+    severity_pct: 99
+    length_dmm: 95
+    eccentricity_pct: 20
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '2'
+  accept:
+    - '2'
+  severity: 99
+  severity_accept:
+    - 99
+debrief:
+  diagnosis: '右冠動脈中間部 #2 の 99 % 狭窄'
+  explanation: '右冠動脈の中間部 #2 で強く狭まります。初期に途絶して見えても、その後、手前から狭窄を越えて末梢に造影が進みます。この例は順行性の流れが残る高度狭窄で、設定は 99 % です。'
+  views:
+    - vessel: rca
+      lao: 15
+      cranial: 0
+    - vessel: rca
+      lao: -30
+      cranial: 0
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: PMDA掲載の臨床試験資料 径狭窄度の評価例
+      url: https://www.pmda.go.jp/drugs/2005/P200500014/30077600_21700AMY00166_X100_4.pdf#page=2

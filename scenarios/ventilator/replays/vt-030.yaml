@@ -14,7 +14,13 @@ runs:
       - { at_ms: 60000, command: { type: inspect, site: gas_supply } }
       - { at_ms: 85000, command: { type: fix, site: gas_supply } }
       - at_ms: 290000
-        command: { type: answer_findings, location: supply, problems: [gas_supply_failure], asynchrony: [none] }
+        command:
+          {
+            type: answer_findings,
+            location: supply,
+            problems: [gas_supply_failure],
+            asynchrony: [none]
+          }
     expect:
       metrics.findings.location_correct: true
       metrics.findings.problems_correct: true

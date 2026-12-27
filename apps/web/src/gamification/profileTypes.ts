@@ -3,6 +3,7 @@
  * Firestore の users/{uid}(UserProfile)と users/{uid}/sims/{sim}(SimProfile)の形
  */
 import type { MessageKey } from '@/i18n'
+import type { PlayMode } from '@/records/attempts'
 import type { SimId } from './types'
 
 /** 1 つの症例(課題)の進み具合 */
@@ -38,9 +39,11 @@ export interface UserProfile {
 
 /** 1 回の結果のうち、進み具合に使うもの */
 export interface PlayResult {
+  /** シミュレータ固有の集計に使う生の指標（履歴のドキュメントには追加しない）。 */
+  metrics?: Readonly<Record<string, number>>
   sim: SimId
   caseId: string
-  mode: 'random' | 'pick'
+  mode: PlayMode
   points: number
   stars: number
   /** 項目ごとの ○/×(対象外は無い) */

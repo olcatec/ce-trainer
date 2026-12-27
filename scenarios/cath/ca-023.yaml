@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-023
+version: 1
+sim: cath
+tier: 2
+patient:
+  heart_rate_bpm: 77
+  breath: quiet
+anatomy:
+  dominance: right
+  size_pct:
+    lad: 95
+    lcx: 105
+    rca: 109
+  tortuosity_pct: 29
+  variation_pct: 32
+  seed: 123
+  twigs_pct: 87
+  heart:
+    size_pct: 109
+    frontal_ddeg: 24
+    axial_ddeg: -18
+    roll_ddeg: 32
+lesions:
+  - segment: '6'
+    kind: stenosis
+    position_pct: 53
+    severity_pct: 50
+    length_dmm: 98
+    eccentricity_pct: 15
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '6'
+  accept:
+    - '6'
+  severity: 50
+  severity_accept:
+    - 50
+debrief:
+  diagnosis: '左前下行枝近位部 #6 の 50 % 狭窄'
+  explanation: 左前下行枝の近位部に緩やかなくびれがあります。枝の重なりを避けた方向で、狭窄部の内径をその前後と比較します。50 % はこのモデルに設定した径狭窄率です。
+  views:
+    - vessel: lca
+      lao: -30
+      cranial: 15
+    - vessel: lca
+      lao: -45
+      cranial: -20
+  references:
+    - title: Austen WG, et al. AHA の冠動脈の区域の分類(Circulation 1975)
+      url: https://pubmed.ncbi.nlm.nih.gov/1116248/
+    - title: Nallamothu BK, et al. 冠動脈狭窄の目測と定量評価の比較(A2 研究、Circulation 2013)
+      url: https://pubmed.ncbi.nlm.nih.gov/23470859/

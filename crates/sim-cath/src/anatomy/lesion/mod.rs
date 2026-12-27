@@ -15,7 +15,7 @@ use sim_common::rng::Rng;
 
 use super::feature::Feature;
 use super::tree::TreeBranch;
-use crate::case::{Lesion, LesionKind};
+use crate::case::{Lesion, LesionKind, Morphology};
 use crate::geom::{Vec3, add_scaled, cross, lerp, perpendicular, scale, sub, unit_or};
 use profile::Profile;
 
@@ -161,10 +161,10 @@ impl Site {
 }
 
 /// 枝の点ごとの向き(狭める前に決める)
-fn frames(branch: &TreeBranch) -> Vec<Frame> {
+fn frames(branch: &TreeBranch, center: usize) -> Vec<Frame> {
     let points = &branch.points;
     let count = points.len();
-    (0..count)
+    let mut frames: Vec<_> = (0..count)
         .map(|i| {
             let previous = points[i.saturating_sub(1)].position;
             let next = points[(i + 1).min(count - 1)].position;
@@ -177,7 +177,45 @@ fn frames(branch: &TreeBranch) -> Vec<Frame> {
                 v: cross(tangent, u),
             }
         })
-        .collect()
+        .collect();
+    // 中心の偏心方向を前後の断面へ移す。接線が頭尾軸を横切っても内腔を反対側へ飛ばさない。
+    for i in (0..center).rev().chain(center + 1..count) {
+        let previous = if i < center { i + 1 } else { i - 1 };
+        let u = frames[previous].u;
+        let f = &mut frames[i];
+        f.u = perpendicular(u, f.tangent, f.u);
+        f.v = cross(f.tangent, f.u);
+    }
+    frames
+}
+
+/// 狭窄の両端と前後 3 mm の比較区間に追加の枝を出さない。同じ枝なら区域の境界を越える。
+pub(super) fn protect_origins(
+    branches: &[TreeBranch],
+    marks: &[LesionMark],
+    lesions: &[Lesion],
+    reference: &mut [[f32; 5]],
+) {
+    const MARGIN_MM: f64 = 3.0;
+    for mark in marks {
+        let lesion = &lesions[mark.lesion];
+        let profile = Profile::of(lesion);
+        let wide = if lesion.morphology == Morphology::Multiple {
+            profile.multiple_half_mm()
+        } else {
+            0.0
+        };
+        let points = &branches[mark.branch].points;
+        let center = points[mark.center].from_ostium_mm;
+        let start = center - profile.edge_proximal.max(wide) - MARGIN_MM;
+        let end = center + profile.edge_distal.max(wide) + MARGIN_MM;
+        let first: usize = branches[..mark.branch].iter().map(|b| b.points.len()).sum();
+        for (i, point) in points.iter().enumerate() {
+            if (start..=end).contains(&point.from_ostium_mm) {
+                reference[first + i][4] = 1.0;
+            }
+        }
+    }
 }
 
 /// 病変を入れる。区域がその木に無い病変は飛ばす。入れた病変の場所と、木の外の形を返す
@@ -211,7 +249,7 @@ pub fn apply(
             at_mm: branch.points[center].from_ostium_mm,
             profile: Profile::of(lesion),
             angle,
-            frames: frames(branch),
+            frames: frames(branch, center),
         };
         let occluded = occludes(lesion);
         shape::narrow(branch, &site, lesion, occluded, &mut local);

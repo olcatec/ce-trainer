@@ -61,7 +61,7 @@ watch(
         <SvgIcon
           :path="tool === 'exam' ? mdiClipboardPulseOutline : mdiStethoscope"
           :size="18"
-          class="text-teal-300"
+          class="text-sim-300"
         />
         {{ tool === 'exam' ? t('電子カルテ') : t('回路点検') }}
         <span

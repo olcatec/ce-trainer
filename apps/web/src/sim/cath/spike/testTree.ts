@@ -23,9 +23,39 @@ export interface TestTree {
   features: LesionFeatures
 }
 
+/** 透視と 3D の表示用の木。追加した枝の先頭と、分岐元の点番号を対応させる。 */
+export interface CineTree extends TestTree {
+  terminalOrigins?: ReadonlyMap<number, number>
+}
+
+/** 拡張末期の中心線に沿って、直前の点からの長さを求める(mm)。 */
+export function arterialStepMm(base: Float32Array, i: number): number {
+  const b = i * POINT_STRIDE
+  const a = b - POINT_STRIDE
+  return Math.hypot(base[b]! - base[a]!, base[b + 1]! - base[a + 1]!, base[b + 2]! - base[a + 2]!)
+}
+
+/** 区域(SEGMENT_LABELS の番号)ごとに、最初に見つかる枝の、その区域のひと続きの点の番号 */
+export function segmentRuns(tree: Pick<TestTree, 'branches' | 'segments'>): Map<number, number[]> {
+  const found = new Map<number, number[]>()
+  for (const branch of tree.branches) {
+    for (let i = branch.first; i < branch.first + branch.count; i++) {
+      const code = tree.segments[i]!
+      if (!code) continue
+      const list = found.get(code)
+      // 区域の点は、最初に見つかった枝のものだけを使う
+      if (!list) found.set(code, [i])
+      else if (i > branch.first && list[list.length - 1] === i - 1) list.push(i)
+    }
+  }
+  return found
+}
+
 /** 1 本の冠動脈の造影: 入口の濃さと、流れで進む時間(コアの inletCurve・flowTimeCurve。INLET_STEP_MS ごと) */
 export interface ContrastSource {
   inlet: Float32Array
+  /** 動脈の表示用。心筋の染まり・静脈相には元の inlet を使う。 */
+  arterialInlet?: Float32Array
   flowTime: Float32Array
 }
 
@@ -43,6 +73,18 @@ export function treeFromCore(tree: CoronaryTree): TestTree {
     cross: tree.cross,
     features: tree.features
   }
+}
+
+/** 注入側の冠動脈の重心。撮影と角度選択で同じアイソセンターを使う。 */
+export function coronaryCenter(tree: TestTree, side: number): [number, number, number] {
+  const sum = [0, 0, 0]
+  let count = 0
+  for (let i = 0; i < tree.points; i++) {
+    if (tree.side[i] !== side) continue
+    for (let k = 0; k < 3; k++) sum[k]! += tree.base[i * POINT_STRIDE + k]!
+    count++
+  }
+  return sum.map(v => v / Math.max(1, count)) as [number, number, number]
 }
 
 /** 1 回の造影の長さ(秒)。冠静脈が染まって右心房へ抜けるまで(静脈相。veinLayer.ts) */
@@ -71,7 +113,7 @@ function _invert(table: Float32Array, target: number): number {
  * 先へ行くほど、造影剤の前後のふちがぼける
  */
 export function contrastReader(
-  { inlet, flowTime }: ContrastSource,
+  { inlet, arterialInlet = inlet, flowTime }: ContrastSource,
   seconds: number
 ): (arrival: number) => number {
   const k = Math.min(
@@ -84,13 +126,20 @@ export function contrastReader(
     const at = _invert(flowTime, target)
     const i = Math.floor(at)
     const t = at - i
-    return (inlet[i] ?? 0) * (1 - t) + (inlet[i + 1] ?? 0) * t
+    return (arterialInlet[i] ?? 0) * (1 - t) + (arterialInlet[i + 1] ?? 0) * t
   }
   return arrival => {
     if (arrival >= 1e8) return 0
-    const spread = 40 + Math.min(arrival, 3000) * 0.25
+    // 主流と周囲の遅い流れを混ぜる。狭窄や側副路による長い遅れまで比例して広げない。
+    const spread = Math.min(arrival, 600)
     const target = now - arrival
-    return (read(target - spread) + 2 * read(target) + read(target + spread)) / 4
+    return (
+      0.12 * read(target + 0.19 * spread) +
+      0.33 * read(target) +
+      0.25 * read(target - 0.5 * spread) +
+      0.19 * read(target - 1.2 * spread) +
+      0.11 * read(target - 2.1 * spread)
+    )
   }
 }
 

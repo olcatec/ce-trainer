@@ -194,18 +194,40 @@ const questionRows = computed<Row[]>(() =>
 )
 
 const timeRow = computed<Row | null>(() => {
-  const time = props.judgment.time
+  const judgment = props.judgment
+  const time = judgment.time
   if (time.limitMs === null) return null
+  // 時間の点は、時間内で、かつ症例は目標をすべて満たした・課題はすべて答えたときだけ(点と星の gamification.ts と同じ)
+  const earned =
+    judgment.kind === 'drill'
+      ? judgment.questions.every(question => question.answered)
+      : judgment.targetsMet
+  const finished = time.finishedMs === null ? '—' : clock(time.finishedMs)
+  const counted = time.countedMs === null ? '—' : clock(time.countedMs)
   return {
     id: 'time',
-    ok: time.ok === true,
+    ok: time.ok === true && earned,
     neutral: false,
     title: t('時間内に終える'),
-    status: time.ok ? t('時間内') : t('時間を過ぎた'),
-    detail: t('終えた時刻 {finished}(目安 {limit})', {
-      finished: time.finishedMs === null ? '—' : clock(time.finishedMs),
-      limit: clock(time.limitMs)
-    })
+    status: !time.ok
+      ? t('時間を過ぎた')
+      : earned
+        ? t('時間内')
+        : judgment.kind === 'drill'
+          ? t('時間内(答えていない問いがあるので点なし)')
+          : t('時間内(目標を満たしていないので点なし)'),
+    detail:
+      time.waitMs > 0
+        ? t(
+            'かかった時間 {counted}(終えた時刻 {finished} から検査・点検の待ち {wait} を除く。目安 {limit})',
+            {
+              counted,
+              finished,
+              wait: clock(time.waitMs),
+              limit: clock(time.limitMs)
+            }
+          )
+        : t('終えた時刻 {finished}(目安 {limit})', { finished, limit: clock(time.limitMs) })
   }
 })
 

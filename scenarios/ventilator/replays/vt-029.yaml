@@ -4,7 +4,7 @@ runs:
     seed: 1
     end_ms: 300000
     expect:
-      view.power: "off"
+      view.power: 'off'
       metrics.incidents.incidents.0.resolved_tick: null
   - name: model
     seed: 2
@@ -13,12 +13,13 @@ runs:
       - { at_ms: 60000, command: { type: inspect, site: gas_supply } }
       - { at_ms: 85000, command: { type: fix, site: gas_supply } }
       - at_ms: 230000
-        command: { type: answer_findings, location: supply, problems: [power_failure], asynchrony: [none] }
+        command:
+          { type: answer_findings, location: supply, problems: [power_failure], asynchrony: [none] }
     expect:
       metrics.findings.location_correct: true
       metrics.findings.problems_correct: true
       metrics.findings.asynchrony_correct: true
-      view.power: "ac"
+      view.power: 'ac'
       view.alarms: []
       metrics.incidents.incidents.0.found_tick: [60000, 85000]
       metrics.incidents.incidents.0.resolved_tick: [85000, 110000]
@@ -30,5 +31,5 @@ runs:
       - { at_ms: 60000, command: { type: silence_alarm } }
       - { at_ms: 180000, command: { type: silence_alarm } }
     expect:
-      view.power: "off"
+      view.power: 'off'
       metrics.incidents.incidents.0.resolved_tick: null

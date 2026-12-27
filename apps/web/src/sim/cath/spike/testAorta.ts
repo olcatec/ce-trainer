@@ -70,13 +70,27 @@ export function defaultInjection(vessel: VesselName): RefluxSpec {
   const left = vessel === 'lca'
   return {
     start_ms: 800,
-    duration_ms: 3400,
+    // 手押しの強弱を含む注入量を旧設定とそろえる（5,000 × 0.57865 ≈ 3,400 × 0.85095）。
+    duration_ms: 5000,
     rate_ul_s: left ? 2100 : 1700,
     flow_systole_ul_s: left ? 1500 : 900,
     flow_diastole_ul_s: left ? 2800 : 1400,
     pool_volume_ul: 2600,
     residual_per_beat: 0.33,
     plume: 0.5
+  }
+}
+
+/**
+ * 病変で冠動脈が注入を受け入れられない分(acceptance: 受け入れられる割合 0〜1)だけ、冠動脈の流れを減らす。
+ * 注入の速さは変えないので、減った分が入口部からカスプへあふれ、強い狭窄・近位の閉塞ほどカスプが濃く染まる
+ */
+export function withAcceptance(spec: RefluxSpec, acceptance: number): RefluxSpec {
+  const a = Math.min(1, Math.max(0, acceptance))
+  return {
+    ...spec,
+    flow_systole_ul_s: spec.flow_systole_ul_s * a,
+    flow_diastole_ul_s: spec.flow_diastole_ul_s * a
   }
 }
 
@@ -106,4 +120,14 @@ export function aortaRootSpheres(spec: AortaSpec, reach = 0.5): Sphere[] {
     })
   }
   return spheres
+}
+
+/** 入口部の高さ・向き・開きが同じか(症例のパターンで変える所) */
+export function sameOstia(a: AortaSpec, b: AortaSpec): boolean {
+  return (
+    a.left_ostium_height_mm === b.left_ostium_height_mm &&
+    a.right_ostium_height_mm === b.right_ostium_height_mm &&
+    a.right_ostium_angle_deg === b.right_ostium_angle_deg &&
+    a.ostia_separation_deg === b.ostia_separation_deg
+  )
 }

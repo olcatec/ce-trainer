@@ -32,7 +32,15 @@ const _otherSim: SimGamification<never> = {
   starLabels: ['所見がすべて正解', '閾値・感度が正しい', '安全な出力・心停止なし'],
   hashtag: 'test',
   casePath: id => `/ventilator/${id}/`,
-  score: () => ({ items: [], points: 0, stars: 0, starsMet: [false, false, false] }),
+  score: () => ({
+    items: [],
+    basePoints: 0,
+    difficulty: 1,
+    multiplier: 1,
+    points: 0,
+    stars: 0,
+    starsMet: [false, false, false]
+  }),
   itemLabel: () => null,
   categories: [],
   cases: () => Promise.resolve([]),

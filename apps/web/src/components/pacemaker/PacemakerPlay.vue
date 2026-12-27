@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import PacemakerDomControls from '@/components/pacemaker/PacemakerDomControls.vue'
 import FindingsForm from '@/components/pacemaker/FindingsForm.vue'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import RandomRangePicker from '@/components/gamification/RandomRangePicker.vue'
 import FullscreenBar from '@/components/pacemaker/FullscreenBar.vue'
 import PacemakerResult from '@/components/pacemaker/PacemakerResult.vue'
 import PatientDialog from '@/components/pacemaker/PatientDialog.vue'
+import ScreenScaleDialog from '@/components/pacemaker/ScreenScaleDialog.vue'
+import {
+  levelParams,
+  loadRandomRange,
+  saveRandomRange,
+  withinRange,
+  type Difficulty
+} from '@/gamification/difficulty'
 import { useT } from '@/i18n'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
 import { track } from '@/scripts/analytics'
 import { loadScenarioIndex, loadScenarioJson, type ScenarioEntry } from '@/scenarios/scenarioIndex'
 import type { FrameMessage } from '@/sim/pacemaker/protocol'
 import { parseScenarioDoc, type ScenarioDoc } from '@/sim/pacemaker/scenarioDoc'
 import type { ScreenActions } from '@/sim/pacemaker/screen/actions'
 import { PacemakerScreen } from '@/sim/pacemaker/screen/PacemakerScreen'
+import { BASE_PAPER_SPEED } from '@/sim/pacemaker/screen/speeds'
 import { EMERGENCY } from '@/sim/pacemaker/screen/theme'
 import { recordTrace } from '@/sim/pacemaker/episodes'
 import { PacemakerSession } from '@/sim/pacemaker/session'
@@ -22,6 +34,7 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { pickRandomEntry } from './randomCase'
 import { statusText } from './status'
 import { useImmersive } from './useImmersive'
+import { useScreenScale } from './useScreenScale'
 
 /** 一覧から選んだ症例。無ければランダムに出題する(どの症例かは結果でだけ分かる) */
 const props = defineProps<{ entry?: ScenarioEntry }>()
@@ -32,11 +45,20 @@ const toast = ref<{ show: (text: string) => void } | null>(null)
 /** findings: チェックを終えて所見を選ぶ(シミュレーションは止めたまま残す。チェックに戻れる) */
 type Phase = 'loading' | 'intro' | 'playing' | 'findings' | 'result' | 'failed'
 const phase = ref<Phase>('loading')
+/** 範囲を変えて引き直している間(始めるを押せない。押すと範囲の外の症例を遊ぶことになる) */
+const picking = ref(false)
 const doc = shallowRef<ScenarioDoc | null>(null)
 const view = shallowRef<View | null>(null)
 const metrics = shallowRef<Metrics | null>(null)
 const paused = ref(false)
 const patientOpen = ref(false)
+/**
+ * 波形はバーチャルペースメーカプログラマと同じく、いつも実寸で描き、ペーパースピードを選べる
+ * (2026-12-20 オーナー決定。縮尺は useScreenScale.ts で共通)
+ */
+const paperSpeed = ref<number>(BASE_PAPER_SPEED)
+const scale = useScreenScale(value => _screen?.setScreenScale(value))
+const scaleOpen = scale.open
 /** いまの速さ(所見のページからチェックに戻ったときに戻す) */
 let _speed = 1
 let _startedAt = 0
@@ -45,6 +67,10 @@ const durationS = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const current = shallowRef<ScenarioEntry | null>(props.entry ?? null)
 const random = props.entry === undefined
+/** ランダムの出題の範囲(この難易度まで。端末に覚える) */
+const range = ref<Difficulty>(3)
+/** 症例の難易度(点の倍率。始める前から見せる) */
+const difficulty = computed(() => difficultyOf('pacemaker', _entryId()))
 const immersive = useImmersive(_fit)
 const canvasStyle = immersive.canvasStyle
 const status = computed(() => statusText(view.value, t))
@@ -81,7 +107,8 @@ async function _send(command: Command): Promise<boolean> {
   }
 }
 
-const actions: ScreenActions = {
+// 症例の練習は「チェックを終える」がいつもある(satisfies で finish を省けない形のまま持つ)
+const actions = {
   program: change => void _send({ type: 'program', ...change }),
   startTest: params => {
     _testStart = _send({ type: 'start_threshold_test', ...params })
@@ -103,10 +130,15 @@ const actions: ScreenActions = {
     _speed = speed
     _session?.setSpeed(speed)
   },
+  setPaperSpeed: value => {
+    paperSpeed.value = value
+    _screen?.setPaperSpeed(value)
+  },
+  openScreenScale: () => (scaleOpen.value = true),
   openPatient: () => (patientOpen.value = true),
   recordEpisode: index => recordTrace(_record, doc.value?.history?.episodes[index], index),
   finish: () => _toFindings()
-}
+} satisfies ScreenActions
 
 /** テスト中なら止めてから、緊急 VVI の設定を送る */
 async function _emergency(): Promise<void> {
@@ -144,6 +176,8 @@ async function _onReady(initial: View, channels: number): Promise<void> {
     actions,
     doc.value?.history ?? null
   )
+  _screen.setScreenScale(scale.mmPerCssPx.value)
+  _screen.setPaperSpeed(paperSpeed.value)
   for (const frame of _queued) _screen.pushFrame(frame)
   _queued = []
   _fit()
@@ -161,7 +195,8 @@ async function start(): Promise<void> {
   track('sim_start', {
     sim: 'pacemaker',
     scenario_id: _entryId(),
-    mode: random ? 'random' : 'pick'
+    mode: random ? 'random' : 'pick',
+    ..._levelParams()
   })
   await nextTick()
   _session?.dispose()
@@ -212,6 +247,7 @@ async function _finish(): Promise<void> {
     sim: 'pacemaker',
     scenario_id: _entryId(),
     mode: random ? 'random' : 'pick',
+    ..._levelParams(),
     duration_s: (durationS.value = Math.round((performance.now() - _startedAt) / 1000))
   })
   _cleanup(true)
@@ -222,41 +258,72 @@ function _entryId(): string {
   return current.value?.id ?? ''
 }
 
+/** GA4 に送る難易度(ランダムなら範囲も) */
+const _levelParams = () => levelParams(difficulty.value, random ? range.value : null)
+
+/** 範囲を変えたら覚え、いまの症例が範囲の外なら、始めの画面のまま引き直す */
+function changeRange(next: Difficulty): void {
+  range.value = next
+  saveRandomRange('pacemaker', next)
+  if (!withinRange(difficulty.value, next)) void _load(true)
+}
+let _loadGeneration = 0
+
 /** 表示の幅に合わせて描く細かさを変える(全画面の出入り・窓の大きさが変わったとき) */
 function _fit(): void {
   // 全画面の出入りは、クラスが変わって配置が決まった後に測る
   void nextTick(() =>
     requestAnimationFrame(() => {
+      scale.refresh()
       if (canvas.value) _screen?.fitTo(canvas.value.clientWidth, immersive.rotated.value)
     })
   )
 }
 
 /** 症例を読み込んで、始める前の画面にする。ランダムなら前と違う症例を選ぶ */
-async function _load(): Promise<void> {
-  phase.value = 'loading'
-  doc.value = null
-  metrics.value = null
+async function _load(quiet = false): Promise<void> {
+  const generation = ++_loadGeneration
+  picking.value = quiet
+  if (!quiet) {
+    phase.value = 'loading'
+    doc.value = null
+    metrics.value = null
+  }
   try {
-    if (random) current.value = pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId())
-    if (!current.value) throw new Error('no scenario')
-    _scenarioJson = await loadScenarioJson(current.value)
-    doc.value = parseScenarioDoc(_scenarioJson)
+    const entry = random
+      ? pickRandomEntry(await loadScenarioIndex('pacemaker'), _entryId(), entry =>
+          withinRange(difficultyOf('pacemaker', entry.id), range.value)
+        )
+      : current.value
+    if (!entry) throw new Error('no scenario')
+    const json = await loadScenarioJson(entry)
+    // 後から押した範囲の読み込み・始めた後に届いた読み込みは捨てる
+    if (generation !== _loadGeneration || (quiet && phase.value !== 'intro')) return
+    picking.value = false
+    current.value = entry
+    _scenarioJson = json
+    doc.value = parseScenarioDoc(json)
     phase.value = 'intro'
   } catch {
-    phase.value = 'failed'
+    if (generation !== _loadGeneration) return
+    picking.value = false
+    // 範囲を変えた引き直しの失敗は、始めの画面(前の症例)を残す
+    if (!quiet) phase.value = 'failed'
   }
 }
 
-onMounted(() => void _load())
+onMounted(() => {
+  if (random) range.value = loadRandomRange('pacemaker')
+  void _load()
+})
 
 onBeforeUnmount(_cleanup)
 </script>
 
 <template>
-  <div>
-    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-teal-100">
-      <div class="h-full w-1/3 animate-pulse bg-teal-600" />
+  <div :data-sim-phase="phase">
+    <div v-if="phase === 'loading'" class="h-1 w-full overflow-hidden rounded bg-sim-100">
+      <div class="h-full w-1/3 animate-pulse bg-sim-600" />
     </div>
     <p
       v-else-if="phase === 'failed'"
@@ -270,10 +337,18 @@ onBeforeUnmount(_cleanup)
       v-if="doc && phase === 'intro'"
       class="mx-2 mt-2 max-w-2xl rounded-2xl border border-slate-200 p-6"
     >
+      <RandomRangePicker
+        v-if="random"
+        class="mb-4 border-b border-slate-100 pb-4"
+        :range="range"
+        :difficulty="difficulty"
+        @change="changeRange"
+      />
+      <p v-else class="mb-3"><DifficultyBadge :difficulty="difficulty" /></p>
       <p class="text-sm leading-relaxed">
         {{
           t(
-            'ペースメーカーを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
+            'ペースメーカを植え込んだ患者のチェックです。心電図と心内心電図から調律を見分け、必要なテストをして、適切な設定にしてください。'
           )
         }}
       </p>
@@ -287,7 +362,8 @@ onBeforeUnmount(_cleanup)
       <div class="mt-6 flex justify-end">
         <button
           type="button"
-          class="rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800"
+          class="rounded-xl bg-sim-700 px-6 py-2.5 font-bold text-white hover:bg-sim-800 disabled:cursor-wait disabled:opacity-60"
+          :disabled="picking"
           data-testid="pm-start"
           @click="start"
         >
@@ -296,21 +372,23 @@ onBeforeUnmount(_cleanup)
       </div>
     </section>
 
+    <!-- 通常表示はヘッダーと操作列の高さを引き、従来の幅上限(78rem)から画面の縦横比に合わせて広げる -->
     <div
       v-if="phase === 'playing' || phase === 'findings'"
       v-show="phase === 'playing'"
       :class="
         immersive.active.value
           ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-950'
-          : ''
+          : 'mx-auto max-w-[max(78rem,calc((100dvh-8rem)*1280/760))]'
       "
       data-testid="pm-stage"
     >
-      <div v-if="!immersive.active.value" class="mb-2 flex justify-end gap-2">
+      <div v-if="!immersive.active.value" class="mb-2 flex items-center justify-end gap-2">
+        <DifficultyBadge class="mr-auto" :difficulty="difficulty" />
         <!-- 機器の画面の「チェックを終える」と同じ。画面の外からも押せるように -->
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+          class="inline-flex items-center gap-1 rounded-lg bg-sim-700 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-sim-800"
           data-testid="pm-finish-html"
           @click="actions.finish()"
         >
@@ -357,6 +435,15 @@ onBeforeUnmount(_cleanup)
           @select="level => actions.setActivity(level)"
           @close="patientOpen = false"
         />
+        <!-- 縮尺を合わせる(回した全画面では箱と一緒に回る) -->
+        <ScreenScaleDialog
+          v-if="scaleOpen"
+          :mm-per-css-px="scale.mmPerCssPx.value"
+          :estimated="scale.estimated.value"
+          :calibrated="scale.calibrated.value !== null"
+          @save="scale.save"
+          @close="scaleOpen = false"
+        />
       </div>
       <p class="sr-only" aria-live="polite" data-testid="pm-status">{{ status }}</p>
       <!-- 全画面では、キーボードで入ったときに見えるよう左下に重ねる -->
@@ -370,6 +457,7 @@ onBeforeUnmount(_cleanup)
         :actions="actions"
         :view="view"
         :paused="paused"
+        :paper-speed="paperSpeed"
       />
     </div>
 
@@ -391,7 +479,7 @@ onBeforeUnmount(_cleanup)
       :scenario-id="current?.id ?? ''"
       :duration-s="durationS"
       @retry="start"
-      @next="_load"
+      @next="_load()"
     />
 
     <ErrorToast ref="toast" />

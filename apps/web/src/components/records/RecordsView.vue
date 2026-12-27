@@ -11,6 +11,8 @@ import { registeredSims, simGamification } from '@/gamification/registry'
 import { useT } from '@/i18n'
 import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTypes'
 import type { Attempt } from '@/records/attempts'
+import { difficultyOf } from '@/scenarios/caseDifficulty'
+import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
 import BadgeList from './BadgeList.vue'
 import ProfilePanel from './ProfilePanel.vue'
 import StarMap from './StarMap.vue'
@@ -89,7 +91,7 @@ async function load(): Promise<void> {
 
 async function login(): Promise<void> {
   const { startLogin } = await import('@/auth/oidc')
-  await startLogin('/records/')
+  await startLogin('/mypage/')
 }
 
 async function removeAll(): Promise<void> {
@@ -116,12 +118,12 @@ onMounted(load)
       class="rounded-2xl border border-slate-200 p-6"
       data-testid="records-signed-out"
     >
-      <p>{{ t('記録を見るには、MANAMED ID でログインしてください。') }}</p>
+      <p>{{ t('マイページを見るには、MANAMED ID でログインしてください。') }}</p>
       <p v-if="!canLogin" class="mt-2 text-sm text-slate-500">{{ t('ログインは準備中です。') }}</p>
       <button
         v-else
         type="button"
-        class="mt-4 rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800"
+        class="mt-4 rounded-xl bg-brand-700 px-5 py-2 font-bold text-white hover:bg-brand-800"
         @click="login"
       >
         {{ t('MANAMED ID でログイン') }}
@@ -137,7 +139,7 @@ onMounted(load)
     <template v-else>
       <p
         v-if="savedFromResult === '1'"
-        class="mb-4 rounded-xl bg-teal-50 px-4 py-3 font-medium text-teal-900"
+        class="mb-4 rounded-xl bg-brand-50 px-4 py-3 font-medium text-brand-900"
         role="status"
         data-testid="records-saved-from-result"
       >
@@ -165,8 +167,8 @@ onMounted(load)
           :class="[
             'rounded-xl border px-4 py-1.5 text-sm',
             selected === sim
-              ? 'border-teal-600 bg-teal-50 font-bold text-teal-900'
-              : 'border-slate-300 text-slate-700 hover:border-teal-500'
+              ? 'border-brand-600 bg-brand-50 font-bold text-brand-900'
+              : 'border-slate-300 text-slate-700 hover:border-brand-500'
           ]"
           :data-testid="`records-sim-${sim}`"
           @click="selected = sim"
@@ -212,15 +214,30 @@ onMounted(load)
               <td class="py-2 pr-3 whitespace-nowrap text-slate-500">
                 {{ date(attempt.createdAt) }}
               </td>
-              <td class="py-2 pr-3">{{ label(attempt.scenarioId) }}</td>
+              <td class="py-2 pr-3">
+                {{ label(attempt.scenarioId) }}
+                <!-- 採点の版 1 の記録は倍率の前の点なので、難易度の札を出さない(点を見比べて誤解しないように) -->
+                <DifficultyBadge
+                  v-if="(attempt.scoringVersion ?? 1) >= 2"
+                  class="ml-1 align-middle"
+                  :multiplier="false"
+                  :difficulty="difficultyOf(attempt.sim, attempt.scenarioId)"
+                />
+              </td>
               <td class="py-2 pr-3 whitespace-nowrap">
-                {{ attempt.mode === 'random' ? t('ランダム') : t('選んだ') }}
+                {{
+                  attempt.mode === 'random'
+                    ? t('ランダム')
+                    : attempt.mode === 'quick'
+                      ? t('クイック判定')
+                      : t('選んだ')
+                }}
               </td>
               <td class="py-2 whitespace-nowrap">
                 <template v-if="attempt.stars !== undefined">
                   <span class="text-amber-500">{{ starText(attempt.stars as Stars) }}</span>
                   <span class="font-num ml-2 tabular-nums">{{ attempt.points ?? 0 }} pt</span>
-                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-teal-700 tabular-nums"
+                  <span v-if="attempt.xp" class="font-num ml-2 text-xs text-brand-700 tabular-nums"
                     >+{{ attempt.xp }} XP</span
                   >
                 </template>

@@ -1,4 +1,4 @@
-# ペースメーカーのエピソード・保存波形・電池の表示(調べたこと)
+# ペースメーカのエピソード・保存波形・電池の表示(調べたこと)
 
 状態: 2026-12-11 に調べた。エピソードの一覧と保存波形の画面・ホームの電池のバーの設計のもと
 
@@ -6,7 +6,7 @@
 
 ## 調べた資料
 
-- Boston Scientific の徐脈のペースメーカーのリファレンス ガイド(Arrhythmia Logbook・Battery Status)
+- Boston Scientific の徐脈のペースメーカのリファレンス ガイド(Arrhythmia Logbook・Battery Status)
   - https://www.bostonscientific.com/content/dam/elabeling/crm/92390662-001_Pacemaker_RG_en_S.pdf
 - Medtronic の製品の性能の報告(RRT の決め方・RRT から EOS までの期間)
   - https://wwwp.medtronic.com/productperformance/model/DDBB1D4-evera-xt.html

@@ -12,6 +12,7 @@ import {
   type Scale,
   type SurveyRole
 } from './limits'
+import type { PlayMode } from '@/records/attempts'
 import type { SimulatorId } from '@/simulators'
 
 export interface InquiryInput {
@@ -53,7 +54,7 @@ export interface SurveyAnswers {
 export interface SurveyContext {
   sim: SimulatorId
   scenarioId: string
-  mode: 'random' | 'pick'
+  mode: PlayMode
   /** 所見の正解の数と問いの数 */
   rhythmCorrect?: number
   rhythmTotal?: number

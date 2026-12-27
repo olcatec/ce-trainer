@@ -34,7 +34,7 @@ const _modes = [
         class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 focus-visible:outline-2 focus-visible:outline-white"
         :class="
           overview === mode.value
-            ? 'bg-white text-teal-800 shadow-sm'
+            ? 'bg-white text-sim-800 shadow-sm'
             : 'text-white hover:bg-slate-600'
         "
         :aria-pressed="overview === mode.value"
@@ -56,7 +56,7 @@ const _modes = [
       </button>
       <button
         type="button"
-        class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-md bg-teal-700 px-4 hover:bg-teal-600"
+        class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-md bg-sim-700 px-4 hover:bg-sim-600"
         data-testid="vent-jump-exam"
         @click="emit('jump', 'exam')"
       >

@@ -33,13 +33,15 @@ export interface TreeSpec {
   lad_reach_pct?: number
   /** 左主幹部の長さ(100 が平均。40〜200。省くと 100) */
   lm_length_pct?: number
-  /** 枝の細かい蛇行の強さ(0〜100。省くと 0) */
+  /** 枝の細かい蛇行の強さ(0〜100。省くと全体の蛇行に連動) */
   branch_tortuosity_pct?: number
   /** 対角枝の数(0〜3。省くと 3) */
   diagonals?: number
+  /** 教材で第 1 対角枝の起始を前下行枝近位部（#6）に指定した場合 */
+  proximal_d1?: boolean
   /** 鈍縁枝の数(1〜3。省くと 3) */
   marginals?: number
-  /** 右冠動脈の後側壁枝の数(0〜2。省くと 2) */
+  /** 右冠動脈の後側壁枝の数(0〜3。省くと 2) */
   posterolaterals?: number
   /** 中間枝の有無(0・1。省くと 0) */
   ramus?: number
@@ -73,6 +75,8 @@ export const SEGMENT_LABELS = [
 ] as const
 
 export interface CoronaryTree {
+  /** 末梢枝の配置用の病変前の [x, y, z, 半径(mm), 起始を避ける印]。不要なら空。 */
+  branchReference: Float32Array
   /** 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)] */
   points: Float32Array
   /** 点ごとの、届く造影剤の濃さ(0〜1) */
@@ -83,6 +87,8 @@ export interface CoronaryTree {
   features: LesionFeatures
   /** 枝ごとの、最初の点の番号と点の数 */
   branches: { first: number; count: number }[]
+  /** 枝ごとの分岐元の点番号。大動脈から直接出る枝は -1。 */
+  branchOrigins: Int32Array
   /** 枝の名前(論文の記号) */
   names: string[]
   /** 点ごとの冠動脈(0: 左・1: 右) */
@@ -94,6 +100,11 @@ export interface CoronaryTree {
   veins: CoronaryVeins
   /** 左室の壁運動の倍率(木の血流と、指定の梗塞・上書きから) */
   wall: WallMap
+  /**
+   * 冠動脈(0: 左・1: 右)ごとの、注入を受け入れられる割合(病変が無ければ 1)。
+   * 強い狭窄・閉塞が近位にあるほど小さく、受け入れられない分は入口部からカスプへあふれる
+   */
+  acceptance: [number, number]
 }
 
 /** 冠静脈(静脈相。コアの anatomy/veins.rs) */
@@ -104,6 +115,10 @@ export interface CoronaryVeins {
   density: Float32Array
   /** 静脈ごとの点の範囲と、どちらの造影で染まるか(1: 左・2: 右・3: 両方) */
   list: { first: number; count: number; drains: number }[]
+}
+
+function _pair(values: Float32Array): [number, number] {
+  return [values[0] ?? 1, values[1] ?? 1]
 }
 
 /** コアの形を読み、コアの側のものは捨てる */
@@ -121,13 +136,16 @@ export function readCoronaryTree(shape: CoronaryShape, wall?: WallSpec): Coronar
       veins: { points: shape.vein_points(), density: shape.vein_densities(), list },
       wall: readWall(shape, wall),
       points: shape.points(),
+      branchReference: shape.branch_reference(),
       density: shape.densities(),
       cross: shape.cross(),
       features: readLesionFeatures(shape),
       branches,
+      branchOrigins: shape.branch_origins(),
       names: shape.names().split(','),
       side: shape.sides(),
       segments: shape.segments(),
+      acceptance: _pair(shape.acceptance()),
       heart: {
         frame: {
           apex: [h[0]!, h[1]!, h[2]!],

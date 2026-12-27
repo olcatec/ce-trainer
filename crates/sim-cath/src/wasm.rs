@@ -256,31 +256,26 @@ impl Injection {
     }
 
     /// 冠動脈に入る血液の濃さ(0〜1)を、時刻 0 から `step_ms` ごとに `count` 個。
-    /// 血管の中の造影剤の流れ(入口の濃さを、流れの遅れだけずらして使う)のため
-    pub fn inlet_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
+    /// 動脈の投影だけ、濃く見える区間を延ばした表を選べる。
+    pub fn inlet_curve(&self, step_ms: f64, count: usize, arterial: bool) -> Vec<f32> {
+        let inlet = if arterial {
+            RefluxSpec::arterial_inlet
+        } else {
+            RefluxSpec::inlet
+        };
         (0..count)
-            .map(|i| self.spec.inlet(&self.cycle, step_ms * i as f64) as f32)
+            .map(|i| inlet(&self.spec, &self.cycle, step_ms * i as f64) as f32)
             .collect()
     }
 
     /// 冠動脈の流れで進む時間(ms)を、時刻 0 から `step_ms` ごとに `count` 個(増え続ける)。
     /// 点に届くまでの時間(CoronaryShape の点の 5 番目)は、この時間で数える
     pub fn flow_time_curve(&self, step_ms: f64, count: usize) -> Vec<f32> {
-        let mut out = Vec::with_capacity(count);
-        let mut total = 0.0;
-        let mut previous = 0.0;
-        for i in 0..count {
-            let t = step_ms * i as f64;
-            // 区間ごとに足す(毎回はじめから積分しない)
-            total +=
-                self.spec.flow_time(&self.cycle, t) - self.spec.flow_time(&self.cycle, previous);
-            previous = t;
-            out.push(total as f32);
-        }
-        out
+        self.spec.flow_time_curve(&self.cycle, step_ms, count)
     }
 
-    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒]
+    /// 時刻 `t_ms` の状態 [カテーテルの内腔, 冠動脈に入る濃さ, 洞の濃さ, 上行大動脈へ流れる濃さ, 逆流 µL/秒,
+    /// 駆出の進み 0〜1, 駆出が終わってからの ms, 駆出の時間の合計 ms, 直近の駆出の始まりの洞の濃さ]
     pub fn state(&self, t_ms: f64) -> Vec<f32> {
         let state = self.spec.at(&self.cycle, t_ms);
         vec![
@@ -289,6 +284,10 @@ impl Injection {
             state.pool as f32,
             state.plume as f32,
             state.reflux_ul_s as f32,
+            state.ejection as f32,
+            state.since_ejection_ms as f32,
+            state.transport_ms as f32,
+            state.pool_before_ejection as f32,
         ]
     }
 }
@@ -303,6 +302,26 @@ pub struct CoronaryShape {
 
 #[wasm_bindgen]
 impl CoronaryShape {
+    fn branch_offsets(&self) -> Vec<usize> {
+        let mut first = Vec::with_capacity(self.inner.branches.len());
+        let mut total = 0;
+        for branch in &self.inner.branches {
+            first.push(total);
+            total += branch.points.len();
+        }
+        first
+    }
+
+    /// 枝の起始が接続する親枝上の点の番号(points の通し番号。大動脈から直接出る枝は -1)。
+    pub fn branch_origins(&self) -> Vec<i32> {
+        let first = self.branch_offsets();
+        self.inner
+            .branches
+            .iter()
+            .map(|branch| branch.parent.map_or(-1, |(b, i)| (first[b] + i) as i32))
+            .collect()
+    }
+
     /// 点ごとに [x, y, z, 半径(mm), 造影剤が届くまでの時間(ms。流れで進む時間。届かなければ 1e9)]。枝の順に並ぶ
     pub fn points(&self) -> Vec<f32> {
         self.inner
@@ -319,6 +338,11 @@ impl CoronaryShape {
                 ]
             })
             .collect()
+    }
+
+    /// 表示用の末梢枝を配置するための病変前の [x, y, z, 半径](mm) と起始を避ける印。不要なら空。
+    pub fn branch_reference(&self) -> Vec<f32> {
+        self.inner.branch_reference.as_flattened().to_vec()
     }
 
     /// 点ごとの、届く造影剤の濃さ(0〜1。病変の先の遅い流れでは薄い)
@@ -369,12 +393,7 @@ impl CoronaryShape {
 
     /// 病変のまわりの形の点ごとの、濃さを借りる木の点の番号(points の並びの番号。無ければ -1)
     pub fn feature_anchors(&self) -> Vec<i32> {
-        let mut first = vec![];
-        let mut total = 0usize;
-        for branch in &self.inner.branches {
-            first.push(total);
-            total += branch.points.len();
-        }
+        let first = self.branch_offsets();
         self.inner
             .features
             .iter()
@@ -418,6 +437,12 @@ impl CoronaryShape {
     pub fn names(&self) -> String {
         let names: Vec<&str> = self.inner.branches.iter().map(|b| b.name).collect();
         names.join(",")
+    }
+
+    /// 冠動脈(左・右)ごとの、注入を受け入れられる割合(病変が無ければ 1。強い狭窄・閉塞が近位にあるほど小さい)。
+    /// 受け入れられない分は、入口部からカスプへあふれる
+    pub fn acceptance(&self) -> Vec<f32> {
+        self.inner.acceptance.iter().map(|&a| a as f32).collect()
     }
 
     /// 点ごとの冠動脈(0: 左・1: 右)

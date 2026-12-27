@@ -25,11 +25,11 @@ debrief:
     問われる。換気モードと離脱、気管チューブの範囲に当たる。
   references:
     - title: Guérin C ほか. Low-pressure support vs automatic tube compensation during spontaneous breathing trial for weaning(Annals of Intensive Care, 2019)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6911134/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6911134/
     - title: Haberthür C ほか. Expiratory automatic endotracheal tube compensation reduces dynamic hyperinflation in a physical lung model(Critical Care, 2009)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC2688116/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC2688116/
     - title: Fabry B, Kuster C, Francis RCE. Continuous monitoring of endotracheal tube obstructions using naturally occurring pressure and flow oscillations(Intensive Care Medicine Experimental, 2026)
-      url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13624231/fullTextXML
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13624231/
 exam_topics: [rt3-vent-mode, rt3-vent-weaning, rt3-monitor-vent, rtce-acute-vent]
 questions:
   - type: action

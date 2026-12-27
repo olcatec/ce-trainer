@@ -8,6 +8,8 @@ const props = defineProps<{
   disabled?: boolean
   /** 値の後ろに付ける単位 */
   unit?: string
+  /** 値の代わりに出す文字(「なし」など) */
+  display?: string
 }>()
 const value = defineModel<number>({ required: true })
 
@@ -25,10 +27,10 @@ const digits = Math.max(0, -Math.floor(Math.log10(props.step) + 1e-9))
       :max="max"
       :step="step"
       :disabled="disabled"
-      class="w-full accent-teal-700 disabled:opacity-40"
+      class="w-full accent-sim-700 disabled:opacity-40"
     />
-    <span class="font-num text-right text-slate-600 tabular-nums"
-      >{{ value.toFixed(digits) }}{{ unit ?? '' }}</span
-    >
+    <span class="font-num text-right text-slate-600 tabular-nums">{{
+      display ?? `${value.toFixed(digits)}${unit ?? ''}`
+    }}</span>
   </label>
 </template>

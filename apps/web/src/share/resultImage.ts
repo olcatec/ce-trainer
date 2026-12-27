@@ -98,7 +98,11 @@ export async function renderResultImage(content: ShareContent, extras: ImageExtr
   ctx.fillText(content.simLabel, left, 160)
   ctx.fillStyle = COLOR.accent
   ctx.font = `600 30px ${FONT}`
-  ctx.fillText(t('症例 {caseId}', { caseId: content.caseId }), left, 212)
+  ctx.fillText(
+    t('症例 {caseId}・{level}', { caseId: content.caseId, level: content.level }),
+    left,
+    212
+  )
 
   extras.stars.forEach((star, index) => {
     _star(ctx, left + 34 + index * 82, 290, 34, star.met ? COLOR.star : COLOR.starOff)

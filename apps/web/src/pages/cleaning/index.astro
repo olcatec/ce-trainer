@@ -1,0 +1,22 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import CleaningPlay from '@/components/cleaning/CleaningPlay.vue'
+import { t } from '@/i18n'
+import { CLEANING_OPEN } from '@/simulators'
+import { readAgents } from '@/sim/cleaning/readAgents'
+import { readTips } from '@/sim/cleaning/readTips'
+
+if (!CLEANING_OPEN) return Astro.redirect('/')
+const tips = readTips()
+---
+
+<BaseLayout
+  title={t('機器清拭マスター')}
+  description={t(
+    '60秒の返却ラッシュで、何台拭ける？ ラッシュでも通常清拭でも、3Dの医療機器を100%拭いてピカピカ図鑑に登録しよう。'
+  )}
+  noindex
+>
+  <CleaningPlay rules={readAgents()} tips={tips} client:only="vue" />
+  <noscript>{t('このゲームを遊ぶにはJavaScriptが必要です。')}</noscript>
+</BaseLayout>

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** 解説の推移のグラフ: 部屋(心房・心室)ごとに、閾値・波高・抵抗の小さなグラフを並べる(縦軸は 1 つずつ) */
+/**
+ * 解説の推移のグラフ: 部屋(心房・心室)ごとに、閾値・波高・抵抗の小さなグラフを並べる(縦軸は 1 つずつ)。
+ * plain: 目安の帯と、目安を外れた印を出さない(クイック判定の出題中。印が答えの手がかりになるため)
+ */
 import { computed } from 'vue'
 import { useT, type MessageKey } from '@/i18n'
 import { formatMillivolts, formatVolts } from '@/sim/pacemaker/format'
@@ -14,7 +17,7 @@ import type { LeadTrend } from '@/sim/pacemaker/scenarioDoc'
 import type { Chamber } from '@/sim/pacemaker/types'
 import TrendChart, { type TrendPoint } from './TrendChart.vue'
 
-const props = defineProps<{ leads: Partial<Record<Chamber, LeadTrend>> }>()
+const props = defineProps<{ leads: Partial<Record<Chamber, LeadTrend>>; plain?: boolean }>()
 const t = useT()
 
 const _format = (kind: TrendKind, value: number) =>
@@ -66,7 +69,7 @@ const _groups = computed(() =>
             item => ({
               value: item.value,
               label: _format(kind, item.value),
-              flag: _flagText(item.flag)
+              flag: props.plain ? undefined : _flagText(item.flag)
             })
           )
           const range = LEAD_RANGES[kind][chamber] as { min?: number; max?: number }
@@ -75,7 +78,7 @@ const _groups = computed(() =>
             title: t(title),
             points,
             minSpan,
-            band: { ...range, label: _bandLabel(kind, chamber) }
+            band: props.plain ? undefined : { ...range, label: _bandLabel(kind, chamber) }
           }
         }).filter(chart => chart.points.length > 0)
       }

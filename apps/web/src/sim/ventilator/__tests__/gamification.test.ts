@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { Difficulty } from '@/gamification/difficulty'
 import { simGamification } from '@/gamification/registry'
 import { itemOutcomes } from '@/gamification/types'
 import { MESSAGE_KEYS } from '@/i18n/keys'
@@ -45,22 +46,23 @@ function _perfect(doc: VentScenarioDoc, change: Partial<VentJudgment> = {}): Ven
       correctChoices: [],
       blockedAsks: 0
     })),
-    time: { limitMs: doc.timeLimitMs, finishedMs: 1000, ok: true },
+    time: { limitMs: doc.timeLimitMs, finishedMs: 1000, waitMs: 0, countedMs: 1000, ok: true },
     targetsMet: true,
     actionsMet: true,
     ...change
   }
 }
 
-const _score = (judgment: VentJudgment) => ventilatorGamification.score({ judgment })
+const _score = (judgment: VentJudgment, difficulty: Difficulty = 1) =>
+  ventilatorGamification.score({ judgment, difficulty })
 const _case = _docs.find(doc => doc.id === 'vt-008')!
 const _drill = _docs.find(doc => doc.id === 'vd-001')!
 
 describe('ventilatorGamification.score', () => {
-  it('すべての症例・課題で、満点は ★3 で、いちばん大きい満点が Firestore のルールの上限と同じ', () => {
+  it('すべての症例・課題で、満点は ★3 で、上級の倍率をかけたいちばん大きい満点が Firestore のルールの上限と同じ', () => {
     expect(_docs.length).toBeGreaterThanOrEqual(46)
     const best = _docs.map(doc => {
-      const result = _score(_perfect(doc))
+      const result = _score(_perfect(doc), 3)
       expect(result.stars, doc.id).toBe(3)
       expect(result.items.length, doc.id).toBeLessThanOrEqual(30)
       return result.points
@@ -101,7 +103,9 @@ describe('ventilatorGamification.score', () => {
   })
 
   it('時間を過ぎても終えられ、時間の項目と ★3 だけ失う', () => {
-    const late = _perfect(_case, { time: { limitMs: 1000, finishedMs: 2000, ok: false } })
+    const late = _perfect(_case, {
+      time: { limitMs: 1000, finishedMs: 2000, waitMs: 0, countedMs: 2000, ok: false }
+    })
     const result = _score(late)
     expect(result.starsMet).toEqual([true, true, false])
     expect(result.items.find(item => item.key === 'time.in_limit')?.ok).toBe(false)

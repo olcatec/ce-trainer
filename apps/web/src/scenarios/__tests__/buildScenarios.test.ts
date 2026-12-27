@@ -22,9 +22,9 @@ describe('本番のビルドで書き出す sim(scripts/build-scenarios.mjs)', (
     expect(simsToPublish(all, 'dev', ['ventilator'])).toEqual(all)
   })
 
-  it('監修の前の一覧(scenarios/unreviewed.json)に人工呼吸器が入っている(監修が済んだら外し、このテストも直す)', () => {
-    expect(unreviewed.sims).toContain('ventilator')
-    expect(simsToPublish(all, 'production', unreviewed.sims)).not.toContain('ventilator')
+  it('人工呼吸器は監修が済んだ(2026-12-16)ので、監修の前の一覧(scenarios/unreviewed.json)に無く、本番にも出す', () => {
+    expect(unreviewed.sims).not.toContain('ventilator')
+    expect(simsToPublish(all, 'production', unreviewed.sims)).toEqual(all)
   })
 })
 

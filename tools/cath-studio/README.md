@@ -4,7 +4,7 @@
 ffmpeg で動画(H.264・yuv420p)とポスター(WebP)にします。アプリの中でその場で描くのと同じレンダラーを使います。
 
 いまは手元に書き出すだけです(Cloud Storage への配置と一覧の更新は、症例の形式ができてから)。
-描いている形と背景は測定用の仮のもので、本物の解剖ではありません。
+冠動脈は心カテマスターのコアで合成します。
 
 ## 要るもの
 
@@ -50,6 +50,8 @@ npm run cath:render -- --only sample-ap-hr95 --force
 ```
 
 - `view`: 角度(度)。LAO が正・RAO が負、頭側が正・尾側が負。
+- `anatomy` で冠動脈の木の設定を上書きできます。同じ走行を再現するには種に加えて、心臓の姿勢・大きさや枝の指定もそろえます。
+- `aorta` には左右の入口部の高さ（`left_ostium_height_mm`・`right_ostium_height_mm`）、右の角度（`right_ostium_angle_deg`）、左右の開き（`ostia_separation_deg`）を指定できます。省略時は標準の大動脈です。バーチャル冠動脈と合わせるときは `exploreAnatomy` が返す `anatomy` と `aorta` を一緒に渡します。
 - `params`: レンダラーの数値の上書き。調整の画面(`/cath/lab/`)の「設定をコピー」で書き出したものを入れられる。
 - `lungMarkings`: `false` にすると、肺紋理(肺の中の血管と細い枝)を入れない(既定は入れる)。
 - `autoExposure`: `false` にすると、明るさの基準を自動で合わせない(`params.windowCenter` をそのまま使う)。

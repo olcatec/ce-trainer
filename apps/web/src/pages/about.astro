@@ -1,25 +1,47 @@
 ---
+import { mdiOpenInNew } from '@mdi/js'
 import AnatomyCredit from '@/components/cath/AnatomyCredit.astro'
 import DisclaimerBanner from '@/components/DisclaimerBanner.astro'
+import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { breadcrumbLd } from '@/seo'
 import { ISSUES_URL, OPERATOR, POLICY_SECTIONS, POLICY_UPDATED, REPOSITORY_URL } from '@/site'
+import { version } from '../../package.json'
 
 const site = Astro.site!
 const title = t('このサイトについて')
-const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
 ---
 
 <BaseLayout
   title={title}
   description={t(
-    '学習シミュレータの利用条件・個人情報の取り扱い・運営者・ライセンスについてのご案内です。'
+    '学習シミュレータの利用条件・運営者・ライセンスについてのご案内です。個人情報の取り扱いはプライバシーポリシーにまとめています。'
   )}
   jsonLd={[breadcrumbLd(site, [{ name: title, path: '/about/' }])]}
 >
   <article class="mx-auto max-w-3xl px-4 py-10 leading-relaxed">
     <h1 class="text-2xl font-bold">{title}</h1>
+    <section
+      id="version"
+      class="mt-3 flex scroll-mt-20 flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+    >
+      <h2 class="flex items-center gap-2 font-medium text-slate-700">
+        {t('バージョン情報')}
+        <span class="rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-800 tabular-nums">
+          {t('v{version}', { version })}
+        </span>
+      </h2>
+      <a
+        href={`${REPOSITORY_URL}/blob/main/CHANGELOG.md`}
+        class="inline-flex items-center gap-1 text-brand-700 underline underline-offset-2"
+        target="_blank"
+        rel="noopener"
+      >
+        {t('変更履歴（GitHub）')}
+        <SvgIcon path={mdiOpenInNew} size={16} />
+      </a>
+    </section>
 
     <h2 class="mt-8 mb-3 text-lg font-bold">{t('利用上の注意')}</h2>
     <DisclaimerBanner />
@@ -28,7 +50,7 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
       <h2 class="mb-3 text-lg font-bold">{t('使える環境')}</h2>
       <ul class="list-disc space-y-1.5 pl-6 text-sm">
         <li>
-          <span class="font-bold">{t('ペースメーカーマスター')}</span>:
+          <span class="font-bold">{t('ペースメーカマスター')}</span>:
           {t(
             'パソコンかタブレットの新しいブラウザ(Chrome・Edge・Safari・Firefox)で動きます。機器の画面が大きいので、幅の広い画面をおすすめします。'
           )}
@@ -43,7 +65,7 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     </section>
 
     {POLICY_SECTIONS.map(section => (
-      <section class="mt-8" id={section.title === '個人情報の取り扱い' ? 'privacy' : undefined}>
+      <section class="mt-8">
         <h2 class="mb-3 text-lg font-bold">{t(section.title)}</h2>
         <ul class="list-disc space-y-1.5 pl-6 text-sm">
           {section.items.map(item => (
@@ -52,11 +74,15 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
         </ul>
       </section>
     ))}
-    <p class="mt-2 pl-6 text-sm">
-      <a href={optOutUrl} class="text-teal-700 underline" target="_blank" rel="noopener">
-        {t('Google アナリティクス オプトアウト アドオン')}
-      </a>
-    </p>
+
+    <section class="mt-8" id="privacy">
+      <h2 class="mb-3 text-lg font-bold">{t('個人情報の取り扱い')}</h2>
+      <p class="text-sm">
+        <a href="/privacy/" class="text-brand-700 underline" data-testid="about-privacy-link">
+          {t('個人情報の取り扱いは、プライバシーポリシーにまとめています。')}
+        </a>
+      </p>
+    </section>
 
     <h2 class="mt-8 mb-3 text-lg font-bold">{t('運営者・お問い合わせ')}</h2>
     <p class="text-sm" data-testid="operator">
@@ -64,14 +90,18 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     </p>
     <p class="mt-1 text-sm">
       {t('お問い合わせ')}:
-      <a href="/contact/" class="text-teal-700 underline">
+      <a href="/contact/" class="text-brand-700 underline">
         {t('お問い合わせのフォーム')}
       </a>
-      ({OPERATOR.email})
     </p>
     <p class="mt-1 text-sm">
       {t('不具合やモデルの誤りのご指摘は、GitHub の issue でも受け付けています。')}
-      <a href={ISSUES_URL} class="break-all text-teal-700 underline" target="_blank" rel="noopener">
+      <a
+        href={ISSUES_URL}
+        class="break-all text-brand-700 underline"
+        target="_blank"
+        rel="noopener"
+      >
         {ISSUES_URL}
       </a>
     </p>
@@ -84,7 +114,7 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
       {t('ソースコード')}:
       <a
         href={REPOSITORY_URL}
-        class="break-all text-teal-700 underline"
+        class="break-all text-brand-700 underline"
         target="_blank"
         rel="noopener"
         data-testid="repository-link"
@@ -94,6 +124,8 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
     </p>
     <AnatomyCredit />
 
-    <p class="mt-10 text-xs text-slate-500">{t('最終更新日: {date}', { date: POLICY_UPDATED })}</p>
+    <p class="mt-10 text-xs text-slate-500">
+      {t('利用条件の最終更新日 {date}', { date: POLICY_UPDATED })}
+    </p>
   </article>
 </BaseLayout>

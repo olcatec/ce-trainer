@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schema/cath.schema.json
+id: ca-033
+version: 1
+sim: cath
+tier: 3
+patient:
+  heart_rate_bpm: 60
+  breath: quiet
+anatomy:
+  diagonals: 2
+  dominance: right
+  size_pct:
+    lad: 120
+    lcx: 100
+    rca: 100
+  tortuosity_pct: 28
+  variation_pct: 45
+  seed: 133
+  twigs_pct: 40
+  heart:
+    size_pct: 103
+    frontal_ddeg: 0
+    axial_ddeg: 36
+    roll_ddeg: -32
+lesions:
+  - segment: '8'
+    kind: stenosis
+    position_pct: 38
+    severity_pct: 50
+    length_dmm: 245
+    eccentricity_pct: 15
+    dissection: scad1
+start:
+  vessel: lca
+  lao: -30
+  cranial: -25
+quiz:
+  segment: '8'
+  accept:
+    - '8'
+  severity: 50
+  severity_accept:
+    - 50
+debrief:
+  diagnosis: '前下行枝 #8 の解離を疑う二重の内腔（50 % 狭窄）'
+  explanation: 第 2 対角枝を出した後の前下行枝で、本幹に沿って細い線状の影が並び、遅い時相にも壁に沿った染まりが残ります。この例は特発性冠動脈解離の 1 型を想定しています。
+  views:
+    - vessel: lca
+      lao: -30
+      cranial: 30
+    - vessel: lca
+      lao: 15
+      cranial: 30
+  references:
+    - title: Hayes SN, et al. AHAの特発性冠動脈解離に関する声明(Circulation 2018)
+      url: https://www.ahajournals.org/doi/10.1161/CIR.0000000000000564

@@ -58,6 +58,48 @@ async function seed(xp: number, badges: Record<string, string> = {}) {
 }
 
 describe('users/{uid} と users/{uid}/sims/{sim}', () => {
+  it('清拭の図鑑と最短タイムは本人だけが保存でき、履歴は60点まで', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const path = 'users/alice/sims/cleaning'
+    const profile = {
+      ...sim(60),
+      cases: { 'pulse-oximeter': { bestStars: 3, plays: 1, lastDay: '2026-12-21', dayCount: 1 } },
+      counters: {
+        finished: 1,
+        longest: 1,
+        'plays_pulse-oximeter': 1,
+        'rate_pulse-oximeter': 1000,
+        'ms_pulse-oximeter': 12541
+      },
+      scoringVersion: 6
+    }
+    const attempt = {
+      sim: 'cleaning',
+      mode: 'random',
+      scenarioId: 'pulse-oximeter',
+      ok: 3,
+      total: 3,
+      scoringVersion: 6,
+      points: 60,
+      stars: 3,
+      durationS: 13,
+      createdAt: serverTimestamp()
+    }
+    await assertSucceeds(
+      runTransaction(alice, async tx => {
+        tx.set(doc(alice, path), profile)
+        tx.set(doc(collection(alice, 'users/alice/attempts')), attempt)
+      })
+    )
+    await assertSucceeds(getDoc(doc(alice, path)))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertFails(setDoc(doc(bob, path), profile))
+    await assertFails(
+      setDoc(doc(collection(alice, 'users/alice/attempts')), { ...attempt, points: 61 })
+    )
+  })
+
   it('本人だけが作れる・読める・消せる', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(120)))
@@ -71,14 +113,14 @@ describe('users/{uid} と users/{uid}/sims/{sim}', () => {
     await assertSucceeds(deleteDoc(doc(alice, 'users/alice')))
   })
 
-  it('XP は増えるだけで、1 回で 400 まで', async () => {
+  it('XP は増えるだけで、1 回で 600 まで', async () => {
     await seed(1000)
     const alice = env.authenticatedContext('alice').firestore()
     await assertFails(setDoc(doc(alice, 'users/alice'), user(999)))
-    await assertFails(setDoc(doc(alice, 'users/alice'), user(1401)))
+    await assertFails(setDoc(doc(alice, 'users/alice'), user(1601)))
     await assertFails(setDoc(doc(alice, 'users/alice/sims/pacemaker'), sim(5000)))
-    await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(1400)))
-    await assertFails(setDoc(doc(alice, 'users/bob'), user(401)))
+    await assertSucceeds(setDoc(doc(alice, 'users/alice'), user(1600)))
+    await assertFails(setDoc(doc(alice, 'users/bob'), user(601)))
   })
 
   it('バッジは減らせない・形の外の項目と知らないシミュレータは断る', async () => {

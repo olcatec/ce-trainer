@@ -2,6 +2,7 @@
  * 結果の記録とプロフィール(users/{uid}・users/{uid}/sims/{sim})の更新を、1 つのトランザクションで行う。
  * プロフィールを書けなかったとき(ルールが古い・回線)は、結果の記録だけを残す
  */
+import { packCleaning, unpackCleaning } from '@/sim/cleaning/profile'
 import pkg from '../../package.json'
 import type { AttemptSummary } from '@/records/attempts'
 import { writeProfileCache } from './cache'
@@ -59,9 +60,10 @@ export async function todaysCase(
 /** 結果を記録してプロフィールを進める。プロフィールを書けなければ結果だけを残して null */
 export async function recordResult(
   uid: string,
-  summary: AttemptSummary,
+  input: AttemptSummary & Pick<PlayResult, 'metrics'>,
   now = new Date()
 ): Promise<ProgressOutcome | null> {
+  const { metrics, ...summary } = input
   const gamification = simGamification(summary.sim)
   const { db, firestore } = await _firestore()
   const attempts = firestore.collection(db, 'users', uid, 'attempts')
@@ -85,15 +87,21 @@ export async function recordResult(
         {
           user: user.exists() ? normalizeUser(user.data()) : emptyUser(),
           simProfile: sim.exists()
-            ? normalizeSim(sim.data(), gamification.scoringVersion)
+            ? normalizeSim(
+                summary.sim === 'cleaning' ? unpackCleaning(sim.data()) : sim.data(),
+                gamification.scoringVersion
+              )
             : emptySim(gamification.scoringVersion)
         },
-        toPlayResult(summary),
+        { ...toPlayResult(summary), metrics },
         { now, dailyCaseId: daily.id, cases: daily.cases, gamification }
       )
       transaction.set(firestore.doc(attempts), attempt(result.xp.total))
       transaction.set(userRef, { ...result.user, updatedAt: firestore.serverTimestamp() })
-      transaction.set(simRef, { ...result.simProfile, updatedAt: firestore.serverTimestamp() })
+      transaction.set(simRef, {
+        ...(summary.sim === 'cleaning' ? packCleaning(result.simProfile) : result.simProfile),
+        updatedAt: firestore.serverTimestamp()
+      })
       return result
     })
     writeProfileCache(uid, outcome.user, { [summary.sim]: outcome.simProfile })
@@ -125,7 +133,12 @@ export async function loadProfile(
       sims.map((sim, index) => {
         const version = simGamification(sim)?.scoringVersion ?? 1
         const doc = simDocs[index]!
-        return [sim, doc.exists() ? normalizeSim(doc.data(), version) : emptySim(version)]
+        return [
+          sim,
+          doc.exists()
+            ? normalizeSim(sim === 'cleaning' ? unpackCleaning(doc.data()) : doc.data(), version)
+            : emptySim(version)
+        ]
       })
     )
   }
