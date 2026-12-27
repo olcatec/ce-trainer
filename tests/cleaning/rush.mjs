@@ -125,9 +125,17 @@ try {
   const secondRow = page.getByRole('dialog').locator('details').filter({ hasText: second })
   await secondRow.locator('summary').click()
   assert.ok((await secondRow.innerText()).includes(secondTip))
-  assert.match(
-    await secondRow.getByRole('link', { name: '出典を見る' }).getAttribute('href'),
-    /^https:\/\//
+  assert.match(await secondRow.getByTestId('tip-reference').innerText(), /「.+」/)
+  const source = secondRow.getByRole('link', { name: '出典を見る' })
+  assert.match(await source.getAttribute('href'), /^https:\/\//)
+  await page.waitForFunction(
+    link => {
+      const rect = link.getBoundingClientRect()
+      return link.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      )
+    },
+    await source.elementHandle()
   )
   await shot('second-tip')
   await el('rush-collection').click()

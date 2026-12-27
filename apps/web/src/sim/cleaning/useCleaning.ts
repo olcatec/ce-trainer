@@ -32,7 +32,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
   const ranking = useRanking(rankOwner, rush.remainingMs, () => active.value && void _prepare())
   const menu = ref<'options' | 'summary' | 'collection' | 'events' | 'rush' | null>(null)
   const trial = computed(() => !current.value && normal.value === 2 && count.value < 2)
-  const guide = useTips(tips)
+  const guide = useTips(tips, draw)
   let stage: Stage | undefined, board: Board | undefined
   let closed = false
   let gestures: ReturnType<typeof bindGestures> | undefined

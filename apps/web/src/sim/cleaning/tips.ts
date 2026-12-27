@@ -4,42 +4,36 @@ import type { MessageKey } from '@/i18n'
 import type { Stain } from '@/sim/cleaning/soil'
 import type { Device } from '@/sim/cleaning/devices'
 import { HISTORY_SOURCES } from '@/sim/cleaning/historySources'
+import { CLINICAL_LINKS, CLINICAL_TITLES } from '@/sim/cleaning/clinicalSources'
 
-export const LINKS = {
-  ...HISTORY_SOURCES,
-  ledger: 'https://www.pmda.go.jp/files/000146118.pdf#page=170',
-  monitorCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/ResultDataSetPDF/670053_302ADBZX00039000_F_02_01#page=2',
-  pumpCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/ResultDataSetPDF/470068_21300BZZ00595000_A_01_05#page=3',
-  shockCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/OldPdfData/22600BZX00261000_A_01/1#page=8',
-  probeCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/ResultDataSetPDF/130371_27B2X00303000043_A_01_01#page=2',
-  aedCheck: 'https://www.pmda.go.jp/safety/consultation-for-patients/on-devices/qa/0011.html',
-  ventCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/ResultDataSetPDF/100001_21500BZG00004000_A_01_15#page=1',
-  cableCheck:
-    'https://www.pmda.go.jp/PmdaSearch/kikiDetail/ResultDataSetPDF/670053_13B1X00003C00021_A_02_01#page=2',
-  dialysisCheck: 'https://www.cdc.gov/dialysis-safety/media/pdfs/env-checklist-508.pdf',
-  meterCheck: 'https://www.cdc.gov/injection-safety/hcp/infection-control/index.html',
-  cdc: 'https://www.cdc.gov/infection-control/hcp/core-practices/index.html',
-  cleaningSteps:
-    'https://www.cdc.gov/healthcare-associated-infections/hcp/cleaning-global/procedures.html',
-  reprocessing:
-    'https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/summary-recommendations.html',
-  pumpGuide: 'https://www.pmda.go.jp/files/000146118.pdf#page=164'
-}
+export const LINKS = { ...HISTORY_SOURCES, ...CLINICAL_LINKS }
 export interface Tip {
   id: string
   source: keyof typeof LINKS
   text: MessageKey
   device?: Device
+  devices?: Device[]
+  page?: number
+  section?: string
+  detail?: MessageKey
   historyFor?: Device[]
   stain?: Stain
 }
+export function tipCategory(tip: Tip): MessageKey {
+  if (tip.historyFor) return '機器の歴史'
+  if (tip.source === 'ceInfection' || tip.source.startsWith('cdc')) return '感染対策'
+  return tip.source.startsWith('ce') ? '業務指針' : '学会資料'
+}
+
+export function tipReference({ source, page, section }: Tip) {
+  const title =
+    source in CLINICAL_TITLES ? CLINICAL_TITLES[source as keyof typeof CLINICAL_TITLES] : undefined
+  const href = LINKS[source] + (page ? '#page=' + page : '')
+  return { title, href, page, section }
+}
+
 /** 通常の台をラッシュ後に再開するときは、拭き跡と一緒に元のTipsも戻す。 */
-export function useTips(tips: Tip[]) {
+export function useTips(tips: Tip[], draw = 0) {
   const tip = shallowRef<Tip>(tips[0]!)
   let previous: Tip | undefined
   let held: Tip | undefined
@@ -59,7 +53,7 @@ export function useTips(tips: Tip[]) {
     show(index: number, board: Pick<Board, 'rush' | 'device' | 'challenge'>) {
       tip.value =
         (!board.rush && held) ||
-        chooseTip(tips, index, board.device, previous, board.challenge, read)
+        chooseTip(tips, index, board.device, previous, board.challenge, read, draw)
       if (!board.rush) held = undefined
     }
   }
@@ -71,7 +65,8 @@ export function chooseTip(
   device: Device,
   previous?: Tip,
   stain?: Stain,
-  read: ReadonlyMap<string, number> = new Map()
+  read: ReadonlyMap<string, number> = new Map(),
+  draw = 0
 ) {
   // 最初の台に重点汚れがなければ歴史を紹介。その後は3台ごとに汚れがあっても紹介する。
   if ((index === 0 && !stain) || index % 3 === 2) {
@@ -83,10 +78,15 @@ export function chooseTip(
       !t.historyFor &&
       t.text !== previous?.text &&
       (!t.device || t.device === device) &&
+      (!t.devices || t.devices.includes(device)) &&
       (!t.stain || t.stain === stain)
   )
-  const stains = candidates.filter(t => t.stain)
-  const devices = candidates.filter(t => t.device)
-  const pool = stains.length ? stains : devices.length ? devices : candidates
-  return pool.reduce((a, b) => ((read.get(b.id) ?? 0) < (read.get(a.id) ?? 0) ? b : a))
+  // 同じ汚れや機器が続いても、読んだ話題より未読を優先する。
+  const unread = candidates.filter(t => !read.has(t.id))
+  if (!unread.length)
+    return candidates.reduce((a, b) => (read.get(b.id)! < read.get(a.id)! ? b : a))
+  const stains = unread.filter(t => t.stain)
+  const devices = unread.filter(t => t.device || t.devices)
+  const pool = stains.length ? stains : devices.length ? devices : unread
+  return pool[draw % pool.length]!
 }
