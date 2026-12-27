@@ -27,14 +27,12 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   let draw: number | undefined
   const offer = shallowRef<Offer>()
   let trace: ReturnType<typeof rankTrace> | undefined
-  let trial = false
-  let ticket: Promise<string | undefined> | undefined
-  let pending = Promise.resolve()
+  let ticket: Promise<{ id: string; trial: boolean } | undefined> | undefined
+  let pending: Promise<unknown> = Promise.resolve()
   let turn = 0
   function discard() {
     turn++
     trace = ticket = offer.value = undefined
-    trial = false
     status.value = 'idle'
   }
   async function call(request: Record<string, unknown>) {
@@ -45,6 +43,9 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   const standings = useStandings(call)
   async function configure(action: Action, nickname?: string) {
     if (!owner.value || busy.value || saving.value) return
+    return (pending = _configure(action, nickname))
+  }
+  async function _configure(action: Action, nickname?: string) {
     const result = action === 'joinResult' ? offer.value : undefined
     if (action === 'joinResult' && !result) return false
     const round = turn,
@@ -82,11 +83,16 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
       if (uid !== owner.value && owner.value) void configure('read')
     }
   }
-  async function start(seed: number | undefined, round: number) {
+  async function start(round: number) {
+    // 初参加・設定確認・前回の送信が確定してから開始方法を選ぶ。清拭自体は待たせない。
+    await pending
+    if (round !== turn) return
+    const seed = draw
     try {
-      // 再挑戦の画面はすぐ開く。直前の送信が確定するまで次の開始通知だけを待つ。
-      await pending
-      if (round !== turn) return
+      if (seed !== undefined && !trace?.at(1)) {
+        if (!trace?.assign(seed)) return
+        prepare?.()
+      }
       const response = await call(
         seed === undefined ? { action: 'startTrial' } : { action: 'start', draw: seed }
       )
@@ -95,7 +101,7 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
         if (round !== turn || !trace?.assign(_draw(response.draw))) return
         prepare?.()
       } else if (draw === seed) draw = _draw(response.draw)
-      return response.id
+      return { id: response.id, trial: seed === undefined }
     } catch {
       if (seed !== undefined && draw === seed) void configure('read')
     }
@@ -108,8 +114,7 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
         remaining,
         () => {
           if (!owner.value) return
-          trial = draw === undefined
-          ticket = start(draw, turn)
+          ticket = start(turn)
         },
         () => !!owner.value
       )
@@ -119,7 +124,7 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   }
   // 1台目をすぐ拭き終えたときだけ、搬出と並行して出題順の到着を待つ。
   async function waitForOrder() {
-    if (!trial || !ticket || trace?.at(1) || trace?.rows.length !== 1) return
+    if (!ticket || trace?.at(1) || trace?.rows.length !== 1) return
     await Promise.race([ticket, new Promise(resolve => setTimeout(resolve, 1500))])
   }
   async function _submit(report: RushReport) {
@@ -129,14 +134,14 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
     }
     const round = turn
     const current = trace
-    const provisional = trial
     const payload = { version: report.version, points: report.points, rows: current.rows }
     status.value = 'sending'
     saving.value++
     try {
-      const id = await ticket
-      if (!id || !current.valid()) throw Error('start')
-      if (provisional) {
+      const session = await ticket
+      if (!session || !current.valid()) throw Error('start')
+      const { id, trial } = session
+      if (trial) {
         const result = await call({ action: 'hold', id })
         if (result.held !== true) throw Error('hold')
         if (round === turn) {

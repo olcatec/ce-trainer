@@ -74,7 +74,15 @@ it.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
       await expect(call('joinResult', { ...entry, id: next.id })).rejects.toMatchObject({
         code: 'out-of-range'
       })
+      const olderTab = await start()
+      now += 60000
+      await call('hold', { id: olderTab.id })
       const expired = await start()
+      await expect(call('joinResult', { ...entry, id: olderTab.id })).rejects.toMatchObject({
+        code: 'failed-precondition'
+      })
+      expect((await ref.get()).exists).toBe(false)
+      expect((await trial.get()).get('id')).toBe(expired.id)
       now += 120001
       await expect(call('hold', { id: expired.id })).rejects.toMatchObject({ code: 'out-of-range' })
       await call('join', { nickname: '通常参加' })
