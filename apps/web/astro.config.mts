@@ -111,7 +111,7 @@ export default defineConfig({
         "worker-src 'self' blob:",
         // Firestore(お問い合わせ・アンケート・記録)・App Check・reCAPTCHA Enterprise・GA4
         // ログイン: Firebase Auth(identitytoolkit・securetoken)と MANAMED ID の token(本番・テスト系)
-        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://manamed.jp https://manamed-test-user.web.app https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://manamed.jp https://manamed-test-user.web.app https://firestore.googleapis.com https://asia-northeast1-ce-trainer-prod.cloudfunctions.net https://asia-northeast1-ce-trainer-dev-6e2b8.cloudfunctions.net https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
         // reCAPTCHA の見えない iframe
         'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
         "object-src 'none'",

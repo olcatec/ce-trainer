@@ -1,0 +1,22 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "cleaningRank",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "week", "order": "ASCENDING" },
+        { "fieldPath": "weekly.version", "order": "ASCENDING" },
+        { "fieldPath": "weekly.points", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cleaningRank",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "best.version", "order": "ASCENDING" },
+        { "fieldPath": "best.points", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

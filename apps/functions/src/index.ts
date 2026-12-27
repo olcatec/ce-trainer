@@ -2,6 +2,7 @@
  * お問い合わせ(inquiries)が書かれたら、運営の Google Chat に知らせる。
  * Webhook の URL は Secret Manager の CHAT_WEBHOOK_URL(まなメドの朝の要約と同じスペース)。
  */
+export { cleaningrank } from './cleaningCallable.js'
 import { defineSecret } from 'firebase-functions/params'
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
 import { logger } from 'firebase-functions/v2'

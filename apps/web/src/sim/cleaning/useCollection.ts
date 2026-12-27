@@ -24,6 +24,7 @@ export function useCollection(browserOnly = import.meta.env.PUBLIC_CLEANING_BROW
   const localError = ref(false),
     savedError = ref(false)
   const count = computed(() => book.value.finished ?? 0)
+  const rankOwner = ref('')
   let uid = ''
   let latestRush = 0
   const awards = shallowRef<ReturnType<typeof rushAwards>>()
@@ -78,6 +79,7 @@ export function useCollection(browserOnly = import.meta.env.PUBLIC_CLEANING_BROW
       return
     }
     uid = user.uid
+    if (user.providerData?.some(p => p.providerId === 'oidc.manamed')) rankOwner.value = uid
     const { loadProfile } = await import('@/gamification/profileStore')
     const profile = (await loadProfile(uid)).sims.cleaning
     saved.value = profile?.counters ?? {}
@@ -174,6 +176,7 @@ export function useCollection(browserOnly = import.meta.env.PUBLIC_CLEANING_BROW
     ready,
     pending: () => !!pending || savedError.value,
     account,
+    rankOwner,
     localError,
     savedError,
     count,

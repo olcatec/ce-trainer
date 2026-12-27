@@ -10,6 +10,7 @@ import { soilFor, type Rules } from '@/sim/cleaning/soil'
 import { assistLevel, markAt, type Mark } from '@/sim/cleaning/assist'
 
 export class Board {
+  trace?: (index: number, worked: boolean) => void
   readonly panels: Panel[]
   readonly baseRadius: number
   readonly total: number
@@ -148,6 +149,7 @@ export class Board {
   }
   lift() {
     this._parts[this._part]!.surface.lift()
+    this.trace?.(-1, false)
   }
   private _nextIndex() {
     for (let i = 0; i < this._parts.length; i++) {
@@ -172,7 +174,8 @@ export class Board {
       trial,
       manualAgent,
       this.boosted,
-      this.assist
+      this.assist,
+      this.trace
     )
     if (change?.worked) {
       this._started = true

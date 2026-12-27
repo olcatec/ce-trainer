@@ -56,6 +56,7 @@ const {
   queued,
   hunt,
   rush,
+  ranking,
   print,
   selected,
   choose,
@@ -87,6 +88,7 @@ const {
   finish
 } = useCleaning(canvas, props.tips, props.rules)
 const { active: racing, running, previous: lastRush, results: report, tenths, points } = rush
+const syncing = computed(() => saving.value > 0 || ranking.saving.value > 0 || ranking.busy.value)
 const fromResult = computed(() => menu.value === 'collection' && racing.value && !tenths.value)
 const units = computed(() => {
   const rows = lastNormal.value
@@ -96,9 +98,7 @@ const units = computed(() => {
 })
 const rare = computed(() => device.value === RARE)
 const target = computed(() => Math.max(rushBest.value, report.value?.best ?? 0))
-const dock = computed(
-  () => menu.value === 'options' || menu.value === 'collection' || menu.value === 'events'
-)
+const dock = computed(() => !!menu.value && !['rush', 'summary'].includes(menu.value))
 function confirmDevice() {
   toggle(null)
   void finish(true)
@@ -108,9 +108,7 @@ function closePanel() {
   if (menu.value === 'rush') void choose()
   else toggle(fromResult.value ? 'rush' : null)
 }
-function reload() {
-  window.location.reload()
-}
+const reload = () => window.location.reload()
 onMounted(expand)
 </script>
 
@@ -124,7 +122,7 @@ onMounted(expand)
           ? 'playing'
           : 'intro'
     "
-    :aria-busy="saving > 0"
+    :aria-busy="syncing"
     :class="expanded ? 'fixed inset-0 z-40' : 'relative h-[calc(100dvh-4rem)] min-h-80'"
     class="isolate overflow-hidden overscroll-contain bg-[radial-gradient(ellipse_at_50%_35%,#faffff,#e4f3f6_55%,#c3dce5)] text-slate-800"
   >
@@ -163,7 +161,7 @@ onMounted(expand)
           @open="toggle"
           @expand="expanded ? exit() : enter()"
         >
-          <CleaningHome :running="running" :saving="saving > 0" @opening="clearInput" />
+          <CleaningHome :running="running" :saving="syncing" @opening="clearInput" />
           <CleaningStatus
             :device="device"
             :unit="unit"
@@ -333,14 +331,17 @@ onMounted(expand)
       v-if="menu"
       :menu="menu"
       :key="menu"
+      :ranking="ranking.owner.value ? ranking : undefined"
+      v-slot="{ ranks }"
       :from-result="fromResult"
-      :saving="saving > 0"
+      :saving="syncing"
       @close="closePanel"
       @replay="choose('rush')"
     >
       <CleaningEvents
         v-if="menu === 'events'"
         :day="day"
+        v-bind="ranks"
         :report="report"
         :best="target"
         :expanded="expanded"
@@ -378,9 +379,10 @@ onMounted(expand)
         :count="count"
         :partial="!hunt && started && phase === 'live' ? rate : undefined"
         :account="account"
-        :saving="saving > 0"
+        :saving="syncing"
         :failed="localError || savedError"
         :normal-records="normalRecords"
+        v-bind="ranks"
         :rush-records="rushRecords"
         @confirm="confirmDevice"
       />

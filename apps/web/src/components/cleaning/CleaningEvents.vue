@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import CleaningRankSummary from '@/components/cleaning/CleaningRankSummary.vue'
+import type { Period } from '@/sim/cleaning/useStandings'
+import CleaningRanking from '@/components/cleaning/CleaningRanking.vue'
+import type { Ranking } from '@/sim/cleaning/useRanking'
 import CleaningRush from '@/components/cleaning/CleaningRush.vue'
 import type { RushReport } from '@/sim/cleaning/rush'
 import { computed } from 'vue'
@@ -17,6 +21,7 @@ import type { EventKind, Round } from '@/sim/cleaning/events'
 import { PRINTS, printFor, ownsPrint, type Collection } from '@/sim/cleaning/collection'
 
 const props = defineProps<{
+  ranking?: Ranking
   report?: RushReport
   best: number
   expanded: boolean
@@ -29,6 +34,7 @@ const props = defineProps<{
   print: number
 }>()
 const emit = defineEmits<{
+  standings: [period: Period]
   choose: [kind?: EventKind]
   select: [n: number]
   expand: []
@@ -76,6 +82,8 @@ const swatches = [
       :started="started"
       @start="emit('choose', 'rush')"
     />
+    <CleaningRankSummary v-if="ranking" :ranking="ranking" @open="emit('standings', $event)" />
+    <CleaningRanking v-if="ranking" :ranking="ranking" />
     <section v-if="!kind || kind === 'cart'" class="rounded-2xl bg-sim-50 p-4">
       <div class="flex items-center gap-2 text-sim-950">
         <SvgIcon :path="mdiCartOutline" :size="22" />

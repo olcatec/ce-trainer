@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import CleaningRankSummary from '@/components/cleaning/CleaningRankSummary.vue'
+import type { Period } from '@/sim/cleaning/useStandings'
+import CleaningRanking from '@/components/cleaning/CleaningRanking.vue'
+import type { Ranking } from '@/sim/cleaning/useRanking'
 import { computed } from 'vue'
 import CleaningSummary from '@/components/cleaning/CleaningSummary.vue'
 import CleaningResultHero from '@/components/cleaning/CleaningResultHero.vue'
@@ -16,6 +20,7 @@ import { DEVICES, NAMES, unitName } from '@/sim/cleaning/devices'
 import { coverage } from '@/sim/cleaning/gamification'
 import { t } from '@/i18n'
 const props = defineProps<{
+  ranking?: Ranking
   report?: RushReport
   book: Collection
   awards?: ReturnType<typeof rushAwards>
@@ -29,7 +34,7 @@ const props = defineProps<{
   normalRecords: Recap[]
   rushRecords: Recap[]
 }>()
-defineEmits<{ confirm: []; collection: [] }>()
+defineEmits<{ standings: [period: Period]; confirm: []; collection: [] }>()
 const rows = computed(() =>
   props.report?.rows.filter((row, i) => i < props.report!.completed || row.remaining < row.total)
 )
@@ -70,6 +75,12 @@ const stats = computed(() => {
       :stats="stats"
       :title="t('60秒チャレンジ完了！')"
     />
+    <CleaningRankSummary
+      v-if="ranking"
+      :ranking="ranking"
+      result
+      @open="$emit('standings', $event)"
+    />
     <button
       @click="$emit('collection')"
       v-if="awards?.added.length"
@@ -93,6 +104,7 @@ const stats = computed(() => {
         ><span class="underline">{{ t('獲得した機器を見る') }}</span></span
       >
     </button>
+    <CleaningRanking v-if="ranking && !ranking.name.value" :ranking="ranking" />
     <CleaningRecords v-bind="records" />
     <ol class="divide-y divide-slate-200 text-xs sm:text-sm">
       <li v-for="(item, i) in rows" :key="i" class="tabular-nums">

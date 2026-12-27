@@ -44,6 +44,18 @@ function _order(draw: number, opening = false) {
   return order
 }
 
+// 先頭は開始前から表示中の定番機器。続きはサーバー発行の種で固定する。
+export function rankedOrder(draw: number, first: string, unit: number) {
+  const order = _order(draw)
+  const i = order.findIndex(
+    item => item.device === first && item.unit === unit && STARTERS.includes(item.device)
+  )
+  if (i < 0) return
+  order.unshift(...order.splice(i, 1))
+  balanceRush(order, 1, 2)
+  return order
+}
+
 export function rushQueue(draw: number) {
   const { seed, offset, order, recent } = readRush(draw, _pool)
   let extra: RushItem | undefined

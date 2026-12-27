@@ -2,12 +2,15 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Direction } from '@/sim/cleaning/guidance'
 import { coverage } from '@/sim/cleaning/gamification'
 import type { MessageKey } from '@/i18n'
+import type { Device } from '@/sim/cleaning/devices'
 import type { Board } from '@/sim/cleaning/board'
 import type { Soil } from '@/sim/cleaning/soil'
 import type { Face } from '@/sim/cleaning/faces'
 import { useGestureHint } from '@/sim/cleaning/useGestureHint'
 
 export function useWork() {
+  const device = ref<Device>('patient-monitor')
+  const unit = ref(0)
   const area = ref<HTMLElement | null>(null)
   const preview = ref<HTMLCanvasElement | null>(null)
   const lens = ref<'left' | 'right'>()
@@ -62,6 +65,8 @@ export function useWork() {
     viewpoint.value = face
   }
   function sync(board: Board) {
+    device.value = board.device
+    unit.value = board.unit
     started.value = board.started
     const metrics = board.metrics
     rate.value = coverage(metrics)
@@ -74,6 +79,8 @@ export function useWork() {
   }
   return {
     ...useGestureHint(),
+    device,
+    unit,
     area,
     preview,
     track,
