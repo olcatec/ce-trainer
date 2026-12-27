@@ -7,7 +7,7 @@ import {
 } from '@mdi/js'
 import { t } from '@/i18n'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
-import type { Tip } from '@/sim/cleaning/tips'
+import { tipCategory, type Tip } from '@/sim/cleaning/tips'
 defineProps<{ tip?: Tip; rush: boolean; waiting: boolean; best: number }>()
 </script>
 <template>
@@ -25,9 +25,7 @@ defineProps<{ tip?: Tip; rush: boolean; waiting: boolean; best: number }>()
       <template v-if="tip">
         <span
           class="flex shrink-0 items-center gap-1 rounded-full bg-sim-700 px-2 py-1 text-xs font-bold text-white max-[360px]:hidden landscape:max-lg:hidden"
-          ><SvgIcon :path="mdiLightbulbOutline" :size="15" />{{
-            t(tip.historyFor ? '機器の歴史' : 'Tips')
-          }}</span
+          ><SvgIcon :path="mdiLightbulbOutline" :size="15" />{{ t(tipCategory(tip)) }}</span
         >
         <span data-testid="tip" :data-tip="tip.id" class="leading-snug text-balance">{{
           t(tip.text)

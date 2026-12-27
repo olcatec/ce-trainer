@@ -66,6 +66,10 @@ const stats = computed(() => {
       ]
     : []
 })
+function _showTip(event: Event) {
+  const row = event.currentTarget
+  if (row instanceof HTMLDetailsElement && row.open) row.scrollIntoView({ block: 'nearest' })
+}
 </script>
 <template>
   <template v-if="report">
@@ -108,7 +112,7 @@ const stats = computed(() => {
     <CleaningRecords v-bind="records" />
     <ol class="divide-y divide-slate-200 text-xs sm:text-sm">
       <li v-for="(item, i) in rows" :key="i" class="tabular-nums">
-        <component :is="item.tip ? 'details' : 'div'" class="group">
+        <component :is="item.tip ? 'details' : 'div'" class="group" @toggle="_showTip">
           <component
             :is="item.tip ? 'summary' : 'div'"
             class="flex items-center gap-2 py-3"
