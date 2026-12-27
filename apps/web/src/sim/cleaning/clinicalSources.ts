@@ -29,9 +29,7 @@ export const CLINICAL_LINKS = {
   jrc: 'https://www.jrc-cpr.org/wp-content/uploads/2022/07/JRC_0017-0046_BLS.pdf',
   jrsPulse: 'https://www.jrs.or.jp/activities/guidelines/file/pulse-oximeter_medical.pdf',
   jsmiSterile: 'https://www.jsmi.gr.jp/pdf/guideline2021ver2.pdf',
-  cdcGlucose: 'https://www.cdc.gov/injection-safety/hcp/infection-control/index.html',
-  cdcDisinfection:
-    'https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/summary-recommendations.html'
+  pmdaGlucose: 'https://www.pmda.go.jp/safety/consultation-for-patients/on-devices/qa/0018.html'
 } as const
 export const CLINICAL_TITLES = {
   ceBasic: '臨床工学合同委員会「臨床工学技士基本業務指針2010」',
@@ -55,6 +53,5 @@ export const CLINICAL_TITLES = {
   jrc: '日本蘇生協議会「JRC蘇生ガイドライン2020」一次救命処置',
   jrsPulse: '日本呼吸器学会「Q&A パルスオキシメータハンドブック」',
   jsmiSterile: '日本医療機器学会「医療現場における滅菌保証のガイドライン2021」',
-  cdcGlucose: '米国CDC「血糖測定とインスリン投与時の感染対策」',
-  cdcDisinfection: '米国CDC「医療施設の消毒と滅菌に関する勧告」'
+  pmdaGlucose: 'PMDA「自宅での血糖測定で指先から採血する場合の注意点」'
 } as const satisfies Record<keyof typeof CLINICAL_LINKS, MessageKey>

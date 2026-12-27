@@ -25,11 +25,12 @@ describe('機器の点検と清拭のTips', () => {
       if (LINKS[tip.source].endsWith('.pdf')) {
         expect(ref.page, tip.id).toBeGreaterThan(0)
         expect(new URL(ref.href).hash).toBe('#page=' + ref.page)
-      }
+      } else expect(ref.section, tip.id).toBeTruthy()
       if (tip.source === 'jges') expect(ref.section).toMatch(/^[BC]Q[1-9]\d?$/)
     }
     expect(tipCategory(chooseTip(_tips, 1, 'infusion-pump'))).toBe('業務指針')
     expect(tipCategory(chooseTip(_tips, 1, 'pulse-oximeter'))).toBe('学会資料')
+    expect(tipCategory(chooseTip(_tips, 1, 'blood-glucose-meter'))).toBe('医療安全')
   })
 
   it('複数の機種で使う話題も対象外の機器には出さない', () => {
@@ -44,9 +45,9 @@ describe('機器の点検と清拭のTips', () => {
       }
     }
     expect(covered.size).toBeGreaterThanOrEqual(56)
-    expect(chooseTip(_tips, 1, 'endoscopic-ultrasound').id).toBe('scope-leak')
-    expect(chooseTip(_tips, 1, 'balloon-enteroscopy').id).toBe('scope-leak')
-    expect(chooseTip(_tips, 1, 'capsule-endoscopy').id).not.toBe('scope-leak')
+    expect(chooseTip(_tips, 1, 'endoscopic-ultrasound').id).toBe('scope-biopsy')
+    expect(chooseTip(_tips, 1, 'balloon-enteroscopy').id).toBe('scope-biopsy')
+    expect(chooseTip(_tips, 1, 'capsule-endoscopy').id).not.toBe('scope-biopsy')
   })
 
   it('同じ汚れの解説を読み終えたら、未読の機種別指針を優先する', () => {

@@ -21,7 +21,8 @@ export interface Tip {
 }
 export function tipCategory(tip: Tip): MessageKey {
   if (tip.historyFor) return '機器の歴史'
-  if (tip.source === 'ceInfection' || tip.source.startsWith('cdc')) return '感染対策'
+  if (tip.source === 'pmdaGlucose') return '医療安全'
+  if (tip.source === 'ceInfection') return '感染対策'
   return tip.source.startsWith('ce') ? '業務指針' : '学会資料'
 }
 

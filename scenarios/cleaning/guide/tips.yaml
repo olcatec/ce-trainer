@@ -1,4 +1,4 @@
-# 指針・学会資料の要旨。実機は機種ごとの添付文書・施設の手順に従う。
+# 業務指針・学会資料・医療安全情報の要旨。実機は機種ごとの添付文書・施設の手順に従う。
 # 集中治療・モニタリング
 - id: monitor-alarm
   source: ceCritical
@@ -35,12 +35,12 @@
   device: infusion-pump
   text: 輸液ポンプの閉塞試験では、警報が鳴るまでの時間も測ります。
   detail: 定期点検の例です。所定の試験条件で閉塞を検知するまでの時間を、機種の規定値と比べます。
-- id: pump-groove
+- id: pump-clamp
   source: ceCritical
   page: 5
   device: infusion-pump
-  text: 輸液ポンプのチューブ溝に残った薬液は、動作不良の原因に。
-  detail: ドアのヒンジや、チューブを押すフィンガー部も薬液の付着を確認する箇所です。
+  text: 輸液ポンプは、ドアを開けたときにチューブクランプが閉じるか点検。
+  detail: 指針の点検例では、クランプを解除し、ドアを一度閉めてから開けて確認します。
 - id: pump-line
   source: ceCritical
   page: 5
@@ -73,11 +73,12 @@
   page: 6
   device: aed
   text: AEDの心電図解析中は、傷病者に触れないようにします。
-- id: probe-optics
+- id: probe-delay
   source: jrsPulse
-  page: 5
+  page: 4
   device: pulse-oximeter
-  text: センサの光を出す側と受ける側、どちらの汚れも脈波を弱めます。
+  text: SpO₂の変化は、耳たぶより手指、手指より足の指で遅れて現れます。
+  detail: 血液が測定部位に届くまでの時間が違うためです。
 - id: probe-cold
   source: jrsPulse
   page: 5
@@ -199,21 +200,23 @@
   device: neuromuscular-monitor
   text: 筋弛緩の回復は、抜管前に手指でTOF比を測って評価します。
   detail: 日本麻酔科学会は筋弛緩の程度を数値で評価し、抜管前に手指でTOF比が0.9以上であることを確認するよう推奨しています。
-- id: glucose-share
-  source: cdcGlucose
+- id: glucose-fruit
+  source: pmdaGlucose
+  section: Q1
   device: blood-glucose-meter
-  text: 血糖測定の穿刺器具は、針を替えても複数の人で共用できません。
-- id: glucose-clean
-  source: cdcGlucose
+  text: 指先に果汁が残っていると、血糖値が実際より高く出ることがあります。
+  detail: 果物の糖分はアルコール消毒だけでは落としきれません。採血前に流水でよく手を洗います。
+- id: glucose-dehydration
+  source: pmdaGlucose
+  section: Q1
   device: blood-glucose-meter
-  text: 共用に対応した血糖測定器でも、使用ごとに清掃と消毒が必要です。
+  text: 脱水時は、指先の血液では正しい血糖値が得られないことがあります。
 # 血液浄化・体外循環
-- id: dialysis-exterior
-  source: dialysisInfection
-  page: 60
+- id: dialysis-etrf
+  source: cePurification
+  page: 8
   device: dialysis-console
-  text: 透析が終わるたび、装置の外装とベッド柵を清拭して消毒します。
-  detail: 同じ患者の周囲にあるオーバーテーブルや椅子も、ひと続きの清掃範囲です。
+  text: 透析装置の定期点検では、エンドトキシン捕捉フィルタの使用時間も確認。
 - id: dialysis-filter
   source: cePurification
   page: 7
@@ -339,22 +342,22 @@
   page: 14
   device: surgical-navigation
   text: 磁場式の手術ナビでは、周囲の金属器具が位置精度に影響します。
-- id: scope-leak
+- id: scope-biopsy
   source: jges
-  section: BQ10
+  section: BQ2
   devices: [endoscope-system, balloon-enteroscopy, endoscopic-ultrasound]
-  text: 消化器内視鏡は、ベッドサイドで予備洗浄した後に毎回漏水テスト。
-  detail: 漏水を確認したスコープは使用を中止して修理に出します。外観だけではわからない破損を調べる工程です。
+  text: 内視鏡で組織を採る生検鉗子には、滅菌済みのものを使います。
+  detail: 生検鉗子は無菌組織に触れる器具です。再使用する製品は洗浄後に滅菌します。
 - id: scope-channel
   source: jges
   section: CQ2
   devices: [endoscope-system, balloon-enteroscopy, endoscopic-ultrasound]
   text: 内視鏡を保管する前に、外側と管路の中を十分に乾燥させます。
-- id: scope-buttons
+- id: scope-wear
   source: jges
-  section: BQ11
+  section: BQ16
   devices: [endoscope-system, balloon-enteroscopy, endoscopic-ultrasound]
-  text: 再使用する吸引ボタンや鉗子栓は、毎回内視鏡から外して洗浄します。
+  text: 再使用できる内視鏡の処置具も、劣化が見つかったら廃棄します。
 - id: scope-log
   source: jges
   section: BQ7
@@ -382,11 +385,12 @@
   page: 10
   device: endoscope-co2
   text: 内視鏡のCO₂送気装置は、ボンベの接続と予備ボンベの有無も確認。
-- id: us-cover
-  source: cdcDisinfection
-  section: 10.a
+- id: us-dialysis
+  source: dialysisInfection
+  page: 22
   device: ultrasound
-  text: 経腟プローブはカバーを使っても、洗浄と高水準消毒が必要です。
+  text: 透析のエコーガイド下穿刺後は、プローブからケーブルまで清掃・消毒。
+  detail: カバーを外し、プローブの先端に残った超音波ゲルを十分に拭き取ります。
 # 心臓カテーテル・不整脈・その他
 - id: cath-calibrate
   source: ceCath
@@ -439,21 +443,22 @@
   device: safety-analyzer
   text: 点検用の測定器にも管理台帳を作り、校正証明書を保管します。
 # 汚れを見つけたとき
-- id: blood-glove
+- id: blood-sharps
   source: dialysisInfection
-  page: 30
+  page: 22
   stain: blood
-  text: 血液に触れた手袋を外した直後も、手指衛生が必要です。
+  text: 使用後の透析穿刺針はキャップを戻さず、針が貫通しない専用容器へ。
 - id: blood-hands
   source: ceInfection
   page: 6
   stain: blood
   text: 手に血液の汚れが見えるときは、石けんと流水で手を洗います。
-- id: blood-dry
-  source: ceInfection
-  page: 8
+- id: blood-circuit
+  source: dialysisInfection
+  page: 24
   stain: blood
-  text: 血液が乾くと落ちにくくなり、残った有機物が消毒の妨げになります。
+  text: 透析後の血液回路は、残った血液が漏れないよう密閉して廃棄します。
+  detail: 透析器や血液回路には少量の血液が残るため、感染性廃棄物として扱います。
 - id: blood-room
   source: jges
   section: BQ18
@@ -465,16 +470,16 @@
   stain: dry
   text: 再使用する器具の隙間に固着した汚れは、前洗浄の対象です。
   detail: 滅菌前に再処理する器具の話です。前洗浄の方法や要否は、器具ごとに有効性を確認した手順に従います。
-- id: dry-barrier
-  source: cdcDisinfection
-  section: 2.b.ii
+- id: dry-rinse
+  source: jsmiSterile
+  page: 48
   stain: dry
-  text: 乾いた汚れが残ると、後の消毒や滅菌の効果まで下がります。
-- id: dry-early
-  source: ceInfection
-  page: 8
+  text: 器具に残ったすすぎ水が乾くと、水に溶けていた不純物が表面に残ります。
+- id: dry-pretreatment
+  source: jsmiSterile
+  page: 50
   stain: dry
-  text: 血液や粘液を早めに洗い落とすのは、乾いて固まるのを防ぐためです。
+  text: 器具の血液凝固防止剤は乾燥や固着を抑えますが、別途洗浄が必要です。
 # 機器管理で判断に迷う場面
 - id: loan-zones
   source: ceManagement

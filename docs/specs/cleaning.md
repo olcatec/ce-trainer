@@ -202,9 +202,9 @@ node tests/cleaning/collection.mjs http://localhost:9000/
 - 歴史は100機種に対応し、機器の開発や関連する技術の歩みを含む。対象の機器IDを `historyFor` に列挙し、別の機器には表示しない。機器を読み込めず生体情報モニタで続けるときも表示中の機器に合わせる。話が重なるときは清拭・管理の候補を使う。
 - 歴史の出典は [メドトロニックの沿革](https://www.medtronic.com/en-gb/our-company/history.html)、[日本光電の沿革](https://www.nihonkohden.co.jp/information/company/history_information.html)、[オリンパスの胃カメラ開発史](https://www.olympus.co.jp/technology/museum/gastro.html)など。出典ごとのリンクは `historySources.ts` にまとめ、通常清拭と返却ラッシュの結果から開ける。本文はオフラインでも読める。外部資料の閲覧には通信が必要。
 
-- 実務のTipsは機種別83件（56機種）、模擬血液・乾いた汚れ向け7件、共通10件。1機種だけの話題は `device`、複数機種で共有するものは `devices` を指定する。実際に拭き始めた台で既読にし、同じページで再挑戦しても未読を優先する。未読がなければ最後に表示してから最も間隔の空いた話題を選ぶ。実務Tipsの最初の候補はページを開いたときの抽選値で変える。歴史と採点には影響しない。
+- 旧版の実務Tips 50件は廃止し、歴史67件は引き続き表示する。新しい実務Tipsは機種別83件（56機種）、模擬血液・乾いた汚れ向け7件、共通10件。1機種だけの話題は `device`、複数機種で共有するものは `devices` を指定する。実際に拭き始めた台で既読にし、同じページで再挑戦しても未読を優先する。未読がなければ最後に表示してから最も間隔の空いた話題を選ぶ。実務Tipsの最初の候補はページを開いたときの抽選値で変える。歴史と採点には影響しない。
 - 清拭中の本文は36文字以内。結果で台ごとの行を展開すると、本文、補足がある場合はその解説、発行元・資料名、PDFの先頭から数えたページまたは設問番号などを確認できる。出典は `clinicalSources.ts` で管理する。実機での手順は機種の添付文書・取扱説明書および施設の基準に従う。点検や再処理の例はゲーム内の操作指示や達成条件には含めない。
-- [臨床工学技士基本業務指針2010と業務別業務指針](https://ja-ces.or.jp/for-ce-medical-staff/clinical-engineer/business-guidelines/)から、輸液ポンプの閉塞警報、人工呼吸器の使用前点検、修理後の復帰確認などを要約する。分野別には[日本消化器内視鏡学会の洗浄消毒ガイドライン第2版](https://www.jstage.jst.go.jp/article/gee/68/9/68_1597/_html/-char/ja)、[日本麻酔科学会のモニター指針](https://anesth.or.jp/files/pdf/monitor3.pdf)、[日本透析医会の感染予防ガイドライン六訂版](https://www.touseki-ikai.or.jp/htm/05_publish/doc_m_and_g/20231231_infection_control_guideline.pdf)などを使用する。
+- [臨床工学技士基本業務指針2010と業務別業務指針](https://ja-ces.or.jp/for-ce-medical-staff/clinical-engineer/business-guidelines/)から、輸液ポンプの閉塞警報、人工呼吸器の使用前点検、修理後の復帰確認などを要約する。分野別には[日本消化器内視鏡学会の洗浄消毒ガイドライン第2版](https://www.jstage.jst.go.jp/article/gee/68/9/68_1597/_html/-char/ja)、[日本麻酔科学会のモニター指針](https://anesth.or.jp/files/pdf/monitor3.pdf)、[日本透析医会の感染予防ガイドライン六訂版](https://www.touseki-ikai.or.jp/htm/05_publish/doc_m_and_g/20231231_infection_control_guideline.pdf)などを使用する。血糖測定器には[PMDAの指先からの採血に関するQ&A](https://www.pmda.go.jp/safety/consultation-for-patients/on-devices/qa/0018.html)を使い、「医療安全」と表示する。
 
 ### 薬剤と清拭の教材
 
