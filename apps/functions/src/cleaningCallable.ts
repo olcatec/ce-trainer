@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { initializeApp, getApps } from 'firebase-admin/app'
+import { initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { standings } from './cleaningStandings.js'
 import { handleRank, type Verify } from './cleaningRank.js'
+
+// 認証時に Functions SDK が作る名前付きアプリとは別に、Firestore 用の既定アプリを用意する。
+const _app = initializeApp()
 
 async function _engine(): Promise<{ verify: Verify; version: number }> {
   const entry = new URL('./rankEngine.mjs', import.meta.url)
@@ -25,13 +28,13 @@ export const cleaningrank = onCall<unknown>(
     if (!auth || auth.token.firebase.sign_in_provider !== 'oidc.manamed')
       throw new HttpsError('unauthenticated', 'MANAMED ID')
     if (rawRequest.rawBody.length > 512 * 1024) throw new HttpsError('invalid-argument', 'size')
-    if (!getApps().length) initializeApp()
-    const leave = !!data && typeof data === 'object' && 'action' in data && data.action === 'leave'
-    const db = getFirestore()
-    if (leave) return handleRank(db, auth.uid, data, () => undefined)
+    const db = getFirestore(_app)
+    const action = data && typeof data === 'object' && 'action' in data ? data.action : undefined
+    // 参加設定には採点用の Wasm は必要ない。
+    if (action === 'read' || action === 'join' || action === 'leave')
+      return handleRank(db, auth.uid, data, () => undefined)
     const { verify, version } = await (_verifier ??= _engine())
-    if (data && typeof data === 'object' && 'action' in data && data.action === 'board')
-      return standings(db, auth.uid, data, version)
+    if (action === 'board') return standings(db, auth.uid, data, version)
     return handleRank(db, auth.uid, data, verify)
   }
 )

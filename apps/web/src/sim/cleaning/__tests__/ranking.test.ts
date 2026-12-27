@@ -180,3 +180,17 @@ it('1台目の清拭前に参加設定が届いたら、実際の2台目を先�
   b.dispose()
   dirt.dispose()
 })
+
+it('設定の取得失敗を通信のせいにせず、認証エラーと区別して再取得できる', async () => {
+  _call
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'functions/internal' })
+    .mockRejectedValueOnce({ code: 'functions/unauthenticated' })
+    .mockResolvedValueOnce({ nickname: null })
+  const rank = useRanking(ref('user'), () => 60000)
+  await vi.waitFor(() => expect(rank.failed.value).toMatch(/読み込めません/))
+  await rank.configure('read')
+  expect(rank.failed.value).toMatch(/認証/)
+  await rank.configure('read')
+  expect(rank.failed.value).toBeUndefined()
+})

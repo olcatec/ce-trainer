@@ -5,6 +5,7 @@ import CleaningStatus from '@/components/cleaning/CleaningStatus.vue'
 import CleaningControls from '@/components/cleaning/CleaningControls.vue'
 import CleaningCountdown from '@/components/cleaning/CleaningCountdown.vue'
 import CleaningEvents from '@/components/cleaning/CleaningEvents.vue'
+import CleaningTip from '@/components/cleaning/CleaningTip.vue'
 import CleaningTray from '@/components/cleaning/CleaningTray.vue'
 import CleaningViewBar from '@/components/cleaning/CleaningViewBar.vue'
 import CleaningHome from '@/components/cleaning/CleaningHome.vue'
@@ -97,6 +98,9 @@ const units = computed(() => {
   return Object.fromEntries(rows.map(row => [row.device, row.unit ?? 0]))
 })
 const rare = computed(() => device.value === RARE)
+const guiding = computed(
+  () => !!(direction.value || gripLeft.value || topRemaining.value || reward.value)
+)
 const target = computed(() => Math.max(rushBest.value, report.value?.best ?? 0))
 const dock = computed(() => !!menu.value && !['rush', 'summary'].includes(menu.value))
 function confirmDevice() {
@@ -183,12 +187,7 @@ onMounted(expand)
         </svg>
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
-        <div
-          class="inset-x-0 z-10 mt-2 flex shrink-0 items-start justify-between gap-2"
-          :class="
-            racing ? '[@media(max-height:500px)_and_(min-aspect-ratio:3/2)]:absolute' : 'absolute'
-          "
-        >
+        <div class="absolute inset-x-0 top-2 z-10 flex items-start justify-between gap-2">
           <CleaningCountdown
             v-if="current?.kind === 'rush'"
             :tenths="tenths"
@@ -202,7 +201,7 @@ onMounted(expand)
             :current="current"
             :queued="queued"
             :started="started"
-            :guide="!!(direction || gripLeft || topRemaining || reward)"
+            :guide="guiding"
           />
           <CleaningControls
             v-if="phase === 'live'"
@@ -211,34 +210,31 @@ onMounted(expand)
             @review="review"
           />
         </div>
+        <CleaningGuide
+          v-if="phase === 'live' && activeTool < 0 && !reward"
+          :direction="direction"
+          :grip="gripLeft"
+          :top="topRemaining"
+          :gesture="gestureHint && started && !racing && faces.length > 1"
+        />
+        <CleaningSoil
+          v-if="soil && !hunt && !racing && !guiding && phase === 'live'"
+          :soil="soil"
+          :cleared="cleared"
+          :agent="agent"
+        />
+        <CleaningTip
+          :tip="(started || hunt || (racing && running)) && phase === 'live' ? tip : undefined"
+          :rush="racing"
+          :waiting="racing && !running && !current?.step"
+          :best="target"
+        />
         <div class="relative min-h-0 flex-1">
           <div
             ref="area"
             data-testid="cleaning-area"
             class="absolute inset-0 landscape:inset-x-12"
           ></div>
-          <CleaningGuide
-            v-if="phase === 'live' && activeTool < 0 && !reward"
-            :direction="direction"
-            :grip="gripLeft"
-            :top="topRemaining"
-            :gesture="gestureHint && started && !racing && faces.length > 1"
-          />
-          <CleaningSoil
-            v-if="
-              soil &&
-              !hunt &&
-              !racing &&
-              !reward &&
-              !gripLeft &&
-              !direction &&
-              phase === 'live' &&
-              !topRemaining
-            "
-            :soil="soil"
-            :cleared="cleared"
-            :agent="racing ? -1 : agent"
-          />
           <div
             v-if="phase === 'error'"
             class="absolute inset-0 grid place-content-center gap-3 bg-white/95 px-5 text-center text-sm"
@@ -295,14 +291,11 @@ onMounted(expand)
         @look="reset"
       />
       <CleaningTray
-        :tip="(started || hunt || (racing && running)) && phase === 'live' ? tip : undefined"
-        :racing="racing"
-        :waiting="racing && !running && !current?.step"
+        v-if="!racing"
         :hunt="hunt"
         :started="started"
         :normal="!current && !queued"
         :live="phase === 'live'"
-        :best="target"
         :active-tool="activeTool"
         :count="count"
         :manual="manual"

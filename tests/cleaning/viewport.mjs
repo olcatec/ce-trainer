@@ -42,6 +42,17 @@ try {
     }
     return home
   }
+  async function checkTip(width, height) {
+    const tip = await el('tip').boundingBox()
+    const header = await el('cleaning-play').locator('header').boundingBox()
+    const area = await el('cleaning-area').boundingBox()
+    assert.ok(tip && tip.y >= header.y + header.height && tip.y + tip.height <= area.y + 1)
+    assert.ok(tip.x >= 0 && tip.x + tip.width <= width && tip.y < height / 3)
+    for (const name of ['全体に戻す', '拭き残しを拡大']) {
+      const control = await button(name).boundingBox()
+      assert.ok(tip.y >= control.y + control.height || tip.x + tip.width <= control.x)
+    }
+  }
   const notice = page.getByText('清掃剤は架空です。拭き取り率は消毒効果を示しません。', {
     exact: true
   })
@@ -96,12 +107,14 @@ try {
       )
     }
     assert.ok(box.height > 120)
+    if (width !== 1280) await checkTip(width, height)
     if (width === 1280) {
       await page.mouse.move(width / 2 - 60, height / 2)
       await page.mouse.down()
       await page.mouse.move(width / 2 + 60, height / 2, { steps: 4 })
       await page.mouse.up()
       await el('tip').waitFor()
+      await checkTip(width, height)
       assert.notEqual(await el('coverage').innerText(), '0.0%')
     }
   }

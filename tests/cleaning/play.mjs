@@ -26,9 +26,11 @@ try {
   assert.ok(rect)
   const tip = page.getByTestId('tip')
   const device = page.getByTestId('device')
-  const span = (await page.getByTestId('cleaning-area').boundingBox()).height
+  // メニューとTipsの下にある作業領域を基準に支柱や取っ手を狙う。
+  const area = await page.getByTestId('cleaning-area').boundingBox()
+  const span = area.height
   const move = (x, y) =>
-    page.mouse.move(rect.x + rect.width / 2 + x * span, rect.y + rect.height / 2 + y * span)
+    page.mouse.move(rect.x + rect.width / 2 + x * span, area.y + span / 2 + y * span)
   const stroke = async (x1, x2, y) => {
     await move(x1, y)
     await page.mouse.down()

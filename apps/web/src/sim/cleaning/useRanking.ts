@@ -1,3 +1,4 @@
+import type { MessageKey } from '@/i18n'
 import { useStandings } from '@/sim/cleaning/useStandings'
 import { ref, watch, type Ref } from 'vue'
 import type { Board } from '@/sim/cleaning/board'
@@ -17,7 +18,7 @@ function _draw(value: unknown) {
 export function useRanking(owner: Ref<string>, remaining: () => number, prepare?: () => void) {
   const name = ref('')
   const busy = ref(false),
-    failed = ref(false),
+    failed = ref<MessageKey>(),
     saving = ref(0)
   const status = ref<'idle' | 'sending' | 'accepted' | 'missed'>('idle')
   let draw: number | undefined
@@ -37,7 +38,7 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   async function configure(action: Action, nickname?: string) {
     if (!owner.value || busy.value || saving.value) return
     busy.value = true
-    failed.value = false
+    failed.value = undefined
     try {
       const profile = await call({ action, ...(nickname ? { nickname } : {}) })
       standings.clear()
@@ -55,8 +56,17 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
         prepare?.()
       }
       return true
-    } catch {
-      failed.value = true
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (code === 'functions/unauthenticated' || code === 'functions/permission-denied')
+        failed.value = 'ランキングの認証に失敗しました。ページを開き直してお試しください。'
+      else if (typeof navigator !== 'undefined' && navigator.onLine === false)
+        failed.value = 'オフラインです。接続後に再読み込みしてください。'
+      else
+        failed.value =
+          action === 'read'
+            ? 'ランキング設定を読み込めませんでした。少し待ってから再読み込みしてください。'
+            : 'ランキング設定の変更を確認できませんでした。再読み込みして設定をご確認ください。'
       return false
     } finally {
       busy.value = false

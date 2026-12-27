@@ -50,7 +50,7 @@ async function save() {
     </button>
     <form v-if="expanded" class="space-y-3 px-4 pb-4" @submit.prevent="save">
       <p v-if="failed" role="alert" class="text-sm text-red-800">
-        {{ t('設定を確認できませんでした。通信環境を確認してください。') }}
+        {{ t(failed) }}
         <button
           type="button"
           class="p-2 font-bold underline"
