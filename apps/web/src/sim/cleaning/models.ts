@@ -9,6 +9,7 @@ import { cleaningAssets as _models } from '@/sim/cleaning/assets'
 
 import { modelKey } from '@/sim/cleaning/units'
 import { isolateHousing } from '@/sim/cleaning/housing'
+import { allowLookahead, ModelLookahead } from '@/sim/cleaning/modelLookahead'
 
 function _dispose(group: Object3D) {
   const materials = new Set<Material>()
@@ -39,21 +40,32 @@ export class Models {
     return { name: 'cleaning-embedded-images' }
   })
   private readonly _cache = new Map<string, Promise<Group>>()
+  private readonly _ahead = new ModelLookahead()
+  private _revision = 0
   private readonly _dirt: Dirt | undefined
   constructor(dirt?: Dirt) {
     this._dirt = dirt
   }
 
   /** プレイ中に保持するのは現在の機器、次の候補、直前の候補まで。 */
-  prepare(device: Device, active: Device, unit = 0, activeUnit = 0) {
+  async prepare(
+    { device, unit = 0, following }: { device: Device; unit?: number; following?: Device },
+    active = { device, unit }
+  ) {
+    const revision = ++this._revision
     const next = this.get(device, unit)
     for (const [id, item] of this._cache) {
       if (this._cache.size <= 3) break
-      if (id === modelKey(device, unit) || id === modelKey(active, activeUnit)) continue
+      if (id === modelKey(device, unit) || id === modelKey(active.device, active.unit)) continue
       this._cache.delete(id)
       void item.then(_dispose, () => {})
     }
-    return next
+    const model = await next
+    if (revision !== this._revision) return model
+    const connection = 'connection' in navigator ? navigator.connection : undefined
+    const canFetch = following && !document.hidden && navigator.onLine && allowLookahead(connection)
+    this._ahead.prepare(canFetch ? _models['./models/' + following + '.glb'] : undefined)
+    return model
   }
   get(device: Device, unit = 0) {
     const key = modelKey(device, unit)
@@ -74,7 +86,11 @@ export class Models {
   private async _load(device: Device, unit: number) {
     const url = _models['./models/' + device + '.glb']
     if (!url) throw new Error(device)
-    const { scene } = await this._loader.loadAsync(url)
+    const pending = this._ahead.take(url)
+    const bytes = pending && (await pending)
+    const { scene } = bytes
+      ? await this._loader.parseAsync(bytes, '')
+      : await this._loader.loadAsync(url)
     scene.traverse(node => {
       if (!(node instanceof Mesh)) return
       if (node.parent?.name.startsWith('anim') || node.name.startsWith('anim')) {
@@ -88,6 +104,8 @@ export class Models {
     return scene
   }
   dispose() {
+    this._revision++
+    this._ahead.prepare()
     for (const item of this._cache.values()) void item.then(_dispose, () => {})
     this._decoder.dispose()
     this._cache.clear()

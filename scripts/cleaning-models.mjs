@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { format } from 'prettier'
 import { bakeSurfaces } from './cleaning-surfaces.mjs'
+import { compactModel, compactPoster } from './cleaning-textures.mjs'
 import { join } from 'node:path'
 
 const source = process.argv[2] ?? process.env.MANAMED_DEVICES
@@ -82,6 +83,6 @@ for (const [i, name] of names.entries()) {
     join(source, '../../../public/images/guide-equipment', name, 'poster.webp')
   )
   const thumb = name === 'patient-monitor' ? 'preview' : name
-  await writeFile(new URL(thumb + '.webp', out), poster)
-  await writeFile(new URL(name + '.glb', out), assets[i])
+  await writeFile(new URL(thumb + '.webp', out), await compactPoster(poster, thumb === 'preview'))
+  await writeFile(new URL(name + '.glb', out), await compactModel(assets[i]))
 }

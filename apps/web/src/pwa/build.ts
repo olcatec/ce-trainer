@@ -9,6 +9,16 @@ import { NEW_NAMES } from '../sim/cleaning/catalog'
 import { version } from '../../package.json'
 import { parseScenarioIndex } from '../scenarios/scenarioIndex'
 
+/** 追加機器とベッドサイドの高精細版は初めて使うときに保存する。軽量版は常備する。 */
+export function onDemandAsset(path: string): boolean {
+  const asset = /^\/_astro\/([\w-]+)\.[\w-]+\.(glb|webp)$/.exec(path)
+  if (!asset) return false
+  const name = asset[1]!
+  return (
+    Object.hasOwn(NEW_NAMES, name) || (asset[2] === 'glb' && (name === 'male' || name === 'female'))
+  )
+}
+
 /** Firebase Hosting はディレクトリの URL に index.html を返す。 */
 export function offlinePath(file: string): string | null {
   const path = '/' + file.replaceAll('\\', '/').replace(/(^|\/)index\.html$/, '$1')
@@ -90,11 +100,7 @@ export function offlineLearning(): AstroIntegration {
           if ([...wasm].some(other => files[other] === files[path])) delete files[path]
         }
         _checkLessons(root, files)
-        // 追加機器の大容量CGは使ったときに同じ整合性検査を通し保存する。
-        const onDemand = Object.keys(files).filter(path => {
-          const name = /^\/_astro\/([\w-]+)\.[\w-]+\.(?:glb|webp)$/.exec(path)?.[1]
-          return name && Object.hasOwn(NEW_NAMES, name)
-        })
+        const onDemand = Object.keys(files).filter(onDemandAsset)
         // sw.js 自体に一覧を含める。教材だけを更新した場合もブラウザが差分を検出する。
         const source = ['worker', 'recovery', 'activation']
           .map(name => readFileSync(new URL(`./sw/${name}.ts`, import.meta.url), 'utf8'))

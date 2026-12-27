@@ -10,7 +10,7 @@ import { Dirt } from '@/sim/cleaning/dirt'
 import type { Point } from '@/sim/cleaning/gestures'
 import { viewFor } from '@/sim/cleaning/exterior'
 import type { Slot } from '@/sim/cleaning/events'
-import { EXTRA } from '@/sim/cleaning/devices'
+import { EXTRA, type Device } from '@/sim/cleaning/devices'
 import { makeAssist } from '@/sim/cleaning/assist'
 import { makePolish } from '@/sim/cleaning/polish'
 import { makeView } from '@/sim/cleaning/view'
@@ -178,8 +178,8 @@ export function makeStage(
     reset,
     hint,
     leave: (perfect: boolean, streak = 0) => slide(true, perfect, streak),
-    prepare: ({ device, unit }: Slot) =>
-      board && models.prepare(device, board.device, unit, board.unit).catch(() => undefined),
+    prepare: (next: Slot & { following?: Device }) =>
+      board && models.prepare(next, board).catch(() => undefined),
     dispose() {
       stopped = true
       cancelAnimationFrame(frame)

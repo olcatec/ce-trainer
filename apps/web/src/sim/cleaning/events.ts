@@ -72,6 +72,14 @@ export function useEvents(
     current.value = next
     return true
   }
+  // 順番を進めずに候補を取得する。2台先もランキングの確定順を優先する。
+  function upcoming(count: number, lookAhead: boolean): Slot & { following?: Device } {
+    const next = slot(count + Number(!hunt.value), true)
+    const round = current.value
+    if (round?.kind !== 'rush' || !lookAhead) return next
+    const step = round.step + 2
+    return { ...next, following: (ranked?.(step) ?? rush.at(step)).device }
+  }
   function slot(count: number, next = false): Slot {
     const round = current.value
     if (round?.kind === 'rush') {
@@ -145,11 +153,13 @@ export function useEvents(
     current,
     queued,
     normal,
+    trial: computed(() => !current.value && normal.value === 2 && (book.value.finished ?? 0) < 2),
     print,
     selected,
     pick,
     request,
     slot,
+    upcoming,
     advance,
     hunt,
     scope,

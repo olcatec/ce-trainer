@@ -52,6 +52,11 @@ export class Portrait {
     })
     void loader
       .loadAsync(url)
+      .catch((error: unknown) => {
+        if (kit.lite) throw error
+        // 高精細版を未取得のまま圏外になった場合も、保存済みの軽量版で続ける。
+        return loader.loadAsync(_ASSETS[sex][1])
+      })
       .then(({ scene }) => {
         const parts = scene.children.filter(
           (p): p is _Part => p instanceof Mesh && p.material instanceof MeshStandardMaterial

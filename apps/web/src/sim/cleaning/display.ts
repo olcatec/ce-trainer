@@ -35,7 +35,7 @@ export function makeDisplay(canvas: HTMLCanvasElement) {
     const id = ++request
     view.local.clear()
     _draw()
-    const model = await models.prepare(device, device, unit, unit)
+    const model = await models.prepare({ device, unit })
     if (closed || id !== request) return
     view.reset({ device, unit })
     view.pivot.rotation.set(0.16, -0.38, 0)
