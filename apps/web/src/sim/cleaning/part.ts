@@ -65,6 +65,10 @@ export function treatmentsOf({ soil, used, panel }: ReturnType<typeof makePart>)
   )
 }
 
+export function cellRadius(size: number, width: number, height: number, span: number) {
+  return Math.max(1, Math.round((size * Math.max(width, height)) / (10 * span)))
+}
+
 export function wipePart(
   part: ReturnType<typeof makePart>,
   px: number,
@@ -74,7 +78,8 @@ export function wipePart(
   trial: boolean,
   manualAgent: number,
   boosted: boolean,
-  assist: number
+  assist: number,
+  trace?: (index: number, worked: boolean) => void
 ) {
   const { panel, surface, width, height } = part
   const x = Math.floor(((px - panel.x) / panel.width + 0.5) * width)
@@ -88,9 +93,10 @@ export function wipePart(
   // 自動で畳むときも直前の布幅を保ち、高速なひと拭きの途中に隙間を作らない。
   const tool = fine && manual < 0 ? (finished >= 5 ? 2 : FOLDED) : normal
   const size = part.baseRadius * wipeRadius(finished, manual, trial, boosted)
-  const radius = Math.max(1, Math.round((size * Math.max(width, height)) / (10 * part.span)))
+  const radius = cellRadius(size, width, height, part.span)
   if (edge < -radius) {
     surface.lift()
+    trace?.(-1, false)
     return null
   }
   const index =
@@ -100,6 +106,7 @@ export function wipePart(
   const choice = part.choices[manualAgent + 1] ?? part.choices[0]!
   const before = surface.remaining()
   const worked = surface.wipe(a, b, radius, choice.power)
+  trace?.(index, worked > 0)
   if (worked) {
     part.used |= 1 << choice.agent
     part.dirty = true

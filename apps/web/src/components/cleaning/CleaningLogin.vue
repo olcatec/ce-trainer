@@ -32,7 +32,13 @@ async function _login() {
       {{ t(rush ? '自己ベストと直近5回の成績を残そう' : 'ピカピカ図鑑と清拭記録を残そう') }}
     </h3>
     <p class="mt-1 text-xs text-slate-700" id="cleaning-login-note">
-      {{ t('ログインすると、次のプレイから保存できます。') }}
+      {{
+        t(
+          rush
+            ? 'ログインすると、次のプレイから保存してランキングに参加できます。'
+            : 'ログインすると、次のプレイから保存できます。'
+        )
+      }}
     </p>
     <button
       type="button"

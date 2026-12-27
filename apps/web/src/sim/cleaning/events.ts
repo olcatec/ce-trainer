@@ -30,7 +30,12 @@ export function eventDevice(round: Round, queue: ReturnType<typeof rushQueue>): 
   return { device: _devices[(day + offset) % 3]!, seed }
 }
 
-export function useEvents(book: Ref<Collection>, draw: number, pending = () => false) {
+export function useEvents(
+  book: Ref<Collection>,
+  draw: number,
+  pending = () => false,
+  ranked?: (step: number) => Omit<Slot, 'seed'> | undefined
+) {
   const day = ref(dayNumber(new Date()))
   const current = shallowRef<Round>()
   const queued = shallowRef<Round>()
@@ -69,6 +74,11 @@ export function useEvents(book: Ref<Collection>, draw: number, pending = () => f
   }
   function slot(count: number, next = false): Slot {
     const round = current.value
+    if (round?.kind === 'rush') {
+      const step = round.step + Number(next)
+      const assigned = step && ranked?.(step)
+      if (assigned) return { ...assigned, seed: step + 1 }
+    }
     if (!next && round) return eventDevice(round, rush)
     if (next && queued.value) return eventDevice(queued.value, rush)
     if (next && (round?.kind === 'rush' || (round?.kind === 'cart' && round.step < 2)))
