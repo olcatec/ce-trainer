@@ -81,6 +81,7 @@ const stats = computed(() => {
       result
       @open="$emit('standings', $event)"
     />
+    <CleaningRanking v-if="ranking && !ranking.name.value" :ranking="ranking" />
     <button
       @click="$emit('collection')"
       v-if="awards?.added.length"
@@ -104,7 +105,6 @@ const stats = computed(() => {
         ><span class="underline">{{ t('獲得した機器を見る') }}</span></span
       >
     </button>
-    <CleaningRanking v-if="ranking && !ranking.name.value" :ranking="ranking" />
     <CleaningRecords v-bind="records" />
     <ol class="divide-y divide-slate-200 text-xs sm:text-sm">
       <li v-for="(item, i) in rows" :key="i" class="tabular-nums">

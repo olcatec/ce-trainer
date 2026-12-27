@@ -31,7 +31,7 @@ export const cleaningrank = onCall<unknown>(
     const db = getFirestore(_app)
     const action = data && typeof data === 'object' && 'action' in data ? data.action : undefined
     // 参加設定には採点用の Wasm は必要ない。
-    if (action === 'read' || action === 'join' || action === 'leave')
+    if (action !== 'joinResult' && action !== 'finish' && action !== 'board')
       return handleRank(db, auth.uid, data, () => undefined)
     const { verify, version } = await (_verifier ??= _engine())
     if (action === 'board') return standings(db, auth.uid, data, version)
