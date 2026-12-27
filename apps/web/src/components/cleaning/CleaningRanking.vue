@@ -16,9 +16,13 @@ const valid = computed(
     /^[ぁ-ゖァ-ヺー々\p{Script=Han}a-zA-Z0-9_-]{2,12}$/u.test(normalized.value) &&
     /[^0-9_-]/.test(normalized.value)
 )
+const score = computed(() => (!name.value ? props.ranking.offer.value?.report.points : undefined))
+const checking = computed(() => !name.value && props.ranking.status.value === 'sending')
 const headline = computed(() => {
+  if (checking.value) return t('今回の得点を確認中…')
   if (busy.value) return t('参加設定を確認中…')
   if (failed.value) return t('ランキング設定を再確認')
+  if (score.value) return t('今回の{n}点でランキングに参加', { n: score.value })
   if (!name.value) return t('返却ラッシュのランキングに参加')
   return t('ランキング参加中・{name}', { name: name.value })
 })
@@ -29,7 +33,8 @@ function toggle() {
 }
 async function save() {
   if (!quitting.value && !valid.value) return
-  if (await configure(quitting.value ? 'leave' : 'join', normalized.value)) toggle()
+  const action = quitting.value ? 'leave' : score.value ? 'joinResult' : 'join'
+  if (await configure(action, normalized.value)) toggle()
 }
 </script>
 <template>
@@ -40,6 +45,7 @@ async function save() {
     <button
       type="button"
       class="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left font-bold"
+      :disabled="checking"
       :aria-label="headline"
       :aria-expanded="expanded"
       @click="toggle"
@@ -70,7 +76,9 @@ async function save() {
         <p class="text-xs leading-5">
           {{
             t(
-              '参加後の60秒ラッシュから、拭いた位置と時刻を送って得点を検証します。操作の履歴は保存しません。'
+              score
+                ? '今回と今後のラッシュで、拭いた位置と時刻を送って得点を検証します。操作の履歴は保存しません。今回の登録は終了後10分以内です。'
+                : '参加後の60秒ラッシュから、拭いた位置と時刻を送って得点を検証します。操作の履歴は保存しません。'
             )
           }}
         </p>
@@ -113,7 +121,9 @@ async function save() {
               ? '削除して参加をやめる'
               : name
                 ? 'ニックネームを変更'
-                : '同意して次のプレイから参加'
+                : score
+                  ? '同意して今回の得点を登録'
+                  : '同意して次のプレイから参加'
           )
         }}
       </button>

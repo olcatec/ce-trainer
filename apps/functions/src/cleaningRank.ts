@@ -10,6 +10,13 @@ interface Score {
   metrics: { device: string; unit: number; total: number; remaining: number; endMs: number }[]
 }
 export type Verify = (draw: number, report: unknown) => Score | undefined
+interface Trial {
+  id: string
+  draw: number
+  at: number
+  endedAt?: number
+}
+const _holdMs = 10 * 60000
 interface Player {
   nickname: string
   draw: number
@@ -34,6 +41,11 @@ export function weekOf(ms: number) {
 function _newDraw() {
   return randomInt(0x100000000)
 }
+function _checkElapsed(start: number, now: number) {
+  // 初回通信の遅延、交代アニメーションとモデル読み込みを見込む。
+  const elapsed = now - start
+  if (elapsed < 55000 || elapsed > 120000) throw new HttpsError('out-of-range', 'duration')
+}
 function _best(before: Score | undefined, next: Score, at: number) {
   const previousPoints = before?.version === next.version ? before.points : null
   if (before && previousPoints !== null && previousPoints >= next.points) return before
@@ -56,18 +68,52 @@ export async function handleRank(
   )
     throw new HttpsError('invalid-argument', 'request')
   const ref = db.collection('cleaningRank').doc(uid)
+  const trial = db.collection('cleaningRankTrials').doc(uid)
   if (data.action === 'leave') {
-    await ref.delete()
+    await db.batch().delete(ref).delete(trial).commit()
     return { nickname: null }
   }
   return db.runTransaction(async tx => {
     const current = (await tx.get(ref)).data() as Player | undefined
     if (data.action === 'read')
       return current ? { nickname: current.nickname, draw: current.draw } : { nickname: null }
+    if (data.action === 'startTrial' || data.action === 'hold' || data.action === 'joinResult') {
+      if (current) throw new HttpsError('failed-precondition', 'joined')
+      const session = (await tx.get(trial)).data() as Trial | undefined
+      if (data.action === 'startTrial') {
+        if (session && now - session.at < 3000) throw new HttpsError('resource-exhausted', 'start')
+        const id = randomUUID(),
+          draw = _newDraw()
+        tx.set(trial, { id, draw, at: now, expiresAt: new Date(now + 120000) })
+        return { id, draw }
+      }
+      if (!session || !('id' in data) || data.id !== session.id)
+        throw new HttpsError('failed-precondition', 'session')
+      // 終了時は操作列も得点も受け取らない。入力時間をプレイ時間・集計週に含めない。
+      if (data.action === 'hold') {
+        if (session.endedAt !== undefined) throw new HttpsError('failed-precondition', 'held')
+        _checkElapsed(session.at, now)
+        tx.update(trial, { endedAt: now, expiresAt: new Date(now + _holdMs) })
+        return { held: true }
+      }
+      const at = session.endedAt
+      if (typeof at !== 'number' || now < at || now - at >= _holdMs)
+        throw new HttpsError('out-of-range', 'expired')
+      const name = nickname('nickname' in data && data.nickname)
+      if (!name) throw new HttpsError('invalid-argument', 'nickname')
+      const score = 'report' in data && verify(session.draw, data.report)
+      if (!score) throw new HttpsError('invalid-argument', 'replay')
+      const draw = _newDraw()
+      const best = _best(undefined, score, at)
+      tx.set(ref, { nickname: name, draw, week: weekOf(at), weekly: best, best })
+      tx.delete(trial)
+      return { nickname: name, draw, points: score.points, acceptedAt: at }
+    }
     if (data.action === 'join') {
       const name = nickname('nickname' in data && data.nickname)
       if (!name) throw new HttpsError('invalid-argument', 'nickname')
       const draw = current?.draw ?? _newDraw()
+      if (!current) tx.delete(trial)
       tx.set(ref, { nickname: name, draw }, { merge: true })
       return { nickname: name, draw }
     }
@@ -90,9 +136,7 @@ export async function handleRank(
       !('report' in data)
     )
       throw new HttpsError('failed-precondition', 'session')
-    // 初回通信の遅延、交代アニメーションとモデル読み込みを見込む。
-    const elapsed = now - active.at
-    if (elapsed < 55000 || elapsed > 120000) throw new HttpsError('out-of-range', 'duration')
+    _checkElapsed(active.at, now)
     const score = verify(active.draw, data.report)
     if (!score) throw new HttpsError('invalid-argument', 'replay')
     const week = weekOf(now)

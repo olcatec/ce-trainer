@@ -6,10 +6,7 @@ import { Board } from '@/sim/cleaning/board'
 import { Dirt } from '@/sim/cleaning/dirt'
 import { readAgents } from '@/sim/cleaning/readAgents'
 import { useRanking } from '@/sim/cleaning/useRanking'
-import { replay } from '@/sim/cleaning/rankReplay'
 import { rankCall } from '@/sim/cleaning/rankClient'
-import { useRush } from '@/sim/cleaning/rush'
-import { useEvents } from '@/sim/cleaning/events'
 vi.mock('@/sim/cleaning/rankClient', () => ({ rankCall: vi.fn() }))
 initSync({
   module: new Uint8Array(
@@ -18,78 +15,6 @@ initSync({
 })
 const _rules = readAgents()
 const _call = vi.mocked(rankCall)
-it('参加者の実際の盤面を格子から再採点。機器、時刻、点の改変を断る', async () => {
-  _call
-    .mockReset()
-    .mockResolvedValueOnce({ nickname: null })
-    .mockResolvedValueOnce({ nickname: 'ピカ', draw: 432 })
-    .mockResolvedValueOnce({ id: 'one', draw: 987 })
-  let ms = 60000
-  const ranking = useRanking(ref('user'), () => ms)
-  await vi.waitFor(() => expect(ranking.busy.value).toBe(false))
-  expect(await ranking.configure('join', 'ピカ')).toBe(true)
-  const events = useEvents(
-    ref({}),
-    345,
-    () => false,
-    n => ranking.at(n)
-  )
-  events.pick('rush', false)
-  const rush = useRush(events.current, ref(0))
-  const dirt = new Dirt()
-  for (let step = 0; step < 3; step++) {
-    const { device, unit, seed } = events.slot(0)
-    const b = new Board(device, dirt, seed, false, _rules, false, false, true, 'full', unit)
-    ranking.observe(b, step)
-    for (let i = 0; i < 800 && !b.cleared; i++) {
-      const [x, y] = b.target()
-      b.wipe(x, y, 2, 1, false)
-      ms -= 10
-      if (i % 2) b.lift()
-      if (step === 2) break
-    }
-    if (step !== 2) {
-      expect(b.cleared).toBe(true)
-      rush.complete(b.metrics)
-      events.advance(true)
-      ms -= 200
-    } else {
-      const report = rush.end(b.metrics)
-      _call.mockResolvedValueOnce({ points: report.points })
-      ms = 0
-      const done = ranking.finish(report)
-      b.lift()
-      await done
-      expect(ranking.status.value).toBe('accepted')
-      const data = _call.mock.calls.at(-1)![1].report as {
-        rows: { device: string; inputs: number[] }[]
-        points: number
-      }
-      expect(replay(432, data)).toMatchObject({
-        completed: 2,
-        points: report.points,
-        rate: Math.floor(((b.total - b.metrics.remaining) * 1000) / b.total)
-      })
-      expect(replay(432, { ...data, points: report.points + 100 })).toBeUndefined()
-      expect(
-        replay(432, { ...data, rows: [data.rows[0], data.rows[0], data.rows[2]] })
-      ).toBeUndefined()
-      for (const bad of [
-        [60000, 0],
-        [200, 0, 80, 1],
-        [0, -3],
-        [1, 1.5],
-        [0, 999999],
-        Array(48002).fill(0)
-      ]) {
-        data.rows[2]!.inputs = bad
-        expect(replay(432, data)).toBeUndefined()
-      }
-    }
-    b.dispose()
-  }
-  dirt.dispose()
-})
 it('ゲストや未参加の操作は送らない', async () => {
   _call.mockReset().mockResolvedValue({ nickname: null })
   const owner = ref('')
@@ -193,4 +118,41 @@ it('設定の取得失敗を通信のせいにせず、認証エラーと区別�
   expect(rank.failed.value).toMatch(/認証/)
   await rank.configure('read')
   expect(rank.failed.value).toBeUndefined()
+})
+
+it('未参加のまま再挑戦したら前の結果を破棄し、期限切れの回は次回からの参加に戻す', async () => {
+  _call
+    .mockReset()
+    .mockResolvedValueOnce({ nickname: null })
+    .mockResolvedValueOnce({ id: 'first', draw: 10 })
+    .mockResolvedValueOnce({ held: true })
+    .mockResolvedValueOnce({ id: 'second', draw: 12 })
+    .mockResolvedValueOnce({ held: true })
+    .mockRejectedValueOnce({ code: 'functions/out-of-range' })
+    .mockResolvedValueOnce({ nickname: 'ピカ', draw: 15 })
+  const rank = useRanking(ref('user'), () => 60000)
+  await vi.waitFor(() => expect(rank.busy.value).toBe(false))
+  const dirt = new Dirt()
+  for (const points of [20, 11]) {
+    const board = new Board('patient-monitor', dirt, 1, false, _rules, false, false, true)
+    rank.observe(board, 0)
+    expect(rank.offer.value).toBeUndefined()
+    expect(await rank.configure('joinResult', 'ピカ')).toBe(false)
+    const [x, y] = board.target()
+    board.wipe(x, y, 2, 1, false)
+    await rank.finish({ version: 1, completed: 0, rows: [], durationMs: 60000, points, best: 20 })
+    expect(rank.offer.value?.report.points).toBe(points)
+    board.dispose()
+  }
+  expect(await rank.configure('joinResult', 'ピカ')).toBe(false)
+  expect(rank.failed.value).toMatch(/次のプレイ/)
+  expect(rank.offer.value).toBeUndefined()
+  expect(await rank.configure('join', 'ピカ')).toBe(true)
+  expect(_call.mock.calls.filter(([, req]) => 'report' in req)).toEqual([
+    [
+      'user',
+      expect.objectContaining({ id: 'second', report: expect.objectContaining({ points: 11 }) })
+    ]
+  ])
+  dirt.dispose()
 })

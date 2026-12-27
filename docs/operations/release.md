@@ -30,6 +30,7 @@ MANAMEDのCGは本番サイトでの配布許可を確認済み（2026年12月27
 1. 清拭素材と Web 用 Wasm の生成後に、同じ作業ディレクトリで `npm run build -w @ce-trainer/functions` と `node scripts/build-cleaning-rank.mjs --required` を実行し、107個体の検証が成功することを確認する。生成物は `apps/functions/lib/` 以下に置き、公開リポジトリには含めない。CGなしで関数だけをビルドした場合には判定を無効にするため、その成果物をランキング用に配布しない。
 2. `firebase emulators:exec --only firestore --project demo-ce-trainer "npm test -w @ce-trainer/functions && npm run test -w @ce-trainer/web -- ranking.test standings.test rankAwards.test && npx vitest run --root . tests/rules"` で保存、二重送信、削除、直接アクセスの拒否を確認する。
 3. 順位表の配布前に既存の Firestore インデックスを確認し、既存の設定を保持したまま `firestore.indexes.json` の `cleaningRank` 用複合インデックス2件を追加する。削除の提案には同意しない。両方が `READY` になったら、対象プロジェクトの Firestore ルールでランキング文書の直接操作が拒否されることを確認する。
+   - 初回の結果からの参加を有効にする前に、`firestore.indexes.json` にある `cleaningRankTrials.expiresAt` の TTL を対象環境で有効にする。仮の挑戦の失効は削除を待たず関数で判定する。本人を含め、ブラウザから仮の挑戦を直接読み書きできないことを確認する。
 4. 東京リージョンの `cleaningrank` だけを配布する。既存の関数の実行用・ビルド用アカウントと公開設定を事前に確認する。開発用は専用の `cleaningrank-runtime`（Firestore の読み書き）と `cleaningrank-builder`（ビルド）を使用。組織のドメイン制限があるため、開発用は [Cloud Run の公開設定](https://cloud.google.com/run/docs/authenticating/public) でこの関数だけ Invoker IAM チェックを無効にし、関数内で App Check と MANAMED ID の両方を必須にしている。本番の権限や組織ポリシーを開発環境からコピーしない。
 5. 配布先サイトの Origin で呼び出しの事前確認（OPTIONS）が成功し、認証なしの POST が関数から `UNAUTHENTICATED` で拒否されることを確認する。403 なら Hosting を切り替えず関数の公開設定を確認する。Web と関数を同じ版で揃え、ログインして参加、60秒の完走、週間・歴代への反映、参加の取り消しを確認する。清拭の形状・出題・布幅・採点を変える際も関数と Web の版を合わせ、互換性が変わる場合は `RUSH_VERSION` を更新する。
 

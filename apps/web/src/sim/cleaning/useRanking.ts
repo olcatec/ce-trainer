@@ -1,13 +1,16 @@
 import type { MessageKey } from '@/i18n'
 import { useStandings } from '@/sim/cleaning/useStandings'
-import { ref, watch, type Ref } from 'vue'
+import { ref, shallowRef, watch, type Ref } from 'vue'
 import type { Board } from '@/sim/cleaning/board'
-import { rankedOrder } from '@/sim/cleaning/rushQueue'
-import { RUSH_MS, type RushReport } from '@/sim/cleaning/rush'
-import type { RushItem } from '@/sim/cleaning/rushStart'
+import { rankError } from '@/sim/cleaning/rankError'
+import { rankTrace } from '@/sim/cleaning/rankTrace'
+import type { RushReport } from '@/sim/cleaning/rush'
 
-type Action = 'read' | 'join' | 'leave'
-type Trace = RushItem & { inputs: number[] }
+type Action = 'read' | 'join' | 'leave' | 'joinResult'
+type Offer = {
+  id: string
+  report: { version: number; points: number; rows: ReturnType<typeof rankTrace>['rows'] }
+}
 
 function _draw(value: unknown) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 0xffffffff)
@@ -22,13 +25,18 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
     saving = ref(0)
   const status = ref<'idle' | 'sending' | 'accepted' | 'missed'>('idle')
   let draw: number | undefined
-  let rows: Trace[] = []
-  let order: RushItem[] | undefined
-  let opening = false
+  const offer = shallowRef<Offer>()
+  let trace: ReturnType<typeof rankTrace> | undefined
+  let trial = false
   let ticket: Promise<string | undefined> | undefined
   let pending = Promise.resolve()
-  let turn = 0,
-    samples = 0
+  let turn = 0
+  function discard() {
+    turn++
+    trace = ticket = offer.value = undefined
+    trial = false
+    status.value = 'idle'
+  }
   async function call(request: Record<string, unknown>) {
     const uid = owner.value
     const { rankCall } = await import('@/sim/cleaning/rankClient')
@@ -37,11 +45,17 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   const standings = useStandings(call)
   async function configure(action: Action, nickname?: string) {
     if (!owner.value || busy.value || saving.value) return
+    const result = action === 'joinResult' ? offer.value : undefined
+    if (action === 'joinResult' && !result) return false
+    const round = turn,
+      uid = owner.value
     busy.value = true
     failed.value = undefined
     try {
-      const profile = await call({ action, ...(nickname ? { nickname } : {}) })
-      standings.clear()
+      const profile = await call({ action, ...(nickname ? { nickname } : {}), ...result })
+      if (uid !== owner.value) return false
+      if (result && profile.points !== result.report.points) throw Error('score')
+      standings.clear(result ? profile.acceptedAt : undefined)
       if (profile.nickname === null) {
         name.value = ''
         draw = undefined
@@ -50,82 +64,87 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
         if (typeof profile.nickname !== 'string' || !profile.nickname) throw Error('nickname')
         draw = _draw(profile.draw)
         name.value = profile.nickname
+        if (result && round === turn) status.value = 'accepted'
       }
-      if (opening) {
-        assign()
+      if (action !== 'read' || name.value) offer.value = undefined
+      if (trace?.opening()) {
+        trace.assign(draw)
         prepare?.()
       }
       return true
     } catch (error) {
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-      if (code === 'functions/unauthenticated' || code === 'functions/permission-denied')
-        failed.value = 'ランキングの認証に失敗しました。ページを開き直してお試しください。'
-      else if (typeof navigator !== 'undefined' && navigator.onLine === false)
-        failed.value = 'オフラインです。接続後に再読み込みしてください。'
-      else
-        failed.value =
-          action === 'read'
-            ? 'ランキング設定を読み込めませんでした。少し待ってから再読み込みしてください。'
-            : 'ランキング設定の変更を確認できませんでした。再読み込みして設定をご確認ください。'
+      const issue = rankError(error, action)
+      if (issue.discard) offer.value = undefined
+      failed.value = issue.message
       return false
     } finally {
       busy.value = false
+      if (uid !== owner.value && owner.value) void configure('read')
     }
   }
-  async function start(seed: number) {
+  async function start(seed: number | undefined, round: number) {
     try {
       // 再挑戦の画面はすぐ開く。直前の送信が確定するまで次の開始通知だけを待つ。
       await pending
-      const response = await call({ action: 'start', draw: seed })
+      if (round !== turn) return
+      const response = await call(
+        seed === undefined ? { action: 'startTrial' } : { action: 'start', draw: seed }
+      )
       if (typeof response.id !== 'string') throw Error('id')
-      if (draw === seed) draw = _draw(response.draw)
+      if (seed === undefined) {
+        if (round !== turn || !trace?.assign(_draw(response.draw))) return
+        prepare?.()
+      } else if (draw === seed) draw = _draw(response.draw)
       return response.id
     } catch {
-      if (draw === seed) void configure('read')
+      if (seed !== undefined && draw === seed) void configure('read')
     }
   }
-  // 先読みと検証に同じ出題順を使う。開始通知は最初の有効な清拭まで送らない。
-  function assign() {
-    const first = rows[0]
-    order = first && draw !== undefined ? rankedOrder(draw, first.device, first.unit) : undefined
-  }
-  function observe(board: Board, step: number) {
-    const row: Trace = { device: board.device, unit: board.unit, inputs: [] }
-    opening = step === 0
+  function observe(board: Board, step: number | undefined) {
+    if (step === undefined) return discard()
     if (!step) {
-      turn++
-      status.value = 'idle'
-      samples = 0
-      rows = [row]
-      ticket = undefined
-      assign()
-    } else rows.push(row)
-    let ended = false
-    board.trace = (index, worked) => {
-      if (opening && worked) {
-        opening = false
-        if (order && draw !== undefined) ticket = start(draw)
-      }
-      if (!order || !name.value || !remaining() || ended || samples >= 24001) return
-      if (index === -1 && (!row.inputs.length || row.inputs.at(-1) === -1)) return
-      if (row.inputs.at(-1) === index) return
-      samples++
-      row.inputs.push(RUSH_MS - remaining(), index)
-      if (worked && board.cleared) ended = true
+      discard()
+      trace = rankTrace(
+        remaining,
+        () => {
+          if (!owner.value) return
+          trial = draw === undefined
+          ticket = start(draw, turn)
+        },
+        () => !!owner.value
+      )
     }
+    trace?.observe(board)
+    if (!step) trace?.assign(draw)
+  }
+  // 1台目をすぐ拭き終えたときだけ、搬出と並行して出題順の到着を待つ。
+  async function waitForOrder() {
+    if (!trial || !ticket || trace?.at(1) || trace?.rows.length !== 1) return
+    await Promise.race([ticket, new Promise(resolve => setTimeout(resolve, 1500))])
   }
   async function _submit(report: RushReport) {
-    if (!ticket || samples > 24000 || !report.points) {
+    if (!ticket || !trace || !report.points) {
       if (name.value) status.value = 'missed'
       return
     }
     const round = turn
-    const payload = { version: report.version, points: report.points, rows }
+    const current = trace
+    const provisional = trial
+    const payload = { version: report.version, points: report.points, rows: current.rows }
     status.value = 'sending'
     saving.value++
     try {
       const id = await ticket
-      if (!id) throw Error('start')
+      if (!id || !current.valid()) throw Error('start')
+      if (provisional) {
+        const result = await call({ action: 'hold', id })
+        if (result.held !== true) throw Error('hold')
+        if (round === turn) {
+          offer.value = { id, report: payload }
+          status.value = 'idle'
+        }
+        return
+      }
       const result = await call({ action: 'finish', id, report: payload })
       if (result.points !== report.points) throw Error('score')
       if (round === turn) {
@@ -140,7 +159,13 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
   }
   watch(
     owner,
-    uid => {
+    (uid, prev) => {
+      if (prev) {
+        discard()
+        draw = undefined
+        name.value = ''
+        standings.clear()
+      }
       if (uid) void configure('read')
     },
     { immediate: true }
@@ -154,11 +179,13 @@ export function useRanking(owner: Ref<string>, remaining: () => number, prepare?
     status,
     saving,
     configure,
+    waitForOrder,
+    offer,
     observe,
     finish(report: RushReport) {
       return (pending = _submit(report))
     },
-    at: (step: number) => order?.[step]
+    at: (step: number) => trace?.at(step)
   }
 }
 export type Ranking = ReturnType<typeof useRanking>

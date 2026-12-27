@@ -55,7 +55,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     phase.value = 'swap'
     clock.exchange(true)
     _clearInput()
-    await stage?.leave(perfect, combo)
+    await Promise.all([stage?.leave(perfect, combo), ranking.waitForOrder()])
     await _arrive()
   }
   async function _arrive() {
@@ -68,7 +68,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
       time.value = rate.value = 0
       board = await stage.show(slot, events.mode(count.value, bonus.value))
       if (closed || !board) return
-      if (active.value) ranking.observe(board, index.value)
+      ranking.observe(board, active.value ? index.value : undefined)
       events.shown(board.device)
       if (slot.device !== board.device)
         results.notify([t('機器を読み込めなかったため、生体情報モニタで続けます')])
