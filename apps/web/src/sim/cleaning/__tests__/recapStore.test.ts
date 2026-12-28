@@ -15,7 +15,8 @@ import { useCollection } from '@/sim/cleaning/useCollection'
 import { cleaningGamification } from '@/sim/cleaning/gamification'
 
 const _auth = vi.hoisted(() => ({ uid: 'cleaning-recap-test', db: vi.fn() }))
-// 配布対象外のCGなしでも、清拭を有効にしたときの保存処理を検証する。
+// 保存の待ち時間に全機種の素材の変換を含めない。実際の素材は catalog.test.ts で検査する。
+vi.mock('@/sim/cleaning/assets', () => ({ cleaningAssets: {} }))
 vi.mock(import('@/simulators'), async importOriginal => ({
   ...(await importOriginal()),
   CLEANING_OPEN: true
