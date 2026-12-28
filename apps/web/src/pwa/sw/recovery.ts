@@ -71,7 +71,9 @@ async function _serve(event: FetchEvent, path: string): Promise<Response> {
   // 破損・欠落したファイルだけを直す。別の版の内容を旧版のキーには保存しない。
   let response: Response
   try {
-    response = await _download(path, true)
+    // 初回にWorkerの有効化より先に読んだCGはHTTPキャッシュを再利用する。
+    // 欠損した必須教材や破損時は従来どおり取り直す。どちらも integrity で照合する。
+    response = await _download(path, !!saved || !_onDemand.has(path))
   } catch {
     event.waitUntil(_refreshRelease())
     if (event.request.mode === 'navigate' && path.endsWith('/')) {

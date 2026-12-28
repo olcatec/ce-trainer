@@ -35,9 +35,13 @@ for (const [i, id] of ids.entries()) {
   const model = checkAsset(id, 'glb')
   const poster = checkAsset(id === 'patient-monitor' ? 'preview' : id, 'webp')
   for (const path of [model, poster]) assert.equal(manifest.onDemand.includes(path), i >= 6, path)
+  const phone = checkAsset('mobile-' + id, 'glb')
+  assert(manifest.onDemand.includes(phone), phone)
 }
 checkAsset('sim_cleaning_bg', 'wasm')
 checkAsset('rushStore', 'js')
 console.log(
-  '機器清拭マスター v' + version + '　機器100機種、画像100枚、Wasm、記録、オフライン配布設定 OK'
+  '機器清拭マスター v' +
+    version +
+    '　機器100機種、スマホ版100機種、画像100枚、Wasm、記録、オフライン配布設定 OK'
 )

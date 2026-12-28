@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { resolve, sep, extname } from 'node:path'
 import { once } from 'node:events'
 
-export async function serveBuild(directory) {
+export async function serveBuild(directory, { immutableAssets = false } = {}) {
   const types = {
     '.js': 'text/javascript',
     '.css': 'text/css',
@@ -53,7 +53,12 @@ export async function serveBuild(directory) {
       return
     }
     response.setHeader('Content-Type', types[extname(file)] ?? 'application/octet-stream')
-    response.setHeader('Cache-Control', 'no-store')
+    response.setHeader(
+      'Cache-Control',
+      immutableAssets && path.startsWith('/_astro/')
+        ? 'public, max-age=31536000, immutable'
+        : 'no-store'
+    )
     if (path === '/sw.js' && state.version !== 'current') {
       const line = original.split('\n', 1)[0]
       const release = JSON.parse(line.slice('const _release = '.length))

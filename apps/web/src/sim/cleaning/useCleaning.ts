@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import init from '@/wasm/sim-cleaning/sim_cleaning'
 import type { Device } from '@/sim/cleaning/devices'
 import { useTips, type Tip } from '@/sim/cleaning/tips'
@@ -25,13 +25,12 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
   const work = useWork()
   const { started, time, rate, sync, sound, manual, agent } = work
   const events = useEvents(results.book, draw, results.pending, step => ranking.at(step))
-  const { current, normal, print, hunt } = events
+  const { current, print, hunt, trial } = events
   events.pick('rush', false)
   const rush = useRush(current, rate, started)
   const { active, running } = rush
   const ranking = useRanking(rankOwner, rush.remainingMs, () => active.value && void _prepare())
   const menu = ref<'options' | 'summary' | 'collection' | 'events' | 'rush' | null>(null)
-  const trial = computed(() => !current.value && normal.value === 2 && count.value < 2)
   const guide = useTips(tips, draw)
   let stage: Stage | undefined, board: Board | undefined
   let closed = false
@@ -82,7 +81,8 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
       _fail(error)
     }
   }
-  const _prepare = () => stage?.prepare(events.slot(count.value + Number(!hunt.value), true))
+  const _prepare = () => stage?.prepare(events.upcoming(count.value, rush.canLookAhead.value))
+  watch(rush.canLookAhead, on => (on ? void _prepare() : stage?.stopLookahead()))
   function _lift() {
     stage?.lift()
     work.track(false, -1, 0)
@@ -190,7 +190,6 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     index,
     menu,
     tip: guide.tip,
-    trial,
     toggle,
     clearInput: _clearInput,
     review: () => _focus('detail'),
