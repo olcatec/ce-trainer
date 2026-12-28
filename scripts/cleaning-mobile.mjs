@@ -1,32 +1,64 @@
 // 元のGLBや判定用の外形には書き込まない。変換用ライブラリはブラウザに配信しない。
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, KHRDracoMeshCompression } from '@gltf-transform/extensions'
 import draco from 'draco3dgltf'
 import { MeshoptSimplifier } from 'meshoptimizer'
 import { BufferAttribute, BufferGeometry, Mesh } from 'three'
 import { isolateHousing } from '../apps/web/src/sim/cleaning/housing.ts'
+import { compareModels } from './cleaning-mobile-quality.mjs'
+import { bakeSurfaces } from './cleaning-surfaces.mjs'
 import { compactWebp } from './cleaning-textures.mjs'
-import { MOBILE_MODELS } from '../apps/web/src/sim/cleaning/mobileModels.ts'
+import { UNITS } from '../apps/web/src/sim/cleaning/units.ts'
 
-// 操作面の向きが変わる体温計は3本を一緒に残し、従来通り表示時に切り分ける。
-function _visibleIndices(primitive, id) {
+const _directory = new URL('../apps/web/src/sim/cleaning/models/', import.meta.url)
+
+export async function modelNames() {
+  const files = await readdir(_directory)
+  const ids = files
+    .filter(name => name.endsWith('.glb'))
+    .map(name => name.slice(0, -4))
+    .sort()
+  assert.equal(ids.length, 100, '標準版の清拭用GLBが100機種必要です')
+  return ids
+}
+
+// 複数個体は表示時に切り分ける。単体も表示用の回転が元の頂点に反映されないよう複製する。
+function _housing(primitive, id, unit = 0) {
+  const indices = new Uint32Array(primitive.getIndices().getArray())
   const geometry = new BufferGeometry()
   geometry.setAttribute(
     'position',
-    new BufferAttribute(primitive.getAttribute('POSITION').getArray(), 3)
+    new BufferAttribute(primitive.getAttribute('POSITION').getArray().slice(), 3)
   )
-  geometry.setIndex(new BufferAttribute(primitive.getIndices().getArray(), 1))
+  geometry.setIndex(new BufferAttribute(indices, 1))
   const mesh = new Mesh(geometry)
   mesh.material.name = primitive.getMaterial().getName()
-  if (id !== 'thermometer') isolateHousing(mesh, id)
-  return mesh.visible ? new Uint32Array(geometry.index.array) : new Uint32Array()
+  isolateHousing(mesh, id, unit)
+  return mesh
 }
 
-function _simplify(primitive, id) {
-  let indices = _visibleIndices(primitive, id)
-  if (!indices.length) {
+function _lockBounds(locked, positions, indices) {
+  for (let axis = 0; axis < 3; axis++) {
+    let min = 3 * indices[0] + axis,
+      max = min
+    for (const i of indices) {
+      const k = 3 * i + axis
+      if (positions[k] < positions[min]) min = k
+      if (positions[k] > positions[max]) max = k
+    }
+    locked[Math.floor(min / 3)] = locked[Math.floor(max / 3)] = 1
+  }
+}
+
+function _simplify(primitive, id, precise) {
+  const mesh = UNITS[id] ? null : _housing(primitive, id)
+  let indices = mesh
+    ? mesh.geometry.index.array
+    : new Uint32Array(primitive.getIndices().getArray())
+  if (mesh?.visible === false || !indices.length) {
     primitive.dispose()
     return
   }
@@ -43,15 +75,12 @@ function _simplify(primitive, id) {
     }
     // 外接箱の端にある頂点を固定し、清拭用の外形と寸法を揃える。
     const locked = new Uint8Array(positions.length / 3)
-    for (let axis = 0; axis < 3; axis++) {
-      let min = 3 * indices[0] + axis,
-        max = min
-      for (const i of indices) {
-        const k = 3 * i + axis
-        if (positions[k] < positions[min]) min = k
-        if (positions[k] > positions[max]) max = k
-      }
-      locked[Math.floor(min / 3)] = locked[Math.floor(max / 3)] = 1
+    _lockBounds(locked, positions, indices)
+    // 複数個体が同じメッシュに入った場合、全体の端にない外装も個体ごとに保護する。
+    for (const unit of UNITS[id]?.keys() ?? []) {
+      const part = _housing(primitive, id, unit)
+      if (part.visible)
+        _lockBounds(locked, part.geometry.getAttribute('position').array, part.geometry.index.array)
     }
     const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
       indices,
@@ -62,7 +91,7 @@ function _simplify(primitive, id) {
       weights,
       locked,
       Math.floor((indices.length / 3) * 0.45) * 3,
-      0.00085
+      precise ? 0.00018 : 0.00085
     )
     indices = reduced
   }
@@ -81,7 +110,7 @@ function _simplify(primitive, id) {
   primitive.setIndices(primitive.getIndices().clone().setArray(indices))
 }
 
-async function _convert(io, bytes, id) {
+async function _convert(io, bytes, id, precise) {
   const doc = await io.readBinary(bytes)
   const root = doc.getRoot()
   for (const node of root.listNodes()) {
@@ -91,7 +120,7 @@ async function _convert(io, bytes, id) {
     const unused = mesh.listParents().length === 1
     for (const primitive of mesh.listPrimitives()) {
       if (unused) primitive.dispose()
-      else _simplify(primitive, id)
+      else _simplify(primitive, id, precise)
     }
     if (!mesh.listPrimitives().length) mesh.dispose()
   }
@@ -112,25 +141,40 @@ async function _convert(io, bytes, id) {
     .createExtension(KHRDracoMeshCompression)
     .setRequired(true)
     .setEncoderOptions({
-      quantizationBits: { POSITION: 14, NORMAL: 8, TEX_COORD: 12 }
+      quantizationBits: { POSITION: precise ? 16 : 14, NORMAL: 8, TEX_COORD: 12 }
     })
   return io.writeBinary(doc)
 }
 
-export async function buildMobileModels() {
+export async function buildMobileModels(names, surfaces = {}) {
+  const source = fileURLToPath(_directory)
+  const output = new URL('mobile/', _directory)
+  const ids = names ?? (await modelNames())
+  // 一括取り込みですでに投影した追加機種の外形を再利用。
+  const missing = ids.filter(id => !Object.hasOwn(surfaces, id))
+  const standard = { ...surfaces, ...(await bakeSurfaces(source, missing)) }
   await MeshoptSimplifier.ready
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
     'draco3d.decoder': await draco.createDecoderModule({}),
     'draco3d.encoder': await draco.createEncoderModule({})
   })
-  const directory = new URL('../apps/web/src/sim/cleaning/models/', import.meta.url)
-  await mkdir(new URL('mobile/', directory), { recursive: true })
-  for (const id of MOBILE_MODELS) {
-    const bytes = await readFile(new URL(id + '.glb', directory))
-    const mobile = await _convert(io, bytes, id)
-    assert(mobile.length < bytes.length, id)
-    await writeFile(new URL('mobile/mobile-' + id + '.glb', directory), mobile)
-    console.log(id, bytes.length, '→', mobile.length, 'bytes')
+  await mkdir(output, { recursive: true })
+  let targets = ids
+  for (const precise of [false, true]) {
+    // 差のある機種だけ標準版から再生成し、再圧縮による劣化を避ける。
+    for (const id of targets) {
+      const bytes = await readFile(new URL(id + '.glb', _directory))
+      const mobile = await _convert(io, bytes, id, precise)
+      assert(mobile.length < bytes.length, id)
+      await writeFile(new URL('mobile-' + id + '.glb', output), mobile)
+      console.log(id, bytes.length, '→', mobile.length, 'bytes')
+    }
+    const phone = await bakeSurfaces(fileURLToPath(output), targets, 'mobile-')
+    const mismatches = compareModels(targets, standard, phone)
+    if (!mismatches.size) return
+    if (precise) throw Error([...mismatches.values()].join('\n'))
+    targets = [...mismatches.keys()]
+    console.log('外形の精度を上げて再生成', targets.length, '機種')
   }
 }
 

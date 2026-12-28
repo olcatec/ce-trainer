@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
-import { MOBILE_MODELS } from '../apps/web/src/sim/cleaning/mobileModels.ts'
 
 const root = resolve(process.argv[2] ?? 'apps/web/dist')
 const read = file => readFileSync(resolve(root, file), 'utf8')
@@ -36,8 +35,6 @@ for (const [i, id] of ids.entries()) {
   const model = checkAsset(id, 'glb')
   const poster = checkAsset(id === 'patient-monitor' ? 'preview' : id, 'webp')
   for (const path of [model, poster]) assert.equal(manifest.onDemand.includes(path), i >= 6, path)
-}
-for (const id of MOBILE_MODELS) {
   const phone = checkAsset('mobile-' + id, 'glb')
   assert(manifest.onDemand.includes(phone), phone)
 }
@@ -46,5 +43,5 @@ checkAsset('rushStore', 'js')
 console.log(
   '機器清拭マスター v' +
     version +
-    '　機器100機種、スマホ版5機種、画像100枚、Wasm、記録、オフライン配布設定 OK'
+    '　機器100機種、スマホ版100機種、画像100枚、Wasm、記録、オフライン配布設定 OK'
 )

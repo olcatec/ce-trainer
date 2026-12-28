@@ -87,4 +87,4 @@ for (const [i, name] of names.entries()) {
   await writeFile(new URL(thumb + '.webp', out), await compactPoster(poster, thumb === 'preview'))
   await writeFile(new URL(name + '.glb', out), await compactModel(assets[i]))
 }
-await buildMobileModels()
+await buildMobileModels(names, table)

@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { chromium } from 'playwright'
 import { serveBuild } from '../pwa/server.mjs'
-import { MOBILE_MODELS } from '../../apps/web/src/sim/cleaning/mobileModels.ts'
 import { seedDraw } from './fixtures.mjs'
 
 const directory = process.argv[2] ?? 'apps/web/dist'
@@ -77,9 +76,9 @@ try {
     if (!process.env.MEASURE_ONLY) {
       assert(!models(paths).some(p => /\/(fe)?male\./.test(p)))
       const loaded = models(paths).map(assetName)
-      for (const id of MOBILE_MODELS) {
+      for (const [i, id] of ids.entries()) {
         assert(!loaded.includes(id), id)
-        if (cold && !ids.slice(6).includes(id)) assert(loaded.includes('mobile-' + id), id)
+        if (cold && i < 6) assert(loaded.includes('mobile-' + id), id)
       }
       if (!cold) assert.deepEqual(models(paths), [])
     }
@@ -98,6 +97,7 @@ try {
       if (ahead) {
         const paths = models(after)
         assert.equal(paths.length, 1)
+        assert(assetName(paths[0]).startsWith('mobile-'))
         const cached = await page.evaluate(async path => {
           const cache = await caches.open('ce-learning-v1')
           return !!(await cache.match(path, { ignoreSearch: true, ignoreVary: true }))

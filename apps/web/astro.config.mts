@@ -36,10 +36,22 @@ const _models = new URL('./src/sim/cleaning/models/', import.meta.url)
 const _files = existsSync(_models)
   ? readdirSync(_models).filter(file => /\.(glb|webp)$/.test(file) || file === 'surfaces.json')
   : []
+const _mobile = new URL('mobile/', _models)
+if (existsSync(_mobile)) {
+  _files.push(
+    ...readdirSync(_mobile)
+      .filter(file => file.endsWith('.glb'))
+      .map(file => 'mobile/' + file)
+  )
+}
 if (_files.length) {
   const expected = new Set([
     'surfaces.json',
-    ...DEVICES.flatMap(id => [id + '.glb', (id === 'patient-monitor' ? 'preview' : id) + '.webp'])
+    ...DEVICES.flatMap(id => [
+      id + '.glb',
+      'mobile/mobile-' + id + '.glb',
+      (id === 'patient-monitor' ? 'preview' : id) + '.webp'
+    ])
   ])
   for (const file of _files)
     if (!expected.delete(file)) throw new Error('清拭用の配布対象外のファイルです ' + file)
