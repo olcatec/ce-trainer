@@ -1,7 +1,14 @@
-import { shallowRef } from 'vue'
+import { Group } from 'three'
+import { ref, shallowRef } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowLookahead, ModelLookahead } from '@/sim/cleaning/modelLookahead'
+import { Models } from '@/sim/cleaning/models'
+import { useRush } from '@/sim/cleaning/rush'
 import { useEvents } from '@/sim/cleaning/events'
+
+vi.mock('@/sim/cleaning/assets', () => ({
+  cleaningAssets: { './models/thermometer.glb': '/thermometer.glb' }
+}))
 
 describe('返却ラッシュの2台先の読み込み', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -12,6 +19,43 @@ describe('返却ラッシュの2台先の読み込み', () => {
     expect(allowLookahead({ saveData: true })).toBe(false)
     for (const effectiveType of ['slow-2g', '2g', '3g'])
       expect(allowLookahead({ effectiveType })).toBe(false)
+  })
+
+  it('最初のひと拭きから残り8秒を超える間だけ2台先を取得できる', () => {
+    const events = useEvents(shallowRef({}), 42)
+    const started = ref(false)
+    const rush = useRush(events.current, ref(0), started)
+    events.pick('rush', false)
+    expect(rush.canLookAhead.value).toBe(false)
+    started.value = true
+    rush.tick(51999, true)
+    expect(rush.canLookAhead.value).toBe(true)
+    rush.tick(1, true)
+    expect(rush.canLookAhead.value).toBe(false)
+    rush.tick(8000, true)
+    expect(rush.canLookAhead.value).toBe(false)
+  })
+
+  it('次の機器の展開が遅れても、予約解除後に2台先の通信を始めない', async () => {
+    vi.stubGlobal('window', { screen: { width: 1280, height: 800 } })
+    vi.stubGlobal('navigator', { onLine: true, maxTouchPoints: 0 })
+    vi.stubGlobal('document', { hidden: false })
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('glTF'))
+    vi.stubGlobal('fetch', request)
+    const models = new Models()
+    const loaded = Promise.withResolvers<Group>()
+    vi.spyOn(models, 'get').mockReturnValue(loaded.promise)
+    const next = { device: 'patient-monitor', following: 'thermometer' } as const
+    const pending = models.prepare(next)
+    models.stopLookahead()
+    loaded.resolve(new Group())
+    await pending
+    expect(request).not.toHaveBeenCalled()
+    await models.prepare(next)
+    expect(request).toHaveBeenCalledTimes(1)
+    models.stopLookahead()
+    expect(request.mock.calls[0]![1]?.signal?.aborted).toBe(true)
+    models.dispose()
   })
 
   it('先読みで出題を進めず、ランキングの順番が確定したら差し替える', () => {

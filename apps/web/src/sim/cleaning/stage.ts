@@ -179,7 +179,8 @@ export function makeStage(
     hint,
     leave: (perfect: boolean, streak = 0) => slide(true, perfect, streak),
     prepare: (next: Slot & { following?: Device }) =>
-      board && models.prepare(next, board).catch(() => undefined),
+      !stopped && board && models.prepare(next, board).catch(() => undefined),
+    stopLookahead: () => models.stopLookahead(),
     dispose() {
       stopped = true
       cancelAnimationFrame(frame)

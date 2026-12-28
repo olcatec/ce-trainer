@@ -116,9 +116,14 @@ export class Models {
     scene.scale.setScalar(1000)
     return scene
   }
-  dispose() {
+  // 次の1台を展開中に残り8秒になった場合も、完了後の追加取得を無効にする。
+  stopLookahead() {
     this._revision++
     this._ahead.prepare()
+  }
+
+  dispose() {
+    this.stopLookahead()
     for (const item of this._cache.values()) void item.then(_dispose, () => {})
     this._decoder.dispose()
     this._cache.clear()

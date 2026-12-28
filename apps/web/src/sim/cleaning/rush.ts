@@ -80,7 +80,7 @@ export function useRush(current: Ref<Round | undefined>, rate: Ref<number>, star
     reset,
     complete,
     end,
-    canLookAhead: () => running.value && remaining > 8000,
+    canLookAhead: computed(() => running.value && tenths.value > 80),
     remainingMs: () => remaining
   }
 }

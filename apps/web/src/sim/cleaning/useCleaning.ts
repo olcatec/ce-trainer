@@ -81,8 +81,8 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
       _fail(error)
     }
   }
-  const _prepare = () => stage?.prepare(events.upcoming(count.value, rush.canLookAhead()))
-  watch(running, on => on && void _prepare())
+  const _prepare = () => stage?.prepare(events.upcoming(count.value, rush.canLookAhead.value))
+  watch(rush.canLookAhead, on => (on ? void _prepare() : stage?.stopLookahead()))
   function _lift() {
     stage?.lift()
     work.track(false, -1, 0)
