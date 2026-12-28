@@ -68,6 +68,7 @@ try {
     const page = await context.newPage()
     await seedDraw(page, 2186)
     await page.goto(url + '/cleaning/', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
     await page.getByRole('button', { name: '全体に戻す' }).waitFor()
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     await page.waitForLoadState('networkidle')

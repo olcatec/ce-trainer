@@ -21,8 +21,13 @@ export async function startTarget(page) {
   await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
 }
 
-// 起動時は返却ラッシュ。通常清拭のテストはアプリの切り替え操作から始める。
 export async function enterNormal(page) {
+  await page.getByRole('button', { name: '通常清掃', exact: true }).click()
+  await page.getByTestId('to-rush').waitFor()
+  await page.getByRole('button', { name: '全体に戻す' }).waitFor()
+}
+
+export async function leaveRush(page) {
   await page.getByRole('button', { name: '通常清拭へ', exact: true }).click()
   await page.getByTestId('to-rush').waitFor()
   await page.getByRole('button', { name: '全体に戻す' }).waitFor()

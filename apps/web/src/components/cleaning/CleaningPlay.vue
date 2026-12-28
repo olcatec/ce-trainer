@@ -18,14 +18,12 @@ import CleaningResult from '@/components/cleaning/CleaningResult.vue'
 import CleaningPanel from '@/components/cleaning/CleaningPanel.vue'
 import CleaningFaces from '@/components/cleaning/CleaningFaces.vue'
 import { t } from '@/i18n'
-import { useCleaning } from '@/sim/cleaning/useCleaning'
-import type { Rules } from '@/sim/cleaning/soil'
+import { useCleaning, type CleaningPlayProps } from '@/sim/cleaning/useCleaning'
 import CleaningRushFeedback from '@/components/cleaning/CleaningRushFeedback.vue'
 import { RARE, unitName } from '@/sim/cleaning/devices'
 import CleaningGuide from '@/components/cleaning/CleaningGuide.vue'
-import type { Tip } from '@/sim/cleaning/tips'
 
-const props = defineProps<{ tips: Tip[]; rules: Rules }>()
+const props = defineProps<CleaningPlayProps>()
 const { active: expanded, expand, enter, exit } = useImmersive(() => {}, { landscape: false })
 const canvas = ref<HTMLCanvasElement | null>(null)
 const {
@@ -87,7 +85,7 @@ const {
   review,
   reset,
   finish
-} = useCleaning(canvas, props.tips, props.rules)
+} = useCleaning(canvas, props)
 const { active: racing, running, previous: lastRush, results: report, tenths, points } = rush
 const syncing = computed(() => saving.value > 0 || ranking.saving.value > 0 || ranking.busy.value)
 const fromResult = computed(() => menu.value === 'collection' && racing.value && !tenths.value)

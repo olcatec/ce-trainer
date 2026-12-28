@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro'
-import CleaningPlay from '@/components/cleaning/CleaningPlay.vue'
+import CleaningStart from '@/components/cleaning/CleaningStart.vue'
 import { t } from '@/i18n'
 import { CLEANING_OPEN } from '@/simulators'
 import { readAgents } from '@/sim/cleaning/readAgents'
@@ -17,6 +17,6 @@ const tips = readTips()
   )}
   noindex
 >
-  <CleaningPlay rules={readAgents()} tips={tips} client:only="vue" />
+  <CleaningStart rules={readAgents()} tips={tips} client:only="vue" />
   <noscript>{t('このゲームを遊ぶにはJavaScriptが必要です。')}</noscript>
 </BaseLayout>

@@ -34,6 +34,7 @@ try {
   }
   const time = async ms => page.evaluate(ms => window.addTime(ms), ms)
   await page.goto(new URL('cleaning/', process.argv[2]).href)
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await ready()
   assert.equal(await page.getByText('60秒の返却ラッシュ', { exact: true }).count(), 1)
   assert.equal(await page.getByRole('button', { name: /30秒|60秒/ }).count(), 0)

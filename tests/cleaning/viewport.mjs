@@ -1,6 +1,6 @@
-import { enterNormal } from './fixtures.mjs'
 // node tests/cleaning/viewport.mjs http://localhost:9000/
 import assert from 'node:assert/strict'
+import { leaveRush } from './fixtures.mjs'
 import { chromium } from 'playwright'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {
@@ -57,6 +57,7 @@ try {
     exact: true
   })
   await page.goto(new URL('/cleaning/', process.argv[2]).href)
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await button('全体に戻す').waitFor()
   assert.equal(await notice.count(), 0)
   for (const [width, height] of sizes) {
@@ -70,7 +71,7 @@ try {
     if (process.env.CLEANING_SHOTS)
       await page.screenshot({ path: 'reports/timer-' + width + '.png' })
   }
-  await enterNormal(page)
+  await leaveRush(page)
   assert.equal(await notice.count(), 0)
   await el('tool').click()
   assert.ok(await notice.isVisible())
