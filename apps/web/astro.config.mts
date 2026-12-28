@@ -58,7 +58,7 @@ if (_files.length) {
   if (expected.size) throw new Error('清拭用の素材が不足しています ' + [...expected].join(', '))
 } else
   _HIDDEN_MODULES.push(
-    [/\/components\/cleaning\/CleaningPlay\.vue$/, 'export default {}'],
+    [/\/components\/cleaning\/CleaningStart\.vue$/, 'export default {}'],
     [/\/sim\/cleaning\/assets\.ts$/, 'export const cleaningAssets = {}'],
     [/\/sim\/cleaning\/surfaceData\.ts$/, 'export const surfaceSource = undefined']
   )

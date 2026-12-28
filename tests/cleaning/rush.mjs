@@ -43,6 +43,7 @@ try {
   const time = async () => parseFloat(await el('rush-time').innerText())
   const book = () => page.evaluate(() => localStorage.getItem('cet:cleaning:guest:v1'))
   await page.goto(new URL('/cleaning/', process.argv[2]).href)
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await ready()
   assert.equal(await book(), null)
   assert.equal(await page.getByText('60秒の返却ラッシュ', { exact: true }).count(), 1)

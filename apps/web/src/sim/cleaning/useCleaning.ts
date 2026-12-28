@@ -16,7 +16,8 @@ import type { Rules } from '@/sim/cleaning/soil'
 import type { Board } from '@/sim/cleaning/board'
 import type { Face } from '@/sim/cleaning/faces'
 
-export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], rules: Rules) {
+export type CleaningPlayProps = { tips: Tip[]; rules: Rules; mode: 'rush' | 'normal' }
+export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, props: CleaningPlayProps) {
   const phase = ref<'loading' | 'swap' | 'live' | 'error'>('loading')
   const index = ref(0)
   const draw = crypto.getRandomValues(new Uint32Array(1))[0]!
@@ -26,12 +27,12 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
   const { started, time, rate, sync, sound, manual, agent } = work
   const events = useEvents(results.book, draw, results.pending, step => ranking.at(step))
   const { current, print, hunt, trial } = events
-  events.pick('rush', false)
+  if (props.mode === 'rush') events.pick('rush', false)
   const rush = useRush(current, rate, started)
   const { active, running } = rush
   const ranking = useRanking(rankOwner, rush.remainingMs, () => active.value && void _prepare())
   const menu = ref<'options' | 'summary' | 'collection' | 'events' | 'rush' | null>(null)
-  const guide = useTips(tips, draw)
+  const guide = useTips(props.tips, draw)
   let stage: Stage | undefined, board: Board | undefined
   let closed = false
   let gestures: ReturnType<typeof bindGestures> | undefined
@@ -163,7 +164,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     try {
       await Promise.all([init(), results.ready()])
       if (closed || !canvas.value || !work.area.value || !work.preview.value) return
-      stage = makeStage(canvas.value, work.area.value, rules, work.preview.value, work.guide)
+      stage = makeStage(canvas.value, work.area.value, props.rules, work.preview.value, work.guide)
       const actions = { enabled: live, wipe: _wipe, lift: _lift, move: _move }
       gestures = bindGestures(canvas.value, { ...actions, learned: work.learned })
       clock.start(stage.render, () => board, _clearInput)
