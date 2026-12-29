@@ -60,7 +60,7 @@ const date = new Intl.DateTimeFormat('ja-JP', {
           class="rounded-md px-2 py-2 aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-sim-800 aria-pressed:shadow-sm"
           @click="showRush = mode"
         >
-          {{ t(mode ? '返却ラッシュ' : '通常清拭') }}
+          {{ t(mode ? '返却ラッシュ' : 'じっくりモード') }}
         </button>
       </div>
     </div>

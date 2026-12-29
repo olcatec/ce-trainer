@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { mdiLockOutline, mdiCheckDecagram, mdiStarFourPoints, mdiMagnify } from '@mdi/js'
+import { mdiLockOutline, mdiCheckDecagram, mdiStarFourPoints, mdiMagnify, mdiHelp } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CleaningCategories from '@/components/cleaning/CleaningCategories.vue'
 import CleaningEntry from '@/components/cleaning/CleaningEntry.vue'
@@ -213,13 +213,19 @@ watch([filter, query], () => root.value?.parentElement?.scrollTo(0, 0))
                 entry(book, id).collected ? 'bg-linear-to-b from-sim-50 to-sim-100' : 'bg-slate-100'
               "
             >
+              <SvgIcon
+                v-if="!entry(book, id).collected"
+                data-testid="unknown-device"
+                :path="mdiHelp"
+                :size="48"
+                class="self-center rounded-full bg-white p-1.5 text-slate-500 shadow-sm ring-1 ring-slate-200"
+              />
               <img
-                v-if="poster(id)"
+                v-else-if="poster(id)"
                 :src="poster(id)"
                 alt=""
                 :loading="i < 6 ? 'eager' : 'lazy'"
                 class="h-full w-full object-contain"
-                :class="!entry(book, id).collected && 'opacity-60 grayscale'"
                 width="160"
                 height="112"
               />
@@ -234,7 +240,9 @@ watch([filter, query], () => root.value?.parentElement?.scrollTo(0, 0))
               >
             </div>
             <div class="flex flex-1 flex-col gap-1 p-2.5">
-              <strong class="text-[13px] leading-snug sm:text-sm">{{ t(NAMES[id]) }}</strong>
+              <strong class="text-[13px] leading-snug sm:text-sm">{{
+                entry(book, id).collected ? t(NAMES[id]) : t('？？？')
+              }}</strong>
               <span
                 class="mt-auto flex items-center gap-1 text-xs"
                 :class="entry(book, id).collected ? 'font-bold text-sim-800' : 'text-slate-600'"
@@ -269,12 +277,8 @@ watch([filter, query], () => root.value?.parentElement?.scrollTo(0, 0))
           : t('このブラウザに成績を保存できませんでした。')
       }}
     </p>
-    <p v-else class="mt-2 text-[11px] text-slate-500">
-      {{
-        account
-          ? t('図鑑と成績はログイン中のアカウントに保存します。')
-          : t('このブラウザに図鑑と成績を保存します。')
-      }}
+    <p v-else-if="account" class="mt-2 text-[11px] text-slate-500">
+      {{ t('図鑑と成績はログイン中のアカウントに保存します。') }}
     </p>
   </div>
 </template>

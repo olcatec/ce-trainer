@@ -33,7 +33,7 @@ const colors = [
         </p>
       </div>
       <div class="text-right">
-        <p class="text-[10px] text-slate-300">{{ t('通常清拭の累計') }}</p>
+        <p class="text-[10px] text-slate-300">{{ t('じっくりモードの累計') }}</p>
         <strong class="text-lg tabular-nums sm:text-xl" data-testid="total-finished">{{
           t('{n}台', { n: count })
         }}</strong>

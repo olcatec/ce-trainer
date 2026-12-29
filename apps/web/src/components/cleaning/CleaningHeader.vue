@@ -83,7 +83,7 @@ onUnmounted(cancel)
       data-testid="leave-rush"
       @click="leave"
     >
-      {{ t(!running ? '通常清拭へ' : confirming ? '記録せず終了' : 'リタイア') }}
+      {{ t(!running ? 'じっくりモードへ' : confirming ? '記録せず終了' : 'リタイア') }}
     </button>
     <button v-else :class="button" class="px-2" :disabled="!live" @click="$emit('open', 'summary')">
       <SvgIcon class="hidden sm:inline" :path="mdiFlagCheckered" :size="16" />{{ t('終了') }}

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { mdiChevronLeft, mdiChevronRight, mdiViewGridOutline } from '@mdi/js'
+import {
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiViewGridOutline,
+  mdiHelp,
+  mdiLockOutline
+} from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import CleaningModel from '@/components/cleaning/CleaningModel.vue'
 import { categoryOf, progressOf } from '@/sim/cleaning/categories'
@@ -20,6 +26,7 @@ const emit = defineEmits<{ back: []; open: [id: Device]; start: [id: Device, uni
 const unit = ref(props.initialUnit)
 const position = computed(() => props.items.indexOf(props.active))
 const device = computed(() => entry(props.book, props.active))
+const name = computed(() => (device.value.collected ? t(NAMES[props.active]) : t('？？？')))
 const group = computed(() => progressOf(props.book, categoryOf(props.active)))
 const available = computed(
   () =>
@@ -64,20 +71,36 @@ watch(
         <SvgIcon :path="delta === 1 ? mdiChevronRight : mdiChevronLeft" :size="24" />
       </button>
     </div>
-    <CleaningModel :device="active" :unit="unit" :collected="device.collected" />
+    <CleaningModel v-if="device.collected" :device="active" :unit="unit" />
+    <div
+      v-else
+      class="flex h-[clamp(11rem,34dvh,21rem)] flex-col items-center justify-center gap-4 rounded-xl bg-linear-to-b from-slate-50 to-slate-200"
+    >
+      <SvgIcon
+        data-testid="unknown-device"
+        :path="mdiHelp"
+        :size="88"
+        class="rounded-full bg-white p-3 text-slate-500 shadow-md ring-1 ring-slate-200"
+      />
+      <span
+        class="inline-flex items-center gap-1 rounded-full bg-ink-800 px-3 py-1.5 text-xs font-bold text-white"
+      >
+        <SvgIcon :path="mdiLockOutline" :size="16" />{{ t('100%で登録') }}
+      </span>
+    </div>
     <div aria-live="polite" class="mt-2 flex items-center justify-between gap-2">
       <select
         v-if="UNITS[active]"
         v-model="unit"
-        :aria-label="t(NAMES[active])"
+        :aria-label="name"
         data-testid="model-unit"
         class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-bold"
       >
         <option v-for="(label, n) in UNITS[active]" :key="label" :value="n">
-          {{ t(label) }}
+          {{ device.collected ? t(label) : t('？？？（{n}）', { n: n + 1 }) }}
         </option>
       </select>
-      <h3 v-else class="text-sm font-bold sm:text-base">{{ t(NAMES[active]) }}</h3>
+      <h3 v-else class="text-sm font-bold sm:text-base">{{ name }}</h3>
       <span class="shrink-0 text-[10px] text-slate-600">{{
         t('{n}回プレイ', { n: device.plays })
       }}</span>
@@ -105,7 +128,7 @@ watch(
       {{ t(started ? '次の清拭に予約' : 'この機器を清拭') }}
     </button>
     <p v-else-if="canChoose" class="mt-2 rounded-lg bg-sim-50 p-2 text-xs text-sim-950">
-      {{ t('通常清拭か返却ラッシュで100%拭くと、図鑑から選べます。') }}
+      {{ t('じっくりモードか返却ラッシュで100%拭くと、図鑑から選べます。') }}
     </p>
 
     <div
@@ -118,7 +141,9 @@ watch(
     </div>
     <p class="mt-3 text-xs leading-relaxed text-slate-700">
       {{
-        t('通常清拭でも返却ラッシュでも、100%で図鑑に登録。図鑑から選ぶと5面すべてに挑戦できます。')
+        t(
+          'じっくりモードでも返却ラッシュでも、100%で図鑑に登録。図鑑から選ぶと5面すべてに挑戦できます。'
+        )
       }}
     </p>
   </div>

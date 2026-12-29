@@ -80,7 +80,12 @@ onUnmounted(() => {
         :key="period ? 'ranking' : menu"
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 sm:px-5"
       >
-        <CleaningStandings v-if="period && ranking" :ranking="ranking" :initial="period" />
+        <CleaningStandings
+          v-if="period && ranking"
+          :standings="ranking.standings"
+          :ranking="ranking"
+          :initial="period"
+        />
         <slot v-else :ranks="ranks" />
       </div>
       <div
@@ -98,7 +103,7 @@ onUnmounted(() => {
           class="flex-1 rounded-xl bg-slate-100 py-3 text-slate-700 hover:bg-slate-200"
           @click="_close"
         >
-          {{ t('通常の清拭に戻る') }}
+          {{ t('じっくりモードに戻る') }}
         </button>
         <button
           class="flex-1 rounded-xl bg-sim-700 py-3 text-white hover:bg-sim-800"

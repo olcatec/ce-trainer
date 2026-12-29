@@ -148,8 +148,8 @@ const swatches = [
         queued
           ? t('イベントの予約を取り消す')
           : current?.kind === 'rush'
-            ? t('通常清拭へ')
-            : t('通常の清拭に戻る')
+            ? t('じっくりモードへ')
+            : t('じっくりモードに戻る')
       }}
     </button>
     <h3 class="pt-1 font-bold">{{ t('クロスの柄') }}</h3>
