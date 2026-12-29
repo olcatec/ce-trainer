@@ -162,7 +162,7 @@ try {
   assert.equal(await el('cleaning-play').getAttribute('data-sim-phase'), 'result')
   assert.match(await hero.innerText(), new RegExp(score + '点'))
   assert.equal(await el('rush-collection').count(), 0)
-  await btn('通常の清拭に戻る').click()
+  await btn('じっくりモードに戻る').click()
   await el('face-front').waitFor({ state: 'attached' })
   assert.equal(await el('face-back').count(), 0)
   await ready()

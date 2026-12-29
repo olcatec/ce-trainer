@@ -9,9 +9,9 @@ import type { Ranking } from '@/sim/cleaning/useRanking'
 import { PERIODS, weekRange, type Period } from '@/sim/cleaning/useStandings'
 import { t } from '@/i18n'
 
-const props = defineProps<{ ranking: Ranking; initial: Period }>()
-const { name, standings } = props.ranking
-const { states, load } = standings
+const props = defineProps<{ standings: Ranking['standings']; ranking?: Ranking; initial: Period }>()
+const { states, load } = props.standings
+const name = computed(() => props.ranking?.name.value)
 const period = ref(props.initial)
 const state = computed(() => states[period.value])
 const board = computed(() => (state.value.phase === 'ready' ? state.value.board : null))
@@ -108,7 +108,7 @@ watch(
         <CleaningWeeklyTitle v-if="board.week" :board="board" />
       </div>
       <p
-        v-else
+        v-else-if="ranking"
         class="rounded-xl bg-indigo-50 px-3 py-3 text-xs font-bold leading-5 text-indigo-950"
       >
         {{
@@ -119,7 +119,7 @@ watch(
           )
         }}
       </p>
-      <CleaningRanking v-if="!name" :ranking="ranking" />
+      <CleaningRanking v-if="ranking && !name" :ranking="ranking" />
       <CleaningPodium v-if="board.rows.length" :rows="board.rows" />
       <table v-if="rest.length" class="w-full text-left tabular-nums" data-testid="rank-table">
         <caption class="sr-only">
@@ -165,6 +165,6 @@ watch(
       </p>
     </template>
     <p v-else role="status" class="py-8 text-center">{{ t('順位を集計中…') }}</p>
-    <CleaningRanking v-if="name || !board" :ranking="ranking" />
+    <CleaningRanking v-if="ranking && (name || !board)" :ranking="ranking" />
   </section>
 </template>

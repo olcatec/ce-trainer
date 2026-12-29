@@ -9,6 +9,7 @@ import {
 } from '@mdi/js'
 import { loginAvailable } from '@/auth/oidc'
 import type CleaningPlay from '@/components/cleaning/CleaningPlay.vue'
+import CleaningStartRanking from '@/components/cleaning/CleaningStartRanking.vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { t } from '@/i18n'
 import { cleaningAssets } from '@/sim/cleaning/assets'
@@ -19,7 +20,12 @@ defineProps<{ tips: Tip[]; rules: Rules }>()
 const _ranking = loginAvailable() && import.meta.env.PUBLIC_CLEANING_BROWSER_ONLY !== '1'
 const _choices = [
   { mode: 'rush', title: '返却ラッシュ', hint: '60秒で何台拭ける？', icon: mdiLightningBolt },
-  { mode: 'normal', title: '通常清掃', hint: '時間を気にせずじっくり拭こう', icon: mdiSprayBottle }
+  {
+    mode: 'normal',
+    title: 'じっくりモード',
+    hint: '時間を気にせず隅々まで拭こう',
+    icon: mdiSprayBottle
+  }
 ] as const
 type Mode = (typeof _choices)[number]['mode']
 const _mode = ref<Mode>()
@@ -89,7 +95,7 @@ function _reload() {
         </h1>
         <div
           aria-hidden="true"
-          class="relative -mt-1 aspect-4/3 h-[min(66vw,clamp(7rem,52svh_-_8.25rem,21rem))] max-w-full [@media(max-height:520px)_and_(min-width:540px)]:h-[39svh] drop-shadow-[0_6px_0_#1774c3]"
+          class="relative -mt-1 aspect-4/3 h-[min(66vw,clamp(6rem,52svh_-_11.75rem,21rem))] max-w-full [@media(max-height:520px)_and_(min-width:540px)]:h-[39svh] drop-shadow-[0_6px_0_#1774c3]"
         >
           <img
             :src="cleaningAssets['./models/preview.webp']"
@@ -125,7 +131,7 @@ function _reload() {
         </div>
       </div>
       <div
-        class="grid w-full max-w-sm gap-4 sm:max-w-none sm:grid-cols-2 sm:gap-5 [@media(max-height:520px)_and_(min-width:540px)]:grid-cols-1"
+        class="grid w-full max-w-sm gap-4 sm:max-w-none sm:grid-cols-2 sm:gap-5 [@media(max-height:520px)_and_(min-width:540px)]:grid-cols-1 [@media(max-height:360px)]:gap-3"
       >
         <button
           v-for="choice in _choices"
@@ -170,6 +176,7 @@ function _reload() {
           </span>
           <SvgIcon :path="mdiChevronRight" :size="28" />
         </button>
+        <CleaningStartRanking v-if="_ranking" :disabled="!!_mode" />
       </div>
       <span class="sr-only" role="status">{{ _mode ? t('読み込み中…') : '' }}</span>
       <p v-if="_failed" role="alert" class="col-span-full rounded-xl bg-ink-800 p-3 font-bold">

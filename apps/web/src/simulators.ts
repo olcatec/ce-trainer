@@ -184,7 +184,7 @@ export const SIMULATORS: readonly SimulatorInfo[] = [
           title: '機器清拭マスター',
           audience: '機器管理を楽しく学びたい人向け',
           summary:
-            '60秒の返却ラッシュで、何台拭ける？ ラッシュでも通常清拭でも、3Dの医療機器を100%拭いてピカピカ図鑑に登録しよう。',
+            '60秒の返却ラッシュで、何台拭ける？ ラッシュでもじっくりモードでも、3Dの医療機器を100%拭いてピカピカ図鑑に登録しよう。',
           status: 'open',
           icon: mdiSprayBottle,
           route: '/cleaning/',

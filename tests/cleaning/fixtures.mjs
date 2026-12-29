@@ -22,13 +22,13 @@ export async function startTarget(page) {
 }
 
 export async function enterNormal(page) {
-  await page.getByRole('button', { name: '通常清掃', exact: true }).click()
+  await page.getByRole('button', { name: 'じっくりモード', exact: true }).click()
   await page.getByTestId('to-rush').waitFor()
   await page.getByRole('button', { name: '全体に戻す' }).waitFor()
 }
 
 export async function leaveRush(page) {
-  await page.getByRole('button', { name: '通常清拭へ', exact: true }).click()
+  await page.getByRole('button', { name: 'じっくりモードへ', exact: true }).click()
   await page.getByTestId('to-rush').waitFor()
   await page.getByRole('button', { name: '全体に戻す' }).waitFor()
 }
