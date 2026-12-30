@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export async function bakeSurfaces(source, ids) {
+export async function bakeSurfaces(source, ids, prefix = '') {
   const browser = await chromium.launch()
   const root = dirname(dirname(fileURLToPath(import.meta.resolve('three'))))
   const table = {}
@@ -32,7 +32,7 @@ export async function bakeSurfaces(source, ids) {
         })
       if (!/^\/[\w./-]+$/.test(url.pathname)) return route.abort()
       const path = url.pathname.endsWith('.glb')
-        ? join(source, url.pathname.slice(1))
+        ? join(source, prefix + url.pathname.slice(1))
         : join(root, url.pathname)
       return route.fulfill({
         body: await readFile(path),

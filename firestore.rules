@@ -110,7 +110,7 @@ service cloud.firestore {
     }
 
     // レベル・連続日数・バッジ(アカウントで 1 つ)。本人だけ。apps/web/src/gamification/profileStore.ts
-    // 点はブラウザが計算するので、形と増え方(XP は増えるだけ・バッジは減らない)だけを確かめる(ランキングは作らない)
+    // 点はブラウザが計算するので、形と増え方(XP は増えるだけ・バッジは減らない)だけを確かめる(ランキングは別のコレクションに関数からだけ書き込む)
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)

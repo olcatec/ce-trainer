@@ -170,3 +170,18 @@ describe('users/{uid} と users/{uid}/sims/{sim}', () => {
     )
   })
 })
+
+it('ランキング情報は本人を含めてブラウザから直接読み書きできない', async () => {
+  for (const ctx of [
+    env.authenticatedContext('alice'),
+    env.authenticatedContext('bob'),
+    env.unauthenticatedContext()
+  ]) {
+    for (const collection of ['cleaningRank', 'cleaningRankTrials']) {
+      const ref = doc(ctx.firestore(), collection + '/alice')
+      await assertFails(getDoc(ref))
+      await assertFails(setDoc(ref, { nickname: 'Test', best: { points: 999 } }))
+      await assertFails(deleteDoc(ref))
+    }
+  }
+})

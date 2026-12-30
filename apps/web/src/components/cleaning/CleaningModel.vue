@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { mdiRotateLeft, mdiRotateRight, mdiLockOutline, mdiCheckDecagram } from '@mdi/js'
+import { mdiRotateLeft, mdiRotateRight, mdiCheckDecagram } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { t } from '@/i18n'
 import type { Device } from '@/sim/cleaning/devices'
 import { makeDisplay } from '@/sim/cleaning/display'
-const props = defineProps<{ device: Device; unit: number; collected: boolean }>()
+const props = defineProps<{ device: Device; unit: number }>()
 const canvas = ref<HTMLCanvasElement>()
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 let display: ReturnType<typeof makeDisplay> | undefined
@@ -25,7 +25,7 @@ async function show() {
   }
 }
 function begin(event: PointerEvent) {
-  if (!props.collected || !event.isPrimary) return
+  if (!event.isPrimary) return
   canvas.value?.setPointerCapture(event.pointerId)
   start = { id: event.pointerId, x: event.clientX, y: event.clientY }
 }
@@ -54,11 +54,8 @@ onUnmounted(() => display?.dispose())
       :aria-label="t('機器を自由に回転')"
       :data-state="state"
       data-testid="collection-model"
-      class="relative block h-[clamp(11rem,34dvh,21rem)] w-full select-none"
-      :class="[
-        collected ? 'cursor-grab touch-none active:cursor-grabbing' : 'opacity-30 brightness-0',
-        { invisible: state !== 'ready' }
-      ]"
+      class="relative block h-[clamp(11rem,34dvh,21rem)] w-full cursor-grab touch-none select-none active:cursor-grabbing"
+      :class="{ invisible: state !== 'ready' }"
       @pointerdown="begin"
       @pointermove="move"
       @pointerup="end"
@@ -74,12 +71,6 @@ onUnmounted(() => display?.dispose())
         state === 'error' ? t('図鑑のCGを読み込めませんでした。') : t('機器を準備しています')
       }}</span
     >
-    <div v-else-if="!collected" class="absolute inset-0 grid place-items-center">
-      <span
-        class="inline-flex items-center gap-1 rounded-full bg-ink-950/80 px-3 py-1.5 text-xs font-bold text-white"
-        ><SvgIcon :path="mdiLockOutline" :size="16" />{{ t('100%で登録') }}</span
-      >
-    </div>
     <template v-else>
       <span
         class="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-full bg-sim-900 px-2 py-1 text-[10px] font-bold text-white"

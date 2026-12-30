@@ -21,9 +21,18 @@ Firebase Hosting への配布は手動で行う。CI/CD は Google Cloud Build �
 
 MANAMEDのCGは本番サイトでの配布許可を確認済み（2026年12月27日）。公開GitリポジトリにはCG・サムネイル・外形データを入れない。別の環境でリリースを作るときは、ビルド前に以下を行う。
 
-1. `npm ci` の後、`npm run cleaning:models -- <MANAMEDのapps/ce/src/assets/devicesへのパス>` で100機種分のGLBと画像、清拭判定用の外形を用意する。生成先の `apps/web/src/sim/cleaning/models/` はGitの対象外。素材のない環境では清拭を非表示にして他のアプリを検証できる。素材が一部しかない場合はビルドで検出する。
+1. `npm ci` の後、`npm run cleaning:models -- <MANAMEDのapps/ce/src/assets/devicesへのパス>` で100機種分のGLBと画像、清拭判定用の外形を用意する。生成先の `apps/web/src/sim/cleaning/models/` はGitの対象外。取り込み時にGLB内の画像と図鑑画像を軽量化し、全100機種のスマホ用GLBも生成する。標準版が最新なら `npm run cleaning:mobile` でスマホ版だけを作り直せる。`node tests/cleaning/mobile-models.mjs` で全107個体の5方向の外形と全機種の容量削減を確認する。以前の素材が残っている環境でも、軽量化の変更後はMANAMEDの元データから取り込み直す。素材のない環境では清拭を非表示にして他のアプリを検証できる。素材が一部しかない場合はビルドで検出する。
 2. 本番用は `PUBLIC_DEPLOY_ENV=production` でビルドし、`PUBLIC_CLEANING_BROWSER_ONLY` は設定しない。配布前に `node scripts/check-cleaning-release.mjs` で清拭ページ、機種数、配布素材を確認する。素材なしで作られた成果物を本番へ配布しない。
 3. 初回は本人の清拭記録と1回60点の上限を含む `firestore.rules` を先に配布し、同じ版のHostingを配布する。手順は下記を参照。
+
+### 返却ラッシュのランキング関数
+
+1. 清拭素材と Web 用 Wasm の生成後に、同じ作業ディレクトリで `npm run build -w @ce-trainer/functions` と `node scripts/build-cleaning-rank.mjs --required` を実行し、107個体の検証が成功することを確認する。生成物は `apps/functions/lib/` 以下に置き、公開リポジトリには含めない。CGなしで関数だけをビルドした場合には判定を無効にするため、その成果物をランキング用に配布しない。
+2. `firebase emulators:exec --only firestore --project demo-ce-trainer "npm test -w @ce-trainer/functions && npm run test -w @ce-trainer/web -- ranking.test standings.test rankAwards.test && npx vitest run --root . tests/rules"` で保存、二重送信、削除、直接アクセスの拒否を確認する。
+3. 順位表の配布前に既存の Firestore インデックスを確認し、既存の設定を保持したまま `firestore.indexes.json` の `cleaningRank` 用複合インデックス2件を追加する。削除の提案には同意しない。両方が `READY` になったら、対象プロジェクトの Firestore ルールでランキング文書の直接操作が拒否されることを確認する。
+   - 初回の結果からの参加を有効にする前に、`firestore.indexes.json` にある `cleaningRankTrials.expiresAt` の TTL を対象環境で有効にする。仮の挑戦の失効は削除を待たず関数で判定する。本人を含め、ブラウザから仮の挑戦を直接読み書きできないことを確認する。
+4. 東京リージョンの `cleaningrank` だけを配布する。既存の関数の実行用・ビルド用アカウントと公開設定を事前に確認する。開発用は専用の `cleaningrank-runtime`（Firestore の読み書き）と `cleaningrank-builder`（ビルド）を使用。組織のドメイン制限があるため、開発用は [Cloud Run の公開設定](https://cloud.google.com/run/docs/authenticating/public) でこの関数だけ Invoker IAM チェックを無効にし、関数内で App Check と MANAMED ID の両方を必須にしている。本番の権限や組織ポリシーを開発環境からコピーしない。
+5. 配布先サイトの Origin で呼び出しの事前確認（OPTIONS）が成功し、認証なしの POST が関数から `UNAUTHENTICATED` で拒否されることを確認する。403 なら Hosting を切り替えず関数の公開設定を確認する。Web と関数を同じ版で揃え、ログインして参加、60秒の完走、週間・歴代への反映、参加の取り消しを確認する。清拭の形状・出題・布幅・採点を変える際も関数と Web の版を合わせ、互換性が変わる場合は `RUSH_VERSION` を更新する。
 
 ## ビルドと配布(Cloud Build を組むまでは手で)
 

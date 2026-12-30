@@ -29,6 +29,7 @@ try {
     const cache = await caches.open('ce-learning-v1')
     return (await cache.keys()).map(key => new URL(key.url).pathname)
   })
+  assert(!cached.some(path => path.startsWith('/_astro/mobile-') && path.endsWith('.glb')))
   assert(cached.every(path => !/^\/(auth|mypage|contact|dev)\//.test(path)))
   const session = await context.newCDPSession(home)
   const { installabilityErrors } = await session.send('Page.getInstallabilityErrors')

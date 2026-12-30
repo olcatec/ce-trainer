@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { enterNormal, startTarget, seedDraw } from './fixtures.mjs'
+import { leaveRush, startTarget, seedDraw } from './fixtures.mjs'
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {
@@ -31,6 +31,7 @@ try {
     if (process.env.CLEANING_SHOTS) await page.screenshot({ path: 'reports/home-' + name + '.png' })
   }
   await page.goto(play)
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await ready()
   const major = /^(生体情報モニタ|輸液ポンプ|自動血圧計|体温計（.+）)$/
   assert.match(await el('device').innerText(), major)
@@ -59,11 +60,12 @@ try {
   assert.notEqual(second, '生体情報モニタ')
   await shot('second')
   await page.reload()
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await ready()
   const third = await el('device').innerText()
   assert.match(third, major)
   assert.notEqual(third, second)
-  await enterNormal(page)
+  await leaveRush(page)
   assert.match(await el('device').innerText(), major)
   await startTarget(page)
   await el('tip').waitFor()

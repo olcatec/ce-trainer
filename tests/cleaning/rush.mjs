@@ -43,6 +43,7 @@ try {
   const time = async () => parseFloat(await el('rush-time').innerText())
   const book = () => page.evaluate(() => localStorage.getItem('cet:cleaning:guest:v1'))
   await page.goto(new URL('/cleaning/', process.argv[2]).href)
+  await page.getByRole('button', { name: '返却ラッシュ', exact: true }).click()
   await ready()
   assert.equal(await book(), null)
   assert.equal(await page.getByText('60秒の返却ラッシュ', { exact: true }).count(), 1)
@@ -54,6 +55,10 @@ try {
   assert.equal(await el('face-back').count(), 0)
   await page.touchscreen.tap(195, 422)
   await el('tip').waitFor()
+  const tipBox = await el('tip').boundingBox()
+  const timer = await page.getByRole('timer').boundingBox()
+  const area = await el('cleaning-area').boundingBox()
+  assert.ok(tipBox.y >= timer.y + timer.height && tipBox.y + tipBox.height <= area.y)
   assert.equal(await el('cleaning-play').getAttribute('data-sim-phase'), 'playing')
   await tick(2200)
   assert.equal(await time(), 57.8)
@@ -121,9 +126,17 @@ try {
   const secondRow = page.getByRole('dialog').locator('details').filter({ hasText: second })
   await secondRow.locator('summary').click()
   assert.ok((await secondRow.innerText()).includes(secondTip))
-  assert.match(
-    await secondRow.getByRole('link', { name: '出典を見る' }).getAttribute('href'),
-    /^https:\/\//
+  assert.match(await secondRow.getByTestId('tip-reference').innerText(), /「.+」/)
+  const source = secondRow.getByRole('link', { name: '出典を見る' })
+  assert.match(await source.getAttribute('href'), /^https:\/\//)
+  await page.waitForFunction(
+    link => {
+      const rect = link.getBoundingClientRect()
+      return link.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      )
+    },
+    await source.elementHandle()
   )
   await shot('second-tip')
   await el('rush-collection').click()
@@ -149,7 +162,7 @@ try {
   assert.equal(await el('cleaning-play').getAttribute('data-sim-phase'), 'result')
   assert.match(await hero.innerText(), new RegExp(score + '点'))
   assert.equal(await el('rush-collection').count(), 0)
-  await btn('通常の清拭に戻る').click()
+  await btn('じっくりモードに戻る').click()
   await el('face-front').waitFor({ state: 'attached' })
   assert.equal(await el('face-back').count(), 0)
   await ready()

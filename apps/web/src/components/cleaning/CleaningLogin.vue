@@ -5,7 +5,7 @@ import SvgIcon from '@/components/ui/SvgIcon.vue'
 import { loginAvailable, startLogin } from '@/auth/oidc'
 import { t } from '@/i18n'
 
-defineProps<{ rush: boolean }>()
+const props = defineProps<{ rush?: boolean; standings?: boolean }>()
 const _available = loginAvailable() && import.meta.env.PUBLIC_CLEANING_BROWSER_ONLY !== '1'
 const _loading = ref(false)
 const _error = ref(false)
@@ -15,7 +15,7 @@ async function _login() {
   _loading.value = true
   _error.value = false
   try {
-    await startLogin('/cleaning/')
+    await startLogin(props.standings ? '/cleaning/#ranking' : '/cleaning/')
   } catch {
     _error.value = true
     _loading.value = false
@@ -25,14 +25,30 @@ async function _login() {
 <template>
   <section
     v-if="_available"
-    data-testid="result-login"
+    :data-testid="standings ? 'ranking-login' : 'result-login'"
     class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center text-ink-950 group-data-offline/site:hidden"
   >
     <h3 class="text-sm font-bold">
-      {{ t(rush ? '自己ベストと直近5回の成績を残そう' : 'ピカピカ図鑑と清拭記録を残そう') }}
+      {{
+        t(
+          standings
+            ? 'ログインして週間・歴代ランキングを見る'
+            : rush
+              ? '自己ベストと直近5回の成績を残そう'
+              : 'ピカピカ図鑑と清拭記録を残そう'
+        )
+      }}
     </h3>
     <p class="mt-1 text-xs text-slate-700" id="cleaning-login-note">
-      {{ t('ログインすると、次のプレイから保存できます。') }}
+      {{
+        t(
+          standings
+            ? 'ランキングに参加しなくても、上位10人の記録を確認できます。'
+            : rush
+              ? 'ログインすると、次のプレイから保存してランキングに参加できます。'
+              : 'ログインすると、次のプレイから保存できます。'
+        )
+      }}
     </p>
     <button
       type="button"

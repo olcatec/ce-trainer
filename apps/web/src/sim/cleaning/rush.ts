@@ -3,8 +3,8 @@ import type { Round } from '@/sim/cleaning/events'
 import type { Tip } from '@/sim/cleaning/tips'
 import { coverage, type Metrics } from '@/sim/cleaning/gamification'
 
-export const RUSH_MS = 60_000
-export const RUSH_VERSION = 1
+import { RUSH_MS, RUSH_VERSION, rushPoints } from '@/sim/cleaning/rushScore'
+export { RUSH_MS, RUSH_VERSION, rushPoints }
 type RushRow = Metrics & { tip?: Tip }
 export interface RushReport {
   durationMs: typeof RUSH_MS
@@ -25,10 +25,6 @@ export function rushRecap(report: RushReport, at: number) {
     rate: coverage(report.rows.at(-1)!)
   } as const
 }
-export function rushPoints(completed: number, rate: number) {
-  return completed * 100 + Math.floor(rate / 10)
-}
-
 /** 全面清拭の台数や最短タイムに混ぜない。 */
 export function useRush(current: Ref<Round | undefined>, rate: Ref<number>, started = ref(false)) {
   const active = computed(() => current.value?.kind === 'rush')
@@ -84,6 +80,7 @@ export function useRush(current: Ref<Round | undefined>, rate: Ref<number>, star
     reset,
     complete,
     end,
+    canLookAhead: computed(() => running.value && tenths.value > 80),
     remainingMs: () => remaining
   }
 }

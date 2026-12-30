@@ -1,11 +1,12 @@
-import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import init from '@/wasm/sim-cleaning/sim_cleaning'
-import { type Device } from '@/sim/cleaning/devices'
+import type { Device } from '@/sim/cleaning/devices'
 import { useTips, type Tip } from '@/sim/cleaning/tips'
 import { makeStage, type Stage } from '@/sim/cleaning/stage'
 import { bindGestures, type Point } from '@/sim/cleaning/gestures'
 import { makeSound } from '@/sim/cleaning/sound'
 import { useResults } from '@/sim/cleaning/results'
+import { useRanking } from '@/sim/cleaning/useRanking'
 import { useRush } from '@/sim/cleaning/rush'
 import { workClock } from '@/sim/cleaning/clock'
 import { useWork } from '@/sim/cleaning/useWork'
@@ -15,24 +16,23 @@ import type { Rules } from '@/sim/cleaning/soil'
 import type { Board } from '@/sim/cleaning/board'
 import type { Face } from '@/sim/cleaning/faces'
 
-export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], rules: Rules) {
+export type CleaningPlayProps = { tips: Tip[]; rules: Rules; mode: 'rush' | 'normal' }
+export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, props: CleaningPlayProps) {
   const phase = ref<'loading' | 'swap' | 'live' | 'error'>('loading')
-  const device = ref<Device>('patient-monitor')
-  const unit = ref(0)
   const index = ref(0)
   const draw = crypto.getRandomValues(new Uint32Array(1))[0]!
   const results = useResults()
-  const { history, count, bonus, rushBest } = results
+  const { history, count, bonus, rushBest, rankOwner } = results
   const work = useWork()
   const { started, time, rate, sync, sound, manual, agent } = work
-  const events = useEvents(results.book, draw, results.pending)
-  const { current, normal, print, hunt } = events
-  events.pick('rush', false)
+  const events = useEvents(results.book, draw, results.pending, step => ranking.at(step))
+  const { current, print, hunt, trial } = events
+  if (props.mode === 'rush') events.pick('rush', false)
   const rush = useRush(current, rate, started)
   const { active, running } = rush
+  const ranking = useRanking(rankOwner, rush.remainingMs, () => active.value && void _prepare())
   const menu = ref<'options' | 'summary' | 'collection' | 'events' | 'rush' | null>(null)
-  const trial = computed(() => !current.value && normal.value === 2 && count.value < 2)
-  const guide = useTips(tips)
+  const guide = useTips(props.tips, draw)
   let stage: Stage | undefined, board: Board | undefined
   let closed = false
   let gestures: ReturnType<typeof bindGestures> | undefined
@@ -40,7 +40,9 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
   const live = () => phase.value === 'live' && !menu.value && !document.hidden
   const clock = workClock(time, live, rush, b => {
     const row = b.started ? { ...b.metrics, tip: guide.tip.value } : b.metrics
-    results.recordRush(rush.end(row, rushBest.value))
+    const report = rush.end(row, rushBest.value)
+    results.recordRush(report)
+    void ranking.finish(report)
     _clearInput()
     menu.value = 'rush'
     if (sound.value) audio.play('result')
@@ -53,7 +55,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     phase.value = 'swap'
     clock.exchange(true)
     _clearInput()
-    await stage?.leave(perfect, combo)
+    await Promise.all([stage?.leave(perfect, combo), ranking.waitForOrder()])
     await _arrive()
   }
   async function _arrive() {
@@ -66,9 +68,8 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
       time.value = rate.value = 0
       board = await stage.show(slot, events.mode(count.value, bonus.value))
       if (closed || !board) return
+      ranking.observe(board, active.value ? index.value : undefined)
       events.shown(board.device)
-      device.value = board.device
-      unit.value = board.unit
       if (slot.device !== board.device)
         results.notify([t('機器を読み込めなかったため、生体情報モニタで続けます')])
       guide.show(index.value, board)
@@ -81,7 +82,8 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
       _fail(error)
     }
   }
-  const _prepare = () => stage?.prepare(events.slot(count.value + Number(!hunt.value), true))
+  const _prepare = () => stage?.prepare(events.upcoming(count.value, rush.canLookAhead.value))
+  watch(rush.canLookAhead, on => (on ? void _prepare() : stage?.stopLookahead()))
   function _lift() {
     stage?.lift()
     work.track(false, -1, 0)
@@ -162,7 +164,7 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     try {
       await Promise.all([init(), results.ready()])
       if (closed || !canvas.value || !work.area.value || !work.preview.value) return
-      stage = makeStage(canvas.value, work.area.value, rules, work.preview.value, work.guide)
+      stage = makeStage(canvas.value, work.area.value, props.rules, work.preview.value, work.guide)
       const actions = { enabled: live, wipe: _wipe, lift: _lift, move: _move }
       gestures = bindGestures(canvas.value, { ...actions, learned: work.learned })
       clock.start(stage.render, () => board, _clearInput)
@@ -183,14 +185,12 @@ export function useCleaning(canvas: Ref<HTMLCanvasElement | null>, tips: Tip[], 
     ...work,
     ...events,
     rush,
+    ranking,
     choose,
     phase,
-    device,
-    unit,
     index,
     menu,
     tip: guide.tip,
-    trial,
     toggle,
     clearInput: _clearInput,
     review: () => _focus('detail'),

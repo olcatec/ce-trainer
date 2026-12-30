@@ -16,6 +16,9 @@ describe('追加機器', () => {
     expect(Object.keys(NEW_NAMES)).toHaveLength(94)
     if (!Object.keys(cleaningAssets).length) return
     expect(new Set(DEVICES).size).toBe(100)
+    for (const id of DEVICES) {
+      expect(cleaningAssets['./models/mobile/mobile-' + id + '.glb']).toBeTruthy()
+    }
     for (const id of EXTRA) {
       expect(MESSAGE_KEYS).toContain(NAMES[id])
       for (const ext of ['glb', 'webp'])

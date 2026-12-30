@@ -26,9 +26,11 @@ try {
   assert.ok(rect)
   const tip = page.getByTestId('tip')
   const device = page.getByTestId('device')
-  const span = (await page.getByTestId('cleaning-area').boundingBox()).height
+  // メニューとTipsの下にある作業領域を基準に支柱や取っ手を狙う。
+  const area = await page.getByTestId('cleaning-area').boundingBox()
+  const span = area.height
   const move = (x, y) =>
-    page.mouse.move(rect.x + rect.width / 2 + x * span, rect.y + rect.height / 2 + y * span)
+    page.mouse.move(rect.x + rect.width / 2 + x * span, area.y + span / 2 + y * span)
   const stroke = async (x1, x2, y) => {
     await move(x1, y)
     await page.mouse.down()
@@ -127,7 +129,8 @@ try {
   assert.equal(await page.getByTestId('combo').innerText(), '1台連続')
   assert.equal(await tip.count(), 0)
   await stroke(-0.25, 0.26, -0.22)
-  assert.notEqual(await tip.innerText(), first)
+  const secondTip = await tip.innerText()
+  assert.notEqual(secondTip, first)
   await selectDevice(page, 'patient-monitor')
   await finish('輸液ポンプ')
   await page.getByTestId('reward').waitFor({ timeout: 5000 })
@@ -161,6 +164,12 @@ try {
   assert.ok((await history.first().innerText()).includes(first))
   assert.match(await history.first().locator('a').getAttribute('href'), /nihonkohden\.co\.jp/)
   assert.deepEqual(await history.first().locator('dd').allInnerTexts(), Array(5).fill('100.0%'))
+  const second = history.nth(1)
+  await second.locator('summary').click()
+  assert.ok((await second.innerText()).includes(secondTip))
+  assert.match(await second.getByTestId('tip-reference').innerText(), /「.+」/)
+  const link = second.getByRole('link', { name: '出典を見る' })
+  assert.match(await link.getAttribute('href'), /^https:\/\//)
   await history.last().locator('summary').click()
   const partialRates = await history.last().locator('dd').allInnerTexts()
   assert.notEqual(partialRates[0], '0.0%')

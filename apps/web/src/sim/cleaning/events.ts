@@ -30,7 +30,12 @@ export function eventDevice(round: Round, queue: ReturnType<typeof rushQueue>): 
   return { device: _devices[(day + offset) % 3]!, seed }
 }
 
-export function useEvents(book: Ref<Collection>, draw: number, pending = () => false) {
+export function useEvents(
+  book: Ref<Collection>,
+  draw: number,
+  pending = () => false,
+  ranked?: (step: number) => Omit<Slot, 'seed'> | undefined
+) {
   const day = ref(dayNumber(new Date()))
   const current = shallowRef<Round>()
   const queued = shallowRef<Round>()
@@ -67,8 +72,21 @@ export function useEvents(book: Ref<Collection>, draw: number, pending = () => f
     current.value = next
     return true
   }
+  // 順番を進めずに候補を取得する。2台先もランキングの確定順を優先する。
+  function upcoming(count: number, lookAhead: boolean): Slot & { following?: Device } {
+    const next = slot(count + Number(!hunt.value), true)
+    const round = current.value
+    if (round?.kind !== 'rush' || !lookAhead) return next
+    const step = round.step + 2
+    return { ...next, following: (ranked?.(step) ?? rush.at(step)).device }
+  }
   function slot(count: number, next = false): Slot {
     const round = current.value
+    if (round?.kind === 'rush') {
+      const step = round.step + Number(next)
+      const assigned = step && ranked?.(step)
+      if (assigned) return { ...assigned, seed: step + 1 }
+    }
     if (!next && round) return eventDevice(round, rush)
     if (next && queued.value) return eventDevice(queued.value, rush)
     if (next && (round?.kind === 'rush' || (round?.kind === 'cart' && round.step < 2)))
@@ -135,11 +153,13 @@ export function useEvents(book: Ref<Collection>, draw: number, pending = () => f
     current,
     queued,
     normal,
+    trial: computed(() => !current.value && normal.value === 2 && (book.value.finished ?? 0) < 2),
     print,
     selected,
     pick,
     request,
     slot,
+    upcoming,
     advance,
     hunt,
     scope,

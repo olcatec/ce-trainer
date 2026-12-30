@@ -42,17 +42,29 @@ const _models = new URL('./src/sim/cleaning/models/', import.meta.url)
 const _files = existsSync(_models)
   ? readdirSync(_models).filter(file => /\.(glb|webp)$/.test(file) || file === 'surfaces.json')
   : []
+const _mobile = new URL('mobile/', _models)
+if (existsSync(_mobile)) {
+  _files.push(
+    ...readdirSync(_mobile)
+      .filter(file => file.endsWith('.glb'))
+      .map(file => 'mobile/' + file)
+  )
+}
 if (_files.length) {
   const expected = new Set([
     'surfaces.json',
-    ...DEVICES.flatMap(id => [id + '.glb', (id === 'patient-monitor' ? 'preview' : id) + '.webp'])
+    ...DEVICES.flatMap(id => [
+      id + '.glb',
+      'mobile/mobile-' + id + '.glb',
+      (id === 'patient-monitor' ? 'preview' : id) + '.webp'
+    ])
   ])
   for (const file of _files)
     if (!expected.delete(file)) throw new Error('清拭用の配布対象外のファイルです ' + file)
   if (expected.size) throw new Error('清拭用の素材が不足しています ' + [...expected].join(', '))
 } else
   _HIDDEN_MODULES.push(
-    [/\/components\/cleaning\/CleaningPlay\.vue$/, 'export default {}'],
+    [/\/components\/cleaning\/CleaningStart\.vue$/, 'export default {}'],
     [/\/sim\/cleaning\/assets\.ts$/, 'export const cleaningAssets = {}'],
     [/\/sim\/cleaning\/surfaceData\.ts$/, 'export const surfaceSource = undefined']
   )
@@ -117,7 +129,7 @@ export default defineConfig({
         "worker-src 'self' blob:",
         // Firestore(お問い合わせ・アンケート・記録)・App Check・reCAPTCHA Enterprise・GA4
         // ログイン: Firebase Auth(identitytoolkit・securetoken)と MANAMED ID の token(本番・テスト系)
-        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://manamed.jp https://manamed-test-user.web.app https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://manamed.jp https://manamed-test-user.web.app https://firestore.googleapis.com https://asia-northeast1-ce-trainer-prod.cloudfunctions.net https://asia-northeast1-ce-trainer-dev-6e2b8.cloudfunctions.net https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
         // reCAPTCHA の見えない iframe
         'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
         "object-src 'none'",
