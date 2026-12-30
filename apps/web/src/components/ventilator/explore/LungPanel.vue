@@ -7,6 +7,7 @@ import {
   STANDARD,
   isEdited,
   selectLung,
+  type LungPreset,
   type LungSelection
 } from '@/sim/ventilator/explore/presets'
 
@@ -69,8 +70,13 @@ const fields = computed(() =>
       ]
 )
 
+function choosePreset(item: LungPreset): void {
+  // 選択済みの肺をもう一度押しても、経過時間・波形・自発呼吸の経過を失わない。
+  if (item.id !== preset.value.id || edited.value) selection.value = selectLung(item)
+}
+
 function reset(): void {
-  selection.value = selectLung(STANDARD)
+  choosePreset(STANDARD)
   edit.value = false
 }
 
@@ -84,7 +90,7 @@ function choose(event: Event): void {
   const target = event.target
   if (!(target instanceof HTMLSelectElement)) return
   const item = LUNG_PRESETS.find(p => p.id === target.value)
-  if (item) selection.value = selectLung(item)
+  if (item) choosePreset(item)
 }
 
 function adjust(key: string, event: Event): void {
@@ -189,7 +195,7 @@ function adjust(key: string, event: Event): void {
                 : 'border-slate-300 text-slate-800 hover:border-sim-600 hover:bg-sim-50'
             "
             class="min-h-11 rounded-lg border px-1.5 py-1.5 text-[13px] leading-snug"
-            @click="selection = selectLung(item)"
+            @click="choosePreset(item)"
           >
             {{ t(item.label) }}
           </button>
@@ -237,7 +243,7 @@ function adjust(key: string, event: Event): void {
         data-testid="lung-restore"
         class="w-full rounded-lg border border-sim-700 px-3 py-2.5 font-bold text-sim-800 disabled:border-slate-200 disabled:text-slate-400"
         :disabled="!edited"
-        @click="selection = selectLung(preset)"
+        @click="choosePreset(preset)"
       >
         {{ t('選んだ状態の値に戻す') }}
       </button>

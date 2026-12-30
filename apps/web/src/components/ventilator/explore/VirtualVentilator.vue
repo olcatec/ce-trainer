@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useT } from '@/i18n'
+import { EXPLORE_PAW_HIGH_CCM } from '@/sim/ventilator/explore/breath'
 import { isEdited } from '@/sim/ventilator/explore/presets'
 import { displayUnit, fieldLabel, formatField, optionLabel } from '@/sim/ventilator/screen/fields'
+import { cmH2O } from '@/sim/ventilator/screen/format'
 import LungPanel from './LungPanel.vue'
 import BreathView from './BreathView.vue'
 import VentSettingsPanel from './VentSettingsPanel.vue'
@@ -54,6 +56,9 @@ const summary = computed(() => {
     }}</strong>
     <div class="flex flex-wrap gap-x-3 gap-y-0.5 font-semibold">
       <span v-for="entry in summary" :key="entry">{{ entry }}</span>
+      <span data-testid="lung-pressure-limit">
+        {{ t('気道内圧 上限') }} {{ cmH2O(EXPLORE_PAW_HIGH_CCM) }} cmH₂O
+      </span>
     </div>
   </div>
   <div class="relative" :aria-busy="busy">

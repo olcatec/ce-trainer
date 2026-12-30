@@ -2,6 +2,9 @@ import type { VentSettings, VentMode } from '@/sim/ventilator/types'
 import type { Lung } from './presets'
 
 export type ExploreSettings = Partial<VentSettings> & { mode: VentMode }
+// 自由学習の全条件で共通の圧上限（0.01 cmH₂O）。準備運転のピーク圧からの自動設定を防ぐ。
+export const EXPLORE_PAW_HIGH_CCM = 5000
+
 export const INITIAL_SETTINGS: ExploreSettings = {
   mode: 'PCV',
   vt_ml: 400,
@@ -71,6 +74,6 @@ export function lungScenario(lung: Lung, settings: ExploreSettings): string {
     exam_topics: ['rt3-pft-compliance'],
     ..._patient(lung),
     circuit: { cc_ulpc: 1500, rexv_cres: 200 },
-    machine: { settings }
+    machine: { settings, alarm_limits: { paw_high_ccm: EXPLORE_PAW_HIGH_CCM } }
   })
 }

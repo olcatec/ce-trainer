@@ -907,6 +907,8 @@ Vcap_i = w_i·Vcap、Vs_i = w_i·Vs
 
 `/ventilator/explore/` では、`start_lung_trace()` から `take_lung_trace_ml()` までの全区画の肺容積の和を、下の波形と同じ時刻に記録します。単位は mL、力を抜いて PEEP が 0 のときを基準にします。呼気終末に残る膨らみを描くために使います。既存の 7 チャンネルとは別に取り出し、採点やリプレイの状態ハッシュには含めません。
 
+自由学習の入力に限り、気道内圧の上限を `machine.alarm_limits.paw_high_ccm = 5000` と明示します。準備運転のピーク圧で上限が変わると、同じ設定でも肺の選択順によって吸気が打ち切られるためです。[既存の教材 vd-007](../../scenarios/ventilator/vd-007.yaml) と同じ 50 cmH₂O を比較用に選びました。設定可能な最大 PEEP 40 cmH₂O でも、初期化の制約「上限 > PEEP + 5 cmH₂O」を満たします。臨床での推奨値を示すものではありません。[回帰テスト](../../apps/web/src/sim/ventilator/explore/__tests__/pressureLimit.test.ts)で、全プリセットの上限と、運転中の設定変更後と再初期化後の VTe・ピーク圧・吸気打ち切りを確認します。
+
 `take_samples` は、10 ms ごと(100 Hz)に次の値を返します。採点にも状態のハッシュにも使いません。
 
 気道内圧(Y ピース)・流量・換気量・CO2(カプノグラム)・食道内圧・吸気努力(`Pmus`)・肺胞内圧。
