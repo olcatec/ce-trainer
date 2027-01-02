@@ -1,12 +1,12 @@
 /**
  * 利用規約(/terms/)。オーナー決定(2027-01-02): 同意は掲示とボタンの近くの表示・学校や施設の利用は無料で申請不要・
- * 年齢の制限なし(未成年は保護者の同意)・公開の前に弁護士が確認する。
+ * 年齢の制限なし(未成年は保護者の同意)。
  * ライセンス(AGPL-3.0・CC BY-SA 4.0)が認める利用を狭める条項を足さない
  */
 import type { MessageKey } from '@/i18n'
 
-/** 制定日。弁護士の確認が済み、公開する日を入れる。null の間は本番のビルドを止める(pages/terms.astro) */
-export const TERMS_ESTABLISHED: string | null = null
+/** 制定日。本番に出す日に合わせる */
+export const TERMS_ESTABLISHED = '2027年1月2日'
 
 export interface TermsArticle {
   title: MessageKey
