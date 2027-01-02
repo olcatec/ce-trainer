@@ -6,6 +6,7 @@
 import { mdiChartLine, mdiHistory } from '@mdi/js'
 import { onMounted, ref } from 'vue'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import TermsNote from '@/components/ui/TermsNote.vue'
 import { useT } from '@/i18n'
 import type { AttemptSummary } from '@/records/attempts'
 import { stashPendingAttempt } from '@/records/pendingAttempt'
@@ -119,5 +120,6 @@ const BENEFITS = [
     <p class="mt-2 text-xs text-sim-800/80">
       {{ t('ログインすると、この結果を記録してからマイページを開きます。') }}
     </p>
+    <TermsNote class="mt-1 text-sim-800/80" />
   </div>
 </template>

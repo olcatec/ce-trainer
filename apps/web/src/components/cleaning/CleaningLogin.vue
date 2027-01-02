@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { mdiArrowRight, mdiAccountCircleOutline } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import TermsNote from '@/components/ui/TermsNote.vue'
 import { loginAvailable, startLogin } from '@/auth/oidc'
 import { t } from '@/i18n'
 
@@ -61,6 +62,7 @@ async function _login() {
       {{ t(_loading ? 'ログインしています…' : 'MANAMED ID でログイン') }}
       <SvgIcon :path="mdiArrowRight" :size="18" />
     </button>
+    <TermsNote class="mt-2 text-slate-700" />
     <p v-if="_error" role="alert" class="mt-2 text-rose-800">
       {{ t('ログインできませんでした。') }}
     </p>

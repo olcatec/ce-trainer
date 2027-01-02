@@ -13,6 +13,7 @@ import type { CaseInfo, SimProfile, UserProfile } from '@/gamification/profileTy
 import type { Attempt } from '@/records/attempts'
 import { difficultyOf } from '@/scenarios/caseDifficulty'
 import DifficultyBadge from '@/components/gamification/DifficultyBadge.vue'
+import TermsNote from '@/components/ui/TermsNote.vue'
 import BadgeList from './BadgeList.vue'
 import ProfilePanel from './ProfilePanel.vue'
 import StarMap from './StarMap.vue'
@@ -139,6 +140,7 @@ onMounted(load)
       >
         {{ t('MANAMED ID でログイン') }}
       </button>
+      <TermsNote v-if="canLogin" class="mt-2 text-slate-600" />
     </div>
     <p
       v-else-if="state === 'failed'"

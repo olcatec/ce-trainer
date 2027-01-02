@@ -1,0 +1,54 @@
+---
+/**
+ * 利用規約。中身は src/terms.ts。制定日が決まる(弁護士の確認が済む)までは、本番のビルドを止めて公開を防ぐ
+ */
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import { t } from '@/i18n'
+import { breadcrumbLd } from '@/seo'
+import { TERMS_ARTICLES, TERMS_ESTABLISHED, TERMS_INTRO } from '@/terms'
+
+if (import.meta.env.PUBLIC_DEPLOY_ENV === 'production' && !TERMS_ESTABLISHED) {
+  throw new Error('利用規約の制定日(src/terms.ts の TERMS_ESTABLISHED)が未設定です')
+}
+
+const site = Astro.site!
+const title = t('利用規約')
+---
+
+<BaseLayout
+  title={title}
+  description={t(
+    '本サイトの利用の条件(教育目的での利用、記録とランキング、ライセンス、禁止事項、責任の範囲など)を定めています。'
+  )}
+  jsonLd={[breadcrumbLd(site, [{ name: title, path: '/terms/' }])]}
+>
+  <article class="mx-auto max-w-3xl px-4 py-10 leading-relaxed" data-testid="terms">
+    <h1 class="text-2xl font-bold">{title}</h1>
+    <p class="mt-2 text-xs text-slate-500">
+      {TERMS_ESTABLISHED
+        ? t('制定 {date}', { date: TERMS_ESTABLISHED })
+        : t('公開前の案(弁護士の確認中)')}
+    </p>
+    <p class="mt-6 text-sm">{t(TERMS_INTRO)}</p>
+    {TERMS_ARTICLES.map(article => (
+      <section class="mt-8">
+        <h2 class="mb-3 text-lg font-bold">{t(article.title)}</h2>
+        {article.lead && <p class="mb-2 text-sm">{t(article.lead)}</p>}
+        <ol class="list-decimal space-y-1.5 pl-6 text-sm">
+          {article.items.map(item => (
+            <li>{t(item)}</li>
+          ))}
+        </ol>
+      </section>
+    ))}
+    <p class="mt-8 text-sm">
+      <a href="/privacy/" class="text-brand-700 underline">
+        {t('プライバシーポリシー')}
+      </a>
+      <a href="/contact/" class="ml-4 text-brand-700 underline">
+        {t('お問い合わせ')}
+      </a>
+    </p>
+    <p class="mt-8 text-right text-sm text-slate-500">{t('以上')}</p>
+  </article>
+</BaseLayout>

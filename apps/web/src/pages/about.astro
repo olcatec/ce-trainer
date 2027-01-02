@@ -6,7 +6,7 @@ import SvgIcon from '@/components/ui/SvgIcon.astro'
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import { breadcrumbLd } from '@/seo'
-import { ISSUES_URL, OPERATOR, POLICY_SECTIONS, POLICY_UPDATED, REPOSITORY_URL } from '@/site'
+import { ISSUES_URL, OPERATOR, REPOSITORY_URL } from '@/site'
 import { version } from '../../package.json'
 
 const site = Astro.site!
@@ -16,7 +16,7 @@ const title = t('このサイトについて')
 <BaseLayout
   title={title}
   description={t(
-    '学習シミュレータの利用条件・運営者・ライセンスについてのご案内です。個人情報の取り扱いはプライバシーポリシーにまとめています。'
+    '学習シミュレータの運営者・ライセンスについてのご案内です。利用の条件は利用規約に、個人情報の取り扱いはプライバシーポリシーにまとめています。'
   )}
   jsonLd={[breadcrumbLd(site, [{ name: title, path: '/about/' }])]}
 >
@@ -64,16 +64,14 @@ const title = t('このサイトについて')
       </ul>
     </section>
 
-    {POLICY_SECTIONS.map(section => (
-      <section class="mt-8">
-        <h2 class="mb-3 text-lg font-bold">{t(section.title)}</h2>
-        <ul class="list-disc space-y-1.5 pl-6 text-sm">
-          {section.items.map(item => (
-            <li>{t(item)}</li>
-          ))}
-        </ul>
-      </section>
-    ))}
+    <section class="mt-8" id="terms">
+      <h2 class="mb-3 text-lg font-bold">{t('利用規約')}</h2>
+      <p class="text-sm">
+        <a href="/terms/" class="text-brand-700 underline" data-testid="about-terms-link">
+          {t('利用の条件は、利用規約にまとめています。')}
+        </a>
+      </p>
+    </section>
 
     <section class="mt-8" id="privacy">
       <h2 class="mb-3 text-lg font-bold">{t('個人情報の取り扱い')}</h2>
@@ -111,6 +109,11 @@ const title = t('このサイトについて')
       {t('コードは GNU AGPL-3.0、シナリオと教材は CC BY-SA 4.0 で公開しています。')}
     </p>
     <p class="mt-1 text-sm">
+      {t(
+        '機器清拭マスターの医療機器の CG と画像、当社と臨床工学技士.com のロゴは、上のライセンスの対象外です。'
+      )}
+    </p>
+    <p class="mt-1 text-sm">
       {t('ソースコード')}:
       <a
         href={REPOSITORY_URL}
@@ -123,9 +126,5 @@ const title = t('このサイトについて')
       </a>
     </p>
     <AnatomyCredit />
-
-    <p class="mt-10 text-xs text-slate-500">
-      {t('利用条件の最終更新日 {date}', { date: POLICY_UPDATED })}
-    </p>
   </article>
 </BaseLayout>
