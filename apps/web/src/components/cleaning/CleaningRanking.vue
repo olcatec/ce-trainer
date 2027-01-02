@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { mdiTrophyOutline, mdiChevronDown } from '@mdi/js'
 import SvgIcon from '@/components/ui/SvgIcon.vue'
+import TermsNote from '@/components/ui/TermsNote.vue'
 import { t } from '@/i18n'
 import type { Ranking } from '@/sim/cleaning/useRanking'
 
@@ -110,6 +111,7 @@ async function save() {
         <p v-if="draft && !valid" class="text-xs font-bold text-red-800" role="alert">
           {{ t('使用できる文字と長さを確認してください。') }}
         </p>
+        <TermsNote v-if="!name" />
       </template>
       <button
         class="min-h-11 w-full rounded-xl bg-indigo-700 p-2 font-bold text-white disabled:opacity-50"

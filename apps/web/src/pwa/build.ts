@@ -48,7 +48,8 @@ export function offlinePath(file: string): string | null {
     '/pacemaker/explore/',
     '/request/',
     '/about/',
-    '/privacy/'
+    '/privacy/',
+    '/terms/'
   ].includes(path)
     ? path
     : null

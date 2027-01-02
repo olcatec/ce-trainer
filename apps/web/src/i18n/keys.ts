@@ -8,6 +8,7 @@ import { CATH_EXPLORE_MESSAGE_KEYS } from './keysCathExplore'
 import { CATH_QUICK_MESSAGE_KEYS } from './keysCathQuick'
 import { PACEMAKER_QUICK_MESSAGE_KEYS } from './keysPacemakerQuick'
 import { PRIVACY_MESSAGE_KEYS } from './keysPrivacy'
+import { TERMS_MESSAGE_KEYS } from './keysTerms'
 import { VENTILATOR_MESSAGE_KEYS } from './keysVentilator'
 import { VIRTUAL_PACEMAKER_MESSAGE_KEYS } from './keysVirtualPacemaker'
 
@@ -304,11 +305,9 @@ export const MESSAGE_KEYS = [
   '運営者・お問い合わせ',
   'お問い合わせ',
   '臨床工学技士向けアプリのリクエスト',
-  'プライバシーポリシーに同意して送ります。',
   '発案者として掲載する名前',
   '任意',
   '採用された場合、ここに入力した名前を発案者として公開します。ニックネームでも構いません。匿名を希望する場合は空欄にしてください。',
-  '個人情報の取り扱いと、採用時に入力した発案者名が公開されることに同意します。',
   '臨床工学技士の皆さんへ',
   'アプリのリクエスト受付中',
   'アプリのリクエスト',
@@ -327,17 +326,11 @@ export const MESSAGE_KEYS = [
   'リクエストを送る',
   'オフラインのため送れません。この画面を開いたまま通信が戻ると、入力した内容を送れます。',
   '不具合やモデルの誤りのご指摘は、GitHub の issue でも受け付けています。',
-  '利用条件の最終更新日 {date}',
-  '利用条件',
   '個人情報の取り扱い',
-  '学習のために、どなたでも無料で使えます。',
-  '内容の正確さには注意していますが、保証はしません。利用によって生じた損害について、運営者は法令で認められる範囲で責任を負いません。',
-  '予告なく内容を変えたり、提供をやめたりすることがあります。',
   'ログインはなく、氏名・メールアドレスなどの個人情報は受け取りません。',
   'ペースメーカ',
   'メニュー',
   '臨床工学技士.com',
-  '学習シミュレータの利用条件・運営者・ライセンスについてのご案内です。個人情報の取り扱いはプライバシーポリシーにまとめています。',
   'Google アナリティクス オプトアウト アドオン',
   '臨床工学技士のための学習シミュレータ',
   '臨床に入る前に、',
@@ -690,6 +683,7 @@ export const MESSAGE_KEYS = [
   ...PACEMAKER_QUICK_MESSAGE_KEYS,
   ...VENTILATOR_MESSAGE_KEYS,
   ...PRIVACY_MESSAGE_KEYS,
+  ...TERMS_MESSAGE_KEYS,
   ...VIRTUAL_PACEMAKER_MESSAGE_KEYS
 ] as const
 

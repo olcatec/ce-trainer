@@ -8,6 +8,7 @@ import {
   type SurveyAnswers,
   type SurveyContext
 } from '@/feedback/validate'
+import TermsNote from '@/components/ui/TermsNote.vue'
 import { useT, type MessageKey } from '@/i18n'
 import { track } from '@/scripts/analytics'
 
@@ -136,6 +137,7 @@ async function send(): Promise<void> {
       >
         {{ t('送れませんでした。時間をおいてもう一度お試しください。') }}
       </p>
+      <TermsNote class="text-slate-500" />
       <div class="flex items-center gap-4">
         <button
           type="submit"
