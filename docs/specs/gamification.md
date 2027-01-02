@@ -198,7 +198,7 @@
 | `users/{uid}/sims/{sim}`    | `xp`・`cases {症例: {bestStars, plays, lastDay, dayCount}}`・`counters`・`dailyDay`・`scoringVersion`・`updatedAt` |
 
 - ルール: 本人だけ。形の外の項目を断る。XP は増えるだけで 1 回で 600 まで。バッジは減らせない。`sim` は `maxPoints()` の表にあるものだけ。`updatedAt` はサーバーの時刻。
-- 「記録をすべて消す」は、プロフィールも消す。
+- 「記録をすべて消す」は、プロフィールとランキングの登録(`cleaningRank`)も消す。ランキングを先に消し、失敗したら何も消さない。
 - この版より前の記録からは XP・星を作り直さない(ログインは公開したばかりで、記録はほとんど無い)。
 - 要約を `localStorage` の `cet:profile` に持つ(`gamification/cache.ts`)。ヘッダーの Lv の札・症例の一覧の星・今日の症例の済みの印が、ページごとに Firestore を読まずに使う。記録したとき・記録のページを開いたときに書き直し、ログアウトで消す。
 

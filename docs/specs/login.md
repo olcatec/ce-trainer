@@ -73,7 +73,7 @@ Identity Platform への引き上げと、承認済みドメイン(本番に `ap
 - 認証方式: `none`(SPA)
 - scope: `openid` だけ(利用目的: 練習の記録を本人と結びつけるため)
 - redirect URI・allowedOrigins: 上の表
-- プライバシーポリシー: `https://apps.clinicalengineer.jp/about/#privacy`
+- プライバシーポリシー: `https://apps.clinicalengineer.jp/privacy/`
 - 全会員に公開するには、本番のアプリで運営の審査を受ける
 
 ### 登録のしかた(2026-12-11)
@@ -115,5 +115,5 @@ Firebase(Identity Platform)には、両プロジェクトに OIDC プロバイ�
 - ログインしていなければ、結果の画面でログインを促す(2026-12-11 オーナー依頼。`components/pacemaker/LoginPrompt.vue`)。押すと、その結果の概要を `sessionStorage` の `cet:pending-attempt` に預けてから MANAMED のログインへ進む(戻り先は `/records/?saved=1`)。戻ったログインのページ(`pages/auth/callback.astro`)が、ログインした人の記録に書いてから戻る。預けるのは同じタブで 30 分まで(`records/pendingAttempt.ts`)。書けなければ `saved=0` で戻り、記録のページが知らせる。
 - 本人だけが読む・作る・消す。変えるのは不可(`firestore.rules`。検査は `npm run test:rules`)。
 - 「記録」のページ(`/records/`)で症例ごとの成績と履歴を見て、すべて消せる。
-- 受け取るのは ID だけなので、MANAMED を退会しても記録は残る。消すのは「記録」のページから。
+- 受け取るのは ID だけなので、MANAMED を退会しても記録は残る。消すのは「記録」のページから。ランキングのニックネームと得点も一緒に消える(2027-01-02)。
 - 診断・操作の記録(リプレイ)は残さない。リプレイの保存は [replay.md](replay.md) の後の段階。

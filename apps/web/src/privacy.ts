@@ -3,7 +3,8 @@
  * 書いてある取得・送信は実装と合わせる: お問い合わせ(feedback/inquiry.ts・firestore.rules の inquiries・functions の Chat の通知)・
  * ログイン(auth/oidc.ts。scope は openid だけ)・練習の記録(records/attempts.ts・gamification/profileStore.ts)・
  * アンケート(feedback/validate.ts・firestore.rules の surveys。識別子と結びつけない)・アクセス解析(scripts/analytics.ts)・
- * reCAPTCHA(お問い合わせとアンケート)・ブラウザへの保存(gamification/cache.ts・records/pendingAttempt.ts・表示の設定)。
+ * reCAPTCHA(firebase/app.ts の App Check。Firestore とランキングの関数を使う画面と、未ログインの結果の画面)・
+ * ブラウザへの保存(gamification/cache.ts・records/pendingAttempt.ts・表示の設定・教材は pwa/build.ts の Service Worker)。
  * 新しく情報を取る・外へ送る機能を足したら、ここも直して PRIVACY_DATES.updated を更新する
  */
 import { CLEANING_OPEN } from '@/simulators'
@@ -11,7 +12,7 @@ import type { MessageKey } from '@/i18n'
 
 export const PRIVACY_DATES = {
   established: '2026年12月16日',
-  updated: CLEANING_OPEN ? '2026年12月27日' : '2026年12月23日'
+  updated: '2027年1月2日'
 } as const
 
 export interface PrivacyArticle {
@@ -76,12 +77,14 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     ordered: false,
     items: [
       '本サイトは、ログインの状態、レベルの表示に使う記録の写し、ログインの途中の結果の一時的な保存、画面の表示の設定を、お使いのブラウザに保存します(Cookie やブラウザのストレージを使います)。これらはブラウザの中だけで使います。',
+      '本サイトは、オフラインでも練習できるように、ページ・症例・画像・3D モデルなどの教材をお使いのブラウザに保存します。保存した教材は、ブラウザの設定でサイトのデータを消すと削除されます。',
       ...(CLEANING_OPEN
         ? [
             '機器清拭マスターでは、出題順と直近の機種、操作設定、ゲストの図鑑と成績もブラウザに保存します。ブラウザ保存限定のプレビューでは、ログイン中の本人の図鑑と成績もこの端末に保存します。' as const
           ]
         : []),
       '本サイトは、利用状況を把握して改善するため、Google LLC の Google アナリティクスを使っています。Google アナリティクスは Cookie などを使い、閲覧したページや端末・ブラウザの情報を集めます。集める情報に、氏名・メールアドレスなど個人を特定する情報は含めません。',
+      'Google アナリティクスは、当社が運営する臨床工学技士.com と共通の設定で使っています。Cookie などに保存する識別子は両方のサイトで共通になり、サイトをまたいだ閲覧の流れも把握します。',
       'Google アナリティクスによる収集は、ブラウザの設定で Cookie を断るか、Google アナリティクス オプトアウト アドオンで止められます。止めても練習はそのまま使えます。',
       'ブラウザの設定で Cookie やストレージを無効にできますが、ログインなど一部の機能が使えなくなることがあります。'
     ]
@@ -91,10 +94,9 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     lead: '本サイトでは、次の外部のサービスを使っており、利用者の端末から各事業者へ情報が送られます。各事業者での取扱いは、各事業者のプライバシーポリシーによります。',
     ordered: false,
     items: [
-      'Firebase Hosting(Google LLC): ページの配信のため、閲覧の情報が送られます。',
-      'Firebase Authentication・Cloud Firestore・Cloud Functions(Google LLC): ログインの状態の管理と、練習の記録・アンケート・お問い合わせの保存のため、識別子と第1条の情報が送られます。練習の記録・アンケート・お問い合わせは、東京のリージョンに保存します。',
-      'Google アナリティクス(Google LLC): 利用状況の把握と改善のため、利用の状況と端末・ブラウザの情報、Cookie などに保存する識別子、IP アドレスが送られます。',
-      'reCAPTCHA(Google LLC): お問い合わせとアンケートのフォームで、自動化されたプログラムによる書き込みを防ぐため、端末・ブラウザの情報とページでの操作の情報が送られます。reCAPTCHA には Google のプライバシーポリシーと利用規約が適用されます。',
+      '練習の記録・ランキング・アンケート・お問い合わせは、東京のリージョンに保存します。',
+      'reCAPTCHA には、Google のプライバシーポリシーと利用規約が適用されます。',
+      'ログインするときは、当社の MANAMED ID のページ(manamed.jp)へ移ります。MANAMED ID のアカウントの情報は、まなメドのプライバシーポリシーに従って取り扱います。',
       'お問い合わせの内容は、対応のため、当社の連絡用の Google Chat(Google LLC)に通知します。',
       'Google LLC は米国の事業者で、情報は米国を含む国外で取り扱われることがあります。米国の個人情報の保護に関する制度は、個人情報保護委員会のウェブサイトでご確認いただけます。'
     ]
@@ -121,6 +123,12 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     ordered: false,
     items: [
       '練習の記録・経験値・バッジは、マイページから消すまで保存します。',
+      ...(CLEANING_OPEN
+        ? [
+            'ランキングのニックネームと得点は、参加をやめるか、マイページで記録をすべて消すまで保存します。' as const
+          ]
+        : []),
+      'ログインに使う本サイト専用の識別子は、記録を消した後も残ります。消去をご希望の場合は、第11条の窓口までお申し出ください。',
       'お問い合わせとアンケートは、対応と本サイトの改善に必要な期間保存し、不要になったものは消去します。'
     ]
   },
@@ -130,6 +138,10 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     ordered: false,
     items: [
       '練習の記録・経験値・バッジは、マイページからいつでもまとめて消せます。',
+      ...(CLEANING_OPEN
+        ? ['マイページで記録をすべて消すと、ランキングのニックネームと得点も消えます。' as const]
+        : []),
+      'MANAMED ID を退会しても、本サイトの記録は自動では消えません。退会の前に、マイページで記録を消してください。',
       '利用者は、当社が保有するご自身の個人情報の利用目的の通知、開示、訂正・追加・削除、利用の停止・消去、第三者への提供の停止を請求できます。',
       '請求は、第11条の窓口までお申し出ください。ご本人であることを確かめたうえで、法令に従い遅滞なく対応します。'
     ]
@@ -141,6 +153,40 @@ export const PRIVACY_ARTICLES: readonly PrivacyArticle[] = [
     items: [
       '当社は、法令の改正や本サイトの内容の変更に応じて、本ポリシーを変更することがあります。変更した場合は、本ページに掲載し、最終改定日を更新します。'
     ]
+  }
+]
+
+/** 第5条の表(利用者の端末から外部へ送る情報)。送信先はすべて Google LLC。接続先を足したら行も足す(astro.config.mts の CSP と合わせる) */
+export const EXTERNAL_TRANSMISSIONS: readonly {
+  service: MessageKey
+  data: MessageKey
+  purpose: MessageKey
+}[] = [
+  {
+    service: 'Firebase Hosting',
+    data: '閲覧の情報(IP アドレス、ブラウザ・端末の種類、閲覧したページ、日時など)',
+    purpose: 'ページと教材の配信'
+  },
+  {
+    service: 'Firebase Authentication',
+    data: 'ログインの識別子、ログインの日時、IP アドレス、端末・ブラウザの情報',
+    purpose: 'ログインの状態の管理'
+  },
+  {
+    service: 'Cloud Firestore・Cloud Functions',
+    data: 'ログインの識別子と、第1条の練習の記録・ランキング・アンケート・お問い合わせの情報、IP アドレス',
+    purpose: '記録の保存と表示、ランキングの運営、アンケートとお問い合わせの受付'
+  },
+  {
+    service: 'Firebase App Check・reCAPTCHA Enterprise',
+    data: '端末・ブラウザの情報、ページでの操作の情報、IP アドレス',
+    purpose:
+      '自動化されたプログラムなどによる不正な利用の防止。お問い合わせ・リクエスト・アンケートのフォーム、練習の結果の画面(ログインしていない場合を含みます)、マイページ、ランキングで使います。'
+  },
+  {
+    service: 'Google アナリティクス',
+    data: '利用の状況、参照元のページ、端末・ブラウザの情報、Cookie などに保存する識別子、IP アドレス',
+    purpose: '利用状況の把握と改善'
   }
 ]
 

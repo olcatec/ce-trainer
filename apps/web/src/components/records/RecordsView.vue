@@ -41,6 +41,7 @@ const caseList = computed(() => daily.value[selected.value]?.cases ?? [])
 const dailyCaseId = computed(() => daily.value[selected.value]?.id ?? null)
 const uid = ref('')
 const deleting = ref(false)
+const deleteFailed = ref(false)
 const canLogin = loginAvailable()
 /** 結果の画面からログインして来たとき(callback が預けた結果を記録した: 1・記録できなかった: 0) */
 const savedFromResult = new URLSearchParams(location.search).get('saved')
@@ -95,13 +96,23 @@ async function login(): Promise<void> {
 }
 
 async function removeAll(): Promise<void> {
-  if (!confirm(t('記録をすべて消します。元に戻せません。よろしいですか?'))) return
+  if (
+    !confirm(
+      t(
+        '練習の記録・レベル・バッジと、ランキングのニックネーム・得点をすべて消します。元に戻せません。よろしいですか?'
+      )
+    )
+  )
+    return
   deleting.value = true
+  deleteFailed.value = false
   try {
     const { deleteAllAttempts } = await import('@/records/attempts')
     await deleteAllAttempts(uid.value)
     attempts.value = []
     await load()
+  } catch {
+    deleteFailed.value = true
   } finally {
     deleting.value = false
   }
@@ -250,12 +261,15 @@ onMounted(load)
       <button
         type="button"
         class="mt-10 rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-        :disabled="deleting || attempts.length === 0"
+        :disabled="deleting"
         data-testid="records-delete"
         @click="removeAll"
       >
         {{ t('記録をすべて消す') }}
       </button>
+      <p v-if="deleteFailed" class="mt-2 text-sm text-red-700" role="alert">
+        {{ t('記録を消せませんでした。通信の状態を確かめて、もう一度お試しください。') }}
+      </p>
     </template>
   </div>
 </template>

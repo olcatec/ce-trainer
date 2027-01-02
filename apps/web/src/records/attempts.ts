@@ -62,8 +62,21 @@ export async function listAttempts(uid: string): Promise<Attempt[]> {
   })
 }
 
-/** 記録をすべて消す(本人の操作)。レベル・バッジなどのプロフィールも消す */
+/** ランキングのニックネームと得点を消す。参加できるのは MANAMED ID の人だけ(テスト用の匿名ログインでは関数が断る) */
+async function _leaveRanking(uid: string): Promise<void> {
+  const { currentUser } = await import('@/auth/session')
+  const user = await currentUser()
+  if (!user?.providerData.some(provider => provider.providerId === 'oidc.manamed')) return
+  const { rankCall } = await import('@/sim/cleaning/rankClient')
+  await rankCall(uid, { action: 'leave' })
+}
+
+/**
+ * 記録をすべて消す(本人の操作)。レベル・バッジなどのプロフィールと、ランキングの登録も消す。
+ * ランキングを先に消す(失敗したら何も消さずに止め、もう一度押せるようにする)
+ */
 export async function deleteAllAttempts(uid: string): Promise<number> {
+  await _leaveRanking(uid)
   const [{ firestore, ref }, store, cache] = await Promise.all([
     _collection(uid),
     import('@/gamification/profileStore'),
