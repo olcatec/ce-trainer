@@ -133,6 +133,15 @@ const appLd = webApplicationLd(site, {
           </a>
         ))}
       </nav>
+      {import.meta.env.PUBLIC_DEPLOY_ENV !== 'production' && (
+        <a
+          href="/ventilator/explore/"
+          class="mt-5 inline-flex items-center gap-2 rounded-lg border border-brand-300 px-4 py-3 font-bold text-brand-100 hover:bg-brand-900"
+        >
+          {t('バーチャル人工呼吸器')} · {t('自由に試す・試作')}
+          <SvgIcon path={mdiArrowRight} size={20} />
+        </a>
+      )}
     </div>
   </section>
 

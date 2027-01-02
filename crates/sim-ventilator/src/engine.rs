@@ -767,6 +767,8 @@ pub struct Sim {
     failure: Option<String>,
     events: Vec<Event>,
     wave: Wave,
+    // 自由学習の画面でだけ使う表示用の容積。状態のハッシュと採点には含めない。
+    lung_trace_ml: Option<Vec<f32>>,
     log: Vec<LoggedCommand>,
     checkpoints: Vec<Checkpoint>,
 }
@@ -995,6 +997,7 @@ impl Sim {
             failure: None,
             events: Vec::new(),
             wave: Wave::default(),
+            lung_trace_ml: None,
             log: Vec::new(),
             checkpoints: Vec::new(),
         };
@@ -1136,6 +1139,16 @@ impl Sim {
     /// 表示用の波形を取り出す(10 ms ごとに 1 点。1 点につき `wave::CHANNELS` 個)
     pub fn take_samples(&mut self) -> Vec<f32> {
         self.wave.take()
+    }
+
+    /// 次の step から波形と同じ時刻の肺容積を記録する。以前の観察分は破棄する。
+    pub fn start_lung_trace(&mut self) {
+        self.lung_trace_ml = Some(Vec::new());
+    }
+
+    /// 観察を終えて全区画の容積の和を取り出す（mL、PEEP 0 で力を抜いたときを 0）。
+    pub fn take_lung_trace_ml(&mut self) -> Vec<f32> {
+        self.lung_trace_ml.take().unwrap_or_default()
     }
 
     fn advance_one(&mut self) -> Result<(), SimError> {
@@ -1401,6 +1414,9 @@ impl Sim {
         // 7. 10 ms ごとの波形(表示用)
         if clock.is_multiple_of(SAMPLE_INTERVAL_MS) {
             self.wave.push(self.wave_sample(pmus_cmh2o));
+            if let Some(trace) = &mut self.lung_trace_ml {
+                trace.push((self.state.lung_volume_l() * 1000.0) as f32);
+            }
         }
 
         if self.clock > self.start_clock && tick.is_multiple_of(CHECKPOINT_INTERVAL) {

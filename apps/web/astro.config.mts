@@ -25,6 +25,12 @@ const UNREVIEWED: string[] = JSON.parse(
  */
 const HIDE_VENTILATOR = PRODUCTION && UNREVIEWED.includes('ventilator')
 const _HIDDEN_MODULES: [RegExp, string][] = []
+// 自由学習の試作だけは、人工呼吸器マスター公開後も本番の配布に含めない。
+if (PRODUCTION)
+  _HIDDEN_MODULES.push([
+    /\/components\/ventilator\/explore\/VirtualVentilator\.vue$/,
+    'export default {}'
+  ])
 if (HIDE_VENTILATOR)
   _HIDDEN_MODULES.push(
     [/\/components\/ventilator\/(VentilatorPlay|spike\/VentSpike)\.vue$/, 'export default {}'],
@@ -109,7 +115,7 @@ export default defineConfig({
         !/\/(mypage|auth\/callback|cleaning)\/$/.test(page) &&
         !/\/cath\/(spike|lab|capture|random|ca-\d+)\/$/.test(page) &&
         !/\/dev\/(monitor|chest-xray)\/$/.test(page) &&
-        !/\/ventilator\/(spike|random|v[td]-\d+)\/$/.test(page) &&
+        !/\/ventilator\/(spike|explore|random|v[td]-\d+)\/$/.test(page) &&
         !(HIDE_VENTILATOR && /\/ventilator\//.test(page))
     })
   ],
