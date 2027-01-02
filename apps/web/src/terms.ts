@@ -5,8 +5,8 @@
  */
 import type { MessageKey } from '@/i18n'
 
-/** 制定日。本番に出す日に合わせる */
-export const TERMS_ESTABLISHED = '2027年1月2日'
+/** 制定日(2027-01-02 オーナー指示で 1 月 1 日) */
+export const TERMS_ESTABLISHED = '2027年1月1日'
 
 export interface TermsArticle {
   title: MessageKey
