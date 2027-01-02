@@ -6,6 +6,7 @@
 import BaseLayout from '@/layouts/BaseLayout.astro'
 import { t } from '@/i18n'
 import {
+  EXTERNAL_TRANSMISSIONS,
   PPC_FOREIGN_URL,
   PRIVACY_ARTICLES,
   PRIVACY_CONTACT,
@@ -39,6 +40,24 @@ const optOutUrl = 'https://tools.google.com/dlpage/gaoptout?hl=ja'
       <section class="mt-8">
         <h2 class="mb-3 text-lg font-bold">{t(article.title)}</h2>
         {article.lead && <p class="mb-2 text-sm">{t(article.lead)}</p>}
+        {article.title === '第5条(外部のサービスへの送信・業務の委託)' && (
+          <div class="mb-4 text-sm" data-testid="external-transmissions">
+            <p class="mb-2">{t('送信先はすべて Google LLC(米国)です。')}</p>
+            <ul class="space-y-3">
+              {EXTERNAL_TRANSMISSIONS.map(row => (
+                <li class="rounded-lg border border-slate-200 p-3">
+                  <p class="font-bold">{t(row.service)}</p>
+                  <dl class="mt-1 grid gap-x-3 gap-y-1 sm:grid-cols-[7rem_1fr]">
+                    <dt class="text-slate-500">{t('送信される情報')}</dt>
+                    <dd>{t(row.data)}</dd>
+                    <dt class="text-slate-500">{t('目的')}</dt>
+                    <dd>{t(row.purpose)}</dd>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {article.ordered ? (
           <ol class="list-decimal space-y-1.5 pl-6 text-sm">
             {article.items.map(item => (

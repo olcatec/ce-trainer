@@ -242,16 +242,11 @@ const inputClass = [
         {{
           appRequest && form.name.trim()
             ? t('個人情報の取り扱いと、採用時に入力した発案者名が公開されることに同意します。')
-            : appRequest
-              ? t('プライバシーポリシーに同意して送ります。')
-              : t('「このサイトについて」の個人情報の取り扱いに同意して送ります。')
+            : t('プライバシーポリシーに同意して送ります。')
         }}
-        <a
-          :href="appRequest ? '/privacy/' : '/about/#privacy'"
-          class="text-brand-700 underline"
-          target="_blank"
-          >{{ t('個人情報の取り扱い') }}</a
-        >
+        <a href="/privacy/" class="text-brand-700 underline" target="_blank">{{
+          t('個人情報の取り扱い')
+        }}</a>
       </span>
     </label>
 
