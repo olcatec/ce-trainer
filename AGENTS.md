@@ -66,3 +66,5 @@
 ## 文書
 
 仕様やモデルを変えたら、同じ変更の中で `docs/` も直します。
+
+利用者の情報の取得・保存・外部への送信を足すか変えたら、同じ変更の中でプライバシーポリシー(`apps/web/src/privacy.ts`)を直し、`PRIVACY_DATES.updated` を更新します。CSP に外部の接続先を足すと、`privacyTransmissions.test.ts` が表への追記を求めます。
